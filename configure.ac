@@ -37,6 +37,9 @@ AC_PREREQ([2.69])
 AC_CONFIG_AUX_DIR([support])
 AC_CONFIG_MACRO_DIRS([m4])
 
+dnl Detect unexpanded INN macros when generating configure.
+m4_pattern_forbid([^_?INN_])
+
 dnl Honor MAKE for dependency tracking and for recursive builds.
 AC_ARG_VAR([MAKE], [GNU make, bmake, or OpenBSD make command])
 AC_MSG_CHECKING([for a make that reports command-line goals])
