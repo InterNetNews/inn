@@ -338,11 +338,6 @@ AS_CASE([$CPP], [*-traditional-cpp*],
      CC_WARNINGS="-traditional-cpp ${CC_WARNINGS}"])
 
 AS_CASE([$host],
-    dnl On Linux, _GNU_SOURCE supplies declarations for pread, pwrite and
-    dnl other functions such as asprintf.
-    [*linux*],
-        [AC_DEFINE([_GNU_SOURCE], [1],
-            [Define if compiling on Linux to get prototypes for some functions.])],
     dnl Detect BSD/OS for later use in nnrpd code.
     [*-bsdi*],
         [AC_DEFINE([INN_BSDI_HOST], [1],
