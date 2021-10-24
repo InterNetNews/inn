@@ -56,7 +56,9 @@ AC_MSG_RESULT([$MAKE])
 AS_ECHO(['probe: ; @test "$(.TARGETS)" = probe']) > conftest.mk
 AM_CONDITIONAL([BMAKE], [$MAKE -f conftest.mk probe >&AS_MESSAGE_LOG_FD 2>&1])
 rm -f conftest.mk
-AM_INIT_AUTOMAKE([1.16 foreign subdir-objects no-dist no-define])
+
+AM_INIT_AUTOMAKE([1.16 foreign subdir-objects no-dist no-define
+    -Wall -Werror])
 AC_CONFIG_LIBOBJ_DIR([lib])
 AM_CONDITIONAL([SEPARATE_BUILD], [test "$srcdir" != .])
 
