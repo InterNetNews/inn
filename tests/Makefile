@@ -36,7 +36,7 @@ TESTS	= authprogs/ident.t expire/tombstone.t expire/tombstone-hisexpire.t \
 	lib/strlcpy.t lib/tst.t lib/uwildmat.t lib/vector.t lib/wire.t \
 	lib/xwrite.t nnrpd/auth-ext.t nnrpd/tlscompress.t overview/api.t \
 	overview/buffindexed.t overview/ovsqlite.t overview/tdx-group.t \
-	overview/tradindexed.t overview/xref.t \
+	overview/tradindexed.t overview/xref.t storage/archive-path.t \
 	storage/caf.t storage/cancel-tombstone.t util/innbind.t
 
 ##  Extra stuff that needs to be built before tests can be run.
@@ -393,6 +393,15 @@ overview/xref.t: overview/xref-t.o tap/basic.o $(STORAGEDEPS)
 
 perl/minimum-version.t: perl/minimum-version.t.in $(FIXSCRIPT)
 	$(FIX) -i perl/minimum-version.t.in
+
+storage/archive-test.o: Makefile ../backends/archive.c ../backends/archive.o
+	$(CC) $(CFLAGS) -DTESTING -Dmain=archive_program_main \
+	    -Dbuffer_append=archive_test_append -c -o $@ ../backends/archive.c
+
+storage/archive-path.t: storage/archive-path-t.o storage/archive-test.o \
+	    tap/basic.o $(STORAGEDEPS)
+	$(LINKDEPS) storage/archive-path-t.o storage/archive-test.o tap/basic.o \
+	    $(STORAGELIBS) $(LIBSTORAGE) $(LIBS)
 
 storage/caf.t: storage/caf-t.o tap/basic.o $(STORAGEDEPS)
 	$(LINKDEPS) storage/caf-t.o tap/basic.o $(STORAGELIBS) $(LIBS)

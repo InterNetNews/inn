@@ -22,6 +22,10 @@ for component in authprogs backends contrib control expire frontends \
     history innd innfeed lib nnrpd storage; do
     set -- "$component"
     case "$component" in
+        backends)
+            # The archive path test builds its own copy of archive.c.
+            set -- "$@" tests/storage
+            ;;
         innfeed)
             # Report the lexer and parser sources, omitting generated C.
             set -- "$@" --exclude 'innfeed/(config_[ly]|lex\.yy|y\.tab)\.[ch]$'
