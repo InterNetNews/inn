@@ -637,7 +637,8 @@ ARTstore(CHANNEL *cp, bool filtered)
                 }
                 /* next to write */
                 p = HDR(HDR__PATH);
-                if (data->Hassamecluster)
+                if (data->Hassamecluster
+                    && (size_t) HDR_LEN(HDR__PATH) >= data->PathFirstHopLength)
                     p += data->PathFirstHopLength;
             }
             break;
@@ -2284,6 +2285,7 @@ ARTpost(CHANNEL *cp)
         data->Hassamepath = false;
     if (Pathcluster.data != NULL && n == Pathcluster.used - 1
         && data->PathFirstHopLength > 0
+        && (size_t) HDR_LEN(HDR__PATH) >= data->PathFirstHopLength
         && HDR(HDR__PATH)[data->PathFirstHopLength - 1] == '!'
         && strncasecmp(Pathcluster.data, hops[0], Pathcluster.used - 1) == 0)
         data->Hassamecluster = true;

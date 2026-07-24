@@ -8,6 +8,7 @@ compiled_tests = tests/authprogs/ident.t tests/authprogs/ident-response.t \
     tests/innd/discard.t tests/innd/feedline.t tests/innd/groupchange.t \
     tests/innd/hooks.t \
     tests/innd/maxartsize.t tests/innd/ncgrowth.t tests/innd/newsfeeds.t \
+    tests/innd/pathcluster.t \
     tests/innd/peer-limit.t tests/innd/program-feed.t tests/innd/rcident.t \
     tests/innd/retry-accept.t tests/innd/sockbuf.t \
     tests/innd/takethis-fail.t \
@@ -212,6 +213,11 @@ tests_innd_newsfeeds_t_CPPFLAGS = $(AM_CPPFLAGS) $(SYSTEMD_CFLAGS)
 tests_innd_newsfeeds_t_LDFLAGS = $(innd_ldflags)
 tests_innd_newsfeeds_t_LDADD = $(innd_objects:innd/cc.o=) \
     tests/tap/libtap.a $(innd_libs)
+
+tests_innd_pathcluster_t_SOURCES = tests/innd/pathcluster-t.c \
+    tests/innd/fakeinnd.c
+tests_innd_pathcluster_t_LDFLAGS = $(innd_ldflags)
+tests_innd_pathcluster_t_LDADD = $(innd_objects) tests/tap/libtap.a $(innd_libs)
 
 tests_innd_peer_limit_t_SOURCES = tests/innd/peer-limit-t.c \
     tests/innd/fakeinnd.c
