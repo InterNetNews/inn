@@ -106,9 +106,10 @@ typedef struct host_param_s {
 } *HostParams;
 
 struct host_s {
-    InnListener listener;      /* who created me. */
-    struct sockaddr **ipAddrs; /* the ip addresses of the remote */
-    int nextIpAddr;            /* the next ip address to hand out */
+    InnListener listener;                /* who created me. */
+    struct sockaddr **ipAddrs;           /* the ip addresses of the remote */
+    struct sockaddr_storage *ipAddrData; /* backing allocation for ipAddrs */
+    int nextIpAddr;                      /* next address to hand out */
 
     Connection *connections;     /* NULL-terminated list of all connections */
     bool *cxnActive;             /* true if the corresponding cxn is active */
@@ -1144,11 +1145,11 @@ hostIpAddr(Host host)
 
         if (newIpAddrs) {
             if (host->ipAddrs) {
-                if (host->ipAddrs[0])
-                    free(host->ipAddrs[0]);
+                free(host->ipAddrData);
                 free(host->ipAddrs);
             }
             host->ipAddrs = newIpAddrPtrs;
+            host->ipAddrData = newIpAddrs;
             host->nextIpAddr = 0;
             host->nextIpLookup = theTime() + dnsExpPeriod;
         } else {
@@ -2748,8 +2749,7 @@ delHost(Host host)
     free(host->params->ipName);
 
     if (host->ipAddrs) {
-        if (host->ipAddrs[0])
-            free(host->ipAddrs[0]);
+        free(host->ipAddrData);
         free(host->ipAddrs);
     }
 
