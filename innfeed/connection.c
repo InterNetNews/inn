@@ -1847,9 +1847,8 @@ responseIsRead(EndPoint e, IoStatus i, Buffer *b, void *d)
         if (*next == '\r')
             next++;
 
-        endr--;
-        if (*endr != '\r')
-            endr++;
+        if (endr > response && endr[-1] == '\r')
+            endr--;
 
         if (next - endr != 2 && !cxn->loggedNoCr) {
             /* only a newline there. we'll live with it */
@@ -2851,8 +2850,9 @@ processResponse439(Connection cxn, char *response)
                  hostPeerName(cxn->myHost), cxn->ident, 439);
             cxnSleepOrDie(cxn);
         } else {
-            if ((artHolder = artHolderByMsgId(msgid, cxn->checkRespHead))
-                == NULL)
+            if (msgid == NULL || strlen(msgid) == 0
+                || (artHolder = artHolderByMsgId(msgid, cxn->checkRespHead))
+                       == NULL)
                 noSuchMessageId(cxn, 439, msgid, response);
             else {
                 cxn->checksRefused++;
