@@ -98,16 +98,23 @@ main(int argc, char *argv[])
 
     /* get the answer back */
     got = 0;
-    do {
-        opt = read(sock, buf + got, sizeof(buf) - got);
+    while (got < sizeof(buf) - 1) {
+        char *newline;
+
+        opt = read(sock, buf + got, sizeof(buf) - 1 - got);
         if (opt < 0)
             sysdie("cannot read from ident server");
         else if (!opt)
             die("end of file from ident server before response");
-        while (opt--)
-            if (buf[got] != '\n')
-                got++;
-    } while (buf[got] != '\n');
+        newline = memchr(buf + got, '\n', opt);
+        if (newline != NULL) {
+            got = newline - buf;
+            break;
+        }
+        got += opt;
+    }
+    if (got >= sizeof(buf) - 1)
+        die("response from ident server is too long");
     buf[got] = '\0';
     if (got > 0 && buf[got - 1] == '\r')
         buf[got - 1] = '\0';
@@ -128,8 +135,10 @@ main(int argc, char *argv[])
         die("malformed response \"%s\" from ident server", buf);
     if (*endstr != ':') {
         *endstr++ = '\0';
-        while (*endstr != ':')
+        while (*endstr != '\0' && *endstr != ':')
             endstr++;
+        if (*endstr == '\0')
+            die("malformed response \"%s\" from ident server", buf);
     }
 
     *endstr = '\0';
