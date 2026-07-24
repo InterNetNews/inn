@@ -38,7 +38,8 @@ TESTS	= authprogs/ident.t expire/tombstone.t expire/tombstone-hisexpire.t \
 	lib/xwrite.t nnrpd/auth-ext.t nnrpd/path-host.t nnrpd/tlscompress.t \
 	overview/api.t overview/buffindexed.t overview/ovdb-compress.t \
 	overview/ovsqlite.t overview/tdx-group.t overview/tradindexed.t \
-	overview/xref.t storage/caf.t storage/cancel-tombstone.t util/innbind.t
+	overview/xref.t storage/archive-path.t storage/caf.t \
+	storage/cancel-tombstone.t util/innbind.t
 
 ##  Extra stuff that needs to be built before tests can be run.
 
@@ -420,6 +421,17 @@ overview/xref.t: overview/xref-t.o tap/basic.o $(STORAGEDEPS)
 perl/minimum-version.t: perl/minimum-version.t.in $(FIXSCRIPT)
 	$(FIX) -i perl/minimum-version.t.in
 
+ARCHIVE_TEST_CFLAGS = $(CFLAGS) -DTESTING -Dmain=archive_program_main \
+                      -Dbuffer_append=archive_test_append
+
+storage/archive-test.o: Makefile ../backends/archive.c ../backends/archive.o
+	$(CC) $(ARCHIVE_TEST_CFLAGS) -c -o $@ ../backends/archive.c
+
+storage/archive-path.t: storage/archive-path-t.o storage/archive-test.o \
+	    tap/basic.o $(STORAGEDEPS)
+	$(LINKDEPS) storage/archive-path-t.o storage/archive-test.o tap/basic.o \
+	    $(STORAGELIBS) $(LIBSTORAGE) $(LIBS)
+
 storage/caf.t: storage/caf-t.o tap/basic.o $(STORAGEDEPS)
 	$(LINKDEPS) storage/caf-t.o tap/basic.o $(STORAGELIBS) $(LIBS)
 
@@ -462,7 +474,8 @@ SOURCES	= authprogs/ident-t.c clients/getlist-active.c \
 	  nnrpd/auth-ext-t.c nnrpd/path-host-t.c nnrpd/tlscompress-t.c \
 	  overview/api-t.c overview/ovdb-compress-t.c overview/ovsqlite-read-t.c \
 	  overview/ovsqlite-t.c overview/ovsqlite-write-t.c \
-	  overview/tdx-group-t.c overview/xref-t.c runtests.c storage/caf-t.c \
+	  overview/tdx-group-t.c overview/xref-t.c runtests.c \
+	  storage/archive-path-t.c storage/caf-t.c \
 	  storage/cancel-tombstone-t.c tap/basic.c tap/float.c tap/messages.c \
 	  tap/process.c tap/string.c util/innbind-t.c
 
@@ -473,6 +486,8 @@ depend: Makefile $(SOURCES)
 	done; \
 	$(MAKEDEPEND) "$$@" \
 	    --rule innd/chan-test.o ../innd/chan.c '$(CHAN_TEST_CFLAGS)' \
+	    --rule storage/archive-test.o ../backends/archive.c \
+	        '$(ARCHIVE_TEST_CFLAGS)' \
 	    --rule innd/nc-xbatch-test.o ../innd/nc.c '$(XBATCH_TEST_CFLAGS)' \
 	    --rule overview/buffindexed-t.o overview/overview-t.c \
 	        '$(BUFFINDEXED_TEST_CFLAGS)' \
@@ -1164,6 +1179,14 @@ overview/xref-t.o: overview/xref-t.c ../include/portable/system.h \
   ../include/inn/options.h ../include/inn/vector.h ../include/inn/wire.h \
   tap/basic.h tap/macros.h
 runtests.o: runtests.c
+storage/archive-path-t.o: storage/archive-path-t.c \
+  ../include/portable/system.h ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/inn/buffer.h ../include/inn/portable-stdbool.h \
+  ../include/inn/concat.h ../include/inn/macros.h ../include/inn/xmalloc.h \
+  ../include/inn/system.h tap/basic.h tap/macros.h
 storage/caf-t.o: storage/caf-t.c ../include/portable/system.h \
   ../include/config.h ../include/inn/macros.h \
   ../include/inn/portable-macros.h ../include/inn/options.h \
@@ -1320,6 +1343,17 @@ innd/chan-test.o: ../innd/chan.c ../include/portable/system.h \
   ../include/inn/messages.h ../include/inn/nntp.h ../include/inn/paths.h \
   ../include/inn/storage.h ../include/inn/options.h ../include/inn/timer.h \
   ../include/inn/vector.h
+storage/archive-test.o: ../backends/archive.c \
+  ../include/portable/system.h ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/inn/buffer.h ../include/inn/portable-stdbool.h \
+  ../include/inn/innconf.h ../include/inn/macros.h ../include/inn/libinn.h \
+  ../include/inn/concat.h ../include/inn/xmalloc.h ../include/inn/system.h \
+  ../include/inn/xwrite.h ../include/inn/messages.h ../include/inn/paths.h \
+  ../include/inn/qio.h ../include/inn/storage.h ../include/inn/options.h \
+  ../include/inn/vector.h ../include/inn/wire.h
 innd/nc-xbatch-test.o: ../innd/nc.c innd/xbatch-io.h \
   ../include/portable/system.h ../include/config.h ../include/inn/macros.h \
   ../include/inn/portable-macros.h ../include/inn/options.h \
