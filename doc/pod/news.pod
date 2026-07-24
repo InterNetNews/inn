@@ -187,6 +187,13 @@ and discard trailing bytes.
 
 =item *
 
+B<innfeed> now keeps track of the allocation underlying a peer's resolved
+addresses.  Removing IPv4 addresses after a successful IPv6 connection could
+previously cause an address refresh or peer removal to free an interior
+pointer and terminate B<innfeed>.
+
+=item *
+
 B<innfeed> and B<imapfeed> now validate I<deliver-rcpt-to> and
 I<deliver-to-header> templates before using them.  They render the supported
 string conversion directly instead of passing configuration text to
