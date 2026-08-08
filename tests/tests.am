@@ -30,7 +30,7 @@ compiled_tests = tests/authprogs/ident.t tests/authprogs/ident-response.t \
     tests/nnrpd/trackpost.t tests/overview/api.t \
     tests/overview/buffindexed.t tests/overview/expire-hdr.t \
     tests/overview/ovdb.t tests/overview/ovdb-compress.t \
-    tests/overview/ovsqlite.t \
+    tests/overview/ovsqlite.t tests/overview/tdx-group.t \
     tests/overview/tradindexed.t tests/overview/xref.t \
     tests/storage/archive-path.t tests/storage/caf.t \
     tests/storage/cancel-tombstone.t tests/util/innbind.t tests/runtests \
@@ -406,6 +406,10 @@ tests_overview_ovdb_compress_t_LDADD = $(test_storage_libs)
 tests_overview_ovsqlite_t_SOURCES = tests/overview/ovsqlite-t.c
 tests_overview_ovsqlite_t_LIBTOOLFLAGS = --preserve-dup-deps
 tests_overview_ovsqlite_t_LDADD = $(test_storage_libs)
+
+tests_overview_tdx_group_t_SOURCES = tests/overview/tdx-group-t.c
+tests_overview_tdx_group_t_LIBTOOLFLAGS = --preserve-dup-deps
+tests_overview_tdx_group_t_LDADD = $(test_storage_libs)
 
 tests_overview_tradindexed_t_SOURCES = tests/overview/overview-t.c
 tests_overview_tradindexed_t_LIBTOOLFLAGS = --preserve-dup-deps
