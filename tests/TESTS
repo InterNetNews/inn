@@ -73,6 +73,7 @@ lib/newsuser
 lib/pread
 lib/pwrite
 lib/qio
+lib/readin
 lib/reallocarray
 lib/reservedfd
 lib/setenv
