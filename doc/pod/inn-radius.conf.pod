@@ -79,6 +79,20 @@ your RADIUS server has multiple IP addresses or if other odd things are going
 on, it may be perfectly normal for the response to come from a different IP
 address).
 
+=item I<require-message-authenticator>
+
+Can be set to C<true>, C<yes>, C<on>, C<false>, C<no> or C<off>.  The RADIUS
+authenticator always sends a Message-Authenticator attribute (RFC 3579) in
+its requests, and discards replies whose Message-Authenticator attribute
+does not match.  If this parameter is set to true, replies without
+a Message-Authenticator attribute are discarded too.  This protects
+against an attacker able to intercept and modify the traffic between
+the news server and the RADIUS server, who could otherwise turn a reject
+into an accept (CVE-2024-3596, also known as Blast-RADIUS).  It should
+be set to true if the RADIUS server always sends this attribute in its
+replies, as recent versions of FreeRADIUS do.  The default is false, so as
+to keep working with RADIUS servers which do not send it.
+
 =back
 
 =head1 EXAMPLE
