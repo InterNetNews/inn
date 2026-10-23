@@ -6,7 +6,6 @@
 
 #include <ctype.h>
 #include <errno.h>
-#include <fcntl.h>
 #include <netdb.h>
 #include <signal.h>
 
@@ -441,6 +440,11 @@ wait_reply(int sock, sending_t *sreq, rad_config_t *config)
                 warn("received badly-sized packet");
             continue;
         }
+        if (reply[1] != sreq->packet[1]) {
+            if (discard_reported(&discarded))
+                warn("received reply with unexpected identifier");
+            continue;
+        }
         if (!reply_authentic(config->secret, sreq->packet + 4, reply,
                              length)) {
             if (discard_reported(&discarded))
@@ -512,15 +516,14 @@ reply_socket(sending_t *requests, sending_t *request)
 static int
 rad_auth(rad_config_t *radconfig, char *uname, char *pass)
 {
-    int i;
     char hostname[SMBUF];
-    struct timeval seed;
     struct sockaddr_in sinl;
     int sock;
     struct hostent *hent;
     char *name;
     size_t namelen, passlen, hiddenlen;
     unsigned char hidden[RADIUS_MAX_PASSWORD];
+    unsigned char random_data[1 + AUTH_VECTOR_LEN];
     uint32_t nvalue;
     bool ok;
     int authtries = 3; /* number of times to try reaching the radius server */
@@ -600,16 +603,15 @@ rad_auth(rad_config_t *radconfig, char *uname, char *pass)
         else
             sreq->sinr.sin_port = htons(PW_AUTH_UDP_PORT);
 
-        /* fill in the header; the length is set once the packet is built */
+        /* Use a fresh identifier and Request Authenticator for each server. */
+        if (getentropy(random_data, sizeof(random_data)) < 0) {
+            syswarn("cannot obtain random data for RADIUS request");
+            free_requests(reqtop);
+            return (-2);
+        }
         sreq->packet[0] = PW_AUTHENTICATION_REQUEST;
-        sreq->packet[1] = 0;
-
-        /* seed the random number generator for the auth vector */
-        gettimeofday(&seed, 0);
-        srandom((unsigned) seed.tv_sec + seed.tv_usec);
-        /* build the visible part of the auth vector randomly */
-        for (i = 0; i < AUTH_VECTOR_LEN; i++)
-            sreq->packet[4 + i] = random() % 256;
+        sreq->packet[1] = random_data[0];
+        memcpy(sreq->packet + 4, random_data + 1, AUTH_VECTOR_LEN);
         sreq->length = RADIUS_HEADER_LEN;
 
         /* bracket the username in the configured prefix/suffix */
