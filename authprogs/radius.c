@@ -30,9 +30,19 @@
 
 #include "libinnauth.h"
 
-#define RADIUS_LOCAL_PORT NNTP_PORT
+#define RADIUS_LOCAL_PORT   NNTP_PORT
 
-#define AUTH_VECTOR_LEN   16
+#define AUTH_VECTOR_LEN     16
+
+/* Limits on the size of a RADIUS packet (RFC 2865, section 3). */
+#define RADIUS_HEADER_LEN   (4 + AUTH_VECTOR_LEN)
+#define RADIUS_MAX_PACKET   4096
+
+/* Number of seconds to wait for a reply to each request sent. */
+#define RADIUS_TIMEOUT      6
+
+/* Number of packets discarded during a wait that are reported one by one. */
+#define RADIUS_DISCARD_WARN 3U
 
 typedef struct _auth_req {
     unsigned char code;
@@ -214,6 +224,8 @@ read_config(char *authfile, rad_config_t *radconf)
 
 #define PW_AUTHENTICATION_REQUEST 1
 #define PW_AUTHENTICATION_ACK     2
+#define PW_AUTHENTICATION_REJECT  3
+#define PW_ACCESS_CHALLENGE       11
 
 #define PW_USER_NAME              1
 #define PW_PASSWORD               2
@@ -236,27 +248,191 @@ req_copyfrom(sending_t *to, auth_req *from)
     to->req = *from;
 }
 
-/*
-**  Hash a RADIUS value combined with its shared secret.  Password blocks put
-**  the secret first, while response authenticators put it last.
-*/
+/* Hash a password block with the shared secret as a prefix. */
 static void
 hash_with_secret(const char *secret, const void *data, size_t length,
-                 bool secret_first, unsigned char *digest)
+                 unsigned char *digest)
 {
     struct md5_context context;
-    size_t secret_length = strlen(secret);
 
     md5_init(&context);
-    if (secret_first) {
-        md5_update(&context, (const unsigned char *) secret, secret_length);
-        md5_update(&context, data, length);
-    } else {
-        md5_update(&context, data, length);
-        md5_update(&context, (const unsigned char *) secret, secret_length);
-    }
+    md5_update(&context, (const unsigned char *) secret, strlen(secret));
+    md5_update(&context, data, length);
     md5_final(&context);
     memcpy(digest, context.digest, MD5_DIGESTSIZE);
+}
+
+/*
+**  Check the Response Authenticator of a reply (RFC 2865, section 3), which
+**  is MD5(Code + Identifier + Length + Request Authenticator + Attributes +
+**  secret).  The reply must be at least the size of the header.  Returns true
+**  if the reply is authentic.
+*/
+static bool
+reply_authentic(const char *secret, const unsigned char *vector,
+                const unsigned char *reply, size_t len)
+{
+    struct md5_context context;
+
+    md5_init(&context);
+    md5_update(&context, reply, 4);
+    md5_update(&context, vector, AUTH_VECTOR_LEN);
+    md5_update(&context, reply + 4 + AUTH_VECTOR_LEN,
+               len - 4 - AUTH_VECTOR_LEN);
+    md5_update(&context, (const unsigned char *) secret, strlen(secret));
+    md5_final(&context);
+    return memcmp(context.digest, reply + 4, AUTH_VECTOR_LEN) == 0;
+}
+
+/*
+**  Check that the attributes of a reply, which must be at least the size of
+**  the header, are well-formed, that is they exactly fill the packet and each
+**  of them is at least as long as its type and length octets.
+*/
+static bool
+reply_attributes_valid(const unsigned char *reply, size_t len)
+{
+    size_t offset = RADIUS_HEADER_LEN;
+
+    while (offset < len) {
+        if (len - offset < 2 || reply[offset + 1] < 2
+            || reply[offset + 1] > len - offset)
+            return false;
+        offset += reply[offset + 1];
+    }
+    return true;
+}
+
+/*
+**  Count a packet discarded while waiting for a reply.  Returns true if it is
+**  to be reported: only the first RADIUS_DISCARD_WARN packets of a wait are,
+**  so that a flood of packets does not flood the logs.
+*/
+static bool
+discard_reported(unsigned int *discarded)
+{
+    (*discarded)++;
+    return *discarded <= RADIUS_DISCARD_WARN;
+}
+
+/*
+**  At the end of a wait, report how many discarded packets were not reported
+**  one by one.
+*/
+static void
+report_discarded(unsigned int discarded)
+{
+    if (discarded == RADIUS_DISCARD_WARN + 1)
+        warn("1 more packet discarded");
+    else if (discarded > RADIUS_DISCARD_WARN)
+        warn("%u more packets discarded", discarded - RADIUS_DISCARD_WARN);
+}
+
+/*
+**  Wait for a reply to the request sreq sent to the server described by
+**  config, during at most RADIUS_TIMEOUT seconds.  Packets that are not a
+**  valid reply to that request are discarded (RFC 2865, section 3) and do not
+**  stop the wait.  Returns the code of the reply, or -1 on timeout or error.
+*/
+static int
+wait_reply(int sock, sending_t *sreq, rad_config_t *config)
+{
+    unsigned char reply[RADIUS_MAX_PACKET];
+    struct sockaddr_in sinf;
+    socklen_t slen;
+    struct timeval now, end, tmout;
+    fd_set rdfds;
+    ssize_t got;
+    size_t length;
+    int status;
+    unsigned int discarded = 0;
+
+    gettimeofday(&end, NULL);
+    end.tv_sec += RADIUS_TIMEOUT;
+    while (1) {
+        gettimeofday(&now, NULL);
+        if (now.tv_sec > end.tv_sec
+            || (now.tv_sec == end.tv_sec && now.tv_usec >= end.tv_usec))
+            break;
+        tmout.tv_sec = end.tv_sec - now.tv_sec;
+        tmout.tv_usec = end.tv_usec - now.tv_usec;
+        if (tmout.tv_usec < 0) {
+            tmout.tv_sec--;
+            tmout.tv_usec += 1000000;
+        }
+        FD_ZERO(&rdfds);
+        FD_SET(sock, &rdfds);
+        status = select(sock + 1, &rdfds, NULL, NULL, &tmout);
+        if (status < 0) {
+            if (errno == EINTR)
+                continue;
+            syswarn("cannot select");
+            report_discarded(discarded);
+            return -1;
+        } else if (status == 0)
+            break;
+
+        slen = sizeof(sinf);
+        got = recvfrom(sock, reply, sizeof(reply), 0,
+                       (struct sockaddr *) &sinf, &slen);
+        if (got < 0) {
+            if (errno == EINTR)
+                continue;
+            syswarn("cannot recvfrom");
+            report_discarded(discarded);
+            return -1;
+        }
+        if (!config->ignore_source) {
+            if (sinf.sin_addr.s_addr != sreq->sinr.sin_addr.s_addr
+                || (sinf.sin_port != sreq->sinr.sin_port)) {
+                if (discard_reported(&discarded))
+                    warn("received unexpected UDP packet from %s:%d",
+                         inet_ntoa(sinf.sin_addr), ntohs(sinf.sin_port));
+                continue;
+            }
+        }
+
+        /* Octets received beyond the Length field are padding.  As the
+           packet fits in the buffer, the length is at most the maximum
+           length of a RADIUS packet. */
+        if (got < RADIUS_HEADER_LEN) {
+            if (discard_reported(&discarded))
+                warn("received short RADIUS header");
+            continue;
+        }
+        length = (reply[2] << 8) | reply[3];
+        if (length < RADIUS_HEADER_LEN || length > (size_t) got) {
+            if (discard_reported(&discarded))
+                warn("received badly-sized packet");
+            continue;
+        }
+        if (!reply_authentic(config->secret, sreq->req.vector, reply,
+                             length)) {
+            if (discard_reported(&discarded))
+                warn("checksum didn't match");
+            continue;
+        }
+        if (!reply_attributes_valid(reply, length)) {
+            if (discard_reported(&discarded))
+                warn("received packet with malformed attributes");
+            continue;
+        }
+        switch (reply[0]) {
+        case PW_AUTHENTICATION_ACK:
+        case PW_AUTHENTICATION_REJECT:
+        case PW_ACCESS_CHALLENGE:
+            report_discarded(discarded);
+            return reply[0];
+        default:
+            if (discard_reported(&discarded))
+                warn("received packet with unexpected code %d", reply[0]);
+            continue;
+        }
+    }
+    report_discarded(discarded);
+    warn("timeout talking to remote radius server %s:%d",
+         inet_ntoa(sreq->sinr.sin_addr), ntohs(sreq->sinr.sin_port));
+    return -1;
 }
 
 static int
@@ -264,8 +440,6 @@ rad_auth(rad_config_t *radconfig, char *uname, char *pass)
 {
     auth_req req;
     int i, j, jlen, passstart;
-    unsigned char request_vector[AUTH_VECTOR_LEN];
-    unsigned char response_vector[AUTH_VECTOR_LEN];
     char hostname[SMBUF];
     unsigned char digest[MD5_DIGESTSIZE];
     struct timeval seed;
@@ -273,16 +447,11 @@ rad_auth(rad_config_t *radconfig, char *uname, char *pass)
     int sock;
     struct hostent *hent;
     int passlen;
-    time_t now, end;
-    struct timeval tmout;
-    int got;
-    fd_set rdfds;
     uint32_t nvalue;
-    socklen_t slen;
     int authtries = 3; /* number of times to try reaching the radius server */
     rad_config_t *config;
     sending_t *reqtop, *sreq, *new;
-    int done;
+    int code;
 
     /* set up the linked list */
     config = radconfig;
@@ -351,8 +520,7 @@ rad_auth(rad_config_t *radconfig, char *uname, char *pass)
         /* build the visible part of the auth vector randomly */
         for (i = 0; i < AUTH_VECTOR_LEN; i++)
             req.vector[i] = random() % 256;
-        hash_with_secret(config->secret, req.vector, AUTH_VECTOR_LEN, true,
-                         digest);
+        hash_with_secret(config->secret, req.vector, AUTH_VECTOR_LEN, digest);
         /* fill in the auth_req data */
         req.code = PW_AUTHENTICATION_REQUEST;
         req.id = 0;
@@ -425,7 +593,7 @@ rad_auth(rad_config_t *radconfig, char *uname, char *pass)
             if (jlen == sizeof(HASH)) {
                 /* Recalculate the digest from the HASHed previous */
                 hash_with_secret(config->secret, &req.data[passstart + 2 + i],
-                                 sizeof(HASH), true, digest);
+                                 sizeof(HASH), digest);
             }
         }
         sreq->reqlen = req.length;
@@ -451,8 +619,8 @@ rad_auth(rad_config_t *radconfig, char *uname, char *pass)
         return (-1);
     }
 
-    for (done = 0; authtries > 0 && !done; authtries--) {
-        for (config = radconfig, sreq = reqtop; sreq != NULL && !done;
+    for (; authtries > 0; authtries--) {
+        for (config = radconfig, sreq = reqtop; sreq != NULL;
              config = config->next, sreq = sreq->next) {
             req_copyto(&req, sreq);
 
@@ -466,68 +634,17 @@ rad_auth(rad_config_t *radconfig, char *uname, char *pass)
                 return (-1);
             }
 
-            /* wait 5 seconds maximum for a radius reply. */
-            now = time(0);
-            end = now + 5;
-            tmout.tv_sec = 6;
-            tmout.tv_usec = 0;
-            FD_ZERO(&rdfds);
-            /* store the old vector to verify next checksum */
-            memcpy(request_vector, req.vector, sizeof(request_vector));
-            FD_SET(sock, &rdfds);
-            got = select(sock + 1, &rdfds, 0, 0, &tmout);
-            if (got < 0) {
-                syswarn("cannot not select");
-                break;
-            } else if (got == 0) {
-                /* timer ran out */
-                now = time(0);
-                tmout.tv_sec = end - now + 1;
-                tmout.tv_usec = 0;
-                warn("timeout talking to remote radius server %s:%d",
-                     inet_ntoa(sreq->sinr.sin_addr),
-                     ntohs(sreq->sinr.sin_port));
+            code = wait_reply(sock, sreq, config);
+            if (code < 0)
                 continue;
-            }
-            slen = sizeof(sinl);
-            if ((jlen =
-                     recvfrom(sock, (char *) &req, sizeof(req) - sizeof(int),
-                              0, (struct sockaddr *) &sinl, &slen))
-                < 0) {
-                syswarn("cannot recvfrom");
-                break;
-            }
-            if (!config->ignore_source) {
-                if (sinl.sin_addr.s_addr != sreq->sinr.sin_addr.s_addr
-                    || (sinl.sin_port != sreq->sinr.sin_port)) {
-                    warn("received unexpected UDP packet from %s:%d",
-                         inet_ntoa(sinl.sin_addr), ntohs(sinl.sin_port));
-                    continue;
-                }
-            }
-            sreq->reqlen = ntohs(req.length);
-            if (jlen < 4 + AUTH_VECTOR_LEN || jlen != sreq->reqlen) {
-                warn("received badly-sized packet");
-                continue;
-            }
-            /* verify the checksum */
-            memcpy(response_vector, req.vector, sizeof(response_vector));
-            memcpy(req.vector, request_vector, sizeof(req.vector));
-            hash_with_secret(config->secret, &req, sreq->reqlen, false,
-                             digest);
-            if (memcmp(digest, response_vector, sizeof(HASH)) != 0) {
-                warn("checksum didn't match");
-                continue;
-            }
+
             /* FINALLY!  Got back a known-good packet.  See if we're in. */
             close(sock);
-            done = 1;
-            req_copyfrom(sreq, &req);
-            return (req.code == PW_AUTHENTICATION_ACK) ? 0 : -1;
+            return (code == PW_AUTHENTICATION_ACK) ? 0 : -1;
         }
     }
-    if (authtries == 0)
-        warn("cannot talk to any remote radius servers");
+    close(sock);
+    warn("cannot talk to any remote radius servers");
     return (-2);
 }
 
