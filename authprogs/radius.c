@@ -34,24 +34,18 @@
 
 #define AUTH_VECTOR_LEN     16
 
-/* Limits on the size of a RADIUS packet (RFC 2865, section 3). */
+/* Limits on the size of a RADIUS packet (RFC 2865, section 3), of an
+   attribute (section 5) and of a password (section 5.2). */
 #define RADIUS_HEADER_LEN   (4 + AUTH_VECTOR_LEN)
 #define RADIUS_MAX_PACKET   4096
+#define RADIUS_MAX_ATTR     255
+#define RADIUS_MAX_PASSWORD 128
 
 /* Number of seconds to wait for a reply to each request sent. */
 #define RADIUS_TIMEOUT      6
 
 /* Number of packets discarded during a wait that are reported one by one. */
 #define RADIUS_DISCARD_WARN 3U
-
-typedef struct _auth_req {
-    unsigned char code;
-    unsigned char id;
-    unsigned short length;
-    unsigned char vector[AUTH_VECTOR_LEN];
-    unsigned char data[NNTP_MAXLEN_COMMAND * 2];
-    int datalen;
-} auth_req;
 
 typedef struct _rad_config_t {
     char *secret; /* pseudo encryption thingy secret that radius uses */
@@ -67,12 +61,28 @@ typedef struct _rad_config_t {
     struct _rad_config_t *next; /* point to any additional servers */
 } rad_config_t;
 
+/* A request, with its Request Authenticator at offset 4 of the packet. */
 typedef struct _sending_t {
-    auth_req req;
-    int reqlen;
-    struct sockaddr_in sinr;
+    unsigned char packet[RADIUS_MAX_PACKET];
+    size_t length;
+    struct sockaddr_in sinl, sinr;
+    int sock; /* owned by the first request using this local address */
     struct _sending_t *next;
 } sending_t;
+
+static void
+free_requests(sending_t *request)
+{
+    sending_t *next;
+
+    while (request != NULL) {
+        next = request->next;
+        if (request->sock >= 0)
+            close(request->sock);
+        free(request);
+        request = next;
+    }
+}
 
 #define RADlbrace  1
 #define RADrbrace  2
@@ -236,18 +246,6 @@ read_config(char *authfile, rad_config_t *radconf)
 #define RAD_NAS_IP_ADDRESS        4 /* IP address */
 #define RAD_NAS_PORT              5 /* Integer */
 
-static void
-req_copyto(auth_req *to, sending_t *from)
-{
-    *to = from->req;
-}
-
-static void
-req_copyfrom(sending_t *to, auth_req *from)
-{
-    to->req = *from;
-}
-
 /* Hash a password block with the shared secret as a prefix. */
 static void
 hash_with_secret(const char *secret, const void *data, size_t length,
@@ -260,6 +258,43 @@ hash_with_secret(const char *secret, const void *data, size_t length,
     md5_update(&context, data, length);
     md5_final(&context);
     memcpy(digest, context.digest, MD5_DIGESTSIZE);
+}
+
+/*
+**  Hide the value of the User-Password attribute, whose length is a multiple
+**  of 16 octets, in place (RFC 2865, section 5.2).
+*/
+static void
+hide_password(unsigned char *value, size_t len, const char *secret,
+              const unsigned char *vector)
+{
+    unsigned char digest[MD5_DIGESTSIZE];
+    size_t i, j;
+
+    hash_with_secret(secret, vector, AUTH_VECTOR_LEN, digest);
+    for (i = 0; i < len; i += MD5_DIGESTSIZE) {
+        for (j = 0; j < MD5_DIGESTSIZE; j++)
+            value[i + j] ^= digest[j];
+        hash_with_secret(secret, value + i, MD5_DIGESTSIZE, digest);
+    }
+}
+
+/*
+**  Append an attribute to a request.  Returns false if the value does not fit
+**  in an attribute or in the packet.
+*/
+static bool
+add_attribute(sending_t *sreq, unsigned char type, const void *value,
+              size_t len)
+{
+    if (len > RADIUS_MAX_ATTR - 2
+        || len + 2 > sizeof(sreq->packet) - sreq->length)
+        return false;
+    sreq->packet[sreq->length] = type;
+    sreq->packet[sreq->length + 1] = (unsigned char) (len + 2);
+    memcpy(sreq->packet + sreq->length + 2, value, len);
+    sreq->length += len + 2;
+    return true;
 }
 
 /*
@@ -406,7 +441,7 @@ wait_reply(int sock, sending_t *sreq, rad_config_t *config)
                 warn("received badly-sized packet");
             continue;
         }
-        if (!reply_authentic(config->secret, sreq->req.vector, reply,
+        if (!reply_authentic(config->secret, sreq->packet + 4, reply,
                              length)) {
             if (discard_reported(&discarded))
                 warn("checksum didn't match");
@@ -435,23 +470,64 @@ wait_reply(int sock, sending_t *sreq, rad_config_t *config)
     return -1;
 }
 
+/*
+**  Open a socket on the first attempt to use a local address.  Share it
+**  with other requests from that address and keep it for retransmissions
+**  so that the source port stays the same.
+*/
+static int
+reply_socket(sending_t *requests, sending_t *request)
+{
+    sending_t *r;
+    int sock;
+
+    if (request->sock >= 0)
+        return request->sock;
+    for (r = requests; r != request; r = r->next)
+        if (r->sock >= 0
+            && r->sinl.sin_addr.s_addr == request->sinl.sin_addr.s_addr)
+            return r->sock;
+
+    sock = socket(AF_INET, SOCK_DGRAM, 0);
+    if (sock < 0) {
+        syswarn("cannot build reply socket");
+        return -1;
+    }
+    if (sock >= FD_SETSIZE) {
+        warn("RADIUS socket descriptor too large for select");
+        close(sock);
+        return -1;
+    }
+    if (bind(sock, (struct sockaddr *) &request->sinl, sizeof(request->sinl))
+        < 0) {
+        syswarn("cannot bind reply socket to %s",
+                inet_ntoa(request->sinl.sin_addr));
+        close(sock);
+        return -1;
+    }
+    request->sock = sock;
+    return sock;
+}
+
 static int
 rad_auth(rad_config_t *radconfig, char *uname, char *pass)
 {
-    auth_req req;
-    int i, j, jlen, passstart;
+    int i;
     char hostname[SMBUF];
-    unsigned char digest[MD5_DIGESTSIZE];
     struct timeval seed;
     struct sockaddr_in sinl;
     int sock;
     struct hostent *hent;
-    int passlen;
+    char *name;
+    size_t namelen, passlen, hiddenlen;
+    unsigned char hidden[RADIUS_MAX_PASSWORD];
     uint32_t nvalue;
+    bool ok;
     int authtries = 3; /* number of times to try reaching the radius server */
     rad_config_t *config;
     sending_t *reqtop, *sreq, *new;
     int code;
+    int usable = 0; /* number of servers with a request */
 
     /* set up the linked list */
     config = radconfig;
@@ -465,9 +541,17 @@ rad_auth(rad_config_t *radconfig, char *uname, char *pass)
         reqtop = NULL;
     }
 
+    /* The User-Password attribute holds at most 128 octets. */
+    passlen = strlen(pass);
+    if (passlen > RADIUS_MAX_PASSWORD) {
+        warn("password too long (%lu octets, the maximum is %d)",
+             (unsigned long) passlen, RADIUS_MAX_PASSWORD);
+        return (-2);
+    }
+
     while (config != NULL) {
-        new = xmalloc(sizeof(sending_t));
-        new->next = NULL;
+        new = xcalloc(1, sizeof(sending_t));
+        new->sock = -1;
 
         if (sreq == NULL) {
             reqtop = new;
@@ -476,7 +560,6 @@ rad_auth(rad_config_t *radconfig, char *uname, char *pass)
             sreq->next = new;
             sreq = sreq->next;
         }
-        req_copyto(&req, sreq);
 
         /* first, build the sockaddrs */
         memset(&sinl, '\0', sizeof(sinl));
@@ -486,6 +569,7 @@ rad_auth(rad_config_t *radconfig, char *uname, char *pass)
         if (config->lochost == NULL) {
             if (gethostname(hostname, sizeof(hostname)) != 0) {
                 syswarn("cannot get local hostname");
+                free_requests(reqtop);
                 return (-2);
             }
             config->lochost = xstrdup(hostname);
@@ -494,6 +578,7 @@ rad_auth(rad_config_t *radconfig, char *uname, char *pass)
             if (inet_aton(config->lochost, &sinl.sin_addr) != 1) {
                 if ((hent = gethostbyname(config->lochost)) == NULL) {
                     warn("cannot gethostbyname lochost %s", config->lochost);
+                    free_requests(reqtop);
                     return (-2);
                 }
                 memcpy(&sinl.sin_addr.s_addr, hent->h_addr,
@@ -503,6 +588,7 @@ rad_auth(rad_config_t *radconfig, char *uname, char *pass)
         if (inet_aton(config->radhost, &sreq->sinr.sin_addr) != 1) {
             if ((hent = gethostbyname(config->radhost)) == NULL) {
                 warn("cannot gethostbyname radhost %s", config->radhost);
+                free_requests(reqtop);
                 return (-2);
             }
             memcpy(&sreq->sinr.sin_addr.s_addr, hent->h_addr_list[0],
@@ -514,123 +600,105 @@ rad_auth(rad_config_t *radconfig, char *uname, char *pass)
         else
             sreq->sinr.sin_port = htons(PW_AUTH_UDP_PORT);
 
+        /* fill in the header; the length is set once the packet is built */
+        sreq->packet[0] = PW_AUTHENTICATION_REQUEST;
+        sreq->packet[1] = 0;
+
         /* seed the random number generator for the auth vector */
         gettimeofday(&seed, 0);
         srandom((unsigned) seed.tv_sec + seed.tv_usec);
         /* build the visible part of the auth vector randomly */
         for (i = 0; i < AUTH_VECTOR_LEN; i++)
-            req.vector[i] = random() % 256;
-        hash_with_secret(config->secret, req.vector, AUTH_VECTOR_LEN, digest);
-        /* fill in the auth_req data */
-        req.code = PW_AUTHENTICATION_REQUEST;
-        req.id = 0;
+            sreq->packet[4 + i] = random() % 256;
+        sreq->length = RADIUS_HEADER_LEN;
 
         /* bracket the username in the configured prefix/suffix */
-        req.data[0] = PW_USER_NAME;
-        req.data[1] = 2;
-        req.data[2] = '\0';
-        if (config->prefix) {
-            req.data[1] += strlen(config->prefix);
-            strlcat((char *) &req.data[2], config->prefix,
-                    sizeof(req.data) - 2);
+        name = concat(config->prefix != NULL ? config->prefix : "", uname,
+                      (!strchr(uname, '@') && config->suffix != NULL)
+                          ? config->suffix
+                          : "",
+                      (char *) 0);
+        namelen = strlen(name);
+        ok = add_attribute(sreq, PW_USER_NAME, name, namelen);
+        free(name);
+        if (!ok) {
+            warn("username too long for server %s (%lu octets with prefix and "
+                 "suffix, the maximum is %d), skipping it",
+                 config->radhost, (unsigned long) namelen,
+                 RADIUS_MAX_ATTR - 2);
+            sreq->length = 0;
+            config = config->next;
+            continue;
         }
-        req.data[1] += strlen(uname);
-        strlcat((char *) &req.data[2], uname, sizeof(req.data) - 2);
-        if (!strchr(uname, '@') && config->suffix) {
-            req.data[1] += strlen(config->suffix);
-            strlcat((char *) &req.data[2], config->suffix,
-                    sizeof(req.data) - 2);
-        }
-        req.datalen = req.data[1];
 
-        /* set the password */
-        passstart = req.datalen;
-        req.data[req.datalen] = PW_PASSWORD;
-        /* Null pad the password */
-        passlen = (strlen(pass) + 15) / 16;
-        passlen *= 16;
-        req.data[req.datalen + 1] = passlen + 2;
-        strlcpy((char *) &req.data[req.datalen + 2], pass,
-                sizeof(req.data) - req.datalen - 2);
-        passlen -= strlen(pass);
-        while (passlen--)
-            req.data[req.datalen + passlen + 2 + strlen(pass)] = '\0';
-        req.datalen += req.data[req.datalen + 1];
+        /* set the password, null padded to a multiple of 16 octets, and
+           "encrypt" it */
+        hiddenlen = (passlen + 15) / 16 * 16;
+        if (hiddenlen == 0)
+            hiddenlen = 16;
+        memset(hidden, '\0', sizeof(hidden));
+        memcpy(hidden, pass, passlen);
+        hide_password(hidden, hiddenlen, config->secret, sreq->packet + 4);
+        ok = add_attribute(sreq, PW_PASSWORD, hidden, hiddenlen);
 
         /* Add NAS_PORT and NAS_IP_ADDRESS into request */
         if ((nvalue = config->locport) == 0)
             nvalue = RADIUS_LOCAL_PORT;
-        req.data[req.datalen++] = RAD_NAS_PORT;
-        req.data[req.datalen++] = sizeof(nvalue) + 2;
         nvalue = htonl(nvalue);
-        memcpy(req.data + req.datalen, &nvalue, sizeof(nvalue));
-        req.datalen += sizeof(nvalue);
-        req.data[req.datalen++] = RAD_NAS_IP_ADDRESS;
-        req.data[req.datalen++] = sizeof(struct in_addr) + 2;
-        memcpy(req.data + req.datalen, &sinl.sin_addr.s_addr,
-               sizeof(struct in_addr));
-        req.datalen += sizeof(struct in_addr);
+        ok = ok && add_attribute(sreq, RAD_NAS_PORT, &nvalue, sizeof(nvalue));
+        ok = ok
+             && add_attribute(sreq, RAD_NAS_IP_ADDRESS, &sinl.sin_addr.s_addr,
+                              sizeof(struct in_addr));
 
         /* we're only doing authentication */
-        req.data[req.datalen] = PW_SERVICE_TYPE;
-        req.data[req.datalen + 1] = 6;
-        req.data[req.datalen + 2] = (PW_SERVICE_AUTH_ONLY >> 24) & 0x000000ff;
-        req.data[req.datalen + 3] = (PW_SERVICE_AUTH_ONLY >> 16) & 0x000000ff;
-        req.data[req.datalen + 4] = (PW_SERVICE_AUTH_ONLY >> 8) & 0x000000ff;
-        req.data[req.datalen + 5] = PW_SERVICE_AUTH_ONLY & 0x000000ff;
-        req.datalen += req.data[req.datalen + 1];
+        nvalue = htonl(PW_SERVICE_AUTH_ONLY);
+        ok = ok
+             && add_attribute(sreq, PW_SERVICE_TYPE, &nvalue, sizeof(nvalue));
+        if (!ok) {
+            warn("cannot build RADIUS request for server %s, skipping it",
+                 config->radhost);
+            sreq->length = 0;
+            config = config->next;
+            continue;
+        }
 
         /* filled in the data, now we know what the actual length is. */
-        req.length = 4 + AUTH_VECTOR_LEN + req.datalen;
+        sreq->packet[2] = (sreq->length >> 8) & 0xff;
+        sreq->packet[3] = sreq->length & 0xff;
 
-        /* "encrypt" the password */
-        for (i = 0; i < req.data[passstart + 1] - 2; i += sizeof(HASH)) {
-            jlen = sizeof(HASH);
-            if (req.data[passstart + 1] - (unsigned) i - 2 < sizeof(HASH))
-                jlen = req.data[passstart + 1] - i - 2;
-            for (j = 0; j < jlen; j++)
-                req.data[passstart + 2 + i + j] ^= digest[j];
-            if (jlen == sizeof(HASH)) {
-                /* Recalculate the digest from the HASHed previous */
-                hash_with_secret(config->secret, &req.data[passstart + 2 + i],
-                                 sizeof(HASH), digest);
-            }
-        }
-        sreq->reqlen = req.length;
-        req.length = htons(req.length);
-
-        req_copyfrom(sreq, &req);
+        sreq->sinl = sinl;
+        usable++;
 
         /* Go to the next record in the list */
         config = config->next;
     }
-
-    /* YAYY! The auth_req is ready to go! Build the reply socket and send out
-     * the message. */
-
-    /* now, build the sockets */
-    if ((sock = socket(AF_INET, SOCK_DGRAM, 0)) < 0) {
-        syswarn("cannot build reply socket");
-        return (-1);
-    }
-    if (bind(sock, (struct sockaddr *) &sinl, sizeof(sinl)) < 0) {
-        syswarn("cannot bind reply socket");
-        close(sock);
-        return (-1);
+    memset(hidden, '\0', sizeof(hidden));
+    if (usable == 0) {
+        warn("cannot build a request for any RADIUS server");
+        free_requests(reqtop);
+        return (-2);
     }
 
     for (; authtries > 0; authtries--) {
         for (config = radconfig, sreq = reqtop; sreq != NULL;
              config = config->next, sreq = sreq->next) {
-            req_copyto(&req, sreq);
+            /* skip the servers whose request could not be built */
+            if (sreq->length == 0)
+                continue;
+
+            sock = reply_socket(reqtop, sreq);
+            if (sock < 0) {
+                sreq->length = 0;
+                continue;
+            }
 
             /* send out the packet and wait for reply. */
-            if (sendto(sock, (char *) &req, sreq->reqlen, 0,
+            if (sendto(sock, sreq->packet, sreq->length, 0,
                        (struct sockaddr *) &sreq->sinr,
                        sizeof(struct sockaddr_in))
                 < 0) {
                 syswarn("cannot send auth_reg");
-                close(sock);
+                free_requests(reqtop);
                 return (-1);
             }
 
@@ -639,11 +707,11 @@ rad_auth(rad_config_t *radconfig, char *uname, char *pass)
                 continue;
 
             /* FINALLY!  Got back a known-good packet.  See if we're in. */
-            close(sock);
+            free_requests(reqtop);
             return (code == PW_AUTHENTICATION_ACK) ? 0 : -1;
         }
     }
-    close(sock);
+    free_requests(reqtop);
     warn("cannot talk to any remote radius servers");
     return (-2);
 }
