@@ -56,6 +56,7 @@ typedef struct _rad_config_t {
 
     char *prefix, *suffix; /* futz with the username, if necessary */
     int ignore_source;
+    int require_ma; /* require a Message-Authenticator in replies */
 
     struct _rad_config_t *next; /* point to any additional servers */
 } rad_config_t;
@@ -94,20 +95,22 @@ free_requests(sending_t *request)
 #define RADprefix  16
 #define RADsuffix  17
 #define RADsource  18
+#define RADreqma   19
 
 static CONFTOKEN radtoks[] = {
-    {RADlbrace,  (char *) "{"             },
-    {RADrbrace,  (char *) "}"             },
-    {RADserver,  (char *) "server"        },
-    {RADhost,    (char *) "radhost:"      },
-    {RADsecret,  (char *) "secret:"       },
-    {RADport,    (char *) "radport:"      },
-    {RADlochost, (char *) "lochost:"      },
-    {RADlocport, (char *) "locport:"      },
-    {RADprefix,  (char *) "prefix:"       },
-    {RADsuffix,  (char *) "suffix:"       },
-    {RADsource,  (char *) "ignore-source:"},
-    {0,          NULL                     }
+    {RADlbrace,  (char *) "{"                             },
+    {RADrbrace,  (char *) "}"                             },
+    {RADserver,  (char *) "server"                        },
+    {RADhost,    (char *) "radhost:"                      },
+    {RADsecret,  (char *) "secret:"                       },
+    {RADport,    (char *) "radport:"                      },
+    {RADlochost, (char *) "lochost:"                      },
+    {RADlocport, (char *) "locport:"                      },
+    {RADprefix,  (char *) "prefix:"                       },
+    {RADsuffix,  (char *) "suffix:"                       },
+    {RADsource,  (char *) "ignore-source:"                },
+    {RADreqma,   (char *) "require-message-authenticator:"},
+    {0,          NULL                                     }
 };
 
 static rad_config_t *
@@ -119,6 +122,21 @@ get_radconf(void)
     new->next = NULL;
 
     return new;
+}
+
+/*
+**  Parse the boolean value of a keyword in the configuration file.
+*/
+static int
+parse_boolean(const char *value, const char *keyword, int lineno)
+{
+    if (strcasecmp(value, "true") == 0 || strcasecmp(value, "yes") == 0
+        || strcasecmp(value, "on") == 0)
+        return 1;
+    else if (strcasecmp(value, "false") == 0 || strcasecmp(value, "no") == 0
+             || strcasecmp(value, "off") == 0)
+        return 0;
+    die("expected true or false after %s on line %d", keyword, lineno);
 }
 
 static int
@@ -199,18 +217,12 @@ read_config(char *authfile, rad_config_t *radconf)
                     radconfig->suffix = xstrdup(iter);
                     break;
                 case RADsource:
-                    if (strcasecmp(iter, "true") == 0
-                        || strcasecmp(iter, "yes") == 0
-                        || strcasecmp(iter, "on") == 0)
-                        radconfig->ignore_source = 1;
-                    else if (strcasecmp(iter, "false") == 0
-                             || strcasecmp(iter, "no") == 0
-                             || strcasecmp(iter, "off") == 0)
-                        radconfig->ignore_source = 0;
-                    else
-                        die("expected true or false after ignore-source on "
-                            "line %d",
-                            file->lineno);
+                    radconfig->ignore_source =
+                        parse_boolean(iter, "ignore-source", file->lineno);
+                    break;
+                case RADreqma:
+                    radconfig->require_ma = parse_boolean(
+                        iter, "require-message-authenticator", file->lineno);
                     break;
                 default:
                     die("unknown keyword on line %d", file->lineno);
@@ -245,6 +257,8 @@ read_config(char *authfile, rad_config_t *radconf)
 #define RAD_NAS_IP_ADDRESS        4 /* IP address */
 #define RAD_NAS_PORT              5 /* Integer */
 
+#define PW_MESSAGE_AUTHENTICATOR  80 /* RFC 3579, section 3.2 */
+
 /* Hash a password block with the shared secret as a prefix. */
 static void
 hash_with_secret(const char *secret, const void *data, size_t length,
@@ -257,6 +271,46 @@ hash_with_secret(const char *secret, const void *data, size_t length,
     md5_update(&context, data, length);
     md5_final(&context);
     memcpy(digest, context.digest, MD5_DIGESTSIZE);
+}
+
+/*
+**  Compute HMAC-MD5 (RFC 2104) of data with the shared secret as the key, as
+**  used for the Message-Authenticator attribute.
+*/
+static void
+hmac_md5(const char *secret, const unsigned char *data, size_t len,
+         unsigned char *digest)
+{
+    struct md5_context context;
+    unsigned char key[MD5_CHUNKSIZE];
+    unsigned char pad[MD5_CHUNKSIZE];
+    size_t keylen, i;
+
+    memset(key, '\0', sizeof(key));
+    keylen = strlen(secret);
+    if (keylen > sizeof(key))
+        md5_hash((const unsigned char *) secret, keylen, key);
+    else
+        memcpy(key, secret, keylen);
+
+    for (i = 0; i < sizeof(pad); i++)
+        pad[i] = key[i] ^ 0x36;
+    md5_init(&context);
+    md5_update(&context, pad, sizeof(pad));
+    md5_update(&context, data, len);
+    md5_final(&context);
+    memcpy(digest, context.digest, MD5_DIGESTSIZE);
+
+    for (i = 0; i < sizeof(pad); i++)
+        pad[i] = key[i] ^ 0x5c;
+    md5_init(&context);
+    md5_update(&context, pad, sizeof(pad));
+    md5_update(&context, digest, MD5_DIGESTSIZE);
+    md5_final(&context);
+    memcpy(digest, context.digest, MD5_DIGESTSIZE);
+
+    memset(key, '\0', sizeof(key));
+    memset(pad, '\0', sizeof(pad));
 }
 
 /*
@@ -321,20 +375,51 @@ reply_authentic(const char *secret, const unsigned char *vector,
 /*
 **  Check that the attributes of a reply, which must be at least the size of
 **  the header, are well-formed, that is they exactly fill the packet and each
-**  of them is at least as long as its type and length octets.
+**  of them is at least as long as its type and length octets, and that there
+**  is at most one Message-Authenticator attribute, of the right length (RFC
+**  3579, section 3.2).  Sets ma to the offset of the value of that attribute,
+**  or to 0 if there is none.
 */
 static bool
-reply_attributes_valid(const unsigned char *reply, size_t len)
+reply_attributes_valid(const unsigned char *reply, size_t len, size_t *ma)
 {
     size_t offset = RADIUS_HEADER_LEN;
 
+    *ma = 0;
     while (offset < len) {
         if (len - offset < 2 || reply[offset + 1] < 2
             || reply[offset + 1] > len - offset)
             return false;
+        if (reply[offset] == PW_MESSAGE_AUTHENTICATOR) {
+            if (*ma != 0 || reply[offset + 1] != 2 + MD5_DIGESTSIZE)
+                return false;
+            *ma = offset + 2;
+        }
         offset += reply[offset + 1];
     }
     return true;
+}
+
+/*
+**  Check the Message-Authenticator of a reply, whose value is at offset ma.
+**  It is HMAC-MD5 of the reply with the Request Authenticator in place of the
+**  Response Authenticator, and the value of the Message-Authenticator set to
+**  zero (RFC 3579, section 3.2).  The reply is modified in that way, so its
+**  Response Authenticator must have been checked before.  Returns true if the
+**  value is right.
+*/
+static bool
+reply_ma_valid(const char *secret, const unsigned char *vector,
+               unsigned char *reply, size_t len, size_t ma)
+{
+    unsigned char value[MD5_DIGESTSIZE];
+    unsigned char digest[MD5_DIGESTSIZE];
+
+    memcpy(value, reply + ma, MD5_DIGESTSIZE);
+    memset(reply + ma, '\0', MD5_DIGESTSIZE);
+    memcpy(reply + 4, vector, AUTH_VECTOR_LEN);
+    hmac_md5(secret, reply, len, digest);
+    return memcmp(digest, value, MD5_DIGESTSIZE) == 0;
 }
 
 /*
@@ -377,7 +462,7 @@ wait_reply(int sock, sending_t *sreq, rad_config_t *config)
     struct timeval now, end, tmout;
     fd_set rdfds;
     ssize_t got;
-    size_t length;
+    size_t length, ma;
     int status;
     unsigned int discarded = 0;
 
@@ -451,9 +536,21 @@ wait_reply(int sock, sending_t *sreq, rad_config_t *config)
                 warn("checksum didn't match");
             continue;
         }
-        if (!reply_attributes_valid(reply, length)) {
+        if (!reply_attributes_valid(reply, length, &ma)) {
             if (discard_reported(&discarded))
                 warn("received packet with malformed attributes");
+            continue;
+        }
+        if (ma == 0 && config->require_ma) {
+            if (discard_reported(&discarded))
+                warn("received packet without Message-Authenticator");
+            continue;
+        }
+        if (ma != 0
+            && !reply_ma_valid(config->secret, sreq->packet + 4, reply, length,
+                               ma)) {
+            if (discard_reported(&discarded))
+                warn("Message-Authenticator didn't match");
             continue;
         }
         switch (reply[0]) {
@@ -521,9 +618,10 @@ rad_auth(rad_config_t *radconfig, char *uname, char *pass)
     int sock;
     struct hostent *hent;
     char *name;
-    size_t namelen, passlen, hiddenlen;
+    size_t namelen, passlen, hiddenlen, ma;
     unsigned char hidden[RADIUS_MAX_PASSWORD];
     unsigned char random_data[1 + AUTH_VECTOR_LEN];
+    unsigned char digest[MD5_DIGESTSIZE];
     uint32_t nvalue;
     bool ok;
     int authtries = 3; /* number of times to try reaching the radius server */
@@ -614,6 +712,13 @@ rad_auth(rad_config_t *radconfig, char *uname, char *pass)
         memcpy(sreq->packet + 4, random_data + 1, AUTH_VECTOR_LEN);
         sreq->length = RADIUS_HEADER_LEN;
 
+        /* reserve room for the Message-Authenticator, sent first as advised
+           against forged replies (CVE-2024-3596) and set once the packet is
+           built */
+        memset(digest, '\0', sizeof(digest));
+        ma = sreq->length + 2;
+        add_attribute(sreq, PW_MESSAGE_AUTHENTICATOR, digest, sizeof(digest));
+
         /* bracket the username in the configured prefix/suffix */
         name = concat(config->prefix != NULL ? config->prefix : "", uname,
                       (!strchr(uname, '@') && config->suffix != NULL)
@@ -667,6 +772,10 @@ rad_auth(rad_config_t *radconfig, char *uname, char *pass)
         /* filled in the data, now we know what the actual length is. */
         sreq->packet[2] = (sreq->length >> 8) & 0xff;
         sreq->packet[3] = sreq->length & 0xff;
+
+        /* sign the request (RFC 3579, section 3.2) */
+        hmac_md5(config->secret, sreq->packet, sreq->length, digest);
+        memcpy(sreq->packet + ma, digest, sizeof(digest));
 
         sreq->sinl = sinl;
         usable++;
