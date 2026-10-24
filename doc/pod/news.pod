@@ -430,6 +430,16 @@ and domain statistics the articles read on other connections of the same
 client, and a connection logging several C<bad_auth> records now counts
 as one denied connection.
 
+=item *
+
+When B<innd> could not store an article received with TAKETHIS, or could not
+write its Message-ID to the history database, it answered with a 439 response
+code, so the peer did not offer the article again.  It now sends a 400
+response code and closes the connection, as S<RFC 4644> requires, so that the
+peer offers the article again later.  When only the history write failed, the
+article is already stored, so a second copy is stored when the peer offers it
+again, as was already the case for IHAVE.
+
 =back
 
 =head1 Changes in 2.7.5 (not yet released)

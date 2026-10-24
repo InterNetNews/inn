@@ -260,6 +260,14 @@ NCpostit(CHANNEL *cp)
         /* The answer to TAKETHIS is a response code followed by a message-ID.
          */
         if (cp->Sendid.size > 3) {
+            /* The article could not be stored or written to history, so
+             * it is wanted later.  As when paused, send 400 and close the
+             * connection; the peer will offer it again. */
+            if (atoi(cp->Error) == NNTP_FAIL_TERMINATING) {
+                cp->Reported++;
+                NCwriteshutdown(cp, cp->Error + 4);
+                return;
+            }
             snprintf(buff, sizeof(buff), "%d", NNTP_FAIL_TAKETHIS_REJECT);
             cp->Sendid.data[0] = buff[0];
             cp->Sendid.data[1] = buff[1];
