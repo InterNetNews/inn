@@ -279,6 +279,16 @@ Previously it could warn repeatedly about the same entry.
 
 =item *
 
+When B<innd> could not store an article received with TAKETHIS, or could not
+write its Message-ID to the history database, it answered with a 439 response
+code, so the peer did not offer the article again.  It now sends a 400
+response code and closes the connection, as S<RFC 4644> requires, so that the
+peer offers the article again later.  When only the history write failed, the
+article is already stored, so a second copy is stored when the peer offers it
+again, as was already the case for IHAVE.
+
+=item *
+
 Two new options have been added to B<ovsqlite-util>.  The B<-s> option reports
 SQLite storage utilization, database and journal file sizes, and counts of
 active and deleted newsgroups, their articles, and orphaned article records.
