@@ -1459,6 +1459,8 @@ tdx_index_audit(bool fix)
     /* Make sure the size looks sensible. */
     if (fstat(index->fd, &st) < 0) {
         syswarn("tradindexed: cannot fstat %s", index->path);
+        index_lock(index->fd, INN_LOCK_UNLOCK);
+        tdx_index_close(index);
         return;
     }
     count = index_entry_count(st.st_size);
@@ -1470,7 +1472,11 @@ tdx_index_audit(bool fix)
             if (ftruncate(index->fd, expected) < 0)
                 syswarn("tradindexed: cannot truncate %s", index->path);
     }
-    index_maybe_remap(index, count);
+    if (!index_maybe_remap(index, count)) {
+        index_lock(index->fd, INN_LOCK_UNLOCK);
+        tdx_index_close(index);
+        return;
+    }
 
     /* Okay everything is now mapped and happy.  Validate the header. */
     index_audit_header(index, fix);
@@ -1482,6 +1488,7 @@ tdx_index_audit(bool fix)
     hashmap = hashmap_load();
     if (hashmap == NULL) {
         warn("tradindexed: cannot hash active file");
+        tdx_index_close(index);
         return;
     }
     data.index = index;
@@ -1494,4 +1501,5 @@ tdx_index_audit(bool fix)
         index_audit_group(index, entry, hashmap, fix);
     }
     hash_free(hashmap);
+    tdx_index_close(index);
 }
