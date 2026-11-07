@@ -843,6 +843,14 @@ AS_IF([test x"$inn_enable_hardening_flags" = xyes],
      INN_PROG_LD_FLAG([-Wl,-z,now],
         [LDFLAGS="${LDFLAGS} -Wl,-z,now"], [])])
 
+dnl The linker shipped with Xcode 15 and later warns about libraries given
+dnl several times on the command line.  This is done on purpose: some INN
+dnl libraries are listed twice in Makefiles to cope with static linking, and
+dnl libtool repeats the dependencies of each library it links with.  Silence
+dnl these warnings when the linker supports it.
+INN_PROG_LD_FLAG([-Wl,-no_warn_duplicate_libraries],
+    [LDFLAGS="${LDFLAGS} -Wl,-no_warn_duplicate_libraries"], [])
+
 dnl Some profiling startup objects, such as FreeBSD's gcrt1.o, cannot
 dnl be linked into a PIE. Keep PIE wherever the normal profiled link works.
 PROF_LDFLAGS=
