@@ -960,6 +960,7 @@ tests/data/etc/inn-bfx.conf           Basic inn.conf for testing buffindexed
 tests/data/etc/inn-tdx.conf           Basic inn.conf for testing tradindexed
 tests/data/etc/inn.conf               Basic inn.conf file for testing
 tests/data/etc/nnrpd.track            Reader tracking configuration for testing
+tests/data/etc/ovdb.conf              ovdb configuration for testing
 tests/data/etc/passwd                 DES password data for ckpasswd tests
 tests/data/etc/passwd-bcrypt          bcrypt password data for ckpasswd tests
 tests/data/etc/reader-auth.pl         Embedded Perl hook for reader login tests
