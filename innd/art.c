@@ -1500,7 +1500,7 @@ ARTpoisongroup(char *name)
 **  Return false if a new article number could not be assigned (i.e. when
 **  it exceeds the maximum article number allowed in NNTP), and true otherwise.
 */
-static bool
+bool
 ARTassignnumbers(ARTDATA *data)
 {
     char *p;

@@ -248,6 +248,7 @@
 /tests/innd/program-feed.t
 /tests/innd/takethis-fail.t
 /tests/innd/xbatch.t
+/tests/innd/xref-realloc.t
 /tests/innfeed/article.t
 /tests/innfeed/buffer-limits.t
 /tests/innfeed/buffer.t

@@ -24,6 +24,7 @@ innd/peer-limit
 innd/program-feed
 innd/takethis-fail
 innd/xbatch
+innd/xref-realloc
 innfeed/article
 innfeed/buffer
 innfeed/buffer-limits

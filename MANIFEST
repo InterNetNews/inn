@@ -1005,6 +1005,7 @@ tests/innd/program-feed-t.c           Tests for program feed commands in innd
 tests/innd/takethis-fail-t.c          Tests for innd storage and history failures
 tests/innd/xbatch-io.h                File operation overrides for the XBATCH test
 tests/innd/xbatch-t.c                 Tests for XBATCH spool files and replies
+tests/innd/xref-realloc-t.c           Tests for ARTassignnumbers Xref realloc
 tests/innfeed                         Test suite for innfeed (Directory)
 tests/innfeed/article-t.c             Tests for reading innfeed articles
 tests/innfeed/buffer-limits-t.c       Tests for size checks in innfeed Buffers
