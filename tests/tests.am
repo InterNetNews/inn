@@ -4,7 +4,8 @@ compiled_tests = tests/authprogs/ident.t tests/authprogs/ident-response.t \
     tests/expire/tombstone.t tests/expire/tombstone-hisexpire.t \
     tests/innd/artparse.t tests/innd/chan.t tests/innd/discard.t \
     tests/innd/maxartsize.t tests/innd/hooks.t tests/innd/peer-limit.t \
-    tests/innd/program-feed.t tests/innd/takethis-fail.t tests/innd/xbatch.t tests/innfeed/article.t \
+    tests/innd/program-feed.t tests/innd/takethis-fail.t \
+    tests/innd/xbatch.t tests/innd/xref-realloc.t tests/innfeed/article.t \
     tests/innfeed/buffer-limits.t tests/innfeed/buffer.t \
     tests/innfeed/endpoint.t tests/innfeed/hostaddr.t \
     tests/innfeed/response.t tests/innfeed/template.t tests/lib/artnumber.t \
@@ -41,7 +42,8 @@ check_PROGRAMS += $(compiled_tests)
 EXTRA_PROGRAMS += tests/lib/history-bench
 
 check_LIBRARIES = tests/tap/libtap.a tests/lib/libportable-test.a \
-    tests/innd/libchan-test.a tests/innd/libxbatch-test.a tests/storage/libarchive-test.a
+    tests/innd/libchan-test.a tests/innd/libxbatch-test.a \
+    tests/innd/libxref-test.a tests/storage/libarchive-test.a
 check_LIBRARIES += tests/innd/libhooks-test.a tests/innd/libpeer-test.a \
     tests/innfeed/libmain-test.a tests/nnrpd/libtrackpost-test.a
 tests_innd_libhooks_test_a_SOURCES = innd/perl.c
@@ -50,6 +52,9 @@ tests_innd_libhooks_test_a_CPPFLAGS = $(AM_CPPFLAGS) $(PERL_CPPFLAGS) \
 tests_innd_libpeer_test_a_SOURCES = innd/rc.c
 tests_innd_libpeer_test_a_CPPFLAGS = $(AM_CPPFLAGS) $(SYSTEMD_CFLAGS) \
     -Dx_realloc=peer_limit_test_realloc
+tests_innd_libxref_test_a_SOURCES = innd/art.c
+tests_innd_libxref_test_a_CPPFLAGS = $(AM_CPPFLAGS) $(SYSTEMD_CFLAGS) \
+    -Dx_realloc=xref_test_realloc
 tests_innfeed_libmain_test_a_SOURCES = innfeed/main.c
 tests_innfeed_libmain_test_a_CPPFLAGS = $(AM_CPPFLAGS) -Dmain=innfeed_main
 tests_nnrpd_libtrackpost_test_a_SOURCES = nnrpd/trackpost.c
@@ -163,6 +168,14 @@ tests_innd_xbatch_t_LDFLAGS = $(innd_ldflags)
 tests_innd_xbatch_t_LIBTOOLFLAGS = --preserve-dup-deps
 tests_innd_xbatch_t_LDADD = $(innd_common_objects) innd/chan.o \
     tests/innd/libxbatch-test.a tests/tap/libtap.a $(innd_libs)
+
+tests_innd_xref_realloc_t_SOURCES = tests/innd/xref-realloc-t.c \
+    tests/innd/fakeinnd.c
+tests_innd_xref_realloc_t_LDFLAGS = $(innd_ldflags)
+tests_innd_xref_realloc_t_LIBTOOLFLAGS = --preserve-dup-deps
+tests_innd_xref_realloc_t_LDADD = \
+    $(innd_objects:innd/art.o=tests/innd/libxref-test.a) \
+    tests/tap/libtap.a $(innd_libs)
 
 tests_innfeed_article_t_SOURCES = tests/innfeed/article-t.c
 tests_innfeed_article_t_LDADD = innfeed/article.o innfeed/buffer.o $(test_libs)

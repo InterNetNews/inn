@@ -26,6 +26,7 @@ innd/program-feed
 innd/takethis-fail
 innd/tinyleaf-long
 innd/xbatch
+innd/xref-realloc
 innfeed/article
 innfeed/buffer
 innfeed/buffer-limits
