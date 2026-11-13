@@ -1035,6 +1035,7 @@ tests/innd/takethis-fail-t.c          Tests for innd storage and history failure
 tests/innd/tinyleaf-long.t            Tests for tinyleaf on overlong lines
 tests/innd/xbatch-io.h                File operation overrides for the XBATCH test
 tests/innd/xbatch-t.c                 Tests for XBATCH spool files and replies
+tests/innd/xref-realloc-t.c           Tests for ARTassignnumbers Xref realloc
 tests/innfeed                         Test suite for innfeed (Directory)
 tests/innfeed/article-t.c             Tests for reading innfeed articles
 tests/innfeed/buffer-limits-t.c       Tests for size checks in innfeed Buffers
