@@ -2,7 +2,7 @@
 
 =head1 NAME
 
-innfeed, imapfeed - Multi-host, multi-connection, streaming NNTP feeder
+innfeed - Multi-host, multi-connection, streaming NNTP feeder
 
 =head1 SYNOPSIS
 
@@ -19,12 +19,6 @@ CHECK/TAKETHIS streaming extension.  B<innfeed> can feed any number of
 remote hosts at once and will open multiple connections to each host if
 configured to do so.  The only limitations are the process limits for open
 file descriptors and memory.
-
-As an alternative to using NNTP, INN may also be fed to an IMAP server.
-This is done by using an executable called B<imapfeed>, which is identical
-to B<innfeed> except for the delivery process.  The new version has two
-types of connections: an LMTP connection to deliver regular messages and
-an IMAP connection to handle control messages.
 
 Used in conjunction with delayer(8), B<innfeed> can send a delayed feed to
 remote peers or to another local instance of B<innd>, notably to permit the

@@ -1146,24 +1146,6 @@ of the remote peer, C<news.example.com> is what it puts in the Path
 header field body (if different than the actual name of the server),
 and <newsgroups> is the wildmat pattern of newsgroups to be sent.
 
-As an alternative to NNTP, INN may also feed news out to an IMAP server,
-by using imapfeed(8), which is almost identical to B<innfeed>.  The feed
-entry for this is as follows:
-
-    imapfeed!\
-        :!*\
-        :Tc,Wnm*,S16384:<pathbin in inn.conf>/imapfeed
-
-And set up entries for each remote site like:
-
-    remote.example.com/news.example.com\
-        :<newsgroups>\
-        :Tm:imapfeed!
-
-For more information on B<imapfeed>, look at the
-F<innfeed/imap_connection.c> file.  For more information on IMAP in general,
-see S<RFC 3501>.
-
 Finally, there is a special entry for controlchan(8), which processes
 newsgroup control messages, that should always be in F<newsfeeds> unless
 you never want to honor any control messages.  This entry should look

@@ -54,7 +54,7 @@ if [ ! -x "$innupgrade" ]; then
 fi
 
 # Print out the number of tests
-echo 18
+echo 22
 
 # Save backup copies.
 cp "upgrade/incoming.conf" "upgrade/incoming.conf.bad"
@@ -62,8 +62,23 @@ cp "upgrade/inn.conf" "upgrade/inn.conf.bad"
 cp "upgrade/newsfeeds" "upgrade/newsfeeds.bad"
 cp "upgrade/readers.conf" "upgrade/readers.conf.bad"
 
+# Simulate the obsolete imapfeed program and its manual page link.
+cp "upgrade/newsfeeds.bad" "upgrade/imapfeed"
+ln -s newsfeeds "upgrade/imapfeed.8"
+
 # Upgrade everything in the directory.
-run "upgrade"
+run "upgrade" 2>"upgrade/warnings"
+notexists "upgrade/imapfeed"
+compare "upgrade/imapfeed.OLD" "upgrade/newsfeeds.bad"
+notexists "upgrade/imapfeed.8"
+
+# Warn about direct and wrapped commands, but skip the commented entry.
+if [ "$(grep -c 'imapfeed' upgrade/warnings)" = 3 ]; then
+    printcount "ok"
+else
+    cat "upgrade/warnings" >&2
+    printcount "not ok"
+fi
 compare "upgrade/incoming.conf.OLD" "upgrade/incoming.conf.bad"
 compare "upgrade/inn.conf.OLD" "upgrade/inn.conf.bad"
 compare "upgrade/newsfeeds.OLD" "upgrade/newsfeeds.bad"
@@ -114,3 +129,5 @@ mv -f "upgrade/readers.conf.bad" "upgrade/readers.conf"
 rm -f "upgrade/incoming.conf.OLD" "upgrade/inn.conf.OLD"
 rm -f "upgrade/newsfeeds.OLD" "upgrade/readers.conf.OLD"
 rm -f "upgrade/inn-secrets.conf"
+rm -f "upgrade/imapfeed" "upgrade/imapfeed.OLD" "upgrade/imapfeed.8"
+rm -f "upgrade/warnings"

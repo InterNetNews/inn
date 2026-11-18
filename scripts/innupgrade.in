@@ -33,7 +33,7 @@
 ##   * Move parameters from overview.fmt to inn.conf if needed.
 ##   * Move parameters from sasl.conf to inn.conf if needed.
 ##   * Rename or remove obsolete files.
-##   * Change startinnfeed to innfeed or imapfeed in newsfeeds.
+##   * Change startinnfeed to innfeed in newsfeeds, and warn about imapfeed.
 ##   * Change filechan to buffchan -u in newsfeeds.
 ##   * Change require_ssl to require_encryption in readers.conf.
 ##   * Create inn-secrets.conf if not already existing.
@@ -112,6 +112,8 @@ $0 =~ s@.*/@@;
     'delayer.1'     => '',                    # delayer(8) in INN 2.7.3.
     'shlock.1'      => '',                    # -- it is shlock(8).
     'sm.1'          => '',                    # -- it is sm(8).
+    'imapfeed'      => 'imapfeed.OLD',        # Removed in INN 2.7.5.
+    'imapfeed.8'    => '',
 );
 
 # Update incoming.conf.
@@ -309,25 +311,42 @@ sub fix_inn_conf {
     }
 }
 
-# Replace startinnfeed with the appropriate invocation of innfeed or imapfeed
-# in newsfeeds.  Takes a reference to an array containing the contents of the
-# file, a reference to an array into which the output should be put, and the
-# file name for error reporting.
+# Replace startinnfeed with a direct invocation of innfeed in newsfeeds, and
+# warn about entries that run imapfeed, which was removed in INN 2.7.5.  Takes
+# a reference to an array containing the contents of the file, a reference to
+# an array into which the output should be put, and the file name for error
+# reporting.
 sub fix_newsfeeds {
-    my ($input, $output, $file_unused) = @_;
-    local $_;
-    for my $raw (@$input) {
-        $_ = $raw;
-        # Commented or blank lines.
-        if (/^\s*\#/ || /^\s*$/) {
-            push(@$output, $_);
+    my ($input, $output, $file) = @_;
+    for (my $i = 0; $i < @$input; $i++) {
+        my $line = $i + 1;
+        my $raw = $input->[$i];
+
+        # Check the whole command, even if its arguments are on the next
+        # line.  Preserve the original line breaks in the output.
+        while ($raw =~ /\\\n\z/ && $i + 1 < @$input) {
+            $raw .= $input->[++$i];
+        }
+        my $entry = $raw;
+        $entry =~ s/\\\n[ \t]*//g;
+        if ($entry =~ /^\s*#/ || $entry =~ /^\s*$/) {
+            push(@$output, $raw);
             next;
         }
-        chomp;
-        s{(/\S+)/startinnfeed\b(\s+imapfeed)?\b}
-            {$2 ? "$1/imapfeed" : "$1/innfeed"}e;
-        s%(/\S+)/filechan%$1/buffchan -u%;
-        push(@$output, "$_\n");
+
+        my (undef, undef, $flags, $command) = split(/:/, $entry, 4);
+        if (defined($command)
+            && $flags =~ /T[cpx]/
+            && $command
+            =~ m{^\s*(?:\S*/)?(?:startinnfeed\s+)?imapfeed(?:\s|$)})
+        {
+            warn "$file:$line: imapfeed was removed in INN 2.7.5."
+              . "  Remove this entry and its funnel feeds.\n";
+        } else {
+            $raw =~ s{(/\S+)/startinnfeed\b}{$1/innfeed};
+            $raw =~ s%(/\S+)/filechan%$1/buffchan -u%;
+        }
+        push(@$output, $raw);
     }
 }
 

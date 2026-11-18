@@ -154,10 +154,9 @@ or the C<ovsqlite> overview storage method, you'll need S<SQLite 3.24.0> or
 later.  If you have zlib available, you can also compress overview before it's
 stored into C<ovdb> or C<ovsqlite>, and enable the COMPRESS capability, an
 NNTP extension.  For support for news reading over TLS, you'll need OpenSSL or
-LibreSSL.  To support SASL authentication to B<nnrpd> or to feed newsgroups to
-an IMAP server with SASL authentication, you'll need the Cyrus SASL libraries.
-INN can also check passwords against a Kerberos KDC; for this, you will need
-Kerberos libraries.
+LibreSSL.  To support SASL authentication to B<nnrpd>, you'll need the Cyrus
+SASL libraries.  INN can also check passwords against a Kerberos KDC if you
+have the Kerberos libraries.
 
 =head1 Getting Started
 

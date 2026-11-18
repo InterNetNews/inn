@@ -9,7 +9,7 @@ compiled_tests = tests/authprogs/ident.t tests/authprogs/ident-response.t \
     tests/innd/xbatch.t tests/innd/xref-realloc.t tests/innfeed/article.t \
     tests/innfeed/buffer-limits.t tests/innfeed/buffer.t \
     tests/innfeed/endpoint.t tests/innfeed/hostaddr.t \
-    tests/innfeed/response.t tests/innfeed/template.t tests/lib/artnumber.t \
+    tests/innfeed/response.t tests/lib/artnumber.t \
     tests/lib/asprintf.t tests/lib/bloom.t tests/lib/bloom-hiswalk.t \
     tests/lib/buffer.t tests/lib/canlock.t tests/lib/concat.t \
     tests/lib/conffile.t tests/lib/confparse.t tests/lib/daemon.t \
@@ -195,10 +195,7 @@ tests_innfeed_hostaddr_t_SOURCES = tests/innfeed/hostaddr-t.c
 tests_innfeed_hostaddr_t_LDADD = tests/innfeed/libmain-test.a innfeed/article.o \
     innfeed/buffer.o innfeed/config_l.o innfeed/config_y.o innfeed/connection.o \
     innfeed/endpoint.o innfeed/innlistener.o innfeed/misc.o innfeed/tape.o \
-    innfeed/template.o $(test_storage_libs)
-
-tests_innfeed_template_t_SOURCES = tests/innfeed/template-t.c
-tests_innfeed_template_t_LDADD = innfeed/template.o $(test_libs)
+    $(test_storage_libs)
 
 tests_lib_artnumber_t_SOURCES = tests/lib/artnumber-t.c
 tests_lib_artnumber_t_LDADD = $(test_libs)

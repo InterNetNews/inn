@@ -200,12 +200,6 @@ typedef enum {
 /* Variables to export. */
 extern char *configFile;
 extern char *dflTapeDir;
-extern char *deliver_authname;
-extern char *deliver_password;
-extern char *deliver_realm;
-extern const char *deliver_rcpt_to;
-extern char *deliver_to_header;
-extern char *deliver_username;
 extern const char *InputFile;
 extern const char *pidFile;
 extern bool RollInputFile;

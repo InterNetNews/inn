@@ -119,7 +119,7 @@ install-control:
 	    $(CP_XPUB) "$$f" "$D$(PATHBIN)/$${f##*/}"; done
 
 install-innfeed:
-	@set -e; for f in innfeed/innfeed innfeed/imapfeed; do \
+	@set -e; for f in innfeed/innfeed; do \
 	    $(LI_XPRI) "$$f" "$D$(PATHBIN)/$${f##*/}"; done
 	@set -e; for f in innfeed/procbatch; do \
 	    $(CP_XPRI) "$$f" "$D$(PATHBIN)/$${f##*/}"; done
@@ -272,8 +272,6 @@ install-man8:
 	done
 	rm -f $D$(MAN8)/actsyncd.8
 	$(LN_S) actsync.8 $D$(MAN8)/actsyncd.8
-	rm -f $D$(MAN8)/imapfeed.8
-	$(LN_S) innfeed.8 $D$(MAN8)/imapfeed.8
 	rm -f $D$(MAN8)/inpaths.8
 	$(LN_S) ninpaths.8 $D$(MAN8)/inpaths.8
 	rm -f $D$(MAN8)/sendxbatches.8
