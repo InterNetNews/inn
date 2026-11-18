@@ -194,10 +194,14 @@ B<nnrpd> will reject the configuration when a reader connects.
 
 =item *
 
-Check the I<deliver-rcpt-to> and I<deliver-to-header> templates in
-F<innfeed.conf>.  B<innfeed> and B<imapfeed> now reject unsafe conversion
-specifiers when starting or reloading.  Fixed templates, C<%%>, and at most
-one C<%s> conversion with an optional numeric precision are accepted.
+If you use B<imapfeed>, remove the entry that runs it from F<newsfeeds>
+and any entries that feed it with the C<Tm> flag.  Remove the C<deliver-*>
+parameters from F<innfeed.conf>.  B<innfeed> now ignores them and
+B<inncheck> reports them as invalid.
+
+B<make update> renames the old binary to F<imapfeed.OLD> and removes the
+F<imapfeed.8> manual page link.  If you use B<make install> over an existing
+installation, remove the old binary and link by hand.
 
 =item *
 
@@ -287,9 +291,9 @@ abbreviated in diagnostics.
 
 =item *
 
-B<imapfeed> now resumes a partial endpoint read at the unused portion of its
-input buffer.  A fragmented IMAP reply could previously retain stale bytes
-and discard trailing bytes.
+B<imapfeed>, the variant of B<innfeed> that delivered articles via LMTP
+and processed control messages via IMAP, has been removed.  See
+L</Upgrading to 2.7.5>.
 
 =item *
 
@@ -304,13 +308,6 @@ B<innfeed> no longer looks at the byte before its response buffer when a peer
 sends a line beginning with a bare LF, and puts the connection to sleep when a
 C<439> response has no Message-ID.  Such a response could previously terminate
 B<innfeed>.
-
-=item *
-
-B<innfeed> and B<imapfeed> now validate I<deliver-rcpt-to> and
-I<deliver-to-header> templates before using them.  They render the supported
-string conversion directly instead of passing configuration text to
-B<printf>, while preserving fixed templates and numeric string precision.
 
 =item *
 

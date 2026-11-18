@@ -99,7 +99,6 @@ cppflags_frontends/profile_frontends_ovdb_init-ovdb_init.$(OBJEXT) = $(BDB_CPPFL
 cppflags_frontends/profile_frontends_ovdb_monitor-ovdb_monitor.$(OBJEXT) = $(BDB_CPPFLAGS)
 cppflags_frontends/profile_frontends_ovdb_server-ovdb_server.$(OBJEXT) = $(BDB_CPPFLAGS)
 cppflags_frontends/profile_frontends_ovdb_stat-ovdb_stat.$(OBJEXT) = $(BDB_CPPFLAGS)
-cppflags_innfeed/imap_connection.$(OBJEXT) = $(SASL_CPPFLAGS)
 cppflags_lib/canlock.$(OBJEXT) = $(CANLOCK_CPPFLAGS)
 cppflags_lib/libinnextra_p_a-canlock.$(OBJEXT) = $(CANLOCK_CPPFLAGS)
 cppflags_lib/sqlite-helper.lo = $(SQLITE3_CPPFLAGS)

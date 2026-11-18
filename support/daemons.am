@@ -29,14 +29,11 @@ nnrpd_nnrpd_LDADD = lib/canlock.o lib/perl.o $(inn_libraries) \
 nnrpd_cppflags = $(OPENSSL_CPPFLAGS) $(SASL_CPPFLAGS) $(ZLIB_CPPFLAGS) \
     $(BLOCKLIST_CPPFLAGS)
 
-innfeed_sources = innfeed/article.c innfeed/buffer.c innfeed/config_l.c \
-    innfeed/config_y.c innfeed/endpoint.c innfeed/host.c innfeed/innlistener.c \
-    innfeed/main.c innfeed/misc.c innfeed/tape.c innfeed/template.c
-innfeed_innfeed_SOURCES = $(innfeed_sources) innfeed/connection.c
+innfeed_innfeed_SOURCES = innfeed/article.c innfeed/buffer.c \
+    innfeed/config_l.c innfeed/config_y.c innfeed/connection.c \
+    innfeed/endpoint.c innfeed/host.c innfeed/innlistener.c innfeed/main.c \
+    innfeed/misc.c innfeed/tape.c
 innfeed_innfeed_LDADD = $(inn_libraries)
-innfeed_imapfeed_SOURCES = $(innfeed_sources) innfeed/imap_connection.c
-innfeed_imapfeed_LDFLAGS = $(SASL_LDFLAGS)
-innfeed_imapfeed_LDADD = $(inn_libraries) $(SASL_LIBS)
 innfeed/config_l.o: innfeed/config_y.h
 
 # Seed the cache from a release unless the inputs or generation rules

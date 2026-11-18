@@ -99,8 +99,12 @@ already existing (new in S<INN 2.7>).
 
 =item *
 
-Replace the use of B<startinnfeed> with the appropriate direct invocation
-of B<innfeed> or B<imapfeed> (B<startinnfeed> was removed in S<INN 2.5>).
+Replace the use of B<startinnfeed> with a direct invocation of B<innfeed>
+(B<startinnfeed> was removed in S<INN 2.5>).  For entries that run
+B<imapfeed> directly or through B<startinnfeed>, B<innupgrade> issues a
+warning and leaves the entry unchanged.  B<imapfeed> was removed in
+S<INN 2.7.5>.  Remove these entries and any feeds that funnel articles
+to them with the C<Tm> flag.
 
 =item *
 
