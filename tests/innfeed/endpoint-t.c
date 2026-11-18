@@ -132,7 +132,7 @@ main(void)
     innconf = &config;
     setSigHandler(SIGHUP, SIG_IGN);
 
-    /* This is the imapfeed case: resume a short read into one buffer. */
+    /* Resume a short read into one buffer. */
     buffers[0] = newBuffer(8);
     memcpy(bufferBase(buffers[0]), "A", 1);
     bufferSetDataSize(buffers[0], 1);

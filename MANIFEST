@@ -528,7 +528,6 @@ innfeed/endpoint.c                    Implementation of the EndPoint class
 innfeed/endpoint.h                    Public interface to the EndPoint class
 innfeed/host.c                        Implementation of the Host class
 innfeed/host.h                        Public interface to the Host class
-innfeed/imap_connection.c             Implementation of IMAP Connection class
 innfeed/innfeed.h                     Application configuration values
 innfeed/innlistener.c                 Implementation of the InnListener class
 innfeed/innlistener.h                 Public interface of InnListener class
@@ -538,8 +537,6 @@ innfeed/misc.h                        Header file for misc.c
 innfeed/procbatch.in                  Script to process dropped articles
 innfeed/tape.c                        Implementation of the Tape class
 innfeed/tape.h                        Public interface to the Tape class
-innfeed/template.c                    Address template handling for imapfeed
-innfeed/template.h                    Interface to imapfeed address templates
 innfeed/testListener.pl               Script to hand articles to innfeed
 lib                                   INN library routines (Directory)
 lib/argparse.c                        Functions for parsing arguments
@@ -1025,7 +1022,6 @@ tests/innfeed/buffer-t.c              Tests for the innfeed Buffer class
 tests/innfeed/endpoint-t.c            Tests for innfeed endpoint reads
 tests/innfeed/hostaddr-t.c            Tests for innfeed peer address list
 tests/innfeed/response-t.c            Tests for innfeed peer response parsing
-tests/innfeed/template-t.c            Tests for imapfeed address templates
 tests/lib                             Test suite for libinn (Directory)
 tests/lib/artnumber-t.c               Tests for lib/artnumber.c
 tests/lib/asprintf-t.c                Tests for lib/asprintf.c

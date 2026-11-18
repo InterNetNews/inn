@@ -58,7 +58,7 @@ include support/programs.am
 include support/daemons.am
 noinst_PROGRAMS = $(control_programs) $(authprogs_programs) $(backends_programs) $(expire_programs) \
     $(frontends_programs) $(storage_method_programs) $(history_method_programs) \
-    innd/innd innd/tinyleaf nnrpd/nnrpd innfeed/innfeed innfeed/imapfeed
+    innd/innd innd/tinyleaf nnrpd/nnrpd innfeed/innfeed
 check_PROGRAMS =
 EXTRA_PROGRAMS = innfeed/tst $(frontends_optional) $(contrib_programs)
 

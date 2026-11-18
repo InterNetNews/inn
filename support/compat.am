@@ -29,7 +29,7 @@ history-programs: $(history_method_programs) $(history_method_scripts)
 history-all: history-library history-programs
 include-all: $(public_headers)
 innd-all: innd/innd innd/tinyleaf
-innfeed-all: innfeed/innfeed innfeed/imapfeed $(innfeed_scripts)
+innfeed-all: innfeed/innfeed $(innfeed_scripts)
 lib-all: $(inn_library) lib/canlock.o lib/perl.o
 nnrpd-all: nnrpd/nnrpd
 storage-library: $(storage_library)

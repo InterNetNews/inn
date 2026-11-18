@@ -44,7 +44,6 @@
 #include "innlistener.h"
 #include "misc.h"
 #include "tape.h"
-#include "template.h"
 
 
 /* exports */
@@ -59,13 +58,6 @@ bool useMMap = true; /* Even if !HAVE_MMAP.  Only used when innfeed is given
                       * which is a fairly rare use case. */
 void (*gPrintInfo)(void);
 char *dflTapeDir;
-/* these are used by imapfeed */
-char *deliver_username = NULL;
-char *deliver_authname = NULL;
-char *deliver_password = NULL;
-char *deliver_realm = NULL;
-const char *deliver_rcpt_to = "+%s";
-char *deliver_to_header = NULL;
 
 /* privates */
 static char *logFile;
@@ -792,41 +784,6 @@ mainConfigLoadCbk(void *data)
     if (getString(topScope, "log-time-format", &p, NO_INHERIT)) {
         free(timeToStringFormat);
         timeToStringFormat = p;
-    }
-
-    /* For imap/lmtp delivering */
-    if (getString(topScope, "deliver-username", &p, NO_INHERIT)) {
-        deliver_username = p;
-        /* don't need to free */
-    }
-
-    if (getString(topScope, "deliver-authname", &p, NO_INHERIT)) {
-        deliver_authname = p;
-        /* don't need to free */
-    }
-
-    if (getString(topScope, "deliver-password", &p, NO_INHERIT)) {
-        deliver_password = p;
-        /* don't need to free */
-    }
-
-    if (getString(topScope, "deliver-realm", &p, NO_INHERIT)) {
-        deliver_realm = p;
-        /* don't need to free */
-    }
-
-    if (getString(topScope, "deliver-rcpt-to", &p, NO_INHERIT)) {
-        if (!addressTemplateValid(p))
-            logAndExit(1, "ME config: invalid deliver-rcpt-to template");
-        deliver_rcpt_to = p;
-        /* don't need to free */
-    }
-
-    if (getString(topScope, "deliver-to-header", &p, NO_INHERIT)) {
-        if (!addressTemplateValid(p))
-            logAndExit(1, "ME config: invalid deliver-to-header template");
-        deliver_to_header = p;
-        /* don't need to free */
     }
 
     return 1;
