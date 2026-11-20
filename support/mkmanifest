@@ -438,6 +438,8 @@ tests/nnrpd/virtual-path.t
 tests/overview/api.t
 tests/overview/buffindexed.t
 tests/overview/expire-hdr.t
+tests/overview/ovadd.t
+tests/overview/ovadd-pat.t
 tests/overview/ovdb-retry.t
 tests/overview/ovdb.t
 tests/overview/ovdb-compress.t
