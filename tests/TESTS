@@ -123,6 +123,8 @@ nnrpd/virtual-path
 overview/api
 overview/buffindexed
 overview/expire-hdr
+overview/ovadd
+overview/ovadd-pat
 overview/ovdb-retry
 overview/ovdb
 overview/ovdb-compress
