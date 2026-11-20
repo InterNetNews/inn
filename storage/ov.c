@@ -198,11 +198,13 @@ OVadd(TOKEN token, char *data, int len, time_t arrived, time_t expires)
     if ((xrefend = memchr(next, '\t', xreflen)) != NULL)
         xreflen = xrefend - next;
 
+    /* The buffers have room for xrefdatalen bytes of Xref data plus the
+     * terminating nul byte, as in the xrealloc() calls below. */
     if (xrefdatalen == 0) {
         xrefdatalen = BIG_BUFFER;
-        xrefdata = xmalloc(xrefdatalen);
+        xrefdata = xmalloc(xrefdatalen + 1);
         if (innconf->ovgrouppat != NULL)
-            patcheck = xmalloc(xrefdatalen);
+            patcheck = xmalloc(xrefdatalen + 1);
     }
     if (xreflen > xrefdatalen) {
         xrefdatalen = xreflen;
