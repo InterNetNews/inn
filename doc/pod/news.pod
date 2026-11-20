@@ -561,6 +561,11 @@ Xref header field from a feeding peer when I<xrefslave> is enabled.
 
 =item *
 
+Fixed a one-byte buffer overflow in overview generation when the group
+list in an Xref header field was exactly 8192 bytes long.
+
+=item *
+
 With compression enabled, the ovdb overview method now stores new records
 larger than 100,000 bytes uncompressed so that searches can read them.
 Older releases could write oversized compressed records that stopped a
