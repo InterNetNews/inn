@@ -6,6 +6,14 @@
 
 =item *
 
+When WAL mode is enabled, B<ovsqlite-server> now commits a transaction after
+250 milliseconds without another modifying request, while retaining the
+existing row and transaction-time limits.  This shortens the delay before
+direct readers see articles on a low-traffic server.  It does not guarantee
+immediate visibility after acceptance, and non-WAL batching is unchanged.
+
+=item *
+
 Two new options have been added to B<ovsqlite-util>.  The B<-s> option reports
 SQLite storage utilization, database and journal file sizes, and counts of
 active and deleted newsgroups, their articles, and orphaned article records.
