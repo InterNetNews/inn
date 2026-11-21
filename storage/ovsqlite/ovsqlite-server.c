@@ -953,9 +953,22 @@ close_db(void)
                    checkpointed, wal_frames);
         }
     } else {
+        const char *mode;
         int status;
 
+        /* The pragma returns the journal mode in effect as a row first.
+           SQLite keeps the old mode without an error when it cannot change
+           it. */
         status = sqlite3_step(sql_main.delete_journal);
+        if (status == SQLITE_ROW) {
+            mode =
+                (const char *) sqlite3_column_text(sql_main.delete_journal, 0);
+            if (mode == NULL || strcmp(mode, "delete") != 0)
+                notice("failed to delete the rollback journal: journal mode"
+                       " is %s",
+                       mode != NULL ? mode : "unknown");
+            status = sqlite3_step(sql_main.delete_journal);
+        }
         if (status != SQLITE_DONE)
             notice("failed to delete the rollback journal: %s",
                    sqlite3_errmsg(connection));
