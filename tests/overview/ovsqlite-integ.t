@@ -94,7 +94,7 @@ for prog in "$server" "$writer" "$reader"; do
     fi
 done
 
-echo 32
+echo 41
 
 # Set up temp directory with config files.  Use absolute paths because
 # the C test programs chdir to the test data directory before reading
@@ -490,5 +490,207 @@ else
     printcount "not ok" "# server stop after the burst (status $server_rc)"
 fi
 
+# Tests 33-41: the WAL probe.  A directory in place of the shared-memory
+# file of the probe's scratch database makes WAL mode unusable there, as on
+# a filesystem where that file cannot be mapped.  The server must then warn,
+# keep a new database in rollback mode, and still store and serve data; once
+# WAL mode works, it must switch the database to it.  Keep the directory
+# name no longer than ov-tmp-integ so that the socket path stays within the
+# limit of a deep build path.
+fbdir="$(pwd)/ov-tmp-fb"
+rm -rf "$fbdir"
+mkdir -p "$fbdir/ovsqlite.db-probe-shm"
+cat >"$fbdir/inn.conf" <<EOF
+domain:          news.example.com
+pathhost:        inn.example.com
+mta:             "/usr/sbin/sendmail -oi -oem %s"
+hismethod:       hisv6
+enableoverview:  true
+ovmethod:        ovsqlite
+wireformat:      true
+
+pathnews:        .
+patharchive:     archive
+patharticles:    spool
+pathoverview:    $fbdir
+pathrun:         $fbdir
+pathetc:         $fbdir
+pathdb:          $fbdir
+pathlog:         $fbdir
+pathtmp:         $fbdir
+EOF
+cp "$tmpdir/ovsqlite.conf" "$fbdir/ovsqlite.conf"
+INNCONF="$fbdir/inn.conf"
+export INNCONF
+
+# Start a server against $fbdir with log file $1; return 0 once it listens.
+# Wait up to 30 seconds: a new database can take several seconds on a slow
+# system.
+start_fallback_server() {
+    rm -f "$fbdir/ovsqlite.sock"
+    $server -d >"$fbdir/$1" 2>&1 &
+    server_pid=$!
+    waited=0
+    while [ ! -S "$fbdir/ovsqlite.sock" ] && [ $waited -lt 300 ]; do
+        if ! kill -0 $server_pid 2>/dev/null; then
+            break
+        fi
+        sleep 0.1
+        waited=$(expr $waited + 1)
+    done
+    [ -S "$fbdir/ovsqlite.sock" ] && kill -0 $server_pid 2>/dev/null
+}
+
+# Stop the server; return 0 if it exited normally or on SIGTERM.  A server
+# still running after 30 seconds is killed, which counts as a failure.  The
+# watchdog checks every tenth of a second, so it ends soon after the server.
+stop_fallback_server() {
+    kill $server_pid 2>/dev/null
+    (
+        sw_waited=0
+        while kill -0 $server_pid 2>/dev/null; do
+            if [ $sw_waited -ge 300 ]; then
+                kill -9 $server_pid 2>/dev/null
+                break
+            fi
+            sleep 0.1
+            sw_waited=$(expr $sw_waited + 1)
+        done
+    ) >/dev/null 2>&1 &
+    watchdog=$!
+    wait $server_pid 2>/dev/null
+    server_rc=$?
+    kill $watchdog 2>/dev/null
+    wait $watchdog 2>/dev/null
+    [ $server_rc -eq 0 ] || [ $server_rc -eq 143 ]
+}
+
+# Run the reader through the server; return 0 if all its tests passed.
+fallback_reader() {
+    reader_output=$($reader 2>&1)
+    reader_rc=$?
+    reader_count=$(echo "$reader_output" | grep -c "^ok ")
+    if [ $reader_rc -eq 0 ] && [ "$reader_count" -eq 5 ]; then
+        return 0
+    fi
+    echo "# Reader failed (rc=$reader_rc):"
+    echo "$reader_output" | sed 's/^/# /'
+    return 1
+}
+
+# Print bytes 18 and 19 of the header of database $1 as two decimal numbers:
+# "1 1" in rollback mode, "2 2" in WAL mode.  od pads differently between
+# systems ("1 1 ", "001 001"), so normalize its output.
+header_bytes() {
+    hb_bytes=$(od -An -tu1 -j18 -N2 "$1" 2>/dev/null)
+    read -r hb_first hb_second hb_rest <<EOF
+$hb_bytes
+EOF
+    if [ -n "$hb_second" ] && [ -z "$hb_rest" ]; then
+        echo "$(expr "$hb_first" + 0) $(expr "$hb_second" + 0)"
+    fi
+}
+
+if start_fallback_server server.log; then
+    printcount "ok" "# server start with an unusable WAL probe"
+    if grep -q 'cannot use WAL mode' "$fbdir/server.log"; then
+        printcount "ok" "# probe failure reported"
+    else
+        sed 's/^/# /' "$fbdir/server.log"
+        printcount "not ok" "# probe failure reported"
+    fi
+    # The writer must see a database not in WAL mode, which its test 3 gives
+    # as the reason for its skip.
+    writer_output=$($writer 2>&1)
+    writer_rc=$?
+    writer_count=$(echo "$writer_output" | grep -c "^ok ")
+    if [ $writer_rc -eq 0 ] && [ "$writer_count" -eq 4 ] \
+        && echo "$writer_output" \
+        | grep -q '^ok 3 # skip SQLite did not enable WAL mode'; then
+        printcount "ok" "# writer works in rollback mode"
+    else
+        echo "# Writer failed (rc=$writer_rc):"
+        echo "$writer_output" | sed 's/^/# /'
+        printcount "not ok" "# writer works in rollback mode"
+    fi
+    if fallback_reader; then
+        printcount "ok" "# data read back through the server"
+    else
+        printcount "not ok" "# data read back through the server"
+    fi
+    if stop_fallback_server; then
+        printcount "ok" "# server stopped in rollback mode"
+    else
+        printcount "not ok" "# server stopped in rollback mode (status $server_rc)"
+    fi
+else
+    echo "# Server start with an unusable WAL probe failed, log:"
+    sed 's/^/# /' "$fbdir/server.log"
+    printcount "not ok" "# server start with an unusable WAL probe"
+    printcount "not ok" "# probe failure reported"
+    printcount "not ok" "# writer works in rollback mode"
+    printcount "not ok" "# data read back through the server"
+    printcount "not ok" "# server stopped in rollback mode"
+    stop_fallback_server || :
+fi
+
+header=$(header_bytes "$fbdir/ovsqlite.db")
+if [ "$header" = "1 1" ]; then
+    printcount "ok" "# database not switched to WAL mode"
+else
+    printcount "not ok" "# database not switched to WAL mode (header: $header)"
+fi
+
+# The data must survive a restart, which runs the failing probe again on
+# the existing database, and the database must stay out of WAL mode.
+restart_ok=false
+if start_fallback_server server2.log && fallback_reader; then
+    restart_ok=true
+fi
+if ! stop_fallback_server; then
+    restart_ok=false
+fi
+header=$(header_bytes "$fbdir/ovsqlite.db")
+if [ "$restart_ok" = true ] && [ "$header" = "1 1" ]; then
+    printcount "ok" "# data kept after a restart, still not in WAL mode"
+else
+    sed 's/^/# /' "$fbdir/server2.log"
+    printcount "not ok" "# data kept after a restart (header: $header)"
+fi
+
+if [ ! -e "$fbdir/ovsqlite.db-probe" ] \
+    && [ ! -e "$fbdir/ovsqlite.db-probe-wal" ] \
+    && grep -q 'cannot use WAL mode' "$fbdir/server2.log"; then
+    printcount "ok" "# scratch database removed after a failed probe"
+else
+    printcount "not ok" "# scratch database removed after a failed probe"
+fi
+
+# Once WAL mode works, a probe runs again on the database, which is still in
+# rollback mode: it must remove a stale scratch database first and its own
+# afterwards, and the server must then switch the database to WAL mode.
+rmdir "$fbdir/ovsqlite.db-probe-shm"
+: >"$fbdir/ovsqlite.db-probe"
+wal_ok=false
+if start_fallback_server server3.log; then
+    wal_ok=true
+fi
+if ! stop_fallback_server; then
+    wal_ok=false
+fi
+header=$(header_bytes "$fbdir/ovsqlite.db")
+if [ "$wal_ok" = true ] && [ "$header" = "2 2" ] \
+    && [ ! -e "$fbdir/ovsqlite.db-probe" ] \
+    && [ ! -e "$fbdir/ovsqlite.db-probe-wal" ] \
+    && [ ! -e "$fbdir/ovsqlite.db-probe-shm" ]; then
+    printcount "ok" "# scratch database removed after a working probe"
+else
+    sed 's/^/# /' "$fbdir/server3.log"
+    printcount "not ok" \
+        "# scratch database removed after a working probe: $header"
+fi
+INNCONF="$tmpdir/inn.conf"
+export INNCONF
+
 # Clean up.
-rm -rf "$tmpdir"
+rm -rf "$tmpdir" "$fbdir"
