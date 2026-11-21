@@ -158,6 +158,14 @@ syslog.
 
 =item *
 
+Before switching the overview database to WAL mode, B<ovsqlite-server> now
+checks with a scratch database that WAL mode works in I<pathoverview>, and
+otherwise uses PERSIST mode with a warning.  On some network filesystems,
+such as an NFS mount on an illumos client, SQLite reported WAL mode as
+enabled although it could not use it, which left the database unreadable.
+
+=item *
+
 When filtering an active list by newsgroup type, B<getlist> now reports
 the full text of a malformed entry and continues with the next entry.
 Previously it could warn repeatedly about the same entry.
