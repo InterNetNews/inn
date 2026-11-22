@@ -259,6 +259,39 @@ test_too_long(struct client *client)
     test_file_path_free(auth_test_path);
 }
 
+/* Run the test authenticator in the mode where it sends a username, then
+   writes nothing until it is killed, and exits with status 0 on SIGTERM.
+   nnrpd kills it after its timeout, and the username must be discarded.
+   A helper that is never killed exits with status 1, which nnrpd logs, so
+   the timeout must be the only message.  This takes five seconds, so it is
+   only run once, without a password. */
+static void
+test_timeout(struct client *client)
+{
+    char *auth_test_path, *result, *command;
+
+    diag("mode timeout");
+
+    auth_test_path = test_file_path("nnrpd/auth-test");
+    if (auth_test_path == NULL)
+        bail("cannot find nnrpd/auth-test helper");
+
+    basprintf(&command, "%s timeout", auth_test_path);
+    errors_capture();
+    result = auth_external(client, command, ".", NULL, NULL);
+    errors_uncapture();
+    validate_input(false);
+    is_string(NULL, result, "no user after a timeout");
+    free(result);
+    is_string("example.com auth: program timeout\n", errors,
+              "only the timeout is reported");
+    free(errors);
+    errors = NULL;
+
+    free(command);
+    test_file_path_free(auth_test_path);
+}
+
 int
 main(void)
 {
@@ -266,7 +299,7 @@ main(void)
     char *result;
     char long_user[1017 + 1];
 
-    plan(14 * 6 + 4 + 2 * 3 + 4);
+    plan(14 * 6 + 4 + 2 * 3 + 4 + 3);
 
     client = client_new();
 
@@ -292,6 +325,8 @@ main(void)
     test_external(client, "partial-close", "tester", NULL);
     test_external(client, "partial-error", NULL,
                   "example.com auth: program error: This is an error\n");
+
+    test_timeout(client);
 
     errors_capture();
     result = auth_external(client, "", ".", NULL, NULL);
