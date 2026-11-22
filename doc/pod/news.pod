@@ -212,6 +212,14 @@ syslog.
 
 =item *
 
+When B<nnrpd> kills an external resolver or authenticator because it
+timed out or sent a line that is too long, the program is now always
+considered to have failed, and the next resolver or authenticator is
+tried.  Previously, the program was still accepted if it had already sent
+a C<User> line and then exited with status 0.
+
+=item *
+
 Before switching the overview database to WAL mode, B<ovsqlite-server> now
 checks with a scratch database beside it that WAL mode works there, and
 otherwise uses PERSIST mode with a warning.  On some network filesystems,

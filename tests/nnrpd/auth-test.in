@@ -106,6 +106,16 @@ if ($arg eq 'okay') {
     print STDOUT "User:tester";
     print STDERR "This is an error\n";
     exit 1;
+
+} elsif ($arg eq 'timeout') {
+    # Send a username, then stop writing until nnrpd gives up and kills the
+    # program with SIGTERM, and exit successfully then.  Fail if the signal
+    # never comes, so that nnrpd logs an exit status the test does not expect.
+    $| = 1;
+    $SIG{TERM} = sub { exit 0 };
+    print STDOUT "User:tester\r\n";
+    sleep(30);
+    exit 1;
 }
 
 exit 0;
