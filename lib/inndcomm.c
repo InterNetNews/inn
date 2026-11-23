@@ -228,6 +228,7 @@ ICCcommand(char cmd, const char *argv[], char **replyp)
     ICC_MSGLENTYPE rlen;
     ICC_PROTOCOLTYPE protocol;
     size_t bufsiz = 64 * 1024 - 1;
+    size_t qlen, remaining, wire_length;
 
     /* Is server there? */
     pid = ICCserverpid();
@@ -245,18 +246,36 @@ ICCcommand(char cmd, const char *argv[], char **replyp)
     buff += HEADER_SIZE;
     bufsiz -= HEADER_SIZE;
 
-    /* Format the message. */
-    snprintf(buff, bufsiz, "%s%c%c", ICCsockname, SC_SEP, cmd);
-    for (p = buff + strlen(buff), i = 0; (q = argv[i]) != NULL; i++) {
+    /* Format the message.  Each argument needs a separator in front of it.
+       The terminating nul byte is kept in memory but is not sent. */
+    len = snprintf(buff, bufsiz, "%s%c%c", ICCsockname, SC_SEP, cmd);
+    if (len < 0 || (size_t) len + HEADER_SIZE > ICC_MAXLEN_COMMAND) {
+        free(buff - HEADER_SIZE);
+        errno = E2BIG;
+        ICCfailure = "command length";
+        return -1;
+    }
+    p = buff + len;
+    wire_length = HEADER_SIZE + len;
+    for (i = 0; (q = argv[i]) != NULL; i++) {
+        remaining = ICC_MAXLEN_COMMAND - wire_length;
+        qlen = strlen(q);
+        if (remaining == 0 || qlen >= remaining) {
+            free(buff - HEADER_SIZE);
+            errno = E2BIG;
+            ICCfailure = "command length";
+            return -1;
+        }
         *p++ = SC_SEP;
+        memcpy(p, q, qlen);
+        p += qlen;
         *p = '\0';
-        strlcat(buff, q, bufsiz);
-        p += strlen(q);
+        wire_length += qlen + 1;
     }
 
     /* Send message. */
     ICCfailure = NULL;
-    len = p - buff + HEADER_SIZE;
+    len = wire_length;
     rlen = htons(len);
 
     /* now stick in the protocol version and the length. */

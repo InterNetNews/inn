@@ -52,6 +52,7 @@ lib/inet_aton
 lib/inet_ntoa
 lib/inet_ntop
 lib/innconf
+lib/inndcomm
 lib/list
 lib/md5
 lib/messageid

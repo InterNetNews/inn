@@ -1066,6 +1066,7 @@ tests/lib/inet_aton-t.c               Tests for lib/inet_aton.c
 tests/lib/inet_ntoa-t.c               Tests for lib/inet_ntoa.c
 tests/lib/inet_ntop-t.c               Tests for lib/inet_ntop.c
 tests/lib/innconf-t.c                 Tests for lib/innconf.c
+tests/lib/inndcomm-t.c                Tests for lib/inndcomm.c
 tests/lib/list-t.c                    Tests for lib/list.c
 tests/lib/md5-t.c                     Tests for lib/md5.c
 tests/lib/messageid-t.c               Tests for lib/messageid.c

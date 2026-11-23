@@ -90,18 +90,25 @@ for a reply, checking every 2 minutes that the server process is still
 running and giving up as soon as it is not.
 
 The B<ICCcommand> function sends the command I<cmd> with parameters I<argv>
-to the server.  It returns C<-1> on error.  If the server replies, and
-I<replyp> is not NULL, it will be filled in with an allocated buffer that
-contains the full text of the server's reply.  This buffer is a string in
-the form of "I<digits> I<text>" where I<digits> is the text value of the
-recommended exit code (usually C<1>, followed with I<text>, giving the
-reason of the failure); a C<0> value indicates success.  Replies are
-limited to 64KB; if the server's reply cannot be read back correctly (for
-instance because it does not fit in that limit), B<ICCcommand> fails and
-returns C<-1> instead of returning a truncated buffer.  The possible
-values of I<cmd> are defined in the F<inn/inndcomm.h> header file, and
-also in the SYNOPSIS of this man page.  The parameters for each command
-are described in ctlinnd(8).
+to the server.  It returns C<-1> on error.  Encoded commands are limited
+to S<8 KB>, including the ICC protocol header and the client reply path,
+so the space available for arguments depends on I<pathrun>.  If a command
+does not fit, B<ICCcommand> sets C<errno> to C<E2BIG>, sets I<ICCfailure>
+to C<command length>, and sends nothing.  The operating system may impose
+a smaller limit on Unix-domain datagrams, in which case B<ICCcommand>
+reports a C<sendto> failure.
+
+If the server replies, and I<replyp> is not NULL, it will be filled in with
+an allocated buffer that contains the full text of the server's reply.  This
+buffer is a string in the form of "I<digits> I<text>" where I<digits> is the
+text value of the recommended exit code (usually C<1>, followed with
+I<text>, giving the reason of the failure); a C<0> value indicates success.
+Replies are limited to S<64 KB>; if the server's reply cannot be read back
+correctly (for instance because it does not fit in that limit),
+B<ICCcommand> fails and returns C<-1> instead of returning a truncated
+buffer.  The possible values of I<cmd> are defined in the
+F<inn/inndcomm.h> header file, and also in the SYNOPSIS of this man page.
+The parameters for each command are described in ctlinnd(8).
 This routine returns C<-1> on communication failure, or the exit status
 sent by the server which will never be negative.
 
@@ -118,7 +125,7 @@ invocation.  The return value for all three routines is
 the same as for B<ICCcommand>.
 
 If any routine described above fails, the I<ICCfailure> variable will
-identify the system call that failed.
+identify the operation that failed.
 
 =head1 HISTORY
 
