@@ -98,7 +98,9 @@ overview_extra_fields(bool hidden)
 **  Given an article, its length, the name of a header field, and a buffer to
 **  append the data to, append header data for that header field to the
 **  overview data that's being constructed.  Doesn't append any data if the
-**  header field isn't found.
+**  header field isn't found.  If the header field is present several times,
+**  its first occurrence is used; this is notably the case for the Xref header
+**  field, like in the other parts of the storage and overview API.
 */
 static void
 build_header(const char *article, size_t length, const char *header,
@@ -114,25 +116,6 @@ build_header(const char *article, size_t length, const char *header,
     end = wire_endheader(data, article + length - 1);
     if (end == NULL)
         return;
-
-    /* Someone managed to break their server so that they were appending
-       multiple Xref header fields, and INN had a bug where it wouldn't notice
-       this and reject the article.  Just in case, see if there are multiple
-       Xref header fields and use the last one. */
-    if (strcasecmp(header, "xref") == 0) {
-        const char *next = end + 1;
-
-        while (next != NULL) {
-            next = wire_findheader(next, length - (next - article), header,
-                                   false);
-            if (next != NULL) {
-                data = next;
-                end = wire_endheader(data, article + length - 1);
-                if (end == NULL)
-                    return;
-            }
-        }
-    }
 
     size = end - data + 1;
     offset = overview->used + overview->left;

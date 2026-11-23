@@ -658,28 +658,13 @@ DoArt(ARTHANDLE *art)
         }
     }
     for (fp = ARTfields, i = 0; i < ARTfieldsize; i++, fp++) {
+        /* If a header field is present several times, its first occurrence
+           is used.  This is notably the case for the Xref header field:  in
+           an article which has several of them, the first one is the one
+           innd generated or checked when it stored the article, and the one
+           the storage and overview API use. */
         fp->Header =
             wire_findheader(art->data, art->len, fp->Headername, false);
-
-        /* Someone managed to break their server so that they were appending
-           multiple Xref header fields, and INN had a bug where it wouldn't
-           notice this and reject the article.  Just in case, see if there are
-           multiple Xref header fields and use the last one. */
-        if (fp == Xrefp) {
-            const char *next = fp->Header;
-            size_t left;
-
-            while (next != NULL) {
-                next = wire_endheader(fp->Header, art->data + art->len - 1);
-                if (next == NULL)
-                    break;
-                next++;
-                left = art->len - (next - art->data);
-                next = wire_findheader(next, left, fp->Headername, false);
-                if (next != NULL)
-                    fp->Header = next;
-            }
-        }
 
         /* Work out the real values for :bytes and :lines. */
         if (fp == Bytesp || fp == Linesp) {

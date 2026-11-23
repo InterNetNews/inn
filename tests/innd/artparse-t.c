@@ -9,12 +9,17 @@
 
 #include "portable/system.h"
 
+#ifdef HAVE_SYS_TIME_H
+#    include <sys/time.h>
+#endif
+
 #include "inn/buffer.h"
 #include "inn/innconf.h"
 #include "inn/libinn.h"
 #include "inn/messages.h"
 #include "inn/vector.h"
 #include "inn/wire.h"
+#include "innperl.h"
 #include "tap/basic.h"
 
 #include "../../innd/innd.h"
@@ -119,6 +124,10 @@ fake_channel(void)
 static void
 initialize(void)
 {
+#if DO_PERL
+    static char nofilter[] = "/nonexistent";
+#endif
+
     if (access("../data/etc/storage.conf", F_OK) < 0)
         if (access("data/etc/storage.conf", F_OK) == 0)
             if (chdir("innd") != 0)
@@ -132,6 +141,14 @@ initialize(void)
     buffer_set(&Path, "example.com!others", strlen("example.com!others") + 1);
     Path.used += strlen("example.com!");
     ARTsetup();
+
+    /* ARTpost compares the date of an article with the current time. */
+    gettimeofday(&Now, NULL);
+#if DO_PERL
+    /* ARTpost goes through the hook for the Perl filter, which needs a Perl
+       interpreter even when no filter is loaded. */
+    PERLsetup(NULL, nofilter, "filter_art");
+#endif
 }
 
 /* Return a pseudo-random offset below 50.  random() is not used since some
@@ -281,6 +298,46 @@ ok_unusual_article(int n, const char *wire, size_t len, const char *error,
     free(cp);
 }
 
+/* Given the test number, additional header fields (each of them ending with
+   CRLF) and an expected error message, build an article posted to
+   example.config with these header fields, run it through ARTparse and
+   ARTpost, and check that ARTpost rejects it with that error message.  As the
+   active file is not loaded, no newsgroup exists:  ARTpost rejects any
+   article at the latest when it looks for its newsgroups.  Produces three
+   test results. */
+static void
+ok_post(int n, const char *fields, const char *error)
+{
+    CHANNEL *cp;
+    char *wire;
+    size_t wirelen;
+
+    xasprintf(&wire,
+              "Path: news.example.com!not-for-mail\r\n"
+              "Newsgroups: example.config\r\n"
+              "Subject: Test article\r\n"
+              "From: user@example.com\r\n"
+              "Date: Sat, 06 Mar 2004 21:39:44 -0800\r\n"
+              "Message-ID: <post-%d@example.com>\r\n"
+              "%s"
+              "\r\n"
+              "This is a test article.\r\n"
+              ".\r\n",
+              n, fields);
+    wirelen = strlen(wire);
+    cp = fake_channel();
+    buffer_resize(&cp->In, wirelen);
+    ARTprepare(cp);
+    buffer_append(&cp->In, wire, wirelen);
+    cp->In.used = wirelen;
+    ARTparse(cp);
+    ok_int(n++, CSgotarticle, cp->State);
+    ok(n++, !ARTpost(cp));
+    ok_string(n++, error, cp->Error);
+    free(wire);
+    free(cp);
+}
+
 int
 main(void)
 {
@@ -288,7 +345,7 @@ main(void)
     int n = 1;
 
     test_init(4 + ARRAY_SIZE(articles) * 5 * 4
-              + ARRAY_SIZE(unusual_articles) * 9 * 4);
+              + ARRAY_SIZE(unusual_articles) * 9 * 4 + 5 * 3);
     /* ARTsetup sorts the table with strcasecmp. */
     for (i = 0; i < ARRAY_SIZE(ARTheaders); i++)
         if (ARTheaders[i].Name == NULL)
@@ -338,5 +395,37 @@ main(void)
             unusual_articles[i].header_lines, true, true);
         n += 9;
     }
+
+
+    /* Check that ARTpost rejects an article which has more than one Xref
+       header field, whether xrefslave is set or not.  With verifygroups set,
+       an article which is not rejected for that reason is rejected because
+       its newsgroup does not exist. */
+    innconf->verifygroups = true;
+    ok_post(n, "Xref: news.example.com example.config:1\r\n",
+            "437 Nonexistent newsgroup \"example.config\"");
+    n += 3;
+    ok_post(n,
+            "Xref: news.example.com example.config:1\r\n"
+            "Xref: other.example.com example.test:2\r\n",
+            "437 Duplicate \"Xref\" header field");
+    n += 3;
+    ok_post(n,
+            "Xref: news.example.com example.config:1\r\n"
+            "Organization: Example\r\n"
+            "Xref: other.example.com example.test:2\r\n"
+            "Xref: third.example.com example.test:3\r\n",
+            "437 Duplicate \"Xref\" header field");
+    n += 3;
+    innconf->xrefslave = true;
+    ok_post(n, "Xref: news.example.com example.config:1\r\n",
+            "437 Nonexistent newsgroup \"example.config\"");
+    n += 3;
+    ok_post(n,
+            "Xref: news.example.com example.config:1\r\n"
+            "Xref: other.example.com example.test:2\r\n",
+            "437 Duplicate \"Xref\" header field");
+    n += 3;
+    innconf->xrefslave = false;
     return 0;
 }
