@@ -667,28 +667,12 @@ DoArt(ARTHANDLE *art)
         }
     }
     for (fp = ARTfields, i = 0; i < ARTfieldsize; i++, fp++) {
+        /* Use the first occurrence, as the storage and overview API do.
+           Since INN 2.5.3, this is the Xref field innd generated or checked.
+           Older versions could append their local Xref after received
+           duplicates; those articles need normalization before rebuilding. */
         fp->Header =
             wire_findheader(art->data, art->len, fp->Headername, false);
-
-        /* Someone managed to break their server so that they were appending
-           multiple Xref header fields, and INN had a bug where it wouldn't
-           notice this and reject the article.  Just in case, see if there are
-           multiple Xref header fields and use the last one. */
-        if (fp == Xrefp) {
-            const char *next = fp->Header;
-            size_t left;
-
-            while (next != NULL) {
-                next = wire_endheader(fp->Header, art->data + art->len - 1);
-                if (next == NULL)
-                    break;
-                next++;
-                left = art->len - (next - art->data);
-                next = wire_findheader(next, left, fp->Headername, false);
-                if (next != NULL)
-                    fp->Header = next;
-            }
-        }
 
         /* Work out the real values for :bytes and :lines. */
         if (fp == Bytesp || fp == Linesp) {
