@@ -16,6 +16,8 @@ innd/peer-limit
 innd/program-feed
 innd/tinyleaf-long
 innd/xbatch
+innfeed/buffer
+innfeed/buffer-limits
 innfeed/template
 lib/artnumber
 lib/asprintf

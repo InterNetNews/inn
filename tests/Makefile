@@ -18,7 +18,8 @@ LIBM_LDFLAGS    = '-lm'
 
 TESTS	= authprogs/ident.t expire/tombstone.t expire/tombstone-hisexpire.t \
 	innd/artparse.t innd/chan.t innd/peer-limit.t innd/program-feed.t \
-	innd/xbatch.t innfeed/template.t lib/artnumber.t \
+	innd/xbatch.t innfeed/buffer-limits.t innfeed/buffer.t \
+	innfeed/template.t lib/artnumber.t \
 	lib/asprintf.t lib/bloom.t lib/bloom-hiswalk.t lib/buffer.t \
 	lib/canlock.t lib/concat.t lib/conffile.t \
 	lib/confparse.t lib/daemon.t lib/date.t lib/dbz.t \
@@ -169,6 +170,15 @@ innd/nc-xbatch-test.o: ../innd/nc.c ../innd/nc.o innd/xbatch-io.h
 innd/xbatch.t: innd/xbatch-t.o innd/fakeinnd.o tap/basic.o $(XBATCH_TEST_OBJS)
 	$(LINK) innd/xbatch-t.o innd/fakeinnd.o tap/basic.o $(XBATCH_TEST_OBJS) \
 	    $(INNDLIBS)
+
+innfeed/buffer-limits.t: innfeed/buffer-limits-t.o ../innfeed/buffer.o \
+	    tap/basic.o $(LIBINN)
+	$(LINK) innfeed/buffer-limits-t.o ../innfeed/buffer.o tap/basic.o \
+	    $(LIBINN) $(LIBS)
+
+innfeed/buffer.t: innfeed/buffer-t.o ../innfeed/buffer.o tap/basic.o $(LIBINN)
+	$(LINK) innfeed/buffer-t.o ../innfeed/buffer.o tap/basic.o $(LIBINN) \
+	    $(LIBS)
 
 # Test copies of the portable replacements in lib.
 LIBTEST_OBJECTS = lib/asprintf.o lib/daemon.o lib/getaddrinfo.o \
@@ -454,7 +464,8 @@ util/innbind.t: util/innbind-t.o tap/basic.o $(LIBINN)
 SOURCES	= authprogs/ident-t.c clients/getlist-active.c \
 	  expire/tombstone-hisexpire-t.c expire/tombstone-t.c \
 	  innd/artparse-t.c innd/chan-t.c innd/fakeinnd.c innd/peer-limit-t.c \
-	  innd/program-feed-t.c innd/xbatch-t.c innfeed/template-t.c \
+	  innd/program-feed-t.c innd/xbatch-t.c innfeed/buffer-limits-t.c \
+	  innfeed/buffer-t.c innfeed/template-t.c \
 	  lib/artnumber-t.c lib/asprintf-t.c lib/bloom-hiswalk-t.c \
 	  lib/bloom-t.c lib/buffer-t.c lib/canlock-t.c lib/concat-t.c \
 	  lib/conffile-t.c lib/confparse-t.c lib/daemon-t.c lib/date-t.c \
@@ -625,6 +636,24 @@ innd/xbatch-t.o: innd/xbatch-t.c ../include/portable/system.h \
   ../include/inn/messages.h ../include/inn/nntp.h ../include/inn/paths.h \
   ../include/inn/storage.h ../include/inn/options.h ../include/inn/timer.h \
   ../include/inn/vector.h innd/xbatch-io.h
+innfeed/buffer-limits-t.o: innfeed/buffer-limits-t.c \
+  ../include/portable/system.h ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/inn/libinn.h ../include/inn/concat.h ../include/inn/macros.h \
+  ../include/inn/portable-stdbool.h ../include/inn/xmalloc.h \
+  ../include/inn/system.h ../include/inn/xwrite.h tap/basic.h tap/macros.h \
+  innfeed/../../innfeed/buffer.h innfeed/../../innfeed/misc.h
+innfeed/buffer-t.o: innfeed/buffer-t.c ../include/portable/system.h \
+  ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/inn/libinn.h ../include/inn/concat.h ../include/inn/macros.h \
+  ../include/inn/portable-stdbool.h ../include/inn/xmalloc.h \
+  ../include/inn/system.h ../include/inn/xwrite.h tap/basic.h tap/macros.h \
+  innfeed/../../innfeed/buffer.h innfeed/../../innfeed/misc.h
 innfeed/template-t.o: innfeed/template-t.c ../include/portable/system.h \
   ../include/config.h ../include/inn/macros.h \
   ../include/inn/portable-macros.h ../include/inn/options.h \
