@@ -10,6 +10,10 @@
 
 #include "portable/system.h"
 
+#ifdef HAVE_SYS_SELECT_H
+#    include <sys/select.h>
+#endif
+
 #include "inn/messages.h"
 #include "tap/basic.h"
 #include "tap/messages.h"
@@ -19,6 +23,11 @@
 
 /* Need this because nnrpd is still bad about global variables. */
 double IDLEtime = 0;
+
+/* A pipe whose write end the helper inherits, and whether log_wait_exit saw
+   the helper exit. */
+static int exit_pipe[2] = {-1, -1};
+static bool exit_seen = false;
 
 /* The basic information that we always send to the program. */
 static const char info[] = "\
@@ -117,18 +126,101 @@ test_external(struct client *client, const char *arg, const char *user,
     test_file_path_free(auth_test_path);
 }
 
+/* A warn and notice handler that stores the message in errors as
+   errors_capture does.  The first call also waits for the helper to exit.
+   The helper inherited the write end of exit_pipe, so once this process has
+   closed its own copy, the read end reports end of file when the helper is
+   gone. */
+static void __attribute__((__format__(printf, 2, 0)))
+log_wait_exit(size_t len UNUSED, const char *fmt, va_list args,
+              int error UNUSED)
+{
+    char *message, *new_errors;
+    char byte;
+    fd_set set;
+    struct timeval tv;
+
+    bvasprintf(&message, fmt, args);
+    basprintf(&new_errors, "%s%s\n", errors == NULL ? "" : errors, message);
+    free(message);
+    free(errors);
+    errors = new_errors;
+
+    if (exit_pipe[1] < 0)
+        return;
+    close(exit_pipe[1]);
+    exit_pipe[1] = -1;
+    FD_ZERO(&set);
+    FD_SET(exit_pipe[0], &set);
+    tv.tv_sec = 10;
+    tv.tv_usec = 0;
+    if (select(exit_pipe[0] + 1, &set, NULL, NULL, &tv) == 1)
+        exit_seen = (read(exit_pipe[0], &byte, 1) == 0);
+}
+
+/* Run the test authenticator in a mode that writes a valid User line, an
+   error, and a line that is too long, and then exits successfully.  The log
+   handler holds auth_external at the error until the helper has exited, so
+   the long line and the end of standard error are waiting together and the
+   exit status is already known when auth_external goes on.  The user must be
+   refused and the long line reported all the same. */
+static void
+test_too_long(struct client *client)
+{
+    char *auth_test_path, *result, *command;
+
+    diag("mode too-long");
+
+    auth_test_path = test_file_path("nnrpd/auth-test");
+    if (auth_test_path == NULL)
+        bail("cannot find nnrpd/auth-test helper");
+    basprintf(&command, "%s too-long", auth_test_path);
+
+    if (pipe(exit_pipe) < 0)
+        sysbail("cannot create pipe");
+    exit_seen = false;
+    free(errors);
+    errors = NULL;
+    message_handlers_warn(1, log_wait_exit);
+    message_handlers_notice(1, log_wait_exit);
+    result = auth_external(client, command, ".", NULL, NULL);
+    errors_uncapture();
+    if (exit_pipe[1] >= 0)
+        close(exit_pipe[1]);
+    close(exit_pipe[0]);
+    exit_pipe[0] = -1;
+    exit_pipe[1] = -1;
+    validate_input(false);
+    ok(exit_seen, "helper exited while its error was logged");
+    is_string(NULL, result, "no user after a line that is too long");
+    free(result);
+    is_string("example.com auth: program error: This is an error\n"
+              "example.com auth: output too long from program\n",
+              errors, "line that is too long is reported");
+    free(errors);
+    errors = NULL;
+
+    free(command);
+    test_file_path_free(auth_test_path);
+}
+
 int
 main(void)
 {
     struct client *client;
     char *result;
+    char long_user[1017 + 1];
 
-    plan(12 * 6 + 4);
+    plan(14 * 6 + 4 + 4);
 
     client = client_new();
 
     test_external(client, "okay", "tester", NULL);
     test_external(client, "garbage", "tester", NULL);
+    test_external(client, "full-lines", "tester", NULL);
+    memset(long_user, 'x', sizeof(long_user) - 1);
+    long_user[sizeof(long_user) - 1] = '\0';
+    test_external(client, "split-crlf", long_user, NULL);
     test_external(client, "error", NULL,
                   "example.com auth: program error: This is an error\n");
     test_external(client, "interspersed", "tester",
@@ -163,6 +255,8 @@ main(void)
               "null external command is reported");
     free(errors);
     errors = NULL;
+
+    test_too_long(client);
 
     free(client);
     return 0;
