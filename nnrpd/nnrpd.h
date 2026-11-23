@@ -241,6 +241,9 @@ extern bool PerlLoaded;
 
 extern const char *ARTpost(char *article, char *idbuff, bool *permanent);
 extern void ARTclose(void);
+extern const char *ARTfindvirtualpath(const char *path, const char *end,
+                                      const char *virtual_path,
+                                      size_t virtual_len);
 extern int TrimSpaces(char *line);
 extern void InitBackoffConstants(void);
 extern char *PostRecFilename(char *ip, char *user);
