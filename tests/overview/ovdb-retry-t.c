@@ -22,6 +22,8 @@ static int failure;
 static long wait_ms;
 static bool attempted;
 static int readers_after_wait = -1;
+static int accepted_fd = -1;
+static int closed_fd = -1;
 
 static void update_readers(int);
 
@@ -36,8 +38,17 @@ static int
 fail_accept(int fd UNUSED, struct sockaddr *addr UNUSED, socklen_t *len UNUSED)
 {
     attempted = true;
+    if (accepted_fd >= 0)
+        return accepted_fd;
     errno = failure;
     return -1;
+}
+
+static int
+record_close(int fd)
+{
+    closed_fd = fd;
+    return 0;
 }
 
 static int
@@ -55,9 +66,11 @@ interrupt_wait(int nfds UNUSED, fd_set *reads UNUSED, fd_set *writes UNUSED,
 
 int server_main(int, char **);
 #    undef accept
+#    undef close
 #    undef select
 #    undef kill
 #    define accept   fail_accept
+#    define close    record_close
 #    define select   interrupt_wait
 #    define kill     notify_child
 #    define TMRnow() tick
@@ -67,6 +80,7 @@ int server_main(int, char **);
 #    undef TMRnow
 #    undef kill
 #    undef select
+#    undef close
 #    undef accept
 
 /* Simulate a worker notification just as select reports a connection. */
@@ -135,9 +149,9 @@ check_retry(bool worker)
 int
 main(void)
 {
-    static struct child table[2];
+    static struct child table[3];
 
-    plan(19);
+    plan(24);
     message_handlers_warn(0);
     children = table;
     children[0].pid = 123;
@@ -166,6 +180,32 @@ main(void)
     ovdb_conf.maxrsconn = 0;
     choose_listener();
     ok(wholistens == 0, "zero means unlimited");
+
+    /* The second worker became idle after the first was chosen. */
+    parent = 122;
+    ovdb_conf.numrsprocs = 2;
+    children[1].pid = 124;
+    children[1].num = 0;
+    numreaders = children[0].num;
+    wholistens = 0;
+    notified = 0;
+    failure = EAGAIN;
+    accept_reader(0);
+    ok(wholistens == 0 && notified == 0,
+       "worker keeps the listener when the queue is empty");
+
+    accepted_fd = FD_SETSIZE;
+    closed_fd = -1;
+    accept_reader(0);
+    is_int(FD_SETSIZE, closed_fd, "refused descriptor is closed");
+    ok(numreaders == 1 && children[0].num == 1,
+       "refused connection does not count as a reader");
+    ok(wholistens == -1 && notified == parent,
+       "worker hands back the listener after refusing a connection");
+    choose_listener();
+    ok(wholistens == 1 && notified == children[1].pid,
+       "idle worker gets the next connection");
+    accepted_fd = -1;
 
     check_retry(false);
     check_retry(true);
