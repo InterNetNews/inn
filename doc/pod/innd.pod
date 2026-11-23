@@ -378,7 +378,8 @@ similarly respectively prepended and appended as path identities immediately
 to the right or the left of I<pathhost> in the Path header field body; see
 inn.conf(5) for the details.
 
-The Xref header field is removed and a new one created.
+The Xref header field is removed and a new one created.  An article which
+has more than one Xref header field is rejected.
 
 B<innd> does not rewrite incorrect header fields.  For example, it will not
 replace an incorrect Lines header field, though it may reject such an article

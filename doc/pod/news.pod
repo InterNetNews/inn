@@ -106,6 +106,24 @@ now include F<inn/history.h> explicitly.
 
 =item *
 
+Before rebuilding overview for very old spools, check articles with
+multiple Xref header fields.  INN versions before 2.5.3 could append
+the local Xref after received duplicates.  B<makehistory> and
+B<tdx-util> now use the first nonempty Xref, matching the other
+article readers.  Normalize affected articles to retain the field
+with this server's stored group names and article numbers before
+rebuilding.  The current I<pathhost> alone may not identify it if the
+server's name has changed.
+
+Remove duplicate Xref fields from archived articles before feeding
+them through B<innd>.  Such articles are now rejected whether
+I<xrefslave> is enabled or disabled.  With the default
+I<remembertrash> setting, their Message-IDs are also recorded in
+history, so correcting a rejected article may not be enough to
+resubmit it.
+
+=item *
+
 B<inews> now returns status 1 if it cannot connect to the server,
 where it previously returned status 0 after saving F<dead.article>.
 Check scripts that invoke B<inews> for correct failure handling.
@@ -628,6 +646,20 @@ INN no longer sends a trailing newline to syslog in a few messages, such as
 the B<innd> status lines.  Depending on its configuration, B<rsyslog> wrote
 either a literal C<#012> or an empty line after them.  Messages already
 written by older versions are unchanged.
+
+=item *
+
+B<innd> now rejects articles with more than one Xref header field,
+including empty occurrences, whether I<xrefslave> is enabled or
+not.  A received duplicate could otherwise survive beside the field
+B<innd> generated or checked.
+
+B<makehistory> and B<tdx-util> now use the first nonempty Xref when
+rebuilding overview, matching the other storage and overview
+readers.  They previously used the last occurrence, which could
+rebuild an article under different groups and article numbers from
+those used when it was received.  See L</Upgrading to 2.7.5> for old
+spools and archive imports with duplicate Xref fields.
 
 =item *
 
