@@ -780,6 +780,12 @@ allocations.
 
 =item *
 
+Fixed a buffer overflow when constructing long overview records with
+large article numbers on 64-bit systems.  This could be triggered by an
+Xref header field from a feeding peer when I<xrefslave> is enabled.
+
+=item *
+
 With compression enabled, the ovdb overview method now stores new records
 larger than 100,000 bytes uncompressed so that searches can read them.
 Older releases could write oversized compressed records that stopped a
