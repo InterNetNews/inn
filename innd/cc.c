@@ -1917,7 +1917,7 @@ CCreader(CHANNEL *cp)
     int written;
 #endif /* defined(HAVE_UNIX_DOMAIN_SOCKETS) */
     int i;
-    char buff[BIG_BUFFER + 2];
+    char buff[ICC_MAXLEN_COMMAND + 2];
     char *argv[SC_MAXFIELDS + 2];
     int argc;
     int len;
@@ -1934,7 +1934,7 @@ CCreader(CHANNEL *cp)
 
 #if defined(HAVE_UNIX_DOMAIN_SOCKETS)
 
-    i = RECVorREAD(CCchan->fd, buff, BIG_BUFFER);
+    i = RECVorREAD(CCchan->fd, buff, ICC_MAXLEN_COMMAND);
     if (i < 0) {
         syslog(L_ERROR, "%s cant recv CCreader %m", LogName);
         return;
@@ -1981,7 +1981,7 @@ CCreader(CHANNEL *cp)
     memcpy(&protocol, buff, sizeof(protocol));
     memcpy(&bufflen, buff + sizeof(protocol), sizeof(bufflen));
     bufflen = ntohs(bufflen);
-    if (bufflen < HEADER_SIZE || bufflen > BIG_BUFFER) {
+    if (bufflen < HEADER_SIZE || bufflen > ICC_MAXLEN_COMMAND) {
         syslog(L_ERROR, "%s cant read CCreader bad length", LogName);
         return;
     }
