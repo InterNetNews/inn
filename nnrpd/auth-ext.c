@@ -173,8 +173,6 @@ output(struct client *client, int fd, struct buffer *buffer,
     /* Read the data. */
     buffer_compact(buffer);
     count = buffer_read(buffer, fd);
-    if (buffer->left >= buffer->size - 1)
-        return -1;
     if (count < 0) {
         syswarn("%s auth: read error", client->host);
         return count;
@@ -182,6 +180,8 @@ output(struct client *client, int fd, struct buffer *buffer,
 
     /* If reached end of file, process anything left as a line. */
     if (count == 0) {
+        if (buffer->left >= buffer->size)
+            return -1;
         if (buffer->left > 0) {
             buffer->data[buffer->used + buffer->left] = '\0';
             handler(client, buffer->data + buffer->used, user);
@@ -204,6 +204,9 @@ output(struct client *client, int fd, struct buffer *buffer,
         start = buffer->data + buffer->used;
         line = memchr(start, '\n', buffer->left);
     }
+    /* The last available byte may still hold the newline on the next read. */
+    if (buffer->left >= buffer->size)
+        return -1;
     return count;
 }
 
@@ -223,7 +226,7 @@ handle_output(struct client *client, struct process *process)
     fd_set fds, rfds;
     struct timeval tv;
     int maxfd, status, fd;
-    ssize_t count;
+    ssize_t count, error_count;
     pid_t result;
     struct buffer *readbuf;
     struct buffer *errorbuf;
@@ -271,7 +274,9 @@ handle_output(struct client *client, struct process *process)
         /* Read from the read and error file descriptors.  If we see EOF or an
          * error from the read file descriptor, we're done.  If we see EOF or
          * an error from the error file descriptor, remove it from the set but
-         * continue waiting for output from the read file descriptor .*/
+         * continue waiting for output from the read file descriptor.  Keep
+         * the two results apart so that the error file descriptor cannot hide
+         * a failure on the read file descriptor. */
         done = false;
         count = 0;
         if (FD_ISSET(process->read_fd, &rfds)) {
@@ -282,18 +287,20 @@ handle_output(struct client *client, struct process *process)
         }
         if (!error_done && FD_ISSET(process->error_fd, &rfds)) {
             fd = process->error_fd;
-            count = output(client, fd, errorbuf, handle_error, &user);
-            if (count <= 0) {
+            error_count = output(client, fd, errorbuf, handle_error, &user);
+            if (error_count <= 0) {
                 error_done = true;
                 FD_CLR(fd, &fds);
                 maxfd = process->read_fd;
             }
-            if (count > 0)
+            if (error_count > 0)
                 errored = true;
         }
         if (done) {
             close(process->read_fd);
+            process->read_fd = -1;
             close(process->error_fd);
+            process->error_fd = -1;
             if (count < 0) {
                 warn("%s auth: output too long from program", client->host);
                 killed = true;
@@ -315,10 +322,13 @@ handle_output(struct client *client, struct process *process)
     }
 
     /* Check the exit status and fall through to fail if the external
-     * authentication program didn't exit successfully. */
-    if (WIFEXITED(status) && WEXITSTATUS(status) == 0)
-        return user;
-    else {
+     * authentication program didn't exit successfully.  A program we tried to
+     * kill fails even if it had already exited successfully, so the result
+     * doesn't depend on which happened first. */
+    if (WIFEXITED(status) && WEXITSTATUS(status) == 0) {
+        if (!killed)
+            return user;
+    } else {
         if (WIFSIGNALED(status) && (!killed || WTERMSIG(status) != SIGTERM))
             notice("%s auth: program caught signal %d", client->host,
                    WTERMSIG(status));
@@ -388,8 +398,10 @@ auth_external(struct client *client, const char *command,
 
     /* Get the results. */
     user = handle_output(client, process);
-    close(process->read_fd);
-    close(process->error_fd);
+    if (process->read_fd >= 0)
+        close(process->read_fd);
+    if (process->error_fd >= 0)
+        close(process->error_fd);
     free(process);
     return user;
 }
