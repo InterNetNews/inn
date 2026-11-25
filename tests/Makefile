@@ -20,7 +20,7 @@ TESTS	= authprogs/ident.t expire/tombstone.t expire/tombstone-hisexpire.t \
 	innd/artparse.t innd/chan.t innd/discard.t innd/maxartsize.t \
 	innd/hooks.t innd/peer-limit.t innd/program-feed.t innd/xbatch.t \
 	innfeed/article.t innfeed/buffer-limits.t innfeed/buffer.t \
-	innfeed/endpoint.t innfeed/template.t lib/artnumber.t \
+	innfeed/endpoint.t innfeed/hostaddr.t innfeed/template.t lib/artnumber.t \
 	lib/asprintf.t lib/bloom.t lib/bloom-hiswalk.t lib/buffer.t \
 	lib/canlock.t lib/concat.t lib/conffile.t \
 	lib/confparse.t lib/daemon.t lib/date.t lib/dbz.t \
@@ -225,6 +225,25 @@ LIBTEST_CFLAGS = $(CFLAGS) -DTESTING
 
 $(LIBTEST_OBJECTS):
 	$(CC) $(LIBTEST_CFLAGS) -c -o $@ ../$(@:.o=.c)
+
+# The innfeed objects other than host.o and main.o; innfeed/hostaddr-t.c
+# includes host.c, and main.c is built with its main() renamed.
+FEEDOBJS	= ../innfeed/article.o ../innfeed/buffer.o ../innfeed/config_l.o \
+		../innfeed/config_y.o ../innfeed/connection.o \
+		../innfeed/endpoint.o ../innfeed/innlistener.o ../innfeed/misc.o \
+		../innfeed/tape.o ../innfeed/template.o
+
+INNFEED_MAIN_TEST_CFLAGS = $(CFLAGS) -Dmain=innfeed_main
+
+innfeed/main-test.o: ../innfeed/main.c
+	$(CC) $(INNFEED_MAIN_TEST_CFLAGS) -c -o $@ ../innfeed/main.c
+
+innfeed/hostaddr-t.o: ../innfeed/host.c
+
+innfeed/hostaddr.t: innfeed/hostaddr-t.o innfeed/main-test.o tap/basic.o \
+	    $(FEEDOBJS) $(STORAGEDEPS)
+	$(LINKDEPS) innfeed/hostaddr-t.o innfeed/main-test.o tap/basic.o \
+	    $(FEEDOBJS) $(STORAGELIBS) $(LIBS)
 
 lib/artnumber.t: lib/artnumber-t.o tap/basic.o $(LIBINN)
 	$(LINK) lib/artnumber-t.o tap/basic.o $(LIBINN)
@@ -519,8 +538,8 @@ SOURCES	= authprogs/ident-t.c clients/getlist-active.c \
 	  innd/artparse-t.c innd/chan-t.c innd/discard-t.c innd/fakeinnd.c \
 	  innd/hooks-t.c innd/maxartsize-t.c innd/peer-limit-t.c \
 	  innd/program-feed-t.c innd/xbatch-t.c innfeed/article-t.c \
-	  innfeed/buffer-limits-t.c \
-	  innfeed/buffer-t.c innfeed/endpoint-t.c innfeed/template-t.c \
+	  innfeed/buffer-limits-t.c innfeed/buffer-t.c innfeed/endpoint-t.c \
+	  innfeed/hostaddr-t.c innfeed/template-t.c \
 	  lib/artnumber-t.c lib/asprintf-t.c lib/bloom-hiswalk-t.c \
 	  lib/bloom-t.c lib/buffer-t.c lib/canlock-t.c lib/concat-t.c \
 	  lib/conffile-t.c lib/confparse-t.c lib/daemon-t.c lib/date-t.c \
@@ -561,6 +580,8 @@ depend: Makefile $(SOURCES)
 	    --rule nnrpd/trackpost.o ../nnrpd/trackpost.c \
 	        '$(TRACKPOST_TEST_CFLAGS)' \
 	    --rule innd/nc-xbatch-test.o ../innd/nc.c '$(XBATCH_TEST_CFLAGS)' \
+	    --rule innfeed/main-test.o ../innfeed/main.c \
+	        '$(INNFEED_MAIN_TEST_CFLAGS)' \
 	    --rule overview/buffindexed-t.o overview/overview-t.c \
 	        '$(BUFFINDEXED_TEST_CFLAGS)' \
 	    --rule overview/tradindexed-t.o overview/overview-t.c \
@@ -787,6 +808,29 @@ innfeed/endpoint-t.o: innfeed/endpoint-t.c ../include/portable/system.h \
   innfeed/../../innfeed/configfile.h innfeed/../../innfeed/endpoint.h \
   innfeed/../../innfeed/host.h innfeed/../../innfeed/innfeed.h \
   ../include/inn/timer.h
+innfeed/hostaddr-t.o: innfeed/hostaddr-t.c ../include/portable/system.h \
+  ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/portable/socket.h ../include/portable/getaddrinfo.h \
+  ../include/portable/getnameinfo.h ../include/inn/innconf.h \
+  ../include/inn/macros.h ../include/inn/portable-stdbool.h \
+  ../include/inn/libinn.h ../include/inn/concat.h ../include/inn/xmalloc.h \
+  ../include/inn/system.h ../include/inn/xwrite.h \
+  ../include/inn/messages.h ../include/inn/network.h \
+  ../include/inn/portable-socket.h tap/basic.h tap/macros.h \
+  innfeed/../../innfeed/article.h innfeed/../../innfeed/misc.h \
+  innfeed/../../innfeed/buffer.h innfeed/../../innfeed/configfile.h \
+  innfeed/../../innfeed/connection.h innfeed/../../innfeed/endpoint.h \
+  innfeed/../../innfeed/host.h innfeed/../../innfeed/innfeed.h \
+  ../include/inn/timer.h innfeed/../../innfeed/innlistener.h \
+  innfeed/../../innfeed/tape.h innfeed/../../innfeed/host.c \
+  innfeed/../../innfeed/innfeed.h ../include/inn/version.h \
+  innfeed/../../innfeed/article.h innfeed/../../innfeed/buffer.h \
+  innfeed/../../innfeed/configfile.h innfeed/../../innfeed/connection.h \
+  innfeed/../../innfeed/endpoint.h innfeed/../../innfeed/host.h \
+  innfeed/../../innfeed/innlistener.h innfeed/../../innfeed/tape.h
 innfeed/template-t.o: innfeed/template-t.c ../include/portable/system.h \
   ../include/config.h ../include/inn/macros.h \
   ../include/inn/portable-macros.h ../include/inn/options.h \
@@ -1606,6 +1650,22 @@ innd/nc-xbatch-test.o: ../innd/nc.c innd/xbatch-io.h \
   ../include/inn/messages.h ../include/inn/nntp.h ../include/inn/paths.h \
   ../include/inn/storage.h ../include/inn/options.h ../include/inn/timer.h \
   ../include/inn/vector.h
+innfeed/main-test.o: ../innfeed/main.c ../include/portable/system.h \
+  ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../innfeed/innfeed.h ../include/inn/timer.h ../include/inn/macros.h \
+  ../include/portable/socket.h ../include/portable/getaddrinfo.h \
+  ../include/portable/getnameinfo.h ../include/portable/socket-unix.h \
+  ../include/inn/innconf.h ../include/inn/portable-stdbool.h \
+  ../include/inn/libinn.h ../include/inn/concat.h ../include/inn/xmalloc.h \
+  ../include/inn/system.h ../include/inn/xwrite.h \
+  ../include/inn/messages.h ../include/inn/storage.h \
+  ../include/inn/options.h ../include/inn/version.h ../innfeed/article.h \
+  ../innfeed/misc.h ../innfeed/buffer.h ../innfeed/configfile.h \
+  ../innfeed/connection.h ../innfeed/endpoint.h ../innfeed/host.h \
+  ../innfeed/innlistener.h ../innfeed/tape.h ../innfeed/template.h
 overview/buffindexed-t.o: overview/overview-t.c \
   ../include/portable/system.h ../include/config.h ../include/inn/macros.h \
   ../include/inn/portable-macros.h ../include/inn/options.h \

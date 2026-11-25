@@ -100,6 +100,13 @@ static char *lopt = NULL;
 static bool eopt = false;
 static int elimit = 0;
 
+/*
+**  tests/Makefile renames main, but -Wmissing-prototypes exempts only main.
+*/
+#ifdef main
+int main(int argc, char **argv);
+#endif
+
 int
 main(int argc, char **argv)
 {
