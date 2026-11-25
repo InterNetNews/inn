@@ -2,8 +2,9 @@
 
 compiled_tests = tests/authprogs/ident.t tests/authprogs/ident-response.t \
     tests/expire/tombstone.t tests/expire/tombstone-hisexpire.t \
-    tests/innd/artparse.t tests/innd/chan.t tests/innd/discard.t \
-    tests/innd/feedline.t tests/innd/maxartsize.t tests/innd/hooks.t \
+    tests/innd/artparse.t tests/innd/chan.t tests/innd/chanlimit.t \
+    tests/innd/discard.t tests/innd/feedline.t tests/innd/maxartsize.t \
+    tests/innd/hooks.t \
     tests/innd/peer-limit.t tests/innd/program-feed.t tests/innd/rcident.t \
     tests/innd/takethis-fail.t \
     tests/innd/xbatch.t tests/innd/xref-realloc.t tests/innfeed/article.t \
@@ -120,6 +121,12 @@ tests_innd_chan_t_SOURCES = tests/innd/chan-t.c tests/innd/fakeinnd.c
 tests_innd_chan_t_LDFLAGS = $(innd_ldflags)
 tests_innd_chan_t_LDADD = $(innd_common_objects) innd/nc.o \
     tests/innd/libchan-test.a tests/tap/libtap.a $(innd_libs)
+
+tests_innd_chanlimit_t_SOURCES = tests/innd/chanlimit-t.c \
+    tests/innd/fakeinnd.c
+tests_innd_chanlimit_t_LDFLAGS = $(innd_ldflags)
+tests_innd_chanlimit_t_LDADD = $(innd_objects) tests/tap/libtap.a \
+    $(innd_libs)
 
 tests_innd_discard_t_SOURCES = tests/innd/discard-t.c tests/innd/fakeinnd.c
 tests_innd_discard_t_LDFLAGS = $(innd_ldflags)
