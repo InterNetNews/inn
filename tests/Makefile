@@ -44,7 +44,8 @@ TESTS	= authprogs/ident.t expire/tombstone.t expire/tombstone-hisexpire.t \
 
 EXTRA	= runtests authprogs/krb5.t clients/getlist-active \
 	  clients/server-list docs/pod.t lib/xmalloc \
-	  nnrpd/auth-program.t nnrpd/auth-test nnrpd/tls.t nnrpd/virtual-path.t \
+	  nnrpd/auth-program.t nnrpd/auth-test nnrpd/protocol.t nnrpd/tls.t \
+	  nnrpd/virtual-path.t \
 	  overview/ovsqlite-read.t overview/ovsqlite-write.t \
 	  perl/minimum-version.t
 
@@ -361,6 +362,9 @@ nnrpd/auth-test: nnrpd/auth-test.in $(FIXSCRIPT)
 nnrpd/path-host.t: nnrpd/path-host-t.o ../nnrpd/virtual-path.o \
 	    tap/basic.o $(LIBINN)
 	$(LINK) nnrpd/path-host-t.o ../nnrpd/virtual-path.o tap/basic.o $(LIBINN)
+
+nnrpd/protocol.t: nnrpd/protocol.t.in $(FIXSCRIPT)
+	$(FIX) -i nnrpd/protocol.t.in
 
 nnrpd/tls.t: nnrpd/tls.t.in $(FIXSCRIPT)
 	$(FIX) -i nnrpd/tls.t.in
