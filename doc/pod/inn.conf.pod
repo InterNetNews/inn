@@ -1275,11 +1275,16 @@ of the local host.
 
 =item I<localmaxartsize>
 
-The maximum article size (in bytes) for locally posted articles.  Articles
-larger than this will be rejected.  A value of C<0> allows any size of
-article, but note that B<nnrpd> and B<innd> will crash if system memory is
-exceeded.  See also I<maxartsize>, which applies to all articles including
-those posted locally.  The default value is C<1000000> (approximately S<1 MB>).
+The maximum article size (in bytes) for locally posted articles.  B<nnrpd>
+counts the submitted headers and body after undoing dot-stuffing and
+converting CRLF line endings to LF.  B<inews> checks only the body,
+including any signature it appends.  An article that passes this check
+in B<inews> may therefore be rejected by B<nnrpd>.
+
+A value of C<0> allows any size of article, but note that B<nnrpd> and
+B<innd> will crash if system memory is exceeded.  See also I<maxartsize>,
+which applies to all articles including those posted locally.  The default
+value is C<1000000> (approximately S<1 MB>).
 
 =item I<moderatormailer>
 

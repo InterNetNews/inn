@@ -1281,15 +1281,6 @@ ARTpost(char *article, char *idbuff, bool *permanent)
             free(modgroup);
         return error;
     }
-    if ((PERMaccessconf->localmaxartsize != 0)
-        && (strlen(article) > PERMaccessconf->localmaxartsize)) {
-        snprintf(Error, sizeof(Error),
-                 "Article is bigger than local limit of %lu bytes\n",
-                 PERMaccessconf->localmaxartsize);
-        if (modgroup)
-            free(modgroup);
-        return Error;
-    }
 
 #if defined(DO_PERL)
     /* Calls the Perl subroutine for headers management.
