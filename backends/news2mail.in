@@ -32,7 +32,7 @@
 #     - Various other bug fixes, code and documentation improvements
 #       in 1999, 2000, 2002-2004, 2007, 2008, 2016, 2021-2024, 2026.
 
-require 5.006;
+require 5.008;
 
 use strict;
 use warnings;
@@ -127,9 +127,9 @@ sub mailto {
         die "bad $sendmail";
     }
 
-    my $smgr = "$sm -q $t |";
+    my $smgr = "$sm -q $t";
 
-    unless (open(SMGR, $smgr)) {
+    unless (open(SMGR, '-|', $sm, '-q', $t)) {
         syslog('error', "$smgr failed!") if ($use_syslog);
         die "bad $smgr";
     }
