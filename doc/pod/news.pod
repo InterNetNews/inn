@@ -107,6 +107,13 @@ commands and overview records.
 
 =item *
 
+B<innd> now rejects an incoming peer when its configured I<identd> check
+fails and I<noreader> is enabled.  Previously, the connection could be
+accepted as a feed with the peer's permissions despite the identity
+mismatch.
+
+=item *
+
 B<innfeed>, B<nnrpd>, B<ovsqlite-server>, B<makehistory>, B<makedbz>,
 B<expireover>, B<expirectl>, B<sm>, B<tdx-util> and B<tinyleaf> now apply
 INN's configured umask when invoked directly, rather than relying on a parent
