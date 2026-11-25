@@ -356,7 +356,6 @@ static void
 WriteOverLine(TOKEN *token, const char *xrefs, int xrefslen, char *overdata,
               int overlen, time_t arrived, time_t expires)
 {
-    char temp[SMBUF];
     const char *p, *q, *r;
     int fd;
     float f;
@@ -440,10 +439,8 @@ WriteOverLine(TOKEN *token, const char *xrefs, int xrefslen, char *overdata,
             return;
         }
         /* q points to start of ng name, r points to its end. */
-        assert((ptrdiff_t) sizeof(temp) > r - q + 1);
-        memcpy(temp, q, r - q + 1);
-        temp[r - q + 1] = '\0';
-        fprintf(OverTmpFile, "%s\t%10lu\t%lu\t%s\t", temp,
+        fprintf(OverTmpFile, "%.*s\t%10lu\t%lu\t%s\t", (int) (r - q + 1),
+                q,
                 (unsigned long) arrived, (unsigned long) expires,
                 TokenToText(*token));
     } else
