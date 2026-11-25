@@ -1104,6 +1104,8 @@ tests/overview/ovdb-compress-t.c      Tests for compressed ovdb records
 tests/overview/ovdb-t.c               Regression test for ovdb search locking
 tests/overview/overchan.t             Tests for backends/overchan
 tests/overview/overview-t.c           Basic tests for overview methods
+tests/overview/ovsqlite-corrupt.t     Tests for damaged ovsqlite overview records
+tests/overview/ovsqlite-damage-t.c    Helper for ovsqlite-corrupt.t
 tests/overview/ovsqlite-integ.t       Integration test for ovsqlite direct reader
 tests/overview/ovsqlite-read-t.c      Direct reader verification for integration test
 tests/overview/ovsqlite-t.c           Unit tests for ovsqlite direct reader
@@ -1122,6 +1124,7 @@ tests/storage/makedbz.t               Tests for expire/makedbz
 tests/storage/makehistory.t           Tests for expire/makehistory
 tests/storage/sm.t                    Tests for frontends/sm
 tests/storage/tradspool-artnum.t      Tests for tradspool article number range
+tests/storage/tradspool-xpost.t       Tests for tradspool crosspost rollback
 tests/tap                             Helper scripts for TAP (Directory)
 tests/tap/basic.c                     Helper C library for writing tests
 tests/tap/basic.h                     Header file for basic testing routines
