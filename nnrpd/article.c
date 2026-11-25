@@ -653,14 +653,15 @@ GetHeader(const char *header, bool stripspaces)
     const char *cmplimit;
     static char *retval = NULL;
     static size_t retlen = 0;
-    int headerlen;
+    size_t headerlen;
     bool pathheader = false;
     bool xrefheader = false;
 
-    limit = ARThandle->data + ARThandle->len;
-    cmplimit = ARThandle->data + ARThandle->len - strlen(header) - 1;
-
     headerlen = strlen(header);
+    if (headerlen >= ARThandle->len)
+        return NULL;
+    limit = ARThandle->data + ARThandle->len;
+    cmplimit = limit - headerlen - 1;
     for (p = ARThandle->data; p < cmplimit; p++) {
         if (*p == '\r')
             continue;
@@ -672,8 +673,11 @@ GetHeader(const char *header, bool stripspaces)
              * dot-stuffed, so skip the first char in the search (all the
              * articles are read in wire format when accessed by the storage
              * manager). */
-            if (*header == '.' && *p == '.')
+            if (*header == '.' && *p == '.') {
                 p++;
+                if (p >= cmplimit)
+                    break;
+            }
             if (strncasecmp(p, header, headerlen) == 0 && p[headerlen] == ':'
                 && ISWHITE(p[headerlen + 1])) {
                 p += headerlen + 2;

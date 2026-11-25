@@ -8,6 +8,7 @@ use Cwd qw(abs_path getcwd);
 use File::Basename qw(dirname);
 use File::Path qw(mkpath);
 use File::Temp qw(tempdir);
+use POSIX qw(_SC_PAGESIZE sysconf);
 use lib dirname(abs_path(__FILE__));
 use ReaderTest qw(expect_reply reader_session write_file);
 
@@ -27,6 +28,7 @@ hismethod:      hisv6
 enableoverview: true
 ovmethod:       tradindexed
 wireformat:     true
+articlemmap:    true
 nnrpdloadlimit: 0
 pathnews:       "$dir"
 patharticles:   "$dir/spool"
@@ -115,6 +117,20 @@ write_file(
         '', 'Body.', '',
     ),
 );
+my $dot_tail = "\r\n..x:";
+my $dot_head = join(
+    "\r\n", 'Path: relay!origin', 'Subject: test',
+    'From: reader@example.com', 'Message-ID: <protocol-8@example.com>',
+    'Xref: news.example.com example.test:8', 'X-Pad: ',
+);
+my $page_size = sysconf(_SC_PAGESIZE);
+defined($page_size) or die "cannot determine the page size";
+$page_size > length($dot_head) + length($dot_tail)
+  or die "page size is too small for the boundary article";
+my $padding = $page_size - length($dot_head) - length($dot_tail);
+write_file('spool/example/test/8', $dot_head . ('a' x $padding) . $dot_tail);
+-s 'spool/example/test/8' == $page_size
+  or die "incorrect boundary article size";
 
 my $number = 0;
 
@@ -151,7 +167,7 @@ my @short_fields = (
 my @long_commands = ('HDR References', 'XHDR References', 'XPAT References');
 my @xref_commands = qw(HEAD ARTICLE HDR);
 print '1..',
-  scalar(@short_fields) + @long_commands + @xref_cases * @xref_commands + 2,
+  scalar(@short_fields) + @long_commands + @xref_cases * @xref_commands + 5,
   "\n";
 
 for my $case (@short_fields) {
@@ -248,6 +264,21 @@ for my $case (
             expect_reply($client, qr/^20[01] /);
             print {$client} "HEAD <protocol-$article\@example.com>\r\n";
             expect_reply($client, qr/^221 /);
+            expect_reply($client, qr/^\.$/);
+            print {$client} "QUIT\r\n";
+            expect_reply($client, qr/^205 /);
+        },
+    );
+}
+for my $attempt (1 .. 3) {
+    check_reader(
+        "HDR dot-stuffed field at article boundary, attempt $attempt", 0,
+        sub {
+            my ($client) = @_;
+            expect_reply($client, qr/^20[01] /);
+            print {$client} "HDR .x <protocol-8\@example.com>\r\n";
+            expect_reply($client, qr/^225 /);
+            expect_reply($client, qr/^0 $/);
             expect_reply($client, qr/^\.$/);
             print {$client} "QUIT\r\n";
             expect_reply($client, qr/^205 /);
