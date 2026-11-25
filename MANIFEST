@@ -895,9 +895,11 @@ tests/authprogs/krb5.t.in             Kerberos authenticator failure tests
 tests/clients                         Test suite for NNTP clients (Directory)
 tests/clients/getlist-active.c        Test helper for the getlist active filter
 tests/clients/getlist.t               Tests for frontends/getlist
+tests/clients/pullnews.t              Tests for frontends/pullnews
 tests/clients/server-list.in          Dummy server for getlist testing
 tests/control                         Test suite for control (Directory)
 tests/control/controlchan-pgpverify.t Test controlchan verifier execution
+tests/control/controlchan.t           Tests for ctlinnd failures in controlchan
 tests/control/pgpverify-header.t      Test duplicate signed-header detection in pgpverify
 tests/control/pgpverify-tempfile.t    Test pgpverify temporary files and diagnostics
 tests/control/sendme.t                Tests for control/modules/sendme.pl
