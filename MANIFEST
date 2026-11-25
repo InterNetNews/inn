@@ -1063,6 +1063,7 @@ tests/nnrpd/tlscompress-t.c           Tests for nnrpd input with TLS compression
 tests/nnrpd/virtual-path.t.in         Virtual-host Path header tests
 tests/overview                        Test suite for overview (Directory)
 tests/overview/api-t.c                Basic tests for overview API
+tests/overview/expire-hdr-t.c         Tests for bounded overview fields in expire
 tests/overview/ovdb-compress-t.c      Tests for compressed ovdb records
 tests/overview/ovdb-t.c               Regression test for ovdb search locking
 tests/overview/overchan.t             Tests for backends/overchan
@@ -1083,6 +1084,7 @@ tests/storage/cancel-tombstone-t.c    Tests for SMcanceltombstone
 tests/storage/makedbz.t               Tests for expire/makedbz
 tests/storage/makehistory.t           Tests for expire/makehistory
 tests/storage/sm.t                    Tests for frontends/sm
+tests/storage/tradspool-artnum.t      Tests for tradspool article number range
 tests/tap                             Helper scripts for TAP (Directory)
 tests/tap/basic.c                     Helper C library for writing tests
 tests/tap/basic.h                     Header file for basic testing routines
