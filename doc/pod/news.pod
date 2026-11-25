@@ -115,6 +115,12 @@ option is given a service name instead of a number.
 
 =item *
 
+B<imapfeed> now resumes a partial endpoint read at the unused portion of its
+input buffer.  A fragmented IMAP reply could previously retain stale bytes
+and discard trailing bytes.
+
+=item *
+
 B<innfeed> and B<imapfeed> now validate I<deliver-rcpt-to> and
 I<deliver-to-header> templates before using them.  They render the supported
 string conversion directly instead of passing configuration text to
