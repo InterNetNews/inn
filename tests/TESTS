@@ -67,6 +67,7 @@ lib/xwrite
 nnrpd/auth-ext
 nnrpd/auth-program
 nnrpd/path-host
+nnrpd/protocol
 nnrpd/tls
 nnrpd/tlscompress
 nnrpd/virtual-path

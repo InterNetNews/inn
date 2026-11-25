@@ -1055,6 +1055,7 @@ tests/nnrpd/auth-ext-t.c              Tests for auth_external in nnrpd
 tests/nnrpd/auth-program.t.in         Reader authentication and process-title tests
 tests/nnrpd/auth-test.in              Helper program for external auth tests
 tests/nnrpd/path-host-t.c             Test bounded virtual-host Path matching
+tests/nnrpd/protocol.t.in             Reader protocol regression tests
 tests/nnrpd/tls.t.in                  Reader TLS connection tests
 tests/nnrpd/tlscompress-t.c           Tests for nnrpd input with TLS compression
 tests/nnrpd/virtual-path.t.in         Virtual-host Path header tests
