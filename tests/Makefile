@@ -16,7 +16,8 @@ LIBM_LDFLAGS    = '-lm'
 ##  list.  If they need other things compiled, those other things should be
 ##  added to EXTRA.
 
-TESTS	= authprogs/ident.t expire/tombstone.t expire/tombstone-hisexpire.t \
+TESTS	= authprogs/ident.t authprogs/ident-response.t \
+	expire/tombstone.t expire/tombstone-hisexpire.t \
 	innd/artparse.t innd/chan.t innd/discard.t innd/maxartsize.t \
 	innd/hooks.t innd/peer-limit.t innd/program-feed.t innd/xbatch.t \
 	innfeed/article.t innfeed/buffer-limits.t innfeed/buffer.t \
@@ -46,7 +47,8 @@ TESTS	= authprogs/ident.t expire/tombstone.t expire/tombstone-hisexpire.t \
 
 ##  Extra stuff that needs to be built before tests can be run.
 
-EXTRA	= runtests authprogs/krb5.t clients/getlist-active \
+EXTRA	= runtests authprogs/ident-test authprogs/krb5.t \
+	  clients/getlist-active \
 	  clients/server-list docs/pod.t lib/xmalloc \
 	  nnrpd/auth-program.t nnrpd/auth-test nnrpd/protocol.t nnrpd/tls.t \
 	  nnrpd/virtual-path.t \
@@ -127,6 +129,20 @@ authprogs/ident.t: authprogs/ident-t.o tap/basic.o $(LIBINN)
 
 authprogs/krb5.t: authprogs/krb5.t.in $(FIXSCRIPT)
 	$(FIX) -i authprogs/krb5.t.in
+
+IDENT_TEST_CFLAGS = $(CFLAGS) -U_FORTIFY_SOURCE -Dread=ident_test_read
+
+authprogs/ident-program.o: ../authprogs/ident.c ../authprogs/ident.o
+	$(CC) $(IDENT_TEST_CFLAGS) -c -o $@ ../authprogs/ident.c
+
+authprogs/ident-test: authprogs/ident-program.o authprogs/ident-read.o \
+	    ../authprogs/libinnauth.o $(LIBINN)
+	$(LINK) authprogs/ident-program.o authprogs/ident-read.o \
+	    ../authprogs/libinnauth.o $(LIBINN) $(LIBS)
+
+authprogs/ident-response.t: authprogs/ident-response-t.o tap/basic.o \
+	    authprogs/ident-test $(LIBINN)
+	$(LINK) authprogs/ident-response-t.o tap/basic.o $(LIBINN) $(LIBS)
 
 expire/tombstone.t: expire/tombstone-t.o tap/basic.o $(STORAGEDEPS)
 	$(LINKDEPS) expire/tombstone-t.o tap/basic.o $(STORAGELIBS) $(LIBS)
@@ -533,7 +549,9 @@ util/innbind.t: util/innbind-t.o tap/basic.o $(LIBINN)
 ##  Sources compiled by the default rule.  The depend target also scans the
 ##  test copies built with their own compiler flags and object names.
 
-SOURCES	= authprogs/ident-t.c clients/getlist-active.c \
+SOURCES	= authprogs/ident-read.c authprogs/ident-response-t.c \
+	  authprogs/ident-t.c \
+	  clients/getlist-active.c \
 	  expire/tombstone-hisexpire-t.c expire/tombstone-t.c \
 	  innd/artparse-t.c innd/chan-t.c innd/discard-t.c innd/fakeinnd.c \
 	  innd/hooks-t.c innd/maxartsize-t.c innd/peer-limit-t.c \
@@ -572,6 +590,8 @@ depend: Makefile $(SOURCES)
 	    set -- "$$@" --rule "$$obj" "../$${obj%.o}.c" '$(LIBTEST_CFLAGS)'; \
 	done; \
 	$(MAKEDEPEND) "$$@" \
+	    --rule authprogs/ident-program.o ../authprogs/ident.c \
+	        '$(IDENT_TEST_CFLAGS)' \
 	    --rule innd/chan-test.o ../innd/chan.c '$(CHAN_TEST_CFLAGS)' \
 	    --rule innd/perl-hook-test.o ../innd/perl.c \
 	        '$(HOOK_TEST_CFLAGS)' \
@@ -588,6 +608,23 @@ depend: Makefile $(SOURCES)
 	        '$(TRADINDEXED_TEST_CFLAGS)'
 
 # DO NOT DELETE THIS LINE -- make depend depends on it.
+authprogs/ident-read.o: authprogs/ident-read.c \
+  ../include/portable/system.h ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h
+authprogs/ident-response-t.o: authprogs/ident-response-t.c \
+  ../include/portable/system.h ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/portable/socket.h ../include/portable/getaddrinfo.h \
+  ../include/portable/getnameinfo.h ../include/inn/libinn.h \
+  ../include/inn/concat.h ../include/inn/macros.h \
+  ../include/inn/portable-stdbool.h ../include/inn/xmalloc.h \
+  ../include/inn/system.h ../include/inn/xwrite.h \
+  ../include/inn/messages.h ../include/inn/network.h \
+  ../include/inn/portable-socket.h tap/basic.h tap/macros.h
 authprogs/ident-t.o: authprogs/ident-t.c ../include/portable/system.h \
   ../include/config.h ../include/inn/macros.h \
   ../include/inn/portable-macros.h ../include/inn/options.h \
@@ -1581,6 +1618,18 @@ lib/xwrite.o: ../lib/xwrite.c ../include/config.h ../include/inn/macros.h \
   ../include/portable/system.h ../include/portable/macros.h \
   ../include/portable/stdbool.h ../include/portable/uio.h \
   ../include/inn/xwrite.h
+authprogs/ident-program.o: ../authprogs/ident.c \
+  ../include/portable/system.h ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/inn/libinn.h ../include/inn/concat.h ../include/inn/macros.h \
+  ../include/inn/portable-stdbool.h ../include/inn/xmalloc.h \
+  ../include/inn/system.h ../include/inn/xwrite.h \
+  ../include/inn/messages.h ../include/inn/network.h \
+  ../include/inn/portable-socket.h ../include/inn/portable-getaddrinfo.h \
+  ../include/inn/portable-getnameinfo.h ../authprogs/libinnauth.h \
+  ../include/portable/socket.h
 innd/chan-test.o: ../innd/chan.c ../include/portable/system.h \
   ../include/config.h ../include/inn/macros.h \
   ../include/inn/portable-macros.h ../include/inn/options.h \
