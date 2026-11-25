@@ -1,7 +1,8 @@
 ##  C TAP Harness programs and tests.  The harness reads tests/TESTS.
 
 compiled_tests = tests/authprogs/ident.t tests/authprogs/ident-response.t \
-    tests/expire/tombstone.t tests/expire/tombstone-hisexpire.t \
+    tests/authprogs/radius.t tests/expire/tombstone.t \
+    tests/expire/tombstone-hisexpire.t \
     tests/innd/artparse.t tests/innd/chan.t tests/innd/chanlimit.t \
     tests/innd/discard.t tests/innd/feedline.t tests/innd/maxartsize.t \
     tests/innd/hooks.t \
@@ -107,6 +108,10 @@ tests_authprogs_ident_response_t_DEPENDENCIES = tests/authprogs/ident-test $(tes
 
 tests_authprogs_ident_t_SOURCES = tests/authprogs/ident-t.c
 tests_authprogs_ident_t_LDADD = $(test_libs)
+
+tests_authprogs_radius_t_SOURCES = tests/authprogs/radius-t.c \
+    authprogs/libinnauth.c
+tests_authprogs_radius_t_LDADD = $(test_libs)
 
 tests_expire_tombstone_t_SOURCES = tests/expire/tombstone-t.c
 tests_expire_tombstone_t_LDADD = $(test_storage_libs)

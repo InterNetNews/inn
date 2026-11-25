@@ -894,6 +894,7 @@ tests/authprogs/ident-read.c          Fragmented reads for ident response tests
 tests/authprogs/ident-response-t.c    Tests for ident response parsing
 tests/authprogs/ident-t.c             Tests for authprogs/ident
 tests/authprogs/krb5.t.in             Kerberos authenticator failure tests
+tests/authprogs/radius-t.c            Tests for authprogs/radius
 tests/clients                         Test suite for NNTP clients (Directory)
 tests/clients/getlist-active.c        Test helper for the getlist active filter
 tests/clients/getlist.t               Tests for frontends/getlist
