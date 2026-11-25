@@ -177,4 +177,5 @@ util/inndf
 util/innreport
 util/innupgrade
 util/innwatch
+util/mailpost
 util/news2mail

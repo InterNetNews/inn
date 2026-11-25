@@ -455,6 +455,12 @@ simplifying the TLS code.
 
 =item *
 
+B<mailpost> now preserves percent sequences in Message-IDs, newsgroup names
+and error messages sent to syslog.  For example, C<%m> in a Message-ID is
+no longer replaced by the current system error text.
+
+=item *
+
 B<controlchan> now rejects group descriptions containing a line break
 after charset conversion.  This prevents a description from adding
 another record to F<newsgroups>.  For B<newgroup>, the check also
