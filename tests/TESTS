@@ -26,6 +26,7 @@ innfeed/buffer
 innfeed/buffer-limits
 innfeed/endpoint
 innfeed/hostaddr
+innfeed/response
 innfeed/template
 lib/artnumber
 lib/asprintf
