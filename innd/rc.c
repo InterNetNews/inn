@@ -607,6 +607,21 @@ RCaccept(int fd, const struct sockaddr_storage *remote)
                 if (close(fd) < 0)
                     syslog(L_ERROR, "%s cant close %d %m", LogName, fd);
                 return;
+            } else {
+                reject_val = NNTP_ERR_ACCESS;
+                xasprintf(&reject_message, "%d Permission denied",
+                          NNTP_ERR_ACCESS);
+                new = CHANcreate(fd, CTreject, CSwritegoodbye, RCrejectreader,
+                                 RCrejectwritedone);
+                memcpy(&new->Address, remote, sizeof(new->Address));
+                /* Use cp->Rejected for the response code in CHANclose. */
+                new->Rejected = reject_val;
+                RCHANremove(new);
+                WCHANset(new, reject_message, strlen(reject_message));
+                WCHANappend(new, RCterm, strlen(RCterm));
+                WCHANadd(new);
+                free(reject_message);
+                return;
             }
         }
 
