@@ -334,12 +334,13 @@ XS(XS_INN_addhist)
     int i;
     char tbuff[32];
     char *parambuf[6];
+    char *posted;
 
     if (items < 1 || items > 5)
         croak("Usage INN::addhist(msgid,[arrival,articletime,expire,token])");
 
     for (i = 0; i < items; i++)
-        parambuf[i] = (char *) SvPV_nolen(ST(0));
+        parambuf[i] = (char *) SvPV_nolen(ST(i));
 
     /* If any of the times are missing, they should default to now. */
     if (i < 4) {
@@ -353,6 +354,12 @@ XS(XS_INN_addhist)
         parambuf[4] = (char *) "";
 
     parambuf[5] = NULL;
+
+    /* Perl takes the article date before expiry.  CCaddhist takes it last
+     * among the three dates. */
+    posted = parambuf[2];
+    parambuf[2] = parambuf[3];
+    parambuf[3] = posted;
 
     /* CCaddhist returns NULL on success. */
     if (CCaddhist(parambuf))
