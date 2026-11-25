@@ -3,6 +3,7 @@ authprogs/krb5
 authprogs/domain
 authprogs/ident
 authprogs/ident-response
+authprogs/radius
 clients/getlist
 clients/pullnews
 control/controlchan-pgpverify
