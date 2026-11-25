@@ -378,8 +378,12 @@ similarly respectively prepended and appended as path identities immediately
 to the right or the left of I<pathhost> in the Path header field body; see
 inn.conf(5) for the details.
 
-The Xref header field is removed and a new one created.  An article which
-has more than one Xref header field is rejected.
+The Xref header field is removed and a new one created.  An article with
+more than one Xref header field or more than one Bytes header field is
+rejected, even if a field is empty.  This applies whether I<xrefslave> is
+enabled or disabled.  With I<remembertrash> enabled, the rejected article's
+Message-ID is recorded in history, so remove duplicate fields from archived
+articles before offering them to B<innd>.
 
 B<innd> does not rewrite incorrect header fields.  For example, it will not
 replace an incorrect Lines header field, though it may reject such an article

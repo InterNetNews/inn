@@ -356,12 +356,24 @@ main(void)
         "Xref: news.example.com example.config:1\r\nXref: \r\n",
         "Xref: \r\nXref: \r\n",
     };
+    static const char *const duplicate_bytes[] = {
+        "Xref: news.example.com example.config:1\r\n"
+        "Bytes: 1\r\nBytes: 2\r\n",
+        "Xref: news.example.com example.config:1\r\n"
+        "Bytes: \r\nBytes: 1\r\n",
+        "Xref: news.example.com example.config:1\r\n"
+        "Bytes: 1\r\nBytes: \r\n",
+        "Xref: news.example.com example.config:1\r\n"
+        "Bytes: \r\nBytes: \r\n",
+    };
     size_t i;
     int n = 1;
 
     test_init(4 + ARRAY_SIZE(articles) * 5 * 4
               + ARRAY_SIZE(unusual_articles) * 9 * 4
-              + (5 + 2 * ARRAY_SIZE(duplicate_xref)) * 3);
+              + (5 + 2 * ARRAY_SIZE(duplicate_xref)
+                 + 2 * ARRAY_SIZE(duplicate_bytes))
+                    * 3);
     /* ARTsetup sorts the table with strcasecmp. */
     for (i = 0; i < ARRAY_SIZE(ARTheaders); i++)
         if (ARTheaders[i].Name == NULL)
@@ -449,6 +461,14 @@ main(void)
         n += 3;
         innconf->xrefslave = true;
         ok_post(n, duplicate_xref[i], "437 Duplicate \"Xref\" header field");
+        n += 3;
+    }
+    for (i = 0; i < ARRAY_SIZE(duplicate_bytes); i++) {
+        innconf->xrefslave = false;
+        ok_post(n, duplicate_bytes[i], "437 Duplicate \"Bytes\" header field");
+        n += 3;
+        innconf->xrefslave = true;
+        ok_post(n, duplicate_bytes[i], "437 Duplicate \"Bytes\" header field");
         n += 3;
     }
     innconf->xrefslave = false;
