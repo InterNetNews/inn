@@ -61,7 +61,7 @@ sub article {
 my @references = map { sprintf('<ref-%04d@example.com>', $_) } 1 .. 150;
 my $folded_references = join("\r\n ", @references);
 my $unfolded_references = join(' ', @references);
-write_file('db/active', "example.test 0000000002 0000000001 y\n");
+write_file('db/active', "example.test 0000000010 0000000001 y\n");
 write_file('spool/tradspool.map', '');
 write_file(
     'spool/example/test/1',
@@ -71,12 +71,50 @@ write_file(
     'spool/example/test/2',
     article(2, "References: $folded_references"),
 );
+write_file("spool/example/test/$_", article($_)) for 3 .. 10;
 alarm 30;
 system("$root/storage/tradindexed/tdx-util", '-c', '-n', 'example.test') == 0
   or die "cannot create test overview";
 system("$root/expire/makehistory", '-s', '10') == 0
   or die "cannot index test articles";
 alarm 0;
+
+# makehistory has recorded the tokens for these Message-IDs.  Replace their
+# files so that malformed and unusual stored headers reach nnrpd verbatim.
+my @xref_cases = (
+    [3, 'space', ' ', 'example.test:3'],
+    [4, 'tab', "\t", 'example.test:4'],
+    [5, 'folded tab', "\r\n\t", 'example.test:5 other.test:8'],
+    [9, 'bare LF', "\n ", 'example.test:9'],
+    [10, 'bare CR', "\r ", 'example.test:10'],
+);
+for my $case (@xref_cases) {
+    my ($article, undef, $separator, $groups) = @$case;
+    write_file(
+        "spool/example/test/$article",
+        join(
+            "\r\n", 'Path: relay!origin',
+            "Xref: news.example.com$separator$groups",
+            "Message-ID: <protocol-$article\@example.com>", '', 'Body.', '',
+        ),
+    );
+}
+write_file(
+    'spool/example/test/6',
+    join(
+        "\r\n", 'Path: relay!origin', "Subject: test\n",
+        'From: reader@example.com', 'Message-ID: <protocol-6@example.com>',
+        'Xref: news.example.com example.test:6', '', 'Body.', '',
+    ),
+);
+write_file(
+    'spool/example/test/7',
+    join(
+        "\r\n", 'Xref: nospace', 'Path: relay origin!x', 'Subject: test',
+        'From: reader@example.com', 'Message-ID: <protocol-7@example.com>',
+        '', 'Body.', '',
+    ),
+);
 
 my $number = 0;
 
@@ -91,11 +129,31 @@ sub check_reader {
     print "# $_\n" for split(/\n/, $error);
 }
 
+sub expect_wire {
+    my ($client, $expected) = @_;
+    my $reply = '';
+    while (length($reply) < length($expected)) {
+        my $line = <$client>;
+        defined $line or die "expected wire data, received EOF\n";
+        $reply .= $line;
+    }
+    $reply eq $expected
+      or die "expected wire data of "
+      . length($expected)
+      . " bytes, received "
+      . length($reply)
+      . " bytes\n";
+}
+
 my @short_fields = (
     ['X', 'alpha beta'], ['P', 'gamma delta'],
 );
 my @long_commands = ('HDR References', 'XHDR References', 'XPAT References');
-print '1..', scalar(@short_fields) + @long_commands, "\n";
+my @xref_commands = qw(HEAD ARTICLE HDR);
+print '1..',
+  scalar(@short_fields) + @long_commands + @xref_cases * @xref_commands + 2,
+  "\n";
+
 for my $case (@short_fields) {
     my ($field, $value) = @$case;
     check_reader(
@@ -122,10 +180,74 @@ for my $command (@long_commands) {
             my ($client) = @_;
             expect_reply($client, qr/^20[01] /);
             print {$client} "$command $arguments\r\n";
-            expect_reply($client,
-                $command =~ /^HDR/ ? qr/^225 / : qr/^221 /);
+            expect_reply(
+                $client,
+                $command =~ /^HDR/ ? qr/^225 / : qr/^221 /,
+            );
             my $prefix = $command =~ /^HDR/ ? '0' : $id;
             expect_reply($client, qr/^\Q$prefix $unfolded_references\E$/);
+            expect_reply($client, qr/^\.$/);
+            print {$client} "QUIT\r\n";
+            expect_reply($client, qr/^205 /);
+        },
+    );
+}
+for my $case (@xref_cases) {
+    my ($article, $label, $separator, $groups) = @$case;
+    my $id = "<protocol-$article\@example.com>";
+    for my $command (@xref_commands) {
+        check_reader(
+            "$command Xref with $label", 1,
+            sub {
+                my ($client) = @_;
+                expect_reply($client, qr/^20[01] /);
+                my $request
+                  = $command eq 'HDR' ? "HDR Xref $id" : "$command $id";
+                print {$client} "$request\r\n";
+                if ($command eq 'HDR') {
+                    expect_reply($client, qr/^225 /);
+                    expect_reply(
+                        $client,
+                        qr/^0 vhost\.example \Q$groups\E$/,
+                    );
+                } else {
+                    expect_reply(
+                        $client,
+                        $command eq 'HEAD' ? qr/^221 / : qr/^220 /,
+                    );
+                    expect_reply(
+                        $client,
+                        qr/^Path: vhost\.example!!relay!origin$/,
+                    );
+                    expect_wire(
+                        $client,
+                        "Xref: vhost.example$separator$groups\r\n",
+                    );
+                    expect_reply($client, qr/^Message-ID: \Q$id\E$/);
+                    if ($command eq 'ARTICLE') {
+                        expect_reply($client, qr/^$/);
+                        expect_reply($client, qr/^Body\.$/);
+                    }
+                }
+                expect_reply($client, qr/^\.$/);
+                print {$client} "QUIT\r\n";
+                expect_reply($client, qr/^205 /);
+            },
+        );
+    }
+}
+for my $case (
+    ['bare LF header boundary', 6],
+    ['Xref without a separator', 7],
+) {
+    my ($label, $article) = @$case;
+    check_reader(
+        "HEAD stops at $label", 1,
+        sub {
+            my ($client) = @_;
+            expect_reply($client, qr/^20[01] /);
+            print {$client} "HEAD <protocol-$article\@example.com>\r\n";
+            expect_reply($client, qr/^221 /);
             expect_reply($client, qr/^\.$/);
             print {$client} "QUIT\r\n";
             expect_reply($client, qr/^205 /);
