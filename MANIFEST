@@ -923,6 +923,7 @@ tests/control                         Test suite for control (Directory)
 tests/control/controlchan-pgpverify.t Test controlchan verifier execution
 tests/control/pgpverify-header.t      Test duplicate signed-header detection in pgpverify
 tests/control/pgpverify-tempfile.t    Test pgpverify temporary files and diagnostics
+tests/control/sendme.t                Tests for control/modules/sendme.pl
 tests/data                            Data for the test suite (Directory)
 tests/data/articles                   Testing news articles (Directory)
 tests/data/articles/1                 News article for testing
