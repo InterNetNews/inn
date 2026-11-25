@@ -1524,6 +1524,12 @@ PERMgetinitialaccess(char *readersconf)
     /* Remove unused access groups. */
     strip_accessgroups();
 
+    /* Keep an empty, terminated list when access is supplied by a hook or no
+     * access group applies.  Later permission setup always iterates this list,
+     * and access hooks replace its first entry. */
+    if (access_realms == NULL)
+        access_realms = xcalloc(2, sizeof(ACCESSGROUP *));
+
     if (auth_realms == NULL) {
         /* No one can talk, empty file. */
         syslog(L_NOTICE, "%s no_permission", Client.host);
@@ -1627,9 +1633,13 @@ PERMgetaccess(bool initialconnection)
             }
         }
         if (i == 0) {
-            /* No applicable access groups.  Zeroing all these makes INN
-             * return permission denied to client. */
-            PERMcanread = PERMcanpost = PERMneedauth = false;
+            /* An access hook can supply the group after authentication. */
+            PERMcanread = PERMcanpost = false;
+            for (i = 0; auth_realms[i] != NULL; i++)
+                if (auth_realms[i]->access_script != NULL)
+                    break;
+            if (auth_realms[i] == NULL)
+                PERMneedauth = false;
         }
     }
 }
