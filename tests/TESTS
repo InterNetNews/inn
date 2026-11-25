@@ -2,6 +2,7 @@ authprogs/ckpasswd
 authprogs/krb5
 authprogs/domain
 authprogs/ident
+authprogs/ident-response
 clients/getlist
 control/controlchan-pgpverify
 control/pgpverify-header

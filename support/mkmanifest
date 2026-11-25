@@ -289,6 +289,8 @@ storage/tradindexed/tdx-util
 support/fixconfig
 support/fixscript
 tests/runtests
+tests/authprogs/ident-response.t
+tests/authprogs/ident-test
 tests/authprogs/ident.t
 tests/authprogs/krb5.t
 tests/clients/getlist-active
