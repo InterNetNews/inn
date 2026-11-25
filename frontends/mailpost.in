@@ -216,7 +216,7 @@ for (;;) {
         if (!$line) {
             $msg = "First line with leading whitespace!";
             if ($use_syslog) {
-                syslog("err", $msg) unless -t STDERR;
+                syslog("err", "%s", $msg) unless -t STDERR;
             }
             die "$msg\n";
         }
@@ -379,7 +379,7 @@ if (!open TMPFILE, ">$tmpfile") {
     $msg = "can't open temp file ($tmpfile): $!";
     $tmpfile = undef;
     if ($use_syslog) {
-        syslog("err", "$msg") unless $debugging || -t STDERR;
+        syslog("err", "%s", $msg) unless $debugging || -t STDERR;
     }
     open(TMPFILE, "|" . $Sendmail)
       || die "die(no tmpfile): sendmail: $!\n";
@@ -450,14 +450,16 @@ dbmopen(%DATABASE, $Database, 0666)
 if (defined $DATABASE{$message_id}) {
 
     if (!$opt_c) {
-        syslog("err", "Duplicate article <$message_id>.") if $use_syslog;
+        syslog("err", "%s", "Duplicate article <$message_id>.")
+          if $use_syslog;
         print STDERR "Duplicate article <$message_id>.\n" if -t STDERR;
         exit(1);
     }
 
 ## crosspost -c
     $newsgroups = &append_newsgroups($DATABASE{$message_id}, $newsgroups);
-    syslog("err", "crosspost $newsgroups") if $debugging && $use_syslog;
+    syslog("err", "%s", "crosspost $newsgroups")
+      if $debugging && $use_syslog;
 }
 
 #$DATABASE{$message_id} = sprintf "%d.%s", time, 'mailpost' ;
@@ -506,8 +508,10 @@ if ($opt_c) {
     umask($umask_bak);
 
     my $dup = undef;
-    syslog("err", "check   " . $DATABASE{$message_id} . " : $newsgroups")
-      if $debugging && $use_syslog;
+    syslog(
+        "err", "%s",
+        "check   " . $DATABASE{$message_id} . " : $newsgroups",
+    ) if $debugging && $use_syslog;
     $dup = 1 if ($DATABASE{$message_id} ne $newsgroups);
 
     dbmclose(%DATABASE) || mailArtAndDie("can't dbmclose $Database: $!");
@@ -517,7 +521,8 @@ if ($opt_c) {
       or mailArtAndDie("cannot unlock $lockfile");
 
     if (defined($dup)) {
-        syslog("err", "mismatch $newsgroups") if $debugging && $use_syslog;
+        syslog("err", "%s", "mismatch $newsgroups")
+          if $debugging && $use_syslog;
         exit(1);
     }
 
@@ -577,7 +582,7 @@ exit $status;
 sub mailArtAndDie {
     my ($errmsg) = @_;
 
-    syslog("err", "$errmsg") if $use_syslog;
+    syslog("err", "%s", $errmsg) if $use_syslog;
     print STDERR $errmsg, "\n" if -t STDERR;
 
     open(SENDMAIL, "|" . $Sendmail)
