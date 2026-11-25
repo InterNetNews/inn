@@ -167,7 +167,7 @@ my @short_fields = (
 my @long_commands = ('HDR References', 'XHDR References', 'XPAT References');
 my @xref_commands = qw(HEAD ARTICLE HDR);
 print '1..',
-  scalar(@short_fields) + @long_commands + @xref_cases * @xref_commands + 5,
+  scalar(@short_fields) + @long_commands + @xref_cases * @xref_commands + 8,
   "\n";
 
 for my $case (@short_fields) {
@@ -280,6 +280,46 @@ for my $attempt (1 .. 3) {
             expect_reply($client, qr/^225 /);
             expect_reply($client, qr/^0 $/);
             expect_reply($client, qr/^\.$/);
+            print {$client} "QUIT\r\n";
+            expect_reply($client, qr/^205 /);
+        },
+    );
+}
+my @post_headers = (
+    'From: reader@example.com', 'Newsgroups: example.test',
+    'Subject: cancel test', 'Message-ID: <post-cancel@example.com>',
+);
+my @cancel_cases = (
+    [
+        'before another header',
+        join(
+            "\r\n", @post_headers[0, 1], 'Control: cancel',
+            @post_headers[2, 3], '', 'Body.', '',
+        ),
+    ],
+    [
+        'as the last header',
+        join("\r\n", @post_headers, 'Control: cancel', '', 'Body.', ''),
+    ],
+    [
+        'with trailing spaces',
+        join(
+            "\r\n", @post_headers[0, 1], 'Control: cancel   ',
+            @post_headers[2, 3], '', 'Body.', '',
+        ),
+    ],
+);
+for my $case (@cancel_cases) {
+    my ($label, $article) = @$case;
+    check_reader(
+        "POST diagnoses an empty cancel $label", 0,
+        sub {
+            my ($client) = @_;
+            expect_reply($client, qr/^20[01] /);
+            print {$client} "POST\r\n";
+            expect_reply($client, qr/^340 /);
+            print {$client} $article, ".\r\n";
+            expect_reply($client, qr/^441 Message-ID missing in cancel$/);
             print {$client} "QUIT\r\n";
             expect_reply($client, qr/^205 /);
         },
