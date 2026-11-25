@@ -77,7 +77,7 @@ export INNCONF
 mkdir -p spool
 
 # Print out the number of tests
-echo 18
+echo 20
 
 # First, store the articles.
 $sm -s <articles/1 >spool/tokens
@@ -268,6 +268,60 @@ compare spool/xref spool/xref-expected
 
 # Done with the second test.  Clean up.
 rm -rf spool
+
+# Reach WriteOverLine's group-sorting path without -S.  The first group
+# exceeds the old sort-key buffer, but OVadd skips its zero article number.
+# Timehash keeps that group name out of spool filenames; tradindexed can
+# then store the valid secondary record without hitting a filename limit.
+longroot="$data/$work/long"
+for part in db etc spool ov-tmp tmp run; do
+    mkdir -p "$longroot/$part" || exit 1
+done
+sed -e '/^pathnews:/d' -e '/^patharticles:/d' \
+    -e '/^pathoverview:/d' -e '/^pathtmp:/d' \
+    etc/inn-tdx.conf >"$longroot/etc/inn.conf" || exit 1
+cat >>"$longroot/etc/inn.conf" <<EOF
+pathnews: "$longroot"
+patharticles: "$longroot/spool"
+pathoverview: "$longroot/ov-tmp"
+pathtmp: "$longroot/tmp"
+overcachesize: 3
+EOF
+printf '%s\n' 'method timehash { newsgroups: * class: 0 }' \
+    >"$longroot/etc/storage.conf"
+echo 'example.test 1 1 y' >"$longroot/db/active"
+longgroup=$("${PERL:-perl}" -e 'print "g" x 255') || exit 1
+sed "s/^Xref:.*/Xref: host $longgroup:0 example.test:1/" articles/1 \
+    >"$longroot/article" || exit 1
+INNCONF="$longroot/etc/inn.conf" "$sm" -s <"$longroot/article" \
+    >"$longroot/token" || exit 1
+status=0
+(
+    cd "$longroot" || exit 1
+    INNCONF="$longroot/etc/inn.conf" INN_TESTSUITE=1 "${PERL:-perl}" \
+        -e 'alarm 15; exec @ARGV or die "exec: $!\n"' \
+        "$data/$makehistory" -x -O -T tmp
+) 2>"$longroot/error" || status=$?
+if [ "$status" -eq 0 ] && [ ! -s "$longroot/error" ]; then
+    printcount "ok" "# long first Xref group without -S"
+else
+    report_status "makehistory with a long first Xref group" "$status"
+    sed 's/^/# /' "$longroot/error"
+    printcount "not ok" "# long first Xref group without -S"
+fi
+status=0
+long_count=$(INNCONF="$longroot/etc/inn.conf" INN_TESTSUITE=1 \
+    "${PERL:-perl}" -e 'alarm 15; exec @ARGV or die "exec: $!\n"' \
+    ../../backends/inndf -n 2>"$longroot/error") || status=$?
+if [ "$status" -eq 0 ] && [ ! -s "$longroot/error" ] \
+    && [ "$long_count" = '1 overview records stored' ]; then
+    printcount "ok" "# valid secondary Xref group was rebuilt"
+else
+    report_status "inndf after a long first Xref group" "$status"
+    printf '# %s\n' "$long_count"
+    sed 's/^/# /' "$longroot/error"
+    printcount "not ok" "# valid secondary Xref group was rebuilt"
+fi
 
 # Now, we're going to build a tradspool spool containing articles without Xref
 # headers except for crossposted messages and then test building overview for
