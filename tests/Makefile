@@ -21,7 +21,8 @@ TESTS	= authprogs/ident.t authprogs/ident-response.t \
 	innd/artparse.t innd/chan.t innd/discard.t innd/maxartsize.t \
 	innd/hooks.t innd/peer-limit.t innd/program-feed.t innd/xbatch.t \
 	innfeed/article.t innfeed/buffer-limits.t innfeed/buffer.t \
-	innfeed/endpoint.t innfeed/hostaddr.t innfeed/template.t lib/artnumber.t \
+	innfeed/endpoint.t innfeed/hostaddr.t innfeed/response.t \
+	innfeed/template.t lib/artnumber.t \
 	lib/asprintf.t lib/bloom.t lib/bloom-hiswalk.t lib/buffer.t \
 	lib/canlock.t lib/concat.t lib/conffile.t \
 	lib/confparse.t lib/daemon.t lib/date.t lib/dbz.t \
@@ -244,6 +245,15 @@ innfeed/hostaddr.t: innfeed/hostaddr-t.o innfeed/main-test.o tap/basic.o \
 	    $(FEEDOBJS) $(STORAGEDEPS)
 	$(LINKDEPS) innfeed/hostaddr-t.o innfeed/main-test.o tap/basic.o \
 	    $(FEEDOBJS) $(STORAGELIBS) $(LIBS)
+
+# innfeed/response-t.c includes connection.c and fakes the rest of innfeed
+# except buffer.o and misc.o.
+innfeed/response-t.o: ../innfeed/connection.c
+
+innfeed/response.t: innfeed/response-t.o tap/basic.o ../innfeed/buffer.o \
+	    ../innfeed/misc.o $(LIBINN)
+	$(LINK) innfeed/response-t.o tap/basic.o ../innfeed/buffer.o \
+	    ../innfeed/misc.o $(LIBINN) $(LIBS)
 
 lib/artnumber.t: lib/artnumber-t.o tap/basic.o $(LIBINN)
 	$(LINK) lib/artnumber-t.o tap/basic.o $(LIBINN)
@@ -531,7 +541,7 @@ SOURCES	= authprogs/ident-read.c authprogs/ident-response-t.c \
 	  innd/hooks-t.c innd/maxartsize-t.c innd/peer-limit-t.c \
 	  innd/program-feed-t.c innd/xbatch-t.c innfeed/article-t.c \
 	  innfeed/buffer-limits-t.c innfeed/buffer-t.c innfeed/endpoint-t.c \
-	  innfeed/hostaddr-t.c innfeed/template-t.c \
+	  innfeed/hostaddr-t.c innfeed/response-t.c innfeed/template-t.c \
 	  lib/artnumber-t.c lib/asprintf-t.c lib/bloom-hiswalk-t.c \
 	  lib/bloom-t.c lib/buffer-t.c lib/canlock-t.c lib/concat-t.c \
 	  lib/conffile-t.c lib/confparse-t.c lib/daemon-t.c lib/date-t.c \
@@ -842,6 +852,24 @@ innfeed/hostaddr-t.o: innfeed/hostaddr-t.c ../include/portable/system.h \
   innfeed/../../innfeed/configfile.h innfeed/../../innfeed/connection.h \
   innfeed/../../innfeed/endpoint.h innfeed/../../innfeed/host.h \
   innfeed/../../innfeed/innlistener.h innfeed/../../innfeed/tape.h
+innfeed/response-t.o: innfeed/response-t.c ../include/portable/system.h \
+  ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/inn/innconf.h ../include/inn/macros.h \
+  ../include/inn/portable-stdbool.h ../include/inn/libinn.h \
+  ../include/inn/concat.h ../include/inn/xmalloc.h ../include/inn/system.h \
+  ../include/inn/xwrite.h ../include/inn/messages.h ../include/inn/paths.h \
+  tap/basic.h tap/macros.h innfeed/../../innfeed/connection.c \
+  innfeed/../../innfeed/innfeed.h ../include/inn/timer.h \
+  ../include/portable/socket.h ../include/portable/getaddrinfo.h \
+  ../include/portable/getnameinfo.h ../include/inn/fdflag.h \
+  ../include/inn/portable-socket.h ../include/inn/network.h \
+  innfeed/../../innfeed/article.h innfeed/../../innfeed/misc.h \
+  innfeed/../../innfeed/buffer.h innfeed/../../innfeed/configfile.h \
+  innfeed/../../innfeed/connection.h innfeed/../../innfeed/endpoint.h \
+  innfeed/../../innfeed/host.h
 innfeed/template-t.o: innfeed/template-t.c ../include/portable/system.h \
   ../include/config.h ../include/inn/macros.h \
   ../include/inn/portable-macros.h ../include/inn/options.h \
