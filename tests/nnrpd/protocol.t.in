@@ -58,10 +58,19 @@ sub article {
     );
 }
 
-write_file('db/active', "example.test 0000000001 0000000001 y\n");
+my @references = map { sprintf('<ref-%04d@example.com>', $_) } 1 .. 150;
+my $folded_references = join("\r\n ", @references);
+my $unfolded_references = join(' ', @references);
+write_file('db/active', "example.test 0000000002 0000000001 y\n");
 write_file('spool/tradspool.map', '');
-write_file('spool/example/test/1',
-    article(1, 'X: alpha beta', 'P: gamma delta'));
+write_file(
+    'spool/example/test/1',
+    article(1, 'X: alpha beta', 'P: gamma delta'),
+);
+write_file(
+    'spool/example/test/2',
+    article(2, "References: $folded_references"),
+);
 alarm 30;
 system("$root/storage/tradindexed/tdx-util", '-c', '-n', 'example.test') == 0
   or die "cannot create test overview";
@@ -85,7 +94,8 @@ sub check_reader {
 my @short_fields = (
     ['X', 'alpha beta'], ['P', 'gamma delta'],
 );
-print '1..', scalar(@short_fields), "\n";
+my @long_commands = ('HDR References', 'XHDR References', 'XPAT References');
+print '1..', scalar(@short_fields) + @long_commands, "\n";
 for my $case (@short_fields) {
     my ($field, $value) = @$case;
     check_reader(
@@ -96,6 +106,26 @@ for my $case (@short_fields) {
             print {$client} "HDR $field <protocol-1\@example.com>\r\n";
             expect_reply($client, qr/^225 /);
             expect_reply($client, qr/^0 \Q$value\E$/);
+            expect_reply($client, qr/^\.$/);
+            print {$client} "QUIT\r\n";
+            expect_reply($client, qr/^205 /);
+        },
+    );
+}
+for my $command (@long_commands) {
+    my $id = '<protocol-2@example.com>';
+    my $arguments = $id;
+    $arguments .= ' *ref-0150*' if $command =~ /^XPAT/;
+    check_reader(
+        "$command preserves a long field", 0,
+        sub {
+            my ($client) = @_;
+            expect_reply($client, qr/^20[01] /);
+            print {$client} "$command $arguments\r\n";
+            expect_reply($client,
+                $command =~ /^HDR/ ? qr/^225 / : qr/^221 /);
+            my $prefix = $command =~ /^HDR/ ? '0' : $id;
+            expect_reply($client, qr/^\Q$prefix $unfolded_references\E$/);
             expect_reply($client, qr/^\.$/);
             print {$client} "QUIT\r\n";
             expect_reply($client, qr/^205 /);
