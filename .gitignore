@@ -275,6 +275,7 @@
 /tests/overview/ovdb.t
 /tests/overview/ovdb-compress.t
 /tests/overview/ovsqlite.t
+/tests/overview/ovsqlite-damage.t
 /tests/overview/ovsqlite-read.t
 /tests/overview/ovsqlite-write.t
 /tests/overview/tradindexed.t
