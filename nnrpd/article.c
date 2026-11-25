@@ -473,13 +473,37 @@ ARTopenbyid(char *msg_id, ARTNUM *ap, bool final)
 }
 
 /*
+**  Find the folding whitespace after the Xref server name.  The field body
+**  ends at end (exclusive), before its terminating CRLF.
+*/
+static const char *
+xref_separator(const char *p, const char *end)
+{
+    while (p < end && isspace((unsigned char) *p))
+        p++;
+    for (; p < end; p++) {
+        if (ISWHITE(*p))
+            return p;
+        if (*p == '\r' || *p == '\n') {
+            if (end - p >= 3 && *p == '\r' && p[1] == '\n' && ISWHITE(p[2]))
+                return p;
+            if (end - p >= 2 && ISWHITE(p[1]))
+                return p;
+            break;
+        }
+    }
+    return NULL;
+}
+
+
+/*
 **  Send a (part of) a file to stdout, doing newline and dot conversion.
 */
 static void
 ARTsendmmap(SENDTYPE what)
 {
     const char *p, *q, *r;
-    const char *s, *path, *xref, *endofpath;
+    const char *s, *path, *xref, *endofpath, *endofxref;
     char lastchar;
 
     ARTcount++;
@@ -532,24 +556,34 @@ ARTsendmmap(SENDTYPE what)
                 return;
             }
         }
-        endofpath = wire_endheader(path, ARThandle->data + ARThandle->len - 1);
-        if (endofpath == NULL) {
+        /* The scan selecting the part to send also defines the valid range
+         * for all rewrite pointers.  In particular, do not mix its bare-LF
+         * boundary with wire_findheader()'s CRLF boundary. */
+        if (path >= p || xref >= p) {
             SendIOv(".\r\n", 3);
             ARTgetsize += 3;
             PushIOv();
             ARTget++;
             return;
         }
-        if ((r = memchr(xref, ' ', p - xref)) == NULL || r == p) {
+        endofpath = wire_endheader(path, p - 1);
+        endofxref = wire_endheader(xref, p - 1);
+        if (endofpath == NULL || endofxref == NULL) {
             SendIOv(".\r\n", 3);
             ARTgetsize += 3;
             PushIOv();
             ARTget++;
             return;
         }
-        /* r points to the first space in the Xref header field body. */
-
         /* wire_endheader returns the LF of the terminating CRLF. */
+        r = xref_separator(xref, endofxref - 1);
+        if (r == NULL) {
+            SendIOv(".\r\n", 3);
+            ARTgetsize += 3;
+            PushIOv();
+            ARTget++;
+            return;
+        }
         s = ARTfindvirtualpath(path, endofpath - 1, VirtualPath,
                                VirtualPathlen);
         if (s != NULL) {
@@ -693,7 +727,8 @@ GetHeader(const char *header, bool stripspaces)
                         *(retval + (int) (q - p) + VirtualPathlen + 1) = '\0';
                     }
                 } else if (xrefheader && (VirtualPathlen > 0)) {
-                    if ((r = memchr(p, ' ', q - p)) == NULL)
+                    r = xref_separator(p, q);
+                    if (r == NULL)
                         return NULL;
                     for (; (r < q) && isspace((unsigned char) *r); r++)
                         ;
@@ -701,8 +736,9 @@ GetHeader(const char *header, bool stripspaces)
                         return NULL;
                     /* Copy the virtual path without its final '!'. */
                     memcpy(retval, VirtualPath, VirtualPathlen - 1);
-                    memcpy(retval + VirtualPathlen - 1, r - 1, q - r + 1);
-                    *(retval + (int) (q - r) + VirtualPathlen) = '\0';
+                    retval[VirtualPathlen - 1] = ' ';
+                    memcpy(retval + VirtualPathlen, r, q - r);
+                    retval[VirtualPathlen + (q - r)] = '\0';
                 } else {
                     memcpy(retval, p, q - p);
                     *(retval + (int) (q - p)) = '\0';
