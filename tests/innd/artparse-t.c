@@ -335,6 +335,16 @@ ok_post(int n, const char *fields, const char *error)
     ok(n++, !ARTpost(cp));
     ok_string(n++, error, cp->Error);
     free(wire);
+    free(cp->In.data);
+    free(cp->Data.Newsgroups.Data);
+    free(cp->Data.Newsgroups.List);
+    free(cp->Data.Distribution.Data);
+    free(cp->Data.Distribution.List);
+    free(cp->Data.Path.Data);
+    free(cp->Data.Path.List);
+    free(cp->Data.Overview.data);
+    free(cp->Data.Headers.data);
+    free(cp->Data.Xref);
     free(cp);
 }
 
@@ -345,7 +355,7 @@ main(void)
     int n = 1;
 
     test_init(4 + ARRAY_SIZE(articles) * 5 * 4
-              + ARRAY_SIZE(unusual_articles) * 9 * 4 + 5 * 3);
+              + ARRAY_SIZE(unusual_articles) * 9 * 4 + 6 * 3);
     /* ARTsetup sorts the table with strcasecmp. */
     for (i = 0; i < ARRAY_SIZE(ARTheaders); i++)
         if (ARTheaders[i].Name == NULL)
@@ -427,5 +437,8 @@ main(void)
             "437 Duplicate \"Xref\" header field");
     n += 3;
     innconf->xrefslave = false;
+    ok_post(n, "Bytes: 1\r\nBytes: 2\r\n",
+            "437 Duplicate \"Bytes\" header field");
+    n += 3;
     return 0;
 }

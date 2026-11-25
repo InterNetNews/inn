@@ -818,13 +818,13 @@ ARTcheckheader(CHANNEL *cp, int size)
         cp->Data.BytesHeader = header;
     hc = &hc[i];
     if (hc->Length != 0) {
-        /* Duplicated required header field, or duplicated Xref header field
-         * (when the article is stored, only its first occurrence would be
-         * replaced with ours, or checked in xrefslave mode).
+        /* Duplicated required header field, or duplicated Xref or Bytes
+         * header field (when the article is stored, only one occurrence
+         * would be replaced with ours, or checked in xrefslave mode).
          * We do not check every header field because they would otherwise
          * disappear from the overview. The content of the first occurrence
          * must be returned by HDR and OVER according to RFC 3977. */
-        if (ARTheaders[i].Type == HTreq || i == HDR__XREF) {
+        if (ARTheaders[i].Type == HTreq || i == HDR__XREF || i == HDR__BYTES) {
             hc->Length = -1;
         }
     } else {
@@ -1166,12 +1166,13 @@ ARTclean(ARTDATA *data, char *buff, size_t buffsize, bool ihave)
         }
     }
 
-    /* The Xref header field is not required, but it must not be duplicated
-     * either. */
-    if (HDR_LEN(HDR__XREF) < 0) {
+    /* The Xref and Bytes header fields are not required, but they must not be
+     * duplicated either. */
+    if (HDR_LEN(HDR__XREF) < 0 || HDR_LEN(HDR__BYTES) < 0) {
+        i = HDR_LEN(HDR__XREF) < 0 ? HDR__XREF : HDR__BYTES;
         snprintf(buff, buffsize, "%d Duplicate \"%s\" header field",
                  ihave ? NNTP_FAIL_IHAVE_REJECT : NNTP_FAIL_TAKETHIS_REJECT,
-                 hp[HDR__XREF].Name);
+                 hp[i].Name);
         TMRstop(TMR_ARTCLEAN);
         return false;
     }
