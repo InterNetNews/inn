@@ -649,6 +649,12 @@ written by older versions are unchanged.
 
 =item *
 
+B<makehistory> no longer aborts on a first Xref group name of 255
+bytes or more when sorting overview records by newsgroup.  It writes
+the sort key without copying it into a fixed-size buffer.
+
+=item *
+
 B<innd> now rejects articles with more than one Xref header field,
 including empty occurrences, whether I<xrefslave> is enabled or
 not.  A received duplicate could otherwise survive beside the field
