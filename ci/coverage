@@ -20,7 +20,8 @@ for component in authprogs backends contrib control expire frontends \
     set -- "$component"
     case "$component" in
     authprogs)
-        # The fragmented response test builds its own copy of ident.c.
+        # The ident response and radius tests build private copies of the
+        # production sources.
         set -- "$@" tests/authprogs
         ;;
     innfeed)
