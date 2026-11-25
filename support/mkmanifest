@@ -308,6 +308,7 @@ tests/innfeed/article.t
 tests/innfeed/buffer-limits.t
 tests/innfeed/buffer.t
 tests/innfeed/endpoint.t
+tests/innfeed/hostaddr.t
 tests/innfeed/template.t
 tests/lib/artnumber.t
 tests/lib/asprintf.t
