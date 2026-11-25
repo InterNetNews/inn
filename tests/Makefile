@@ -37,7 +37,8 @@ TESTS	= authprogs/ident.t expire/tombstone.t expire/tombstone-hisexpire.t \
 	lib/setenv.t lib/setproctitle.t lib/snprintf.t lib/strlcat.t \
 	lib/strlcpy.t lib/tst.t lib/uwildmat.t lib/vector.t lib/wire.t \
 	lib/xwrite.t nnrpd/auth-ext.t nnrpd/path-host.t nnrpd/tlscompress.t \
-	overview/api.t overview/buffindexed.t overview/ovdb.t \
+	overview/api.t overview/buffindexed.t overview/expire-hdr.t \
+	overview/ovdb.t \
 	overview/ovdb-compress.t overview/ovsqlite.t overview/tdx-group.t \
 	overview/tradindexed.t overview/xref.t storage/archive-path.t \
 	storage/caf.t storage/cancel-tombstone.t util/innbind.t
@@ -400,6 +401,9 @@ overview/buffindexed-t.o: overview/overview-t.c
 overview/buffindexed.t: overview/buffindexed-t.o tap/basic.o $(STORAGEDEPS)
 	$(LINKDEPS) overview/buffindexed-t.o tap/basic.o $(STORAGELIBS) $(LIBS)
 
+overview/expire-hdr.t: overview/expire-hdr-t.o tap/basic.o $(STORAGEDEPS)
+	$(LINKDEPS) overview/expire-hdr-t.o tap/basic.o $(STORAGELIBS) $(LIBS)
+
 overview/ovdb-compress.t: overview/ovdb-compress-t.o tap/basic.o $(STORAGEDEPS)
 	$(LINKDEPS) overview/ovdb-compress-t.o tap/basic.o $(STORAGELIBS) \
 	    $(LIBS)
@@ -486,7 +490,8 @@ SOURCES	= authprogs/ident-t.c clients/getlist-active.c \
 	  lib/strlcat-t.c lib/strlcpy-t.c lib/tst-t.c lib/uwildmat-t.c \
 	  lib/vector-t.c lib/wire-t.c lib/xmalloc.c lib/xwrite-t.c \
 	  nnrpd/auth-ext-t.c nnrpd/path-host-t.c nnrpd/tlscompress-t.c \
-	  overview/api-t.c overview/ovdb-compress-t.c overview/ovdb-t.c \
+	  overview/api-t.c overview/expire-hdr-t.c overview/ovdb-compress-t.c \
+	  overview/ovdb-t.c \
 	  overview/ovsqlite-read-t.c overview/ovsqlite-t.c \
 	  overview/ovsqlite-write-t.c \
 	  overview/tdx-group-t.c overview/xref-t.c runtests.c \
@@ -1143,6 +1148,18 @@ overview/api-t.o: overview/api-t.c ../include/portable/system.h \
   ../include/inn/messages.h ../include/inn/overview.h \
   ../include/inn/storage.h ../include/inn/options.h \
   ../include/inn/vector.h tap/basic.h tap/macros.h
+overview/expire-hdr-t.o: overview/expire-hdr-t.c \
+  ../include/portable/system.h ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/inn/innconf.h ../include/inn/macros.h \
+  ../include/inn/portable-stdbool.h ../include/inn/libinn.h \
+  ../include/inn/concat.h ../include/inn/xmalloc.h ../include/inn/system.h \
+  ../include/inn/xwrite.h ../include/inn/storage.h \
+  ../include/inn/options.h ../include/inn/vector.h tap/basic.h \
+  tap/macros.h overview/../../storage/ovinterface.h \
+  ../include/inn/history.h ../include/inn/ov.h
 overview/ovdb-compress-t.o: overview/ovdb-compress-t.c \
   ../include/portable/system.h ../include/config.h ../include/inn/macros.h \
   ../include/inn/portable-macros.h ../include/inn/options.h \

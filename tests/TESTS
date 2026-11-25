@@ -81,6 +81,7 @@ nnrpd/tlscompress
 nnrpd/virtual-path
 overview/api
 overview/buffindexed
+overview/expire-hdr
 overview/ovdb
 overview/ovdb-compress
 overview/overchan
@@ -97,6 +98,7 @@ storage/cancel-tombstone
 storage/makedbz
 storage/makehistory
 storage/sm
+storage/tradspool-artnum
 util/convdate
 util/innbind
 util/inndf
