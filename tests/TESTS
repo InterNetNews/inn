@@ -7,6 +7,7 @@ clients/getlist
 control/controlchan-pgpverify
 control/pgpverify-header
 control/pgpverify-tempfile
+control/sendme
 docs/pod
 expire/tombstone
 expire/tombstone-e2e
