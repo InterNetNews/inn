@@ -141,6 +141,10 @@ sed '/^Xref:.*/d' articles/2 >spool/example/config/1
 sed '/^Xref:.*/d' articles/4 >spool/example/test/3
 cp articles/3 spool/example/test/2
 ln -s ../test/2 spool/example/config/2
+# An article number that cannot be represented in a tradspool token must be
+# skipped without stopping the scan of the remaining spool.
+sed -e '/^Xref:.*/d' -e 's/<example-1@/<example-too-large@/' articles/1 \
+    >spool/example/test/4294967297
 
 # Run makehistory on the spool to generate only the overview information and
 # make sure the correct number of lines were generated.
