@@ -4,7 +4,9 @@ authprogs/domain
 authprogs/ident
 authprogs/ident-response
 clients/getlist
+clients/pullnews
 control/controlchan-pgpverify
+control/controlchan
 control/pgpverify-header
 control/pgpverify-tempfile
 control/sendme
