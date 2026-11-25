@@ -115,8 +115,8 @@ with this server's stored group names and article numbers before
 rebuilding.  The current I<pathhost> alone may not identify it if the
 server's name has changed.
 
-Remove duplicate Xref fields from archived articles before feeding
-them through B<innd>.  Such articles are now rejected whether
+Remove duplicate Xref and Bytes fields from archived articles before
+feeding them through B<innd>.  Such articles are now rejected whether
 I<xrefslave> is enabled or disabled.  With the default
 I<remembertrash> setting, their Message-IDs are also recorded in
 history, so correcting a rejected article may not be enough to
@@ -655,10 +655,10 @@ the sort key without copying it into a fixed-size buffer.
 
 =item *
 
-B<innd> now rejects articles with more than one Xref header field,
-including empty occurrences, whether I<xrefslave> is enabled or
-not.  A received duplicate could otherwise survive beside the field
-B<innd> generated or checked.
+B<innd> now rejects articles with duplicate Xref or Bytes header
+fields, even when the first field is empty.  This applies whether
+I<xrefslave> is enabled or not and prevents a second sender-supplied
+copy from remaining in stored articles.
 
 B<makehistory> and B<tdx-util> now use the first nonempty Xref when
 rebuilding overview, matching the other storage and overview
