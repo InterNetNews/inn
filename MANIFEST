@@ -1018,6 +1018,7 @@ tests/nnrpd/auth-test.in              Helper program for external auth tests
 tests/nnrpd/tlscompress-t.c           Tests for nnrpd input with TLS compression
 tests/overview                        Test suite for overview (Directory)
 tests/overview/api-t.c                Basic tests for overview API
+tests/overview/ovdb-compress-t.c      Tests for compressed ovdb records
 tests/overview/overchan.t             Tests for backends/overchan
 tests/overview/overview-t.c           Basic tests for overview methods
 tests/overview/ovsqlite-integ.t       Integration test for ovsqlite direct reader

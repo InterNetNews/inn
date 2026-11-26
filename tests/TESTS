@@ -60,6 +60,7 @@ nnrpd/auth-program
 nnrpd/tlscompress
 overview/api
 overview/buffindexed
+overview/ovdb-compress
 overview/overchan
 overview/ovsqlite
 overview/ovsqlite-integ
