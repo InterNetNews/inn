@@ -59,6 +59,8 @@ jobs:
       - uses: actions/checkout@v7
       - name: Install test dependencies
         run: sudo ci/install
+      - name: Install MIT Kerberos test tools
+        run: sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y krb5-admin-server krb5-kdc
       - name: Build with Clang sanitizers
         env:
           ASAN_OPTIONS: detect_leaks=0:strict_string_checks=1
@@ -103,6 +105,8 @@ jobs:
       - uses: actions/checkout@v7
       - name: Install test dependencies
         run: sudo ci/install
+      - name: Install uninstrumented MIT Kerberos test tools
+        run: sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y krb5-admin-server krb5-kdc
       - name: Identify the dependency build environment
         id: compiler
         run: |
@@ -273,6 +277,7 @@ jobs:
           - check: build
             runner: ubuntu-latest
             configuration: shared
+            kerberos_tests: true
           - check: build (static)
             runner: ubuntu-latest
             configuration: static
@@ -297,6 +302,9 @@ jobs:
       - uses: actions/checkout@v7
       - name: Install test dependencies
         run: sudo ci/install
+      - name: Install MIT Kerberos test tools
+        if: matrix.kerberos_tests
+        run: sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y krb5-admin-server krb5-kdc
       - name: Build and test
         run: ci/test "${{ matrix.configuration }}"
 
@@ -356,6 +364,8 @@ jobs:
       - uses: actions/checkout@v7
       - name: Install test dependencies
         run: sudo ci/install
+      - name: Install MIT Kerberos test tools
+        run: sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y krb5-admin-server krb5-kdc
       - name: Install gcovr
         run: pipx install gcovr==8.8
       - name: Run the full test suite with coverage
