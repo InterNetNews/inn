@@ -271,6 +271,9 @@ jobs:
         env:
           CHECK_DEPENDS: ${{ matrix.check == 'build' }}
         run: ci/test
+      - name: Test dropping root privileges
+        if: matrix.check == 'build'
+        run: sudo tests/runtests -o lib/newsuser
 
   macos:
     name: macOS

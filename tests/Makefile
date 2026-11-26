@@ -34,8 +34,9 @@ TESTS	= authprogs/ident.t authprogs/ident-response.t \
 	lib/list.t lib/md5.t \
 	lib/messageid.t lib/messages.t lib/mkstemp.t \
 	lib/network/addr-ipv4.t lib/network/addr-ipv6.t \
-	lib/network/client.t lib/network/server.t \
-	lib/pread.t lib/pwrite.t lib/qio.t lib/reallocarray.t lib/reservedfd.t \
+	lib/network/client.t lib/network/server.t lib/newsuser.t \
+	lib/pread.t lib/pwrite.t lib/qio.t lib/reallocarray.t \
+	lib/reservedfd.t \
 	lib/setenv.t lib/setproctitle.t lib/snprintf.t lib/strlcat.t \
 	lib/strlcpy.t lib/tst.t lib/uwildmat.t lib/vector.t lib/wire.t \
 	lib/xwrite.t nnrpd/auth-ext.t nnrpd/path-host.t nnrpd/tlscompress.t \
@@ -365,6 +366,9 @@ lib/network/server.t: lib/network/server-t.o tap/basic.o tap/messages.o tap/stri
 	$(LINK) lib/network/server-t.o tap/basic.o tap/messages.o \
 	    tap/string.o $(LIBINN) $(LIBS)
 
+lib/newsuser.t: lib/newsuser-t.o tap/basic.o $(LIBINN)
+	$(LINK) lib/newsuser-t.o tap/basic.o $(LIBINN)
+
 lib/pread.t: lib/pread.o lib/pread-t.o tap/basic.o $(LIBINN)
 	$(LINK) lib/pread.o lib/pread-t.o tap/basic.o $(LIBINN)
 
@@ -553,7 +557,8 @@ SOURCES	= authprogs/ident-read.c authprogs/ident-response-t.c \
 	  lib/messageid-t.c \
 	  lib/messages-t.c lib/mkstemp-t.c lib/network/addr-ipv4-t.c \
 	  lib/network/addr-ipv6-t.c lib/network/client-t.c \
-	  lib/network/server-t.c lib/pread-t.c lib/pwrite-t.c lib/qio-t.c \
+	  lib/network/server-t.c lib/newsuser-t.c lib/pread-t.c lib/pwrite-t.c \
+	  lib/qio-t.c \
 	  lib/reallocarray-t.c lib/reservedfd-t.c \
 	  lib/setenv-t.c lib/setproctitle-t.c lib/snprintf-t.c \
 	  lib/strlcat-t.c lib/strlcpy-t.c lib/tst-t.c lib/uwildmat-t.c \
@@ -1162,6 +1167,15 @@ lib/network/server-t.o: lib/network/server-t.c ../include/config.h \
   ../include/inn/portable-socket.h ../include/inn/portable-stdbool.h \
   ../include/inn/macros.h ../include/inn/messages.h \
   ../include/inn/network.h tap/basic.h tap/macros.h
+lib/newsuser-t.o: lib/newsuser-t.c ../include/portable/system.h \
+  ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/inn/libinn.h ../include/inn/concat.h ../include/inn/macros.h \
+  ../include/inn/portable-stdbool.h ../include/inn/xmalloc.h \
+  ../include/inn/system.h ../include/inn/xwrite.h \
+  ../include/inn/newsuser.h tap/basic.h tap/macros.h
 lib/pread-t.o: lib/pread-t.c ../include/portable/system.h \
   ../include/config.h ../include/inn/macros.h \
   ../include/inn/portable-macros.h ../include/inn/options.h \
