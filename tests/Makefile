@@ -16,7 +16,8 @@ LIBM_LDFLAGS    = '-lm'
 ##  list.  If they need other things compiled, those other things should be
 ##  added to EXTRA.
 
-TESTS	= authprogs/ident.t expire/tombstone.t expire/tombstone-hisexpire.t \
+TESTS	= authprogs/ident.t expire/tombstone.t \
+	expire/tombstone-hisexpire.t \
 	innd/artparse.t innd/chan.t lib/artnumber.t \
 	lib/asprintf.t lib/bloom.t lib/bloom-hiswalk.t lib/buffer.t \
 	lib/canlock.t lib/concat.t lib/conffile.t \
@@ -41,9 +42,9 @@ TESTS	= authprogs/ident.t expire/tombstone.t expire/tombstone-hisexpire.t \
 
 ##  Extra stuff that needs to be built before tests can be run.
 
-EXTRA	= runtests clients/server-list docs/pod.t lib/xmalloc nnrpd/auth-test \
-	  overview/ovsqlite-read.t overview/ovsqlite-write.t \
-	  perl/minimum-version.t
+EXTRA	= runtests clients/server-list control/pgpverify-tempfile.t \
+	  docs/pod.t lib/xmalloc nnrpd/auth-test overview/ovsqlite-read.t \
+	  overview/ovsqlite-write.t perl/minimum-version.t
 
 BENCHMARKS = lib/history-bench
 
@@ -105,6 +106,9 @@ runtests: runtests.o
 
 clients/server-list: clients/server-list.in $(FIXSCRIPT)
 	$(FIX) -i clients/server-list.in
+
+control/pgpverify-tempfile.t: control/pgpverify-tempfile.t.in $(FIXSCRIPT)
+	$(FIX) -i control/pgpverify-tempfile.t.in
 
 docs/pod.t: docs/pod.t.in $(FIXSCRIPT)
 	$(FIX) -i docs/pod.t.in
