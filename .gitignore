@@ -283,6 +283,7 @@
 /tests/lib/network/addr-ipv6.t
 /tests/lib/network/client.t
 /tests/lib/network/server.t
+/tests/lib/newsuser.t
 /tests/nnrpd/auth-ext.t
 /tests/nnrpd/auth-program.t
 /tests/nnrpd/auth-test
