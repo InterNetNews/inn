@@ -675,11 +675,6 @@ seems all right, commit these changes.
 
 =item *
 
-Make sure that F<control/pgpverify.in> is in sync with the master version at
-L<https://downloads.isc.org/pub/pgpcontrol/>.
-
-=item *
-
 Make sure that F<samples/control.ctl> and F<samples/nocem.ctl> are in sync
 with the master version at
 L<https://downloads.isc.org/pub/usenet/CONFIG/control.ctl> and
