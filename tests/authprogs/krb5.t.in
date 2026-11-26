@@ -1,17 +1,50 @@
 #!/usr/bin/perl
 #
-# Exercise a failed Kerberos authentication without requiring a KDC.
+# Exercise auth_krb5 failures and verification against throwaway MIT KDCs.
 
 use strict;
 use warnings;
 use Cwd qw(abs_path);
 use File::Basename qw(dirname);
+use File::Copy qw(copy);
 use File::Temp qw(tempdir);
+use IO::Socket::INET;
+use POSIX qw(WEXITSTATUS WIFEXITED WNOHANG);
+use Time::HiRes qw(sleep);
+
+my $root = abs_path(dirname($0) . '/../..');
+my $dir = tempdir(CLEANUP => 1);
+my $number = 0;
+my @kdc_pids;
+my @unique_hash_keys_unused = qw(Listen);    # perltidy -wuk
+
+END {
+    local $?;
+    if (@kdc_pids) {
+        kill 'TERM', @kdc_pids;
+        for (1 .. 20) {
+            @kdc_pids = grep { waitpid($_, WNOHANG) == 0 } @kdc_pids;
+            last if !@kdc_pids;
+            sleep(0.05);
+        }
+        if (@kdc_pids) {
+            kill 'KILL', @kdc_pids;
+            waitpid($_, 0) for @kdc_pids;
+        }
+    }
+}
 
 sub skip_all {
     my ($reason) = @_;
     print "1..0 # skip $reason\n";
     exit 0;
+}
+
+sub write_file {
+    my ($path, $contents) = @_;
+    open(my $file, '>', $path) or die "open $path: $!";
+    print {$file} $contents or die "write $path: $!";
+    close($file) or die "close $path: $!";
 }
 
 sub slurp {
@@ -20,18 +53,353 @@ sub slurp {
     local $/;
     my $contents = <$file>;
     close($file) or die "close $path: $!";
-    return $contents;
+    return defined($contents) ? $contents : '';
 }
 
 sub result {
-    my ($success, $number, $name, $diagnostic) = @_;
+    my ($success, $name, $diagnostic) = @_;
+    $number++;
     print($success ? 'ok' : 'not ok', " $number - $name\n");
     if (!$success && defined $diagnostic) {
         print "# $_\n" for split(/\n/, $diagnostic);
     }
 }
 
-my $root = abs_path(dirname($0) . '/../..');
+sub skip_test {
+    my ($name, $reason) = @_;
+    $number++;
+    print "ok $number - $name # skip $reason\n";
+}
+
+sub command_path {
+    my ($program) = @_;
+    for my $path (split(/:/, $ENV{PATH})) {
+        return "$path/$program" if -x "$path/$program";
+    }
+    return;
+}
+
+sub run_process {
+    my ($options, @command) = @_;
+    my $pid = fork();
+    defined $pid or die "fork $command[0]: $!";
+    if ($pid == 0) {
+        @kdc_pids = ();
+        for my $name (keys %{ $options->{env} || {} }) {
+            if (defined $options->{env}{$name}) {
+                $ENV{$name} = $options->{env}{$name};
+            } else {
+                delete $ENV{$name};
+            }
+        }
+        if ($options->{stdin}) {
+            open(STDIN, '<', $options->{stdin}) or POSIX::_exit(127);
+        }
+        if ($options->{stdout}) {
+            my $mode = $options->{append} ? '>>' : '>';
+            open(STDOUT, $mode, $options->{stdout}) or POSIX::_exit(127);
+        }
+        if ($options->{stderr}) {
+            my $mode = $options->{append} ? '>>' : '>';
+            open(STDERR, $mode, $options->{stderr}) or POSIX::_exit(127);
+        }
+        exec { $command[0] } @command or POSIX::_exit(127);
+    }
+
+    my $error;
+    my $status;
+    eval {
+        local $SIG{ALRM} = sub { die "$command[0] timed out\n" };
+        alarm($options->{timeout} || 30);
+        waitpid($pid, 0) == $pid or die "wait for $command[0]: $!";
+        $status = $?;
+        undef $pid;
+        alarm 0;
+    };
+    $error = $@;
+    alarm 0;
+    if (defined $pid) {
+        kill 'KILL', $pid;
+        waitpid($pid, 0);
+    }
+    return { error => $error, status => $status };
+}
+
+sub exit_status {
+    my ($status) = @_;
+    return if !defined($status) || !WIFEXITED($status);
+    return WEXITSTATUS($status);
+}
+
+sub is_mit_kerberos {
+    my ($tool) = @_;
+    return 0 if !$tool;
+    my $output = "$dir/krb5-config-version";
+    my $process = run_process(
+        {
+            stdout  => $output,
+            stderr  => $output,
+            timeout => 10,
+        },
+        $tool, '--version',
+    );
+    my $status = exit_status($process->{status});
+    return 0
+      if $process->{error} || !defined($status) || $status != 0;
+    return slurp($output) =~ /^Kerberos 5 release /m;
+}
+
+sub write_client_config {
+    my ($path, $port, $required) = @_;
+    my $nofail = $required ? 'true' : 'false';
+    write_file(
+        $path,
+        <<"END_CONFIG",
+[libdefaults]
+    default_realm = INNTEST.EXAMPLE
+    dns_lookup_kdc = false
+    dns_lookup_realm = false
+    dns_canonicalize_hostname = false
+    rdns = false
+    udp_preference_limit = 1
+    verify_ap_req_nofail = $nofail
+
+[realms]
+    INNTEST.EXAMPLE = {
+        kdc = 127.0.0.1:$port
+    }
+END_CONFIG
+    );
+}
+
+sub run_auth {
+    my ($program, $port, $required, $keytab, $username, $password) = @_;
+    my $config = "$dir/client.conf";
+    my $input = "$dir/input";
+    my $output = "$dir/output";
+    my $error = "$dir/error";
+    write_client_config($config, $port, $required);
+    write_file(
+        $input,
+        "ClientAuthname: $username\r\n" . "ClientPassword: $password\r\n.\r\n",
+    );
+    my $process = run_process(
+        {
+            env => {
+                KRB5_CONFIG      => $config,
+                KRB5_KDC_PROFILE => undef,
+                KRB5CCNAME       => "MEMORY:inn-auth-$$",
+                KRB5RCACHEDIR    => $dir,
+                KRB5_KTNAME      => "FILE:$keytab",
+            },
+            stdin   => $input,
+            stdout  => $output,
+            stderr  => $error,
+            timeout => 15,
+        },
+        $program,
+    );
+    return {
+        error      => slurp($error),
+        output     => slurp($output),
+        status     => exit_status($process->{status}),
+        wait_error => $process->{error},
+    };
+}
+
+sub auth_diagnostic {
+    my ($auth) = @_;
+    my $status = defined($auth->{status}) ? $auth->{status} : 'not available';
+    return
+      ($auth->{wait_error} || '')
+      . "exit status: $status\n"
+      . $auth->{output}
+      . $auth->{error};
+}
+
+sub run_setup {
+    my ($environment, $log, $label, @command) = @_;
+    my $process = run_process(
+        {
+            append  => 1,
+            env     => $environment,
+            stdout  => $log,
+            stderr  => $log,
+            timeout => 30,
+        },
+        @command,
+    );
+    my $status = exit_status($process->{status});
+    return if !$process->{error} && defined($status) && $status == 0;
+    die "$label failed\n", ($process->{error} || ''), slurp($log);
+}
+
+sub available_port {
+    my (@excluded) = @_;
+    for (1 .. 50) {
+        my $tcp = IO::Socket::INET->new(
+            LocalAddr => '127.0.0.1', LocalPort => 0, Proto => 'tcp',
+            Listen    => 1,
+        );
+        next if !$tcp;
+        my $port = $tcp->sockport;
+        if (grep { $_ == $port } @excluded) {
+            close($tcp) or die "close excluded TCP port $port: $!";
+            next;
+        }
+        my $udp = IO::Socket::INET->new(
+            LocalAddr => '127.0.0.1', LocalPort => $port, Proto => 'udp',
+        );
+        if ($udp) {
+            close($udp) or die "close UDP port $port: $!";
+            close($tcp) or die "close TCP port $port: $!";
+            return $port;
+        }
+        close($tcp) or die "close TCP port $port: $!";
+    }
+    die "cannot find an unused KDC port\n";
+}
+
+sub setup_kdc {
+    my ($tools, $name, $port, $password) = @_;
+    my $kdc_dir = "$dir/$name";
+    mkdir $kdc_dir or die "mkdir $kdc_dir: $!";
+    my $client_config = "$kdc_dir/krb5.conf";
+    my $kdc_config = "$kdc_dir/kdc.conf";
+    my $log = "$kdc_dir/setup.log";
+    write_client_config($client_config, $port, 0);
+    write_file(
+        $kdc_config,
+        <<"END_CONFIG",
+[kdcdefaults]
+    kdc_ports = $port
+    kdc_tcp_ports = $port
+    kdc_listen = 127.0.0.1:$port
+    kdc_tcp_listen = 127.0.0.1:$port
+
+[realms]
+    INNTEST.EXAMPLE = {
+        database_name = $kdc_dir/principal
+        key_stash_file = $kdc_dir/stash
+        kdc_ports = $port
+        kdc_tcp_ports = $port
+        kdc_listen = 127.0.0.1:$port
+        kdc_tcp_listen = 127.0.0.1:$port
+    }
+
+[logging]
+    kdc = FILE:$kdc_dir/kdc.log
+    admin_server = FILE:$kdc_dir/kadmin.log
+    default = FILE:$kdc_dir/krb5.log
+END_CONFIG
+    );
+    my $environment = {
+        KRB5_CONFIG      => $client_config,
+        KRB5_KDC_PROFILE => $kdc_config,
+    };
+    run_setup(
+        $environment, $log, "$name KDC database creation",
+        $tools->{kdb5_util}, '-r', 'INNTEST.EXAMPLE', 'create', '-s', '-P',
+        'inntest-master-pass',
+    );
+    for my $command (
+        "addprinc -pw $password alice",
+        'addprinc -randkey host/inntest.example',
+        'addprinc -randkey nntp/inntest.example',
+    ) {
+        run_setup(
+            $environment, $log, "$name KDC $command",
+            $tools->{kadmin}, '-r', 'INNTEST.EXAMPLE', '-q', $command,
+        );
+    }
+    return {
+        environment => $environment,
+        log         => $log,
+        port        => $port,
+    };
+}
+
+sub make_keytabs {
+    my ($tools, $real) = @_;
+    for my $spec (
+        ['stale', 'host'], ['host', 'host'], ['nntp', 'nntp'],
+    ) {
+        my ($name, $service) = @{$spec};
+        my $keytab = "$dir/$name.keytab";
+        run_setup(
+            $real->{environment}, $real->{log}, "create $name keytab",
+            $tools->{kadmin}, '-r', 'INNTEST.EXAMPLE', '-q',
+            "ktadd -k $keytab $service/inntest.example",
+        );
+        -s $keytab or die "$keytab was not created\n";
+    }
+    copy("$dir/host.keytab", "$dir/unreadable.keytab")
+      or die "copy unreadable keytab: $!";
+    chmod 0000, "$dir/unreadable.keytab"
+      or die "chmod unreadable keytab: $!";
+}
+
+sub start_kdc {
+    my ($tool, $kdc) = @_;
+    my $pid = fork();
+    defined $pid or die "fork $tool: $!";
+    if ($pid == 0) {
+        @kdc_pids = ();
+        for my $name (keys %{ $kdc->{environment} }) {
+            $ENV{$name} = $kdc->{environment}{$name};
+        }
+        open(STDOUT, '>>', $kdc->{log}) or POSIX::_exit(127);
+        open(STDERR, '>>', $kdc->{log}) or POSIX::_exit(127);
+        exec {$tool} $tool, '-n', '-r', 'INNTEST.EXAMPLE'
+          or POSIX::_exit(127);
+    }
+    push(@kdc_pids, $pid);
+    return $pid;
+}
+
+sub wait_for_kdc {
+    my ($pid, $kdc) = @_;
+    for (1 .. 50) {
+        my $socket = IO::Socket::INET->new(
+            PeerAddr => '127.0.0.1', PeerPort => $kdc->{port},
+            Proto    => 'tcp', Timeout        => 1,
+        );
+        if ($socket) {
+            close($socket) or die "close KDC connection: $!";
+            return;
+        }
+        if (waitpid($pid, WNOHANG) == $pid) {
+            @kdc_pids = grep { $_ != $pid } @kdc_pids;
+            die "KDC exited during startup\n", slurp($kdc->{log});
+        }
+        sleep(0.1);
+    }
+    die "KDC did not listen on port $kdc->{port}\n", slurp($kdc->{log});
+}
+
+sub check_login {
+    my ($program, $name, $accept, @arguments) = @_;
+    my $auth = run_auth($program, @arguments);
+    my $output = $auth->{output};
+    $output =~ s/\r//g;
+    $output =~ s/\s+\z//;
+    my $success;
+    if ($accept) {
+        $success
+          = !$auth->{wait_error}
+          && defined($auth->{status})
+          && $auth->{status} == 0
+          && $output eq 'User:alice';
+    } else {
+        $success
+          = !$auth->{wait_error}
+          && defined($auth->{status})
+          && $auth->{status} == 1
+          && $output !~ /^User:/m;
+    }
+    result($success, $name, auth_diagnostic($auth));
+}
+
 my %built;
 open(my $header, '<', "$root/include/config.h") or die "open config.h: $!";
 while (<$header>) {
@@ -43,73 +411,114 @@ skip_all('built without Kerberos') if !$built{HAVE_KRB5};
 my $program = "$root/authprogs/auth_krb5";
 skip_all('Kerberos authenticator was not built') if !-x $program;
 
-my $dir = tempdir(CLEANUP => 1);
-open(my $config, '>', "$dir/krb5.conf") or die "open krb5.conf: $!";
-print {$config} <<'END_CONFIG';
-[libdefaults]
-    default_realm = INN.TEST
-    dns_lookup_kdc = false
-    dns_lookup_realm = false
-    udp_preference_limit = 1
+$ENV{PATH} .= ':/usr/sbin:/sbin:/usr/libexec:/usr/local/sbin';
+my $krb5_config = scalar command_path('krb5-config');
+my %tools = (
+    kadmin    => scalar command_path('kadmin.local'),
+    kdb5_util => scalar command_path('kdb5_util'),
+    krb5kdc   => scalar command_path('krb5kdc'),
+);
+my @missing = grep { !$tools{$_} } sort keys %tools;
 
-[realms]
-    INN.TEST = {
-        kdc = 127.0.0.1:1
-    }
-END_CONFIG
-close($config) or die "close krb5.conf: $!";
+print "1..15\n";
 
-open(my $input, '>', "$dir/input") or die "open input: $!";
-print {$input}
-  "ClientAuthname: inn-test\n",
-  "ClientPassword: incorrect\n",
-  ".\n";
-close($input) or die "close input: $!";
-
-my $pid = fork();
-defined $pid or die "fork auth_krb5: $!";
-if ($pid == 0) {
-    $ENV{KRB5_CONFIG} = "$dir/krb5.conf";
-    $ENV{KRB5CCNAME} = "FILE:$dir/ccache";
-    $ENV{KRB5_KTNAME} = "FILE:$dir/keytab";
-    open(STDIN, '<', "$dir/input") or die "open input: $!";
-    open(STDOUT, '>', "$dir/output") or die "open output: $!";
-    open(STDERR, '>', "$dir/error") or die "open error: $!";
-    exec $program;
-    die "exec auth_krb5: $!";
-}
-
-my $wait_error;
-my $status;
-eval {
-    local $SIG{ALRM} = sub { die "Kerberos test timed out\n" };
-    alarm 15;
-    waitpid($pid, 0) == $pid or die "wait for auth_krb5: $!";
-    $status = $?;
-    undef $pid;
-    alarm 0;
-};
-$wait_error = $@;
-alarm 0;
-if (defined $pid) {
-    kill 'KILL', $pid;
-    waitpid($pid, 0);
-}
-
-my $output = slurp("$dir/output");
-my $error = slurp("$dir/error");
-my $diagnostic = ($wait_error || '') . $output . $error;
-
-print "1..3\n";
+# This case runs without KDC tools and exercises credential lookup failure.
+my $auth = run_auth(
+    $program, 1, 0, "$dir/missing.keytab", 'inn-test', 'incorrect',
+);
+my $diagnostic = auth_diagnostic($auth);
 result(
-    !$wait_error && defined($status) && ($status >> 8) == 1, 1,
+    !$auth->{wait_error}
+      && defined($auth->{status})
+      && $auth->{status} == 1,
     'authentication fails', $diagnostic,
 );
-result($output eq '', 2, 'authentication does not emit a user', $diagnostic);
 result(
-    $error =~ /Kerberos authentication for inn-test failed:/
-      && $error =~ /failure validating password/,
-    3,
-    'failure reaches Kerberos credential lookup',
-    $diagnostic,
+    $auth->{output} eq '', 'authentication does not emit a user', $diagnostic,
+);
+result(
+    $auth->{error} =~ /Kerberos authentication for inn-test failed:/
+      && $auth->{error} =~ /failure validating password/,
+    'failure reaches Kerberos credential lookup', $diagnostic,
+);
+
+my @case_names = (
+    'real KDC, right password, no keytab',
+    'real KDC, wrong password, no keytab',
+    'real KDC, wrong password, host keytab',
+    'real KDC, right password, host keytab',
+    'real KDC, right password, host keytab, verify_ap_req_nofail',
+    'real KDC, right password, no keytab, verify_ap_req_nofail',
+    'real KDC, right password, keytab with only an nntp key',
+    'real KDC, right password, host keytab not readable',
+    'real KDC, right password, stale host keytab',
+    'spoofed KDC, attacker password, host keytab',
+    'spoofed KDC, attacker password, host keytab, verify_ap_req_nofail',
+    'spoofed KDC, attacker password, no keytab',
+);
+if (@missing) {
+    skip_test($_, 'MIT Kerberos KDC tools not found') for @case_names;
+    exit 0;
+}
+if (!is_mit_kerberos($krb5_config)) {
+    skip_test($_, 'MIT Kerberos build not detected') for @case_names;
+    exit 0;
+}
+
+my $port_real = available_port();
+my $port_evil = available_port($port_real);
+my $real = setup_kdc(\%tools, 'real', $port_real, 'inntest-user-pass-1');
+my $evil = setup_kdc(\%tools, 'evil', $port_evil, 'inntest-attacker-pass-2');
+make_keytabs(\%tools, $real);
+my $real_pid = start_kdc($tools{krb5kdc}, $real);
+my $evil_pid = start_kdc($tools{krb5kdc}, $evil);
+wait_for_kdc($real_pid, $real);
+wait_for_kdc($evil_pid, $evil);
+
+my $none = "$dir/none.keytab";
+my $host = "$dir/host.keytab";
+my $right = 'inntest-user-pass-1';
+my $attacker = 'inntest-attacker-pass-2';
+check_login(
+    $program, $case_names[0], 1, $port_real, 0, $none, 'alice', $right,
+);
+check_login(
+    $program, $case_names[1], 0, $port_real, 0, $none, 'alice', $attacker,
+);
+check_login(
+    $program, $case_names[2], 0, $port_real, 0, $host, 'alice', $attacker,
+);
+check_login(
+    $program, $case_names[3], 1, $port_real, 0, $host, 'alice', $right,
+);
+check_login(
+    $program, $case_names[4], 1, $port_real, 1, $host, 'alice', $right,
+);
+check_login(
+    $program, $case_names[5], 0, $port_real, 1, $none, 'alice', $right,
+);
+check_login(
+    $program, $case_names[6], 1, $port_real, 0, "$dir/nntp.keytab", 'alice',
+    $right,
+);
+if ($> == 0) {
+    skip_test($case_names[7], 'unreadable keytab test needs a non-root user');
+} else {
+    check_login(
+        $program, $case_names[7], 1, $port_real, 0,
+        "$dir/unreadable.keytab", 'alice', $right,
+    );
+}
+check_login(
+    $program, $case_names[8], 0, $port_real, 0, "$dir/stale.keytab",
+    'alice', $right,
+);
+check_login(
+    $program, $case_names[9], 0, $port_evil, 0, $host, 'alice', $attacker,
+);
+check_login(
+    $program, $case_names[10], 0, $port_evil, 1, $host, 'alice', $attacker,
+);
+check_login(
+    $program, $case_names[11], 1, $port_evil, 0, $none, 'alice', $attacker,
 );
