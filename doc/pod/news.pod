@@ -32,6 +32,17 @@ B<nnrpd> will reject the configuration when a reader connects.
 
 =item *
 
+B<pgpverify> 1.32 is now maintained by the
+L<INN project|https://github.com/InterNetNews/inn>.  It creates a private
+directory under I<pathtmp> for each verification when run with INN's
+configuration.  Ensure that I<pathtmp> exists and is writable by each
+account that runs B<pgpverify>, including accounts used to verify control
+messages by hand.  Standalone installations use the temporary directory
+configured in the script and now require the C<File::Temp> module, included
+with Perl since 5.6.1.
+
+=item *
+
 If you wish to take advantage of the new I<pathhistory> parameter in
 F<inn.conf>, which permits configuring a dedicated directory for the history
 database (previously necessarily in I<pathdb> along with various other

@@ -3,18 +3,23 @@
 # If running inside INN, uncomment the above and point to INN::Config.
 #
 # Written April 1996, <tale@isc.org> (David C Lawrence)
-# Currently maintained by Russ Allbery <eagle@eyrie.org>
-# Version 1.31, 2022-06-12
+# Maintained by the INN project <https://github.com/InterNetNews/inn>
+# Version 1.32, 2026-12-07
 #
-# NOTICE TO INN MAINTAINERS:  The version that is shipped with INN is the
-# same as the version that I make available to the rest of the world
-# (including non-INN sites), so please make all changes through me.
+# This script also runs independently of INN.  For bug reports and changes
+# to the INN version, see "Reporting Bugs" and "Contributing Code" in
+# INN's README.
 #
-# This program requires Perl 5, probably at least about Perl 5.003 since
-# that's when FileHandle was introduced.  If you want to use this program
-# and your Perl is too old, please contact me (eagle@eyrie.org) and tell
-# me about it; I want to know what old versions of Perl are still used in
-# practice.
+# Standalone installations need Perl with File::Temp, included since
+# Perl 5.6.1.  INN requires Perl 5.8.0 or later.
+#
+# Changes from 1.31 -> 1.32
+# -- Create a private directory for each verification.  Use pathtmp when
+#    running under INN and the script's temporary directory otherwise.
+# -- Preserve signed headers with a value of 0 and reject duplicate signed
+#    headers even when the first value is 0.
+# -- Log messages containing percent signs literally.  Report temporary
+#    directory and verifier execution errors without a spurious syslog error.
 #
 # Changes from 1.30 -> 1.31
 # -- Add a $gpg_has_allow_weak_digest_algos_flag variable to specify whether
@@ -238,11 +243,12 @@ $log_date = -t STDOUT; # Do it if STDOUT is to a terminal.
 require 5;
 
 use strict;
-use vars qw($gpg $gpg_has_allow_weak_digest_algos_flag $gpgv $pgp $keyring $tmp
+use vars qw($gpg $gpg_has_allow_weak_digest_algos_flag $gpgv $pgp $keyring
             $tmpdir $lockdir $syslog_method $syslog_facility $syslog_level
             $log_date $findid $test $messageid);
 
 use Fcntl qw(O_WRONLY O_CREAT O_EXCL);
+use File::Temp qw(tempdir);
 use FileHandle;
 use IPC::Open3 qw(open3);
 use POSIX qw(strftime);
@@ -265,7 +271,7 @@ $gpg = $INN::Config::gpg if $INN::Config::gpg;
 $gpg_has_allow_weak_digest_algos_flag
   = $INN::Config::gpg_has_allow_weak_digest_algos_flag
   if $INN::Config::gpg_has_allow_weak_digest_algos_flag;
-$tmp = ($INN::Config::pathtmp ? $INN::Config::pathtmp : $tmpdir) . "/pgp$$";
+$tmpdir = $INN::Config::pathtmp if $INN::Config::pathtmp;
 $lockdir = $INN::Config::locks if $INN::Config::locks;
 $syslog_facility = $INN::Config::syslog_facility if $INN::Config::syslog_facility;
 if (! $keyring && $INN::Config::newsetc) {
@@ -446,10 +452,22 @@ sub pgp_verify {
   # PGP v5 *requires* there be some subheader or another.  *sigh*.  So we
   # supply one if Version isn't given.  :)
   my $umask = umask 077;
-  my $filename = $tmpdir . '/pgp' . time . '.' . $$;
-  my $sigfile = new FileHandle "$filename.asc", O_WRONLY|O_EXCL|O_CREAT;
-  unless ($sigfile) {
-    &errmsg ("Unable to open temp file $filename.asc: $!\n");
+  my $dir = eval {
+    tempdir ('pgpverify-XXXXXXXXXX', DIR => $tmpdir, CLEANUP => 1);
+  };
+  unless (defined $dir) {
+    &errmsg ("Unable to create temporary directory in $tmpdir: $@");
+    umask $umask;
+    return (255, undef);
+  }
+
+  # PGP 5 looks for the signed data by stripping .asc from the signature.
+  my $datafilename = "$dir/message";
+  my $sigfilename = "$datafilename.asc";
+  my $sigfile;
+  unless (sysopen ($sigfile, $sigfilename, O_WRONLY|O_CREAT|O_EXCL, 0600)) {
+    &errmsg ("Unable to create signature temp file $sigfilename: $!\n");
+    umask $umask;
     return (255, undef);
   }
   if ($pgpstyle eq 'PGP2') {
@@ -470,11 +488,10 @@ sub pgp_verify {
   }
   close $sigfile;
 
-  # Signature saved.  Now save the actual message.
-  my $datafile = new FileHandle "$filename", O_WRONLY|O_EXCL|O_CREAT;
-  unless ($datafile) {
-    &errmsg ("Unable to open temp file $filename: $!\n");
-    unlink "$filename.asc";
+  my $datafile;
+  unless (sysopen ($datafile, $datafilename, O_WRONLY|O_CREAT|O_EXCL, 0600)) {
+    &errmsg ("Unable to create data temp file $datafilename: $!\n");
+    umask $umask;
     return (255, undef);
   }
   print $datafile $message;
@@ -518,15 +535,15 @@ sub pgp_verify {
       }
     }
   }
-  push (@command, "$filename.asc");
-  push (@command, $filename);
+  push (@command, $sigfilename);
+  push (@command, $datafilename);
   my $input = new FileHandle;
   my $output = new FileHandle;
   my $pid = eval { open3 ($input, $output, $output, @command) };
   if ($@) {
     &errmsg ($@);
     &errmsg ("Execution of $command[0] failed.\n");
-    unlink ($filename, "$filename.asc");
+    umask $umask;
     return (255, undef);
   }
   close $input;
@@ -591,7 +608,6 @@ sub pgp_verify {
   }
   close $input;
   waitpid ($pid, 0);
-  unlink ($filename, "$filename.asc");
   umask $umask;
 
   if (defined ($findid) and $ok eq 0 and $signer ne $findid) {
@@ -605,6 +621,7 @@ sub pgp_verify {
 # and falling back on stderr.
 sub errmsg {
   my ($message) = @_;
+  local $@;
   $message =~ s/\n$//;
 
   my $date = '';
@@ -778,6 +795,14 @@ errors, what temporary directory to use, and what keyring to use.
 Otherwise, all of those parameters can be set by editing the beginning of
 this script.
 
+B<pgpverify> creates a private directory for each verification under
+I<pathtmp> when run with INN's configuration, or under C<$tmpdir> when
+run standalone.  The account running B<pgpverify> needs write access to
+that parent directory.  Standalone installations require the Perl module
+C<File::Temp>, included since Perl 5.6.1.  To check that it is available,
+run C<perl -MFile::Temp=tempdir -e 1> with the Perl interpreter used by
+B<pgpverify>.
+
 By default, when running as part of INN, B<pgpverify> expects the PGP key
 ring to be found in I<pathetc>/pgp (as either F<pubring.pgp> or
 F<pubring.gpg> depending on whether PGP or GnuPG is used to verify
@@ -907,9 +932,10 @@ to be prohibitively difficult for PGP keys of a sufficient bit length.
 
 =head1 HISTORY
 
-B<pgpverify> was written by David C Lawrence <tale@isc.org>.  Manual page
-provided by James Ralston.  It is currently maintained by Russ Allbery
-<eagle@eyrie.org>.
+David C Lawrence <tale@isc.org> wrote B<pgpverify>, and James Ralston
+wrote this manual page.  Russ Allbery maintained earlier releases.
+The L<INN project|https://github.com/InterNetNews/inn> maintains
+B<pgpverify> as of version 1.32.
 
 =head1 COPYRIGHT AND LICENSE
 
@@ -967,9 +993,8 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 gpg(1), gpgv(1), pgp(1).
 
-L<https://ftp.isc.org/pub/pgpcontrol/> is where the most recent versions of
-B<signcontrol> and B<pgpverify> live, along with PGP public keys used for
-hierarchy administration.
+L<https://ftp.isc.org/pub/pgpcontrol/> provides B<signcontrol> and PGP
+public keys used for hierarchy administration.
 
 =cut
 

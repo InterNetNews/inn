@@ -3,6 +3,7 @@ authprogs/domain
 authprogs/ident
 clients/getlist
 control/pgpverify-header
+control/pgpverify-tempfile
 docs/pod
 expire/tombstone
 expire/tombstone-e2e
