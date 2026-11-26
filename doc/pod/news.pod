@@ -6,6 +6,13 @@
 
 =item *
 
+If you use B<auth_krb5>, check that the host key in the default keytab is
+current before upgrading.  A stale host key readable by B<auth_krb5> can
+now cause valid logins to fail, even when C<verify_ap_req_nofail> is
+false.  See auth_krb5(8) for the keytab requirements.
+
+=item *
+
 Check named authentication methods inside the auth groups in
 F<readers.conf>.  Each such method must specify C<program:>.  Add the
 missing program or remove the unused method before upgrading, or
@@ -61,6 +68,14 @@ B<innfeed>, B<nnrpd>, B<ovsqlite-server>, B<makehistory>, B<makedbz>,
 B<expireover>, B<expirectl>, B<sm>, B<tdx-util> and B<tinyleaf> now apply
 INN's configured umask when invoked directly, rather than relying on a parent
 script to set it.
+
+=item *
+
+B<auth_krb5> now lets the Kerberos library choose a local host principal from
+the default keytab when verifying credentials.  It previously tried to use
+the user's principal as the verification service, which prevented a normal
+host key from being used.  Verification remains optional unless
+C<verify_ap_req_nofail> is enabled in F<krb5.conf>.
 
 =item *
 
