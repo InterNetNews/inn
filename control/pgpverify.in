@@ -340,7 +340,7 @@ sub parse_header {
     last if /^$/;
     if (/^(\S+):[ \t](.+)/) {
       ($label, $value) = ($1, $2);
-      $dup{$label} = 1 if $header{$label};
+      $dup{$label} = 1 if exists $header{$label};
       $header{$label} = $value;
     } elsif (/^\s/) {
       &fail("$0: non-header at line $.: $_\n") unless $label;
@@ -388,7 +388,7 @@ sub generate_message {
     &fail("$0: duplicate signed $label header, can't verify\n")
       if $$dup{$label};
     $message .= "$label: ";
-    $message .= "$$header{$label}" if $$header{$label};
+    $message .= $$header{$label} if exists $$header{$label};
     $message .= "\n";
   }
   $message .= "\n";             # end of headers
