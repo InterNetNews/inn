@@ -8,6 +8,7 @@ clients/pullnews
 control/controlchan-pgpverify
 control/controlchan
 control/pgpverify-header
+control/pgpverify-syslog
 control/pgpverify-tempfile
 control/sendme
 docs/pod
