@@ -16,10 +16,11 @@ main(void)
     CHANNEL cp = {.Type = CTany};
     const size_t body = 8192;
     const size_t wire = body + 5;
+    const char misleading_tail[] = ".\r\nbody\r\n.\r\n";
     char logline[BUFSIZ];
     bool found;
 
-    test_init(14);
+    test_init(16);
 
     buffer_resize(&cp.In, wire + 16);
     memset(cp.In.data, 'a', body);
@@ -47,6 +48,16 @@ main(void)
     ok(8, NCdiscardarticle(&cp));
     ok_int(9, 3, cp.Next);
 
+    /* Once part of an article has been discarded, a retained tail beginning
+       with dot-CRLF is body data, not an article terminator. */
+    cp.LargeArtSize = body;
+    cp.Start = cp.Next = 0;
+    memcpy(cp.In.data, misleading_tail, sizeof(misleading_tail) - 1);
+    cp.In.used = sizeof(misleading_tail) - 1;
+    cp.In.left = cp.In.size - cp.In.used;
+    ok(10, NCdiscardarticle(&cp));
+    ok_int(11, sizeof(misleading_tail) - 1, cp.Next);
+
     innconf = xcalloc(1, sizeof(*innconf));
     innconf->maxartsize = body;
     Log = tmpfile();
@@ -65,13 +76,13 @@ main(void)
     errors_capture();
     NCloglargearticle(&cp);
     errors_uncapture();
-    ok_string(10,
+    ok_string(12,
               "437 Article of 8197 bytes exceeds local limit of 8192 bytes",
               cp.Error);
-    ok_string(11,
+    ok_string(13,
               "localhost:7 internal rejecting huge article (8197 > 8192)\n",
               errors);
-    ok(12, cp.LargeArtFeedsite == NULL);
+    ok(14, cp.LargeArtFeedsite == NULL);
     rewind(Log);
     if (fgets(logline, sizeof(logline), Log) == NULL)
         sysbail("cannot read temporary log");
@@ -79,10 +90,10 @@ main(void)
                    " - test-peer <large@example.invalid> 437 Article of 8197 "
                    "bytes exceeds local limit of 8192 bytes\n")
             != NULL;
-    ok(13, found);
+    ok(15, found);
     if (!found)
         diag("log line was: %s", logline);
-    ok_int(14, wire, cp.LargeArtSize + cp.Next - cp.Start);
+    ok_int(16, wire, cp.LargeArtSize + cp.Next - cp.Start);
 
     fclose(Log);
     free(errors);

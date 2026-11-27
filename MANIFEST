@@ -994,6 +994,7 @@ tests/innd/chan-t.c                   Tests for CHAN functions in innd
 tests/innd/discard-t.c                Tests for bounded article discarding
 tests/innd/fakeinnd.c                 Provide symbols defined by innd/innd.c
 tests/innd/hooks-t.c                  Tests for embedded innd hooks
+tests/innd/maxartsize-t.c             Tests for oversized articles in innd
 tests/innd/peer-limit-t.c             Tests for incoming peer connection limits
 tests/innd/program-feed-t.c           Tests for program feed commands in innd
 tests/innd/xbatch-io.h                File operation overrides for the XBATCH test
