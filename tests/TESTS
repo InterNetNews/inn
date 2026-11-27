@@ -15,6 +15,7 @@ innd/artparse
 innd/chan
 innd/discard
 innd/hooks
+innd/maxartsize
 innd/peer-limit
 innd/program-feed
 innd/tinyleaf-long

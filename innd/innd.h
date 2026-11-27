@@ -732,6 +732,7 @@ extern void ARTlogrejectsaved(CHANNEL *cp, const char *messageid,
                               const char *feedsite, const char *text);
 extern void ARTreject(Reject_type, CHANNEL *);
 
+extern bool CHANreading(CHANNEL *cp);
 extern bool CHANsleeping(CHANNEL *cp);
 extern bool CHANsystemdsa(CHANNEL *cp);
 extern CHANNEL *CHANcreate(int fd, enum channel_type type,
