@@ -690,6 +690,16 @@ RCHANremove(CHANNEL *cp)
 
 
 /*
+**  Is a channel in the set of readers?
+*/
+bool
+CHANreading(CHANNEL *cp)
+{
+    return FD_ISSET(cp->fd, &channels.read_set);
+}
+
+
+/*
 **  Put a channel to sleep and call a function when it wakes.  Note that arg
 **  must be NULL or allocated memory, since it will be freed later.
 */
