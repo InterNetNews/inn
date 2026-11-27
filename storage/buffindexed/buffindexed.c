@@ -658,18 +658,10 @@ ovbuffinit_disks(void)
             }
         }
 
-        /* get shared memory buffer */
-        smc = smcGetShmemBuffer(ovbuff->path, ovbuff->base);
-        if (!smc) {
-            /* No shared memory exists, create one. */
-            smc = smcCreateShmemBuffer(ovbuff->path, ovbuff->base);
-            if (!smc) {
-                syswarn("buffindexed: ovinitdisks: cant create shmem for %s "
-                        "len %jd",
-                        ovbuff->path, (intmax_t) ovbuff->base);
-                return false;
-            }
-        }
+        /* Open the buffer, creating only the missing IPC objects. */
+        smc = smcCreateShmemBuffer(ovbuff->path, ovbuff->base);
+        if (smc == NULL)
+            return false;
 
         ovbuff->smc = smc;
         ovbuff->bitfield = smc->addr;

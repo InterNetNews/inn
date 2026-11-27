@@ -356,6 +356,7 @@
 /tests/overview/ovsqlite-damage.t
 /tests/overview/ovsqlite-read.t
 /tests/overview/ovsqlite-write.t
+/tests/overview/shmem.t
 /tests/overview/tdx-cache.t
 /tests/overview/tdx-group.t
 /tests/overview/tradindexed.t
