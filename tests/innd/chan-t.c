@@ -19,6 +19,7 @@
 static void reader(CHANNEL *cp UNUSED);
 static void writedone(CHANNEL *cp UNUSED);
 static void wakeup(CHANNEL *cp UNUSED);
+static void test_close_nntp(void);
 
 static struct buffer original_input;
 
@@ -67,7 +68,7 @@ main(void)
     int fd;
     CHANNEL *cp;
 
-    test_init(33);
+    test_init(36);
     initialize();
     message_handlers_notice(0);
 
@@ -250,7 +251,32 @@ wakeup(CHANNEL *cp)
     ok_int(21, CTfree, cp->Type);
     test_compaction();
     test_xbatch_size();
+    test_close_nntp();
     CHANshutdown();
     unlink("output");
     exit(0);
+}
+
+/* ARTstore fills the header buffer of an NNTP channel when a feed uses the
+   H item of the W flag.  Closing the channel must free it, as CHANcreate
+   overwrites the channel when its slot is reused. */
+static void
+test_close_nntp(void)
+{
+    CHANNEL *cp;
+    int fd;
+
+    fd = open("/dev/null", O_RDONLY);
+    if (fd < 0)
+        sysdie("cannot open /dev/null");
+    if (!isvalidfd(fd))
+        sysdie("file descriptor %d too high (see rlimitnofile in inn.conf)",
+               fd);
+    cp = CHANcreate(fd, CTnntp, CSgetcmd, reader, NULL);
+    buffer_set(&cp->Data.Headers, "Path: test\n", strlen("Path: test\n"));
+    ok(34, cp->Data.Headers.data != NULL);
+    CHANclose(cp, "test nntp");
+    ok(35, cp->Data.Headers.data == NULL);
+    ok(36, cp->Data.Headers.size == 0 && cp->Data.Headers.used == 0
+               && cp->Data.Headers.left == 0);
 }
