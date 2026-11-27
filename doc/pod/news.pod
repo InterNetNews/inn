@@ -139,6 +139,13 @@ literally, and installation paths containing spaces now work.
 
 =item *
 
+B<innd> now discards an incoming article incrementally after it exceeds
+I<maxartsize>.  It previously retained the rest of the article until its
+terminator arrived, allowing a feeding peer to grow the input buffer far
+beyond the configured article-size limit.
+
+=item *
+
 The buffindexed overview method now releases its shared memory and semaphores
 when it cannot open the group index.  Repeated failures with different
 overview buffers could previously exhaust the system's semaphore limit.
