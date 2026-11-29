@@ -5,6 +5,52 @@ name: build
 "on": [push, pull_request]
 
 jobs:
+  fil-c:
+    name: Fil-C
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      AUTHOR_TESTING: 1
+      C_TAP_VERBOSE: 1
+      CC: /opt/fil/bin/filcc
+      PKG_CONFIG_LIBDIR: /opt/fil/lib/pkgconfig
+
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install test dependencies
+        run: sudo ci/install
+      - name: Install Fil-C
+        working-directory: ${{ runner.temp }}
+        env:
+          VERSION: '0.687'
+          SHA256: 2dc295715dc3347c1cc1b41f7a937b13a076e651e71db42f3adf00d5fb075bfe
+        run: |
+          dist="optfil-$VERSION-linux-x86_64"
+          curl -fLO --retry 3 "https://github.com/pizlonator/fil-c/releases/download/v$VERSION/$dist.tar.xz"
+          echo "$SHA256  $dist.tar.xz" | sha256sum -c -
+          tar -xf "$dist.tar.xz"
+          cd "$dist"
+          sudo ./setup.sh --unattended
+      - name: Configure
+        run: |
+          ./autogen
+          ./configure --without-sqlite3 --with-zlib --with-openssl \
+            --with-krb5=/opt/fil
+      - name: Build
+        run: make -j"$(nproc)"
+      - name: Test
+        run: |
+          sudo install -d -m 700 -o "$(id -un)" /var/filc/panics
+          make -j"$(nproc)" test
+      - name: Check for Fil-C panics
+        if: ${{ !cancelled() }}
+        run: |
+          set -- /var/filc/panics/*
+          if [ -f "$1" ]; then
+            cat "$@"
+            exit 1
+          fi
+
   build:
     runs-on: ubuntu-latest
 
@@ -14,7 +60,7 @@ jobs:
 
     steps:
       - name: checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
       - name: install
         run: sudo -E ci/install
       - name: test
