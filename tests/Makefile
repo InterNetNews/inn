@@ -326,6 +326,8 @@ lib/vector.t: lib/vector-t.o tap/basic.o tap/string.o $(LIBINN)
 lib/wire.t: lib/wire-t.o tap/basic.o $(LIBINN)
 	$(LINK) lib/wire-t.o tap/basic.o $(LIBINN)
 
+lib/xmalloc.o: lib/xmalloc.c ../lib/xmalloc.c
+
 lib/xmalloc: lib/xmalloc.o $(LIBINN)
 	$(LINK) lib/xmalloc.o $(LIBINN)
 
