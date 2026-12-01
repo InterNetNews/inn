@@ -1,0 +1,389 @@
+/*  Test suite for ovdb search locking.
+**
+**  ovdb_search must not keep a Berkeley DB page lock between calls.  On the
+**  old code the search cursor stays open (holding a read lock on the
+**  overview leaf page) between ovdb_search calls, so a concurrent writer on
+**  that page -- here ovdb_add of one more article in the same group -- blocks
+**  on the read lock.  The writer uses a different, transactional locker, and
+**  the reader's cursor is not itself waiting, so there is no lock cycle and
+**  the deadlock detector never breaks it: the writer waits indefinitely.
+**
+**  The test opens a search, fetches one record (leaving the search open),
+**  then adds another article under an alarm.  On the base revision the add
+**  blocks and the alarm handler reports the failure.  With the fix the
+**  cursor is already closed, the add returns, and the rest of the
+**  range still comes back complete and in order.  Four more checks read a
+**  group of more than two batches: once with all fields, comparing each
+**  record's data, token and arrival time; once cycling through the fields
+**  asked for, so that the batch is read again whenever a call asks for
+**  more; once removing the group after the first record, after which the
+**  search returns the rest of its current batch and ends; and once removing
+**  the group after the first record and adding it again with records of its
+**  own, after which the search finds the group at a new ID and goes on with
+**  the new group's records.  A compacting expireover moves a group to a new
+**  ID through the same search code; this test does not run expireover.
+**
+**  Not covered: an old ID that another group gets while a search is open,
+**  and the warning after three reads of a batch in a row each find the
+**  group at a new ID.  They need a hundred or more IDs freed during a
+**  search, or the group moved to a new ID before each of three lookups for
+**  one batch, which this test does not do.
+**
+**  Berkeley DB only; skips when INN was built without it.  Single process:
+**  no fork, no history, no expire.
+*/
+
+#define LIBTEST_NEW_FORMAT 1
+
+#include "portable/system.h"
+
+#include <fcntl.h>
+#include <pwd.h>
+#include <signal.h>
+#include <sys/stat.h>
+#include <time.h>
+
+#include "inn/innconf.h"
+#include "inn/libinn.h"
+#include "inn/messages.h"
+#include "inn/ov.h"
+#include "inn/storage.h"
+#include "tap/basic.h"
+
+#include "../storage/ovdb/ovdb.h"
+
+#ifdef HAVE_BDB
+
+static const TOKEN faketoken = {1, 1, ""};
+static const char ovgroup[] = "test.ovdb";
+#    define NARTS 10
+
+/* A second group with more records than one batch of ovdb_search holds, to
+   check that a search returns each record once, in order, across batches.
+   A batch holds BATCH records (SEARCH_BATCH in storage/ovdb/ovdb.c), as
+   these records are far smaller than its byte limit. */
+static const char manygroup[] = "test.ovdb.many";
+#    define NMANY           150
+#    define BATCH           64
+
+/* Each article arrives at a time of its own, to check what a search
+   returns for it. */
+#    define ARRIVED(artnum) ((time_t) 1700000000 + (time_t) (artnum))
+
+/* A group removed while a search is open and added again with records of
+   its own, which arrive at other times than the first ones. */
+static const char againgroup[] = "test.ovdb.again";
+#    define REARRIVED(artnum) ((time_t) 1800000000 + (time_t) (artnum))
+
+/* The writer blocks inside Berkeley DB on the base revision and never returns,
+   so the alarm handler, not the normal path, reports test 3 and exits.  Keep
+   it async-signal-safe: a fixed write() and _exit(). */
+__attribute__((__noreturn__)) static void
+alarm_handler(int sig UNUSED)
+{
+    static const char msg[] =
+        "not ok 3 - ovdb_add returns while a search is open\n"
+        "# ovdb_add blocked on the open search's page read lock\n";
+    if (write(STDOUT_FILENO, msg, sizeof(msg) - 1) < 0)
+        _exit(2);
+    _exit(1);
+}
+
+static void
+fake_innconf(void)
+{
+    struct passwd *pw;
+
+    innconf = xcalloc(1, sizeof(*innconf));
+    innconf->enableoverview = true;
+    innconf->groupbaseexpiry = true;
+    innconf->keepmmappedthreshold = 1024;
+    innconf->nfsreader = false;
+    innconf->overcachesize = 20;
+    innconf->ovflushcount = 50;
+    innconf->ovgrouppat = NULL;
+    innconf->ovmethod = xstrdup("ovdb");
+    innconf->pathdb = xstrdup("ov-tmp");
+    innconf->pathetc = xstrdup("ov-tmp");
+    innconf->pathoverview = xstrdup("ov-tmp");
+    innconf->pathrun = xstrdup("ov-tmp");
+    /* ovdb refuses to open unless it is running as runasuser, which it looks
+       up by name; use the current user (as api-t.c's ovdb tests do). */
+    pw = getpwuid(geteuid());
+    if (pw == NULL)
+        skip_all("cannot find the name of the current user");
+    innconf->runasuser = xstrdup(pw->pw_name);
+}
+
+/* A minimal but realistically shaped overview record (field values only; the
+   article number is the key, passed to ovdb_add separately). */
+static char *
+make_overview(int artnum, int *len)
+{
+    char *data;
+
+    xasprintf(&data,
+              "article %d\ttester <t@example.com>\t"
+              "Thu, 01 Jan 2026 00:00:00 +0000\t<%d@test.ovdb>\t\t100\t5\t"
+              "Xref: test.example.com %s:%d",
+              artnum, artnum, ovgroup, artnum);
+    *len = (int) strlen(data);
+    return data;
+}
+
+/* Whether the overview data of artnum, as returned by a search, is what the
+   test stored for it. */
+static bool
+same_data(int artnum, const char *line, int len)
+{
+    char *want;
+    int wantlen;
+    bool same;
+
+    want = make_overview(artnum, &wantlen);
+    same = line != NULL && len == wantlen && memcmp(line, want, len) == 0;
+    free(want);
+    return same;
+}
+
+/* Whether the token and arrival time of artnum, as returned by a search, are
+   what the test stored for it. */
+static bool
+same_meta(ARTNUM artnum, const TOKEN *token, time_t arrived)
+{
+    return memcmp(token, &faketoken, sizeof(TOKEN)) == 0
+           && arrived == ARRIVED(artnum);
+}
+
+int
+main(void)
+{
+    void *search;
+    ARTNUM artnum;
+    char *data, *line;
+    int len, i, prev;
+    time_t arrived;
+    TOKEN token;
+    bool added, ordered;
+    FILE *conf;
+
+    fake_innconf();
+
+    /* Fresh ovdb environment under ov-tmp/, direct mode (no ovdb_server). */
+    if (system("/bin/rm -rf ov-tmp && mkdir ov-tmp") != 0)
+        bail("cannot create ov-tmp");
+    conf = fopen("ov-tmp/ovdb.conf", "w");
+    if (conf == NULL)
+        sysbail("cannot write ov-tmp/ovdb.conf");
+    fputs("readserver false\n", conf);
+    fclose(conf);
+
+    /* ovdb_open (OVDB_LOCK_NORMAL) refuses to open unless the lock file and a
+       running ovdb_monitor are present -- normally created by ovdb_init and
+       ovdb_monitor.  Bootstrap them in pathrun: an empty lock file and a
+       monitor pidfile pointing at this process (so the liveness check passes).
+       No real monitor is needed here: the scenario has no lock cycle, so the
+       deadlock detector would do nothing. */
+    {
+        int fd = open("ov-tmp/ovdb.sem", O_CREAT | O_RDWR, 0660);
+        if (fd < 0)
+            sysbail("cannot create ov-tmp/ovdb.sem");
+        close(fd);
+        conf = fopen("ov-tmp/ovdb_monitor.pid", "w");
+        if (conf == NULL)
+            sysbail("cannot write ov-tmp/ovdb_monitor.pid");
+        fprintf(conf, "%ld\n", (long) getpid());
+        fclose(conf);
+    }
+
+    if (!OVopen(OV_READ | OV_WRITE))
+        bail("OVopen failed");
+
+    plan(8);
+
+    if (!OVgroupadd((char *) ovgroup, 1, 0, (char *) "y"))
+        bail("OVgroupadd failed");
+    for (i = 1; i <= NARTS; i++) {
+        data = make_overview(i, &len);
+        if (!ovdb_add(ovgroup, i, faketoken, data, len, ARRIVED(i), 0))
+            bail("ovdb_add %d failed", i);
+        free(data);
+    }
+    ok(true, "%d articles added", NARTS);
+
+    /* Reader: open a search over the whole range and fetch one record,
+       leaving the search open (on the base this holds a page read lock). */
+    search = OVopensearch((char *) ovgroup, 1, NARTS);
+    if (search == NULL)
+        bail("OVopensearch failed");
+    if (!OVsearch(search, &artnum, &line, &len, &token, &arrived))
+        bail("first OVsearch returned nothing");
+    ok(artnum == 1, "search returns the first record");
+
+    /* Writer: add one more article while the search is open.  On the base
+       this blocks and the alarm handler reports "not ok 3" and exits; with
+       the fix the add returns and we reach the ok() below. */
+    signal(SIGALRM, alarm_handler);
+    alarm(10);
+    data = make_overview(NARTS + 1, &len);
+    added = ovdb_add(ovgroup, NARTS + 1, faketoken, data, len,
+                     ARRIVED(NARTS + 1), 0);
+    alarm(0);
+    free(data);
+    ok(added, "ovdb_add returns while a search is open");
+
+    /* With the fix the same open search still returns the rest of the range,
+       complete and in order: 2 to NARTS, each once. */
+    prev = 1;
+    ordered = true;
+    while (OVsearch(search, &artnum, &line, &len, &token, &arrived)) {
+        if ((int) artnum != prev + 1) {
+            ordered = false;
+            break;
+        }
+        prev = (int) artnum;
+    }
+    OVclosesearch(search);
+    ok(ordered && prev == NARTS,
+       "open search returns the rest of the range in order");
+
+    /* A search over more than two batches returns each record once, in
+       order, with its data. */
+    if (!OVgroupadd((char *) manygroup, 1, 0, (char *) "y"))
+        bail("OVgroupadd failed");
+    for (i = 1; i <= NMANY; i++) {
+        data = make_overview(i, &len);
+        if (!ovdb_add(manygroup, i, faketoken, data, len, ARRIVED(i), 0))
+            bail("ovdb_add %d failed", i);
+        free(data);
+    }
+    search = OVopensearch((char *) manygroup, 1, NMANY);
+    if (search == NULL)
+        bail("OVopensearch failed");
+    prev = 0;
+    ordered = true;
+    while (OVsearch(search, &artnum, &line, &len, &token, &arrived)) {
+        if ((int) artnum != prev + 1 || !same_data(artnum, line, len)
+            || !same_meta(artnum, &token, arrived)) {
+            ordered = false;
+            break;
+        }
+        prev = (int) artnum;
+    }
+    OVclosesearch(search);
+    ok(ordered && prev == NMANY,
+       "search across batches returns each record once with all fields");
+
+    /* A search whose calls cycle through asking for the article number
+       only, also the token, and also the data reads the batch again from the
+       next record whenever a call asks for more of each record than the batch
+       holds, and still returns each record once, in order, with its data. */
+    search = OVopensearch((char *) manygroup, 1, NMANY);
+    if (search == NULL)
+        bail("OVopensearch failed");
+    prev = 0;
+    ordered = true;
+    for (i = 0; ordered; i++) {
+        bool found;
+
+        if (i % 3 == 0)
+            found = OVsearch(search, &artnum, NULL, NULL, NULL, NULL);
+        else if (i % 3 == 1)
+            found = OVsearch(search, &artnum, NULL, NULL, &token, &arrived);
+        else
+            found = OVsearch(search, &artnum, &line, &len, &token, &arrived);
+        if (!found)
+            break;
+        if ((int) artnum != prev + 1
+            || (i % 3 != 0 && !same_meta(artnum, &token, arrived))
+            || (i % 3 == 2 && !same_data(artnum, line, len)))
+            ordered = false;
+        prev = (int) artnum;
+    }
+    OVclosesearch(search);
+    ok(ordered && prev == NMANY,
+       "search cycling through the fields returns each record once");
+
+    /* Removing the group while a search is open ends the search at its next
+       batch: it returns the rest of the batch it holds, then finds that the
+       group cannot be looked up and drops the next batch. */
+    search = OVopensearch((char *) manygroup, 1, NMANY);
+    if (search == NULL)
+        bail("OVopensearch failed");
+    if (!OVsearch(search, &artnum, &line, &len, &token, &arrived))
+        bail("first OVsearch returned nothing");
+    if (!OVgroupdel((char *) manygroup))
+        bail("OVgroupdel failed");
+    ordered = (artnum == 1);
+    prev = (int) artnum;
+    while (OVsearch(search, &artnum, &line, &len, &token, &arrived)) {
+        if ((int) artnum != prev + 1) {
+            ordered = false;
+            break;
+        }
+        prev = (int) artnum;
+    }
+    OVclosesearch(search);
+    ok(ordered && prev == BATCH,
+       "search ends at its next batch after its group is removed");
+
+    /* Removing the group and adding it again while a search is open gives
+       the group a new ID.  The search returns the rest of the batch it
+       holds, reads its next batch under the old ID, finds the group at the
+       new ID, reads that batch again there and goes on with the new group's
+       records. */
+    if (!OVgroupadd((char *) againgroup, 1, 0, (char *) "y"))
+        bail("OVgroupadd failed");
+    for (i = 1; i <= NMANY; i++) {
+        data = make_overview(i, &len);
+        if (!ovdb_add(againgroup, i, faketoken, data, len, ARRIVED(i), 0))
+            bail("ovdb_add %d failed", i);
+        free(data);
+    }
+    search = OVopensearch((char *) againgroup, 1, NMANY);
+    if (search == NULL)
+        bail("OVopensearch failed");
+    if (!OVsearch(search, &artnum, &line, &len, &token, &arrived))
+        bail("first OVsearch returned nothing");
+    if (!OVgroupdel((char *) againgroup))
+        bail("OVgroupdel failed");
+    if (!OVgroupadd((char *) againgroup, 1, 0, (char *) "y"))
+        bail("OVgroupadd failed");
+    for (i = BATCH + 1; i <= NMANY; i++) {
+        data = make_overview(i, &len);
+        if (!ovdb_add(againgroup, i, faketoken, data, len, REARRIVED(i), 0))
+            bail("ovdb_add %d failed", i);
+        free(data);
+    }
+    ordered = (artnum == 1 && arrived == ARRIVED(1));
+    prev = (int) artnum;
+    while (OVsearch(search, &artnum, &line, &len, &token, &arrived)) {
+        if ((int) artnum != prev + 1
+            || arrived
+                   != (artnum <= BATCH ? ARRIVED(artnum)
+                                       : REARRIVED(artnum))) {
+            ordered = false;
+            break;
+        }
+        prev = (int) artnum;
+    }
+    OVclosesearch(search);
+    ok(ordered && prev == NMANY,
+       "search goes on in its group after the group is removed and added "
+       "again");
+
+    OVclose();
+    if (system("/bin/rm -rf ov-tmp") != 0)
+        bail("cannot remove ov-tmp");
+    return 0;
+}
+
+#else /* !HAVE_BDB */
+
+int
+main(void)
+{
+    skip_all("INN built without Berkeley DB (ovdb unavailable)");
+}
+
+#endif /* !HAVE_BDB */
