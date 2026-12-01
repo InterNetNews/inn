@@ -81,6 +81,7 @@ nnrpd/tlscompress
 nnrpd/virtual-path
 overview/api
 overview/buffindexed
+overview/ovdb
 overview/ovdb-compress
 overview/overchan
 overview/ovsqlite
