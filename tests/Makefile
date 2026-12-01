@@ -34,10 +34,10 @@ TESTS	= authprogs/ident.t expire/tombstone.t expire/tombstone-hisexpire.t \
 	lib/setenv.t lib/setproctitle.t lib/snprintf.t lib/strlcat.t \
 	lib/strlcpy.t lib/tst.t lib/uwildmat.t lib/vector.t lib/wire.t \
 	lib/xwrite.t nnrpd/auth-ext.t nnrpd/path-host.t nnrpd/tlscompress.t \
-	overview/api.t overview/buffindexed.t overview/ovdb-compress.t \
-	overview/ovsqlite.t overview/tradindexed.t \
-	overview/xref.t storage/archive-path.t storage/caf.t \
-	storage/cancel-tombstone.t util/innbind.t
+	overview/api.t overview/buffindexed.t overview/ovdb.t \
+	overview/ovdb-compress.t overview/ovsqlite.t \
+	overview/tradindexed.t overview/xref.t storage/archive-path.t \
+	storage/caf.t storage/cancel-tombstone.t util/innbind.t
 
 ##  Extra stuff that needs to be built before tests can be run.
 
@@ -376,6 +376,9 @@ overview/ovdb-compress.t: overview/ovdb-compress-t.o tap/basic.o $(STORAGEDEPS)
 	$(LINKDEPS) overview/ovdb-compress-t.o tap/basic.o $(STORAGELIBS) \
 	    $(LIBS)
 
+overview/ovdb.t: overview/ovdb-t.o tap/basic.o $(STORAGEDEPS)
+	$(LINKDEPS) overview/ovdb-t.o tap/basic.o $(STORAGELIBS) $(LIBS)
+
 overview/ovsqlite.t: overview/ovsqlite-t.o tap/basic.o $(STORAGEDEPS)
 	$(LINKDEPS) overview/ovsqlite-t.o tap/basic.o $(STORAGELIBS) $(LIBS)
 
@@ -451,8 +454,9 @@ SOURCES	= authprogs/ident-t.c clients/getlist-active.c \
 	  lib/strlcat-t.c lib/strlcpy-t.c lib/tst-t.c lib/uwildmat-t.c \
 	  lib/vector-t.c lib/wire-t.c lib/xmalloc.c lib/xwrite-t.c \
 	  nnrpd/auth-ext-t.c nnrpd/path-host-t.c nnrpd/tlscompress-t.c \
-	  overview/api-t.c overview/ovdb-compress-t.c overview/ovsqlite-read-t.c \
-	  overview/ovsqlite-t.c overview/ovsqlite-write-t.c \
+	  overview/api-t.c overview/ovdb-compress-t.c overview/ovdb-t.c \
+	  overview/ovsqlite-read-t.c overview/ovsqlite-t.c \
+	  overview/ovsqlite-write-t.c \
 	  overview/xref-t.c runtests.c \
 	  storage/archive-path-t.c storage/caf-t.c \
 	  storage/cancel-tombstone-t.c tap/basic.c tap/float.c tap/messages.c \
@@ -1079,6 +1083,18 @@ overview/ovdb-compress-t.o: overview/ovdb-compress-t.c \
   ../include/inn/xwrite.h ../include/inn/messages.h \
   ../include/inn/overview.h ../include/inn/storage.h \
   ../include/inn/options.h tap/basic.h tap/macros.h
+overview/ovdb-t.o: overview/ovdb-t.c ../include/portable/system.h \
+  ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/inn/innconf.h ../include/inn/macros.h \
+  ../include/inn/portable-stdbool.h ../include/inn/libinn.h \
+  ../include/inn/concat.h ../include/inn/xmalloc.h ../include/inn/system.h \
+  ../include/inn/xwrite.h ../include/inn/messages.h ../include/inn/ov.h \
+  ../include/inn/history.h ../include/inn/storage.h \
+  ../include/inn/options.h tap/basic.h tap/macros.h \
+  ../include/../storage/ovdb/ovdb.h
 overview/ovsqlite-read-t.o: overview/ovsqlite-read-t.c \
   ../include/portable/system.h ../include/config.h ../include/inn/macros.h \
   ../include/inn/portable-macros.h ../include/inn/options.h \
