@@ -35,8 +35,8 @@ TESTS	= authprogs/ident.t expire/tombstone.t expire/tombstone-hisexpire.t \
 	lib/setenv.t lib/snprintf.t lib/strlcat.t \
 	lib/strlcpy.t lib/tst.t lib/uwildmat.t lib/vector.t lib/wire.t \
 	lib/xwrite.t nnrpd/auth-ext.t nnrpd/tlscompress.t overview/api.t \
-	overview/buffindexed.t overview/ovsqlite.t overview/tdx-group.t \
-	overview/tradindexed.t overview/xref.t \
+	overview/buffindexed.t overview/ovdb.t overview/ovsqlite.t \
+	overview/tdx-group.t overview/tradindexed.t overview/xref.t \
 	storage/caf.t storage/cancel-tombstone.t util/innbind.t
 
 ##  Extra stuff that needs to be built before tests can be run.
@@ -390,6 +390,9 @@ overview/tradindexed.t: overview/tradindexed-t.o tap/basic.o $(STORAGEDEPS)
 
 overview/xref.t: overview/xref-t.o tap/basic.o $(STORAGEDEPS)
 	$(LINKDEPS) overview/xref-t.o tap/basic.o $(STORAGELIBS) $(LIBS)
+
+overview/ovdb.t: overview/ovdb-t.o tap/basic.o $(STORAGEDEPS)
+	$(LINKDEPS) overview/ovdb-t.o tap/basic.o $(STORAGELIBS) $(LIBS)
 
 perl/minimum-version.t: perl/minimum-version.t.in $(FIXSCRIPT)
 	$(FIX) -i perl/minimum-version.t.in
