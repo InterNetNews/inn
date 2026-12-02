@@ -62,6 +62,7 @@ lib/xwrite
 nnrpd/auth-ext
 overview/api
 overview/buffindexed
+overview/ovdb
 overview/overchan
 overview/ovsqlite
 overview/ovsqlite-integ
