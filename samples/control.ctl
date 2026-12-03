@@ -1,12 +1,12 @@
 ##  control.ctl - Access control for control messages.
-##  Last modified: 2023-08-05
+##  Last modified: 2026-12-03
 ##
 ##  Based on rone's unified control.ctl file.
 ##
 ##  For a web presentation of the information recorded here, as well as
 ##  other useful information about Usenet hierarchies, please see:
 ##
-##      <http://usenet.trigofacile.com/hierarchies/>
+##      <https://usenet.blueworldhosting.com/hierarchies/>
 ##
 ##  Please copy usenet-config@isc.org on any updates to this file so that
 ##  it can be updated in the INN Git repository and on ftp.isc.org.  For
