@@ -2,6 +2,9 @@
 ##
 ##  Copyright 2001 by Marco d'Itri <md@linux.it>
 ##
+##  Various bug fixes, code and documentation improvements since then
+##  in 2002, 2007, 2009, 2021, 2022, 2024, 2026.
+##
 ##  Redistribution and use in source and binary forms, with or without
 ##  modification, are permitted provided that the following conditions
 ##  are met:

@@ -5,7 +5,7 @@
 **  <2bfjdsla52kztwejndzdstsxl9athp@gmail.com>
 **
 **  Various bug fixes, code and documentation improvements since then
-**  in 2021-2023.
+**  in 2021-2023, 2026.
 */
 
 #ifndef OVSQLITE_PRIVATE_H

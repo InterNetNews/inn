@@ -26,7 +26,7 @@ dnl
 dnl Depends on the lib-helper.m4 framework.
 dnl
 dnl Written by Julien Élie for the InterNetNews (INN) news server
-dnl Copyright 2021-2022 Julien Élie
+dnl Copyright 2021-2022, 2026 Julien Élie
 dnl
 dnl This file is free software; the authors give unlimited permission to copy
 dnl and/or distribute it, with or without modifications, as long as this
