@@ -96,11 +96,6 @@ at the beginning of the file.
 Finally, the F<m4/pkg.m4> macro should be updated from
 L<https://gitlab.freedesktop.org/pkg-config/pkg-config/>.
 
-=head1 Autobuilds
-
-Automatic build logs on several platforms are available at
-L<http://usenet.trigofacile.com/autobuild/inn/>.
-
 =head1 Documentation
 
 All of INN's man pages are generated from POD, as is most of the text
