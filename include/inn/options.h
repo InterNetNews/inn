@@ -6,6 +6,11 @@
 **  hand to change the more obscure options.  Ideally, most if not all of the
 **  contents of this file should move elsewhere or be replaced with configure
 **  flags or run-time configuration.
+**
+**  Originally written by Russ Allbery in 2003.
+**
+**  Various bug fixes, code and documentation improvements since then
+**  in 2005, 2006, 2009, 2010, 2020-2022, 2026.
 */
 
 #ifndef INN_OPTIONS_H

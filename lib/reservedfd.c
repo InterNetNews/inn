@@ -9,6 +9,10 @@
 **  have any file descriptor left when being reopened after a closure for some
 **  operations, and stdio would fail.
 **
+**  Originally written by Katsuhiro Kondou <kondou@nec.co.jp>.
+**
+**  Various bug fixes, code and documentation improvements since then
+**  in 1998, 2000, 2003, 2006, 2021, 2023, 2026.
 */
 
 #include "portable/system.h"

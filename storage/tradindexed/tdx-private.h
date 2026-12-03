@@ -1,5 +1,10 @@
 /*
 **  Private APIs for the tradindexed overview method.
+**
+**  Initial implementation in 2002 by Russ Allbery.
+**
+**  Various bug fixes, code and documentation improvements since then
+**  in 2002, 2005, 2006, 2009, 2021, 2026.
 */
 
 #ifndef INN_TDX_PRIVATE_H
