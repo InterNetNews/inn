@@ -7,7 +7,7 @@
  * file for an example of such a file.
  *
  * Various bug fixes, code and documentation improvements
- * in 2001, 2011, 2014, 2015, 2021, 2024.
+ * in 2001, 2011, 2014, 2015, 2021, 2024, 2026.
  */
 
 /*
