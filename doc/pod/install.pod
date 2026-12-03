@@ -1862,8 +1862,12 @@ remove a newsgroup), and C<checkgroups> (to compare the list of groups
 carried in a hierarchy to a canonical list).  INN comes with a
 F<control.ctl> file that processes control messages in most major public
 hierarchies; if you don't want to act on all those control messages, you
-should remove from that file all entries for hierarchies you don't want to
-carry.  The last version of that file is available from
+should not remove from that file the entries for hierarchies you don't
+want to carry, but override them in a F<control.ctl.local> file in
+I<pathetc> (with C<drop> actions, for instance), which is read after
+F<control.ctl>.  Keeping your local changes in that separate file makes it
+easier to update F<control.ctl> to newer versions.  The last version of that
+file is available from
 L<https://downloads.isc.org/pub/usenet/CONFIG/control.ctl>.
 
 You can tell INN to just authenticate control messages based on the From
