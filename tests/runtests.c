@@ -8,7 +8,8 @@
  * should be sent to the e-mail address below.  This program is part of C TAP
  * Harness <https://www.eyrie.org/~eagle/software/c-tap-harness/>.
  *
- * Copyright 2000-2001, 2004, 2006-2019, 2022 Russ Allbery <eagle@eyrie.org>
+ * Copyright 2000-2001, 2004, 2006-2019, 2022, 2026
+ *     Russ Allbery <eagle@eyrie.org>
  *
  * Permission is hereby granted, free of charge, to any person obtaining a
  * copy of this software and associated documentation files (the "Software"),
@@ -192,7 +193,7 @@ struct testset {
     unsigned long current;     /* The last seen test number. */
     unsigned int length;       /* The length of the last status message. */
     unsigned long passed;      /* Count of passing tests. */
-    unsigned long failed;      /* Count of failing lists. */
+    unsigned long failed;      /* Count of failing tests. */
     unsigned long skipped;     /* Count of skipped tests (passed). */
     unsigned long allocated;   /* The size of the results table. */
     enum test_status *results; /* Table of results by test number. */
@@ -439,7 +440,7 @@ x_strdup(const char *s, const char *file, int line)
 
 /*
  * Copy the first n characters of a string, reporting a fatal error and
- * existing on failure.
+ * exiting on failure.
  *
  * Avoid using the system strndup function since it may not exist (on Mac OS
  * X, for example), and there's no need to introduce another portability
@@ -994,7 +995,7 @@ test_print_range(unsigned long first, unsigned long last, unsigned long chars,
  * that terminated it if it was killed by a signal.
  */
 static void
-test_summarize(struct testset *ts, int status)
+test_summarize(const struct testset *ts, int status)
 {
     unsigned long i;
     unsigned long missing = 0;
