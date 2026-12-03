@@ -10,7 +10,7 @@ dnl
 dnl The canonical version of this file is maintained in the rra-c-util
 dnl package, available at <https://www.eyrie.org/~eagle/software/rra-c-util/>.
 dnl
-dnl Copyright 2016-2025 Russ Allbery <eagle@eyrie.org>
+dnl Copyright 2016-2026 Russ Allbery <eagle@eyrie.org>
 dnl Copyright 2006, 2009, 2016
 dnl     by Internet Systems Consortium, Inc. ("ISC")
 dnl
@@ -43,7 +43,8 @@ AC_DEFUN([INN_PROG_CC_FLAG],
  AC_CACHE_VAL([_INN_PROG_CC_FLAG_CACHE([$1])],
     [save_CFLAGS=$CFLAGS
      AS_IF([test x"$CLANG" = xyes],
-        [CFLAGS="$CFLAGS -Werror=unknown-warning-option"])
+        [CFLAGS="$CFLAGS -Werror=unknown-warning-option"
+         CFLAGS="$CFLAGS -Werror=unused-command-line-argument"])
      AS_CASE([$1],
         [-Wno-*], [CFLAGS="$CFLAGS `AS_ECHO(["$1"]) | sed 's/-Wno-/-W/'`"],
         [CFLAGS="$CFLAGS $1"])
@@ -63,7 +64,8 @@ AC_DEFUN([INN_PROG_LD_FLAG],
  AC_CACHE_VAL([_INN_PROG_LD_FLAG_CACHE([$1])],
     [save_LDFLAGS=$LDFLAGS
      AS_IF([test x"$CLANG" = xyes],
-        [LDFLAGS="$LDFLAGS -Werror=unknown-warning-option"])
+        [LDFLAGS="$LDFLAGS -Werror=unknown-warning-option"
+         LDFLAGS="$LDFLAGS -Werror=unused-command-line-argument"])
      LDFLAGS="$LDFLAGS $1"
      AC_LINK_IFELSE([AC_LANG_PROGRAM([], [int foo = 0;])],
         [_INN_PROG_LD_FLAG_CACHE([$1])=yes],

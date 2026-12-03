@@ -5,7 +5,8 @@
  * which can be found at <https://www.eyrie.org/~eagle/software/rra-c-util/>.
  *
  * Written by Russ Allbery <eagle@eyrie.org>
- * Copyright 2005, 2013, 2016-2018, 2020, 2023 Russ Allbery <eagle@eyrie.org>
+ * Copyright 2005, 2013, 2016-2018, 2020, 2023, 2026
+ *     Russ Allbery <eagle@eyrie.org>
  * Copyright 2009-2013
  *     The Board of Trustees of the Leland Stanford Junior University
  *
@@ -38,6 +39,12 @@
 
 #include <errno.h>
 #include <signal.h>
+#ifdef HAVE_SYS_SELECT_H
+#    include <sys/select.h>
+#endif
+#ifdef HAVE_SYS_TIME_H
+#    include <sys/time.h>
+#endif
 #include <sys/wait.h>
 
 #include "inn/fdflag.h"
@@ -60,12 +67,21 @@ static bool
 ipv6_works(void)
 {
     socket_type fd, client, server;
+    fd_set set;
+    struct timeval tv;
 
     /*
      * Create the socket and then try to connect to it with a short timeout
      * and accept it on the server side.  If this works, IPv6 is supported.
+     * The socket has to listen.  Otherwise, some systems like macOS silently
+     * drop the connection attempt instead of refusing it.
      */
     fd = network_bind_ipv6(SOCK_STREAM, "::1", 11119);
+    if (fd != INVALID_SOCKET)
+        if (listen(fd, 1) < 0) {
+            close(fd);
+            fd = INVALID_SOCKET;
+        }
     if (fd != INVALID_SOCKET) {
         fdflag_nonblocking(fd, true);
         client = network_connect_host("::1", 11119, NULL, 1);
@@ -74,6 +90,16 @@ ipv6_works(void)
             if (socket_errno == ETIMEDOUT || socket_errno == ENETUNREACH)
                 return false;
         } else {
+            /*
+             * Even though the connect already returned, it's necessary to
+             * wait for the listening file server to be readable before
+             * calling accept on some operating systems such as OpenBSD.
+             */
+            FD_ZERO(&set);
+            FD_SET(fd, &set);
+            tv.tv_sec = 1;
+            tv.tv_usec = 0;
+            select(fd + 1, &set, NULL, NULL, &tv);
             server = accept(fd, NULL, NULL);
             close(fd);
             if (server == INVALID_SOCKET) {
@@ -120,7 +146,11 @@ ipv6_works(void)
  * true, expects to succeed in connecting; otherwise, fail the test (by
  * exiting with a non-zero status) if the connection is successful.
  *
- * If the succeed argument is true, this is guarateed to never return.
+ * When the connection is expected to fail, use a short timeout.  Some
+ * systems, like macOS, silently drop connection attempts when a socket isn't
+ * listening instead of refusing them.
+ *
+ * If the succeed argument is true, this is guaranteed to never return.
  */
 static void
 client_writer(const char *host, const char *source, bool succeed)
@@ -128,7 +158,7 @@ client_writer(const char *host, const char *source, bool succeed)
     socket_type fd;
     FILE *out;
 
-    fd = network_connect_host(host, 11119, source, 0);
+    fd = network_connect_host(host, 11119, source, succeed ? 0 : 1);
     if (fd == INVALID_SOCKET) {
         if (succeed)
             _exit(1);
@@ -176,7 +206,7 @@ client_ipv4_udp_writer(const char *source)
 
 
 /*
- * The same as client_ipv4_udp_writer, but sents the packet via IPv6 instead.
+ * The same as client_ipv4_udp_writer, but sends the packet via IPv6 instead.
  * If somehow this was called without IPv6 being available (which should be
  * impossible), do nothing and exit with a non-zero status.
  */
@@ -514,7 +544,7 @@ test_any(void)
     /* Bind our socket.
      *
      * If the host has no IPv4 addresses, we may have only an IPv6 socket and
-     * thus can't us an IPv4 client.  Determine the address family of the
+     * thus can't use an IPv4 client.  Determine the address family of the
      * first socket so that we can use an appropriate client.
      */
     if (!network_bind_all(SOCK_STREAM, 11119, &fds, &count))
@@ -570,7 +600,7 @@ test_any_udp(void)
      * Bind our UDP socket.
      *
      * If the host has no IPv4 addresses, we may have only an IPv6 socket and
-     * thus can't us an IPv4 client.  Determine the address family of the
+     * thus can't use an IPv4 client.  Determine the address family of the
      * first socket so that we can use an appropriate client.
      */
     if (!network_bind_all(SOCK_DGRAM, 11119, &fds, &count))
