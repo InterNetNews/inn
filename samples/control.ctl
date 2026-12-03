@@ -3,6 +3,10 @@
 ##
 ##  Based on rone's unified control.ctl file.
 ##
+##  This file previously came from the control-archive package
+##  <https://github.com/rra/control-archive>, which is no longer
+##  maintained.  Since 2026, it has been locally maintained in INN.
+##
 ##  For a web presentation of the information recorded here, as well as
 ##  other useful information about Usenet hierarchies, please see:
 ##
@@ -21,7 +25,8 @@
 ##
 ##  You may wish to review and change the policy for alt.*, free.*,
 ##  it-alt.*, and oesterreich.* below before using this file on your
-##  server.
+##  server.  Instead of modifying this file, local changes can be put in
+##  a control.ctl.local file in the same directory.
 ##
 ##  Format:
 ##     <message>:<from>:<newsgroups>:<action>
@@ -30,7 +35,8 @@
 ##                    messages.
 ##     <from>         Pattern that must match the From line.
 ##     <newsgroups>   Pattern that must match the newsgroup being newgroup'd
-##                    or rmgroup'd (ignored for other messages).
+##                    or rmgroup'd, or the newsgroups to process for a
+##                    checkgroups (ignored for other messages).
 ##     <action>       What to do:
 ##                          doit        Perform action
 ##                          drop        Ignore message
@@ -43,8 +49,9 @@
 ##                    tosses the log information, and a relative path xxx
 ##                    logs to $LOG/xxx.log).
 ##
-##  The *last* matching entry is used.  See the expire.ctl(5) man page for
-##  complete information.
+##  The *last* matching entry is used, except for checkgroups messages for
+##  which every matching entry is used.  See the control.ctl(5) manual page
+##  for complete information.
 ##
 ##  This file follows the following policies:
 ##
@@ -56,10 +63,10 @@
 ##
 ##   * The assumption is that you now have PGP on your system.  If you
 ##     don't, you should get it to help protect yourself against all the
-##     control message forgeries.  See <ftp://ftp.isc.org/pub/pgpcontrol/>.
-##     PGP control message verification comes with all versions of INN since
-##     1.5, but you will need to install either PGP or GnuPG; see the
-##     installation instructions for your news server.
+##     control message forgeries.  Control message verification is done by
+##     the pgpverify program, included in INN since version 1.5, but you
+##     will need to install either PGP or GnuPG; see the installation
+##     instructions for your news server.
 ##
 ##     If for some reason you can't use PGP, search for the *PGP* comments
 ##     and modify the control lines to change "verify-..." in the action
@@ -100,8 +107,8 @@
 ##  mail (address to mail for PGP key), and Syncable server (for actsync or
 ##  a similar tool).
 ##
-##  Names used in this file that cannot be encoded in 7bit ASCII are in
-##  UTF-8.  The only non-7bit-ASCII content is in comments.
+##  Names used in this file that cannot be encoded in 7-bit ASCII are in
+##  UTF-8.  The only content that is not 7-bit ASCII is in comments.
 ##
 ##  Information in this file has been contributed by many different people
 ##  and has been based on numerous historical revisions of this file.  A
