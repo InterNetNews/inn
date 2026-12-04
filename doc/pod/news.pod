@@ -7,22 +7,24 @@
 =item *
 
 Two new options have been added to B<ovsqlite-util>.  The B<-s> option reports
-SQLite storage utilization, database and journal file sizes, and active,
-deleted and total overview record counts.  The B<-v> option runs SQLite
-C<VACUUM> to reclaim freelist pages after a large permanent reduction of
-retention or bulk deletions.  Vacuuming is not automatic and is usually
-unnecessary for a steady-state expiring spool (the freelist high-water mark
-is left in place on purpose); see ovsqlite(5).  Thanks to Kevin Bowling for
-these enhancements.
+SQLite storage utilization, database and journal file sizes, and counts of
+active and deleted newsgroups, their articles, and orphaned article records.
+The B<-v> option runs SQLite C<VACUUM> to reclaim freelist pages after a
+large permanent reduction of retention or bulk deletions.  Vacuuming is not
+automatic and is usually unnecessary for a steady-state expiring spool (free
+pages are kept on purpose for later reuse, so the database file stays at its
+high-water mark size); see ovsqlite(5).  Also, auditing the database with
+B<-A> is now the default action of B<ovsqlite-util>.  Thanks to Kevin Bowling
+for these enhancements.
 
 =item *
 
 B<innreport> now recognizes the logs of cleanfeed-ng and Postfilter-NG, the
-maintained continuation of the historical Cleanfeed and Postfilter filters,
+maintained continuations of the historical Cleanfeed and Postfilter filters,
 respectively for B<innd> and B<nnrpd>.  Dedicated sections are also generated
 in daily Usenet reports to summarize audit and rejection events.  Thanks to
-Ivo Gandolfo for the feature and naturally also for continuing to maintain
-these great Perl filters.
+Ivo Gandolfo for this feature, and also for maintaining these great Perl
+filters.
 
 =item *
 
@@ -45,35 +47,35 @@ Fixed the output of C<ctlinnd name> for exploder channels.
 Fixed the I<initialtimeout> and I<clienttimeout> timeouts of B<nnrpd> when a
 TLS layer is active.  A news client staying connected without sending anything
 was only disconnected once it closed the connection itself in response to the
-TLS shutdown alert sent at the timeout, so that a client ignoring that alert
+TLS shutdown alert sent at the timeout, and a client ignoring that alert
 could keep its B<nnrpd> process running forever.
 
 =item *
 
 When I<laxmid> is set in the I<syntaxchecks> parameter in F<inn.conf>,
-Message-IDs without any C<@> character are now accepted by B<innd>.  This
-was not always the case in the previous version, although the release notes
-said so.  It is now actually fixed, and I<laxmid> even accepts any allowed
-printable characters, no matter the order in which they appear in
-Message-IDs.
+B<innd> now accepts any Message-ID made of allowed printable characters
+between angle brackets, no matter the order in which they appear.  In
+particular, Message-IDs without any C<@> character, which the release notes
+of S<INN 2.7.4> already announced as accepted, were still rejected in some
+cases.
 
 =item *
 
-Fixed B<innd> not shutting down when it received a signal to do so while
-waiting for activity.  The signal was only acted on when the next connection
-or data arrived, or when the I<timer> interval elapsed (ten minutes by
-default), so stopping B<innd> with a signal instead of C<ctlinnd shutdown>
-often ended with it being killed without the F<active> file and history
-database being flushed.  A signal arriving while B<innd> was busy, for
-instance in a slow filter, was not acted on promptly either.  Thanks to
-Billy G. for the patches.
+Fixed B<innd> not shutting down promptly when it received a signal to do so
+while waiting for activity.  The signal was only acted on when the next
+connection or data arrived, or when the I<timer> interval elapsed (ten
+minutes by default), so stopping B<innd> with a signal instead of
+C<ctlinnd shutdown> often ended with it being killed without the F<active>
+file and history database being flushed.  A signal arriving while B<innd>
+was busy, for instance in a slow filter, was not acted on promptly either.
+Thanks to Billy G. for the patches.
 
 =item *
 
 Fixed the expiration of overview data of newsgroups no longer present in
 the F<active> file with the buffindexed overview method.  Depending on the
 state of the list of free slots in F<group.index>, some or all of these
-newsgroups were skipped, so that their overview data was never removed.
+newsgroups were skipped, and their overview data was never removed.
 Thanks to Kevin Bowling for the fix.
 
 =item *
@@ -81,32 +83,34 @@ Thanks to Kevin Bowling for the fix.
 B<controlbatch> no longer loses the control articles of a batch when
 B<controlchan> fails while processing it: the batch is kept and processed
 again during the next run.  After three consecutive failures, it is set aside
-in a file named after the batch file with a C<.failed.> suffix followed by the
-date, so that subsequent control articles can still be processed, and a
-message is reported.  B<actmerge> also no longer fetches an active file again
-once a retry has succeeded, and correctly quotes its arguments.  Both programs
-now also have a manual page.
+in a file named after the batch file with a C<.failed.> suffix followed by
+the date, and the failure is reported in F<controlbatch.log> and on standard
+error; subsequent control articles can then still be processed.  B<actmerge>
+also no longer fetches an F<active> file again once a retry has succeeded, and
+correctly quotes its arguments.  Both programs now also have a manual page.
 
 =item *
 
 Fixed about twenty correctness and resource-lifetime defects in several
 programs thanks to Kevin Bowling.  They notably address stale pointers after
 buffer growth in B<innxmit>, descriptors and heap ownership in B<innxbatch>
-and B<innbind>, stale mode reasons in B<expire>, deterministic partial
-encoding in the C<c7unbatch> batch processor for B<rnews>, bounds checks on
-trusted input and an off-by-one check of channel descriptors in B<innd>,
-various leaks in the external authentication helper of B<nnrpd>, and IMAP/LMTP
-connection lifecycle problems in B<imapfeed>.
+and B<innbind>, the handling of repeated reason options in B<innd>
+and B<expire>, uninitialized padding bytes when B<encode> (whose output
+B<c7unbatch> decodes) processes the last partial group of its input, bounds
+checks when processing B<ctlinnd> commands and an off-by-one check of channel
+descriptors in B<innd>, and various leaks in the external authentication
+helper of B<nnrpd>.
 
 =item *
 
-Hardened several older code paths against memory-safety failures.  This
-includes bounded parsing of overview records during expiration, validation
-of corrupt OVDB records and search handles, a more robust configuration
-parser, the reset of timecaf resources after failed operations, and the
-detection of malformed Xref records stored with tradspool and of corrupt
-history records.  The overview and storage backends also validate more
-structures before using them.  Many thanks to Kevin Bowling for the patches.
+Several older code paths have been hardened against memory-safety failures.
+This includes bounded parsing of overview records during expiration, the
+rejection of invalid storage classes in F<expire.ctl>, validation of corrupt
+OVDB records and search handles, a more robust configuration parser, the
+reset of timecaf resources after failed operations, and the detection of
+malformed Xref records stored with tradspool and of corrupt history records.
+The overview and storage backends also validate more structures before using
+them.  Many thanks to Kevin Bowling for the patches.
 
 =item *
 
