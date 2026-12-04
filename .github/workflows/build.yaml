@@ -19,3 +19,41 @@ jobs:
         run: sudo -E ci/install
       - name: test
         run: ci/test
+
+  coverage:
+    name: GCC coverage (-O0)
+    runs-on: ubuntu-latest
+    env:
+      AUTHOR_TESTING: 1
+      C_TAP_VERBOSE: 1
+
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install test dependencies
+        run: sudo ci/install
+      - name: Install gcovr
+        run: pipx install gcovr==8.8
+      - name: Run the full test suite with coverage
+        env:
+          COVERAGE_FILE_LINK: ${{ github.server_url }}/${{ github.repository }}/blob/${{ github.sha }}/{file}
+        run: ci/coverage "$RUNNER_TEMP/gcc-coverage"
+      - name: Upload GCC coverage reports
+        id: coverage
+        uses: actions/upload-artifact@v7
+        with:
+          name: gcc-coverage
+          path: ${{ runner.temp }}/gcc-coverage/
+          if-no-files-found: error
+      - name: Summarize GCC coverage
+        env:
+          REPORT_URL: ${{ steps.coverage.outputs.artifact-url }}
+        run: |
+          {
+            echo '## GCC coverage (-O0)'
+            for report in "$RUNNER_TEMP"/gcc-coverage/*.md; do
+              printf '\n<details><summary>%s</summary>\n\n' "$(basename "$report" .md)"
+              cat "$report"
+              printf '\n</details>\n'
+            done
+            printf '\n[Download the annotated HTML reports](%s)\n' "$REPORT_URL"
+          } >> "$GITHUB_STEP_SUMMARY"
