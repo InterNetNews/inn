@@ -24,9 +24,10 @@ files.
 Pull requests must complete an automatic build/test cycle with warnings
 enabled.  You can run an equivalent build with C<./ci/test>.
 
-Daily snapshots can be found at:
+Nightly snapshots, built by the F<snapshots> GitHub Actions workflow with
+F<support/mksnapshot>, can be found at:
 
-    <https://downloads.isc.org/isc/inn/snapshots/>
+    <https://github.com/InterNetNews/inn/releases/tag/nightly>
 
 =head1 Configuring and Portability
 
@@ -932,9 +933,8 @@ crosspost to news.admin.announce).
 
 =item 21.
 
-Ping Russ to clean up the snapshots generated for the previous version and,
-for major releases, update the branch used for the generation of STABLE
-snapshots.
+For major releases, update the stable branch built by the F<snapshots>
+workflow in F<.github/workflows/snapshots.yaml>.
 
 =item 22.
 

@@ -239,8 +239,8 @@ development source can be obtained by cloning it using a Git client:
 
     git clone https://github.com/InterNetNews/inn.git
 
-You can also download L<daily
-snapshots|https://archives.eyrie.org/software/inn/snapshots/> produced
+You can also download L<nightly
+snapshots|https://github.com/InterNetNews/inn/releases/tag/nightly> produced
 only if the current code compiles and passes the test suite, so they
 have undergone at least some basic validation, although they've not
 been tested by a human.

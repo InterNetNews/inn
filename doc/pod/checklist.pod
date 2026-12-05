@@ -20,7 +20,7 @@ be used in preference to building from scratch.
 
 Download the INN tarball and unpack.  Make sure that you download
 the last release from L<https://downloads.isc.org/isc/inn/> or a snapshot
-from L<https://downloads.isc.org/isc/inn/snapshots/>.
+from L<https://github.com/InterNetNews/inn/releases/tag/nightly>.
 
 =item *
 
