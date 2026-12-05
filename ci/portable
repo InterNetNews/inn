@@ -34,7 +34,7 @@ case "$os" in
             --with-bdb-lib="$bdb_libdir" --with-sasl=/usr/pkg --with-perl
         ;;
     OpenBSD)
-        sudo pkg_add -I autoconf%2.72 gmake sqlite3 db cyrus-sasl-- \
+        sudo pkg_add -I autoconf%2.72 gmake sqlite3 db%v4 cyrus-sasl-- \
             p5-DBD-SQLite p5-Test-Pod
         export AUTOCONF_VERSION=2.72
         set -- --with-sqlite3=/usr/local --with-bdb=/usr/local \
@@ -45,7 +45,9 @@ case "$os" in
             library/security/openssl-3 runtime/python-313
         export PATH="/usr/xpg4/bin:$PATH"
         export CC="gcc -m64" PYTHON=/usr/bin/python3.13
-        set -- --with-sqlite3=/usr --with-openssl --with-zlib --with-python
+        # OmniOS libkrb5 lacks krb5_get_init_creds_opt_alloc and its free function.
+        set -- --with-sqlite3=/usr --with-openssl --with-zlib --with-python \
+            --without-krb5
         ;;
     *)
         echo "Unsupported portability CI platform: $os" >&2
