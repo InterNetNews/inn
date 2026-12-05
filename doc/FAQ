@@ -164,14 +164,15 @@ subdirectory), contributed software in the contrib and unoff-contrib
 subdirectories, and some additional documentation (including the original
 INN Usenix paper) in the extra-docs subdirectory.
 
-There is also a snapshots subdirectory, in which you will find two sets
-of snapshots: ones at the top level, which are updated only when the
-code changes, and ones in the daily subdirectory, which are generated
-every day and retained for seven days.  The daily snapshots with
-STABLE in the name are the latest versions of the STABLE branch and
-may have some additional bug fixes over the current released version.
-The daily snapshots with CURRENT in the name are of the current
-development version.
+Nightly snapshots are attached to the "nightly" pre-release at
+<https://github.com/InterNetNews/inn/releases/tag/nightly>.  The snapshots
+of the last seven successful builds of each branch are kept, each with a
+.sha256 checksum file; a new snapshot is only made when its branch has
+changed.  The snapshots with STABLE in the name are the latest versions of
+the STABLE branch and may have some additional bug fixes over the current
+released version.  The snapshots with CURRENT in the name are of the
+current development version.  The development tree itself is available
+with Git from <https://github.com/InterNetNews/inn>.
 
 Please note: There is no guarantee that a snapshot will even compile, let
 alone function well as a news server.  In particular, the CURRENT branch
