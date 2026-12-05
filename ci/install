@@ -9,4 +9,4 @@ set -eux
 
 # Install apt packages.
 apt-get update
-apt-get install $(grep -v '^#' ci/apt-packages)
+apt-get install -y $(grep -v '^#' ci/apt-packages)

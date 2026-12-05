@@ -52,19 +52,70 @@ jobs:
           fi
 
   build:
-    runs-on: ubuntu-latest
+    name: ${{ matrix.check }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - check: build
+            runner: ubuntu-latest
+          - check: build (arm64)
+            runner: ubuntu-24.04-arm
 
     env:
       AUTHOR_TESTING: 1
       C_TAP_VERBOSE: 1
 
     steps:
-      - name: checkout
-        uses: actions/checkout@v7
-      - name: install
-        run: sudo -E ci/install
-      - name: test
+      - uses: actions/checkout@v7
+      - name: Install test dependencies
+        run: sudo ci/install
+      - name: Build and test
         run: ci/test
+
+  macos:
+    name: macOS
+    runs-on: macos-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install dependencies, build and test
+        run: ci/portable
+
+  unix:
+    name: ${{ matrix.name }} ${{ matrix.version }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: FreeBSD
+            os: freebsd
+            version: '15.1'
+          - name: NetBSD
+            os: netbsd
+            version: '11.1'
+          - name: OpenBSD
+            os: openbsd
+            version: '8.0'
+          - name: illumos (OmniOS)
+            os: omnios
+            version: 'r151060'
+    steps:
+      - uses: actions/checkout@v7
+      - name: Start VM
+        uses: cross-platform-actions/action@30cde56b87a128507bebea9531205087890ee360 # v1.8.0
+        with:
+          operating_system: ${{ matrix.os }}
+          version: ${{ matrix.version }}
+          shell: sh
+      - name: Install dependencies, build and test
+        shell: cpa.sh {0} --sync-files runner-to-vm
+        run: ci/portable
 
   coverage:
     name: GCC coverage (-O0)

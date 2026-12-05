@@ -7,11 +7,19 @@
 
 set -eux
 
-# Default to gcc if no compiler was specified.
-COMPILER="${COMPILER:-gcc}"
-
 # Generate Autotools files.
 ./autogen
+
+if [ "${1:-}" = --portable ]; then
+    shift
+    # The test suite does not send mail. Some VM images omit the MTA.
+    ./configure --with-sendmail=/usr/sbin/sendmail "$@"
+    export AUTHOR_TESTING=1 C_TAP_VERBOSE=1
+    exec gmake -j2 test
+fi
+
+# Default to gcc if no compiler was specified.
+COMPILER="${COMPILER:-gcc}"
 
 # Run an initial build trying to build everything.  We don't test
 # --enable-largefiles because GitHub Actions (and most CI frameworks) run on a
