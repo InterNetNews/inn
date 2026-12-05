@@ -29,7 +29,7 @@ use vars qw(@FILES %IGNORE @IGNORE);
     qr%(\A|/)\.vscode(/|\Z)%,
     qr%(\A|/)\.gitignore\Z%, qr%(\A|/)\.git(/|\Z)%,
     qr%(\A|/)\.git-blame-ignore-revs(/|\Z)%,
-    qr/\.l?[ao]\Z/, qr%(\A|/)\.?\#%, qr%(\A|/)core\Z%,
+    qr/\.l?[ao]\Z/, qr/\.gc(da|no)\Z/, qr%(\A|/)\.?\#%, qr%(\A|/)core\Z%,
     qr/\.(old|bak|orig|rej)$/, qr/~$/, qr%(\A|/)\.pure$%,
     qr%(\A|/)\.libs(/|\Z)%,
 );
