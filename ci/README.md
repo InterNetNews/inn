@@ -2,7 +2,21 @@
 
 The files in this directory are used for continuous integration testing.
 `ci/install` installs the prerequisite packages (run as root on a Debian
-derivative), and `ci/test` runs the tests.
+derivative), and `ci/test` runs the Linux build and test configurations.
+The GCC jobs run the same suite natively on `ubuntu-latest` (x86-64)
+and `ubuntu-24.04-arm` (arm64).
+
+The portability jobs run the suite with SQLite enabled. FreeBSD and NetBSD
+also test Cancel-Lock. All three BSDs and macOS exercise the Berkeley DB
+overview backend and build with Cyrus SASL. The BSDs install DBD::SQLite
+for the history and overview utility tests and Test::Pod for documentation
+checks. NetBSD also checks the minimum supported Perl version. FreeBSD builds
+with embedded Perl and Python, NetBSD with embedded Perl, and illumos
+(OmniOS) with embedded Python.
+
+To reproduce a portability job, run `ci/portable` from the repository root
+on the target OS. It installs that job's packages and runs
+`ci/test --portable` with its configure options.
 
 The Fil-C job uses the x86-64 Linux `/opt/fil` distribution, including its
 OpenSSL, zlib, Kerberos, PAM, and libxcrypt libraries. The job runs
