@@ -1,0 +1,39 @@
+#!/bin/sh
+
+##  Run the full test suite and write gcovr reports to the given directory.
+
+set -eux
+report_dir=$1
+
+./autogen
+# glibc's _FORTIFY_SOURCE checks require optimization.
+./configure CC='gcc --coverage' CFLAGS='-O0 -g -DDEBUG=1' \
+    --disable-hardening-flags --with-perl --with-python
+jobs=$(nproc)
+make -j"$jobs"
+# The optional target normally adds the optimized warning flags.
+make -C frontends -j"$jobs" optional WARNINGS=
+# The POD and Perl tests also check the scripts generated under contrib.
+make -C contrib -j"$jobs"
+make -C tests -j"$jobs" test
+
+mkdir -p "$report_dir"
+for component in authprogs backends contrib control expire frontends \
+    history innd innfeed lib nnrpd storage; do
+    set -- "$component"
+    case "$component" in
+        innfeed)
+            # Report the lexer and parser sources, omitting generated C.
+            set -- "$@" --exclude 'innfeed/(config_[ly]|lex\.yy|y\.tab)\.[ch]$'
+            ;;
+        lib)
+            # Some tests compile their own copies of library sources.
+            set -- "$@" tests/lib
+            ;;
+    esac
+    gcovr --root . --filter "$component/" \
+        --html-details "$report_dir/$component.html" \
+        --markdown "$report_dir/$component.md" \
+        --markdown-title "$component" --markdown-heading-level 3 \
+        --markdown-file-link "${COVERAGE_FILE_LINK:-}" "$@"
+done

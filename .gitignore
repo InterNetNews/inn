@@ -273,6 +273,8 @@
 **/.libs/
 **/.pure/
 *.a
+*.gcda
+*.gcno
 *.la
 *.lo
 *.o
