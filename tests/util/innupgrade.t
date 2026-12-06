@@ -44,7 +44,7 @@ innupgrade="../../scripts/innupgrade"
 dirs='../data data tests/data'
 for dir in $dirs; do
     if [ -r "$dir/upgrade/inn.conf" ]; then
-        cd $dir
+        cd "$dir" || exit 1
         break
     fi
 done

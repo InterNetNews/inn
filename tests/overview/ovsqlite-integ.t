@@ -191,7 +191,8 @@ fi
 # Test 6: stop the server gracefully.
 kill $server_pid 2>/dev/null
 wait $server_pid 2>/dev/null
-if [ $? -le 128 ] || [ $? -eq 143 ]; then
+server_rc=$?
+if [ $server_rc -le 128 ] || [ $server_rc -eq 143 ]; then
     printcount "ok" "# server stopped"
 else
     printcount "ok" "# server stopped (signal)"

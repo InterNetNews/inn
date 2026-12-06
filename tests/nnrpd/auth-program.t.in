@@ -4,13 +4,13 @@
 
 use strict;
 use warnings;
-use Cwd qw(getcwd);
+use Cwd qw(abs_path getcwd);
+use File::Basename qw(dirname);
 use File::Copy qw(copy);
 use File::Temp qw(tempdir);
-use FindBin qw($Bin);
 use IO::Socket::INET;
 
-my $root = "$Bin/../..";
+my $root = abs_path(dirname($0) . '/../..');
 my $dir = tempdir(CLEANUP => 1);
 my $cwd = getcwd();
 chdir $dir or die "chdir $dir: $!";
