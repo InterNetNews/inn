@@ -69,18 +69,18 @@ host2="$4"
 
 # Lock out others
 #
-trap 'rm -f "${LOCK}"; exit 1' 0 1 2 3 15
+tmp="$TMPDIR/.merge$$"
+act1="$TMPDIR/.act1$$"
+act2="$TMPDIR/.act2$$"
 shlock -p $$ -f "${LOCK}" || {
     echo "$0: Locked by $(cat "${LOCK}")" 1>&2
     exit 4
 }
+trap 'rm -f "$tmp" "$act1" "$act2" "${LOCK}"' 0
+trap 'exit 1' 1 2 3 15
 
 # setup
 #
-tmp="$TMPDIR/.merge$$"
-act1="$TMPDIR/.act1$$"
-act2="$TMPDIR/.act2$$"
-trap "rm -f '$tmp' '${LOCK}' '$act1' '$act2'; exit" 0 1 2 3 15
 rm -f "$tmp"
 touch "$tmp"
 chmod 0600 "$tmp"
@@ -101,7 +101,7 @@ if [ "$status" -ne 0 ]; then
     # We failed on our first try, so we will trice knock 3 times after
     # waiting 5 minutes.
     #
-    for loop in 1 2 3; do
+    for _ in 1 2 3; do
 
         # wait 5 minutes
         sleep 300
@@ -151,7 +151,7 @@ if [ "$status" -ne 0 ]; then
     # We failed on our first try, so we will trice knock 3 times after
     # waiting 5 minutes.
     #
-    for loop in 1 2 3; do
+    for _ in 1 2 3; do
 
         # wait 5 minutes
         sleep 300
@@ -211,5 +211,4 @@ fi
 
 # all done
 #
-rm -f "${LOCK}"
 exit 0

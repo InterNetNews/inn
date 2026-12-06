@@ -156,11 +156,17 @@ fi
 
 ##  Parse arguments; host/fqdn pairs.
 INPUT=${TMPDIR}/nntpsend$$
-cp /dev/null ${INPUT}
+cleanup() {
+    rm -f "${INPUT}"
+    if [ -z "${NOLOCK}" ]; then
+        rm -f "${NNTPLOCK}"
+    fi
+}
+cp /dev/null "${INPUT}"
 while [ $# -gt 0 ]; do
     if [ $# -lt 2 ]; then
         echo "${PROGNAME}: Bad host/fqdn pair" 1>&2
-        rm -f ${NNTPLOCK}
+        cleanup
         exit 1
     fi
     echo "$1 $2" >>${INPUT}
@@ -172,7 +178,7 @@ done
 if [ ! -s ${INPUT} ]; then
     if [ ! -r ${CTLFILE} ]; then
         echo "${PROGNAME}: cannot read ${CTLFILE}"
-        rm -f ${NNTPLOCK}
+        cleanup
         exit 1
     fi
     ${SED} -e 's/#.*//' -e '/^$/d' -e 's/::\([^:]*\)$/:max:\1/' \
@@ -180,12 +186,10 @@ if [ ! -s ${INPUT} ]; then
 fi
 
 ##  Go to where the action is.
-if [ ! -d ${BATCH} ]; then
-    echo "${PROGNAME}: directory ${BATCH} not found" 1>&2
-    rm -f ${NNTPLOCK}
+if ! cd "${BATCH}"; then
+    cleanup
     exit 1
 fi
-cd ${BATCH}
 
 ##  Set up log file.
 umask 002
@@ -203,7 +207,7 @@ export BATCH PROGNAME PARENTPID INNFLAGS
 ##  Loop over all sites.
 while read SITE HOST SIZE_ARG FLAGS; do
     ## Parse the input parameters.
-    if [ -z "${SITE}" -o -z "${HOST}" ]; then
+    if [ -z "${SITE}" ] || [ -z "${HOST}" ]; then
         echo "Ignoring bad line: ${SITE} ${HOST} ${SIZE_ARG} ${FLAGS}" 1>&2
         continue
     fi
@@ -271,7 +275,8 @@ while read SITE HOST SIZE_ARG FLAGS; do
         X-t)
             if [ -z "$2" ]; then
                 echo "${PROGNAME}: option requires an argument -- t" 1>&2
-                rm -f "${NNTPLOCK}" "${LOCK}"
+                rm -f "${LOCK}"
+                cleanup
                 exit 1
             fi
             TIMEOUT_PARAM="-t$2"
@@ -283,7 +288,8 @@ while read SITE HOST SIZE_ARG FLAGS; do
         X-P)
             if [ -z "$2" ]; then
                 echo "${PROGNAME}: option requires an argument -- P" 1>&2
-                rm -f "${NNTPLOCK}" "${LOCK}"
+                rm -f "${LOCK}"
+                cleanup
                 exit 1
             fi
             PP_PARAM="-P$2"
@@ -295,7 +301,8 @@ while read SITE HOST SIZE_ARG FLAGS; do
         X-T)
             if [ -z "$2" ]; then
                 echo "${PROGNAME}: option requires an argument -- T" 1>&2
-                rm -f "${NNTPLOCK}" "${LOCK}"
+                rm -f "${LOCK}"
+                cleanup
                 exit 1
             fi
             TIMELIMIT_PARAM="-T$2"
@@ -307,7 +314,8 @@ while read SITE HOST SIZE_ARG FLAGS; do
         X-w)
             if [ -z "$2" ]; then
                 echo "${PROGNAME}: option requires an argument -- w" 1>&2
-                rm -f "${NNTPLOCK}" "${LOCK}"
+                rm -f "${LOCK}"
+                cleanup
                 exit 1
             fi
             W_SECONDS="$2"
@@ -319,7 +327,7 @@ while read SITE HOST SIZE_ARG FLAGS; do
         esac
         ${MORETODO} && shift
     done
-    if [ -z "${SIZE}" -o -n "${A_FLAG}" ]; then
+    if [ -z "${SIZE}" ] || [ -n "${A_FLAG}" ]; then
         # rewrite batch file if we do not have a size limit
         INNFLAGS="-a"
     else
@@ -451,10 +459,7 @@ while read SITE HOST SIZE_ARG FLAGS; do
 done <${INPUT}
 
 ##  Release the nntpsend lock and clean up before we wait on child processes.
-if [ -z "${NOLOCK}" ]; then
-    rm -f ${NNTPLOCK}
-fi
-rm -f ${INPUT}
+cleanup
 
 ##  Wait for child processes to finish.
 wait
