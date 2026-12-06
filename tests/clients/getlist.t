@@ -33,7 +33,7 @@ getlist="../../frontends/getlist"
 dirs='. clients tests/clients'
 for dir in $dirs; do
     if [ -r "$dir/server-list" ]; then
-        cd $dir
+        cd "$dir" || exit 1
         break
     fi
 done
@@ -74,5 +74,5 @@ getlist ../data/db/active.times . active.times
 getlist ../data/db/distributions . distributions
 
 # Kill the server.
-kill $(cat pid)
+kill "$(cat pid)"
 rm pid

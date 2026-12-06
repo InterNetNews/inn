@@ -18,7 +18,7 @@ makehistory="../../expire/makehistory"
 dirs='../data data tests/data'
 for dir in $dirs; do
     if [ -r "$dir/articles/1" ]; then
-        cd $dir
+        cd "$dir" || exit 1
         break
     fi
 done
