@@ -94,7 +94,7 @@ for prog in "$server" "$writer" "$reader"; do
     fi
 done
 
-echo 30
+echo 31
 
 # Set up temp directory with config files.  Use absolute paths because
 # the C test programs chdir to the test data directory before reading
@@ -165,7 +165,28 @@ else
     exit 1
 fi
 
-# Tests 2-5: run the writer (4 TAP tests from inside), including visibility
+# Test 2: a malformed short frame is rejected without an oversized read.
+if perl -MIO::Socket::UNIX -MSocket=SOCK_STREAM -e '
+    alarm 10;
+    my $socket = IO::Socket::UNIX->new(
+        Type => SOCK_STREAM,
+        Peer => $ARGV[0],
+    ) or exit 1;
+    syswrite($socket, pack("L", 3)) == 4 or exit 2;
+    my $response = "";
+    while (length($response) < 5) {
+        sysread($socket, $response, 5 - length($response), length($response))
+            or exit 3;
+    }
+    my ($length, $code) = unpack("LC", $response);
+    exit(($length == 5 && $code == 0xc1) ? 0 : 4);
+' "$tmpdir/ovsqlite.sock"; then
+    printcount "ok" "# malformed short request"
+else
+    printcount "not ok" "# malformed short request"
+fi
+
+# Tests 3-6: run the writer (4 TAP tests from inside), including visibility
 # on an independent connection before the writer closes.
 writer_output=$($writer 2>&1)
 writer_rc=$?
@@ -188,7 +209,7 @@ else
     printcount "not ok" "# writer close"
 fi
 
-# Test 6: stop the server gracefully.
+# Test 7: stop the server gracefully.
 kill $server_pid 2>/dev/null
 wait $server_pid 2>/dev/null
 if [ $? -le 128 ] || [ $? -eq 143 ]; then
@@ -197,7 +218,7 @@ else
     printcount "ok" "# server stopped (signal)"
 fi
 
-# Tests 7-16: report database statistics and vacuum with ovsqlite-util.
+# Tests 8-17: report database statistics and vacuum with ovsqlite-util.
 # Run the source directly with -p so the test does not depend on an installed
 # INN::Config and innconfval.  The server is already stopped, so vacuum can
 # take an exclusive lock offline.
@@ -293,7 +314,7 @@ else
     fi
 fi
 
-# Tests 17-21: run the reader (5 TAP tests from inside).
+# Tests 18-22: run the reader (5 TAP tests from inside).
 reader_output=$($reader 2>&1)
 reader_rc=$?
 reader_count=$(echo "$reader_output" | grep -c "^ok ")
@@ -313,7 +334,7 @@ else
     printcount "not ok" "# reopen"
 fi
 
-# Tests 22-24: server restart resilience.
+# Tests 23-25: server restart resilience.
 # Simulate INN restart: start a new server against the existing WAL database,
 # shut it down, verify the reader can still read all data.  This is the
 # scenario where nnrpd outlives a server restart cycle.
@@ -355,7 +376,7 @@ else
     printcount "not ok" "# reader after restart"
 fi
 
-# Tests 25-30: the idle commit and the writes that keep postponing it.
+# Tests 26-31: the idle commit and the writes that keep postponing it.
 # Start a server once more and let the writer add a burst of articles to
 # one group, one article every 100 milliseconds, while an independent SQL
 # connection checks that nothing is committed during the burst and that the
