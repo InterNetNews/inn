@@ -39,7 +39,7 @@
 #define N_SELFEXP_GONE  3
 #define N_SELFEXP_ALIVE 2
 
-#define N_TOTAL (N_KEPT + N_TOMBSTONED + N_SELFEXP_GONE + N_SELFEXP_ALIVE)
+#define N_TOTAL         (N_KEPT + N_TOMBSTONED + N_SELFEXP_GONE + N_SELFEXP_ALIVE)
 
 
 /* Cookie threading two hashsets through HISexpire's callback: the

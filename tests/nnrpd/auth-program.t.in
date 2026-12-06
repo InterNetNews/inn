@@ -72,7 +72,9 @@ sub check_method {
 
 print "1..2\n";
 alarm 30;
-check_method(" program: ckpasswd\n",
-    '502 You have no permission to talk.  Goodbye!', 1);
+check_method(
+    " program: ckpasswd\n",
+    '502 You have no permission to talk.  Goodbye!', 1,
+);
 check_method('', '400 NNTP server unavailable.  Try later!', 2);
 chdir $cwd or die "chdir $cwd: $!";

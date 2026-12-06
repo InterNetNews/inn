@@ -32,8 +32,8 @@
 /* Compile a private copy of the wrappers. Only allocations made inside
  * this copy can fail at the test's request. */
 #include "portable/system.h"
-#include <errno.h>
 #include "inn/xmalloc.h"
+#include <errno.h>
 
 static bool inject_failures;
 static bool fail_next;
