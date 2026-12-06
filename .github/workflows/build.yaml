@@ -267,6 +267,8 @@ jobs:
         if: matrix.kerberos_tests
         run: sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y krb5-admin-server krb5-kdc
       - name: Build and test
+        env:
+          CHECK_DEPENDS: ${{ matrix.check == 'build' }}
         run: ci/test
 
   macos:
