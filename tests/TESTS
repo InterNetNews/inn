@@ -28,6 +28,7 @@ innd/discard
 innd/feedline
 innd/hooks
 innd/maxartsize
+innd/ncgrowth
 innd/newsfeeds
 innd/peer-limit
 innd/program-feed
