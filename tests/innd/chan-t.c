@@ -67,7 +67,7 @@ main(void)
     int fd;
     CHANNEL *cp;
 
-    test_init(28);
+    test_init(33);
     initialize();
     message_handlers_notice(0);
 
@@ -203,6 +203,44 @@ test_compaction(void)
     cp->Reader(cp);
 }
 
+static void
+send_input(CHANNEL *cp, int fd, const char *input)
+{
+    if (xwrite(fd, input, strlen(input)) < 0)
+        sysdie("cannot send channel input");
+    cp->Reader(cp);
+}
+
+/* The stored size belongs only to the batch currently being received. */
+static void
+test_xbatch_size(void)
+{
+    CHANNEL *cp;
+    int sockets[2];
+    char *incoming = innconf->pathincoming;
+    char no_spool[] = "/dev/null";
+
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, sockets) < 0)
+        sysdie("cannot create socket pair");
+    cp = NCcreate(sockets[0], false, true);
+    send_input(cp, sockets[1], "XBATCH 4\r\n");
+    ok(29, cp->State == CSgetcmd && cp->XBatchSize == 0);
+    cp->Xbatch = true;
+    send_input(cp, sockets[1], "XBATCH -1\r\n");
+    ok(30, cp->State == CSgetcmd && cp->XBatchSize == 0);
+    send_input(cp, sockets[1], "XBATCH 4\r\n");
+    ok(31, cp->State == CSgetxbatch && cp->XBatchSize == 4);
+    /* Complete the transfer without creating a spool file. */
+    innconf->pathincoming = no_spool;
+    send_input(cp, sockets[1], "test");
+    innconf->pathincoming = incoming;
+    ok(32, cp->State == CSgetcmd && cp->XBatchSize == 0);
+    send_input(cp, sockets[1], "XBATCH 2\r\n");
+    ok(33, cp->State == CSgetxbatch && cp->XBatchSize == 2);
+    CHANclose(cp, "xbatch");
+    close(sockets[1]);
+}
+
 __attribute__((__noreturn__)) static void
 wakeup(CHANNEL *cp)
 {
@@ -211,6 +249,7 @@ wakeup(CHANNEL *cp)
     CHANclose(cp, CHANname(cp));
     ok_int(21, CTfree, cp->Type);
     test_compaction();
+    test_xbatch_size();
     CHANshutdown();
     unlink("output");
     exit(0);
