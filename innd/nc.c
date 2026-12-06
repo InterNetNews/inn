@@ -747,6 +747,56 @@ NCihave(CHANNEL *cp)
 }
 
 /*
+**  Store a completed XBATCH and prepare its single final reply.
+*/
+static bool
+NCstorebatch(CHANNEL *cp, char *reply, size_t reply_size)
+{
+    char *temporary, *batch;
+    const char *operation = NULL;
+    int fd, error = 0;
+    time_t now = time(NULL);
+
+    xasprintf(&temporary, "%s/%lu%d.tmp", innconf->pathincoming,
+              (unsigned long) now, cp->fd);
+    xasprintf(&batch, "%s/%lu%d.x", innconf->pathincoming, (unsigned long) now,
+              cp->fd);
+    fd = open(temporary, O_WRONLY | O_CREAT | O_EXCL, ARTFILE_MODE);
+    if (fd < 0) {
+        operation = "create";
+        error = errno;
+    } else {
+        if (xwrite(fd, cp->In.data, cp->XBatchSize) < 0) {
+            operation = "write";
+            error = errno;
+        }
+        if (close(fd) < 0 && operation == NULL) {
+            operation = "close";
+            error = errno;
+        }
+        if (operation == NULL && rename(temporary, batch) < 0) {
+            operation = "rename";
+            error = errno;
+        }
+        if (operation != NULL && unlink(temporary) < 0)
+            syslog(L_ERROR, "%s cant unlink %s: %m", CHANname(cp), temporary);
+    }
+
+    if (operation != NULL) {
+        syslog(L_ERROR, "%s cant %s XBATCH file %s: %s", CHANname(cp),
+               operation, temporary, strerror(error));
+        snprintf(reply, reply_size,
+                 "%d XBATCH failed -- cant %s batch file: %s",
+                 NNTP_FAIL_XBATCH, operation, strerror(error));
+    } else {
+        snprintf(reply, reply_size, "%d Batch transferred OK", NNTP_OK_XBATCH);
+    }
+    free(batch);
+    free(temporary);
+    return operation == NULL;
+}
+
+/*
 ** The XBATCH command.  Set the state appropriately.
 */
 static void
@@ -1575,79 +1625,15 @@ NCproc(CHANNEL *cp)
             movedata = false;
             readmore = false;
 
-            /* now do something with the batch */
-            {
-                char buff2[SMBUF];
-                int fd, oerrno, failed;
-                time_t now;
-
-                now = time(NULL);
-                failed = 0;
-                /* time+channel file descriptor should make an unique file name
-                 */
-                snprintf(buff, sizeof(buff), "%s/%lu%d.tmp",
-                         innconf->pathincoming, (unsigned long) now, cp->fd);
-                fd = open(buff, O_WRONLY | O_CREAT | O_EXCL, ARTFILE_MODE);
-                if (fd < 0) {
-                    oerrno = errno;
-                    failed = 1;
-                    syslog(L_ERROR, "%s cannot open outfile %s for xbatch: %m",
-                           CHANname(cp), buff);
-                    snprintf(buff, sizeof(buff),
-                             "%d XBATCH failed -- cant create file: %s",
-                             NNTP_FAIL_XBATCH, strerror(oerrno));
-                    NCwritereply(cp, buff);
-                } else {
-                    if (write(fd, cp->In.data, cp->XBatchSize)
-                        != cp->XBatchSize) {
-                        oerrno = errno;
-                        syslog(L_ERROR, "%s cant write batch to file %s: %m",
-                               CHANname(cp), buff);
-                        snprintf(
-                            buff, sizeof(buff),
-                            "%d XBATCH failed -- cant write batch to file: %s",
-                            NNTP_FAIL_XBATCH, strerror(oerrno));
-                        NCwritereply(cp, buff);
-                        failed = 1;
-                    }
-                }
-                if (fd >= 0 && close(fd) != 0) {
-                    oerrno = errno;
-                    syslog(L_ERROR, "%s error closing batch file %s: %m",
-                           CHANname(cp), failed ? "" : buff);
-                    snprintf(
-                        buff, sizeof(buff),
-                        "%d XBATCH failed -- error closing batch file: %s",
-                        NNTP_FAIL_XBATCH, strerror(oerrno));
-                    NCwritereply(cp, buff);
-                    failed = 1;
-                }
-                snprintf(buff2, sizeof(buff2), "%s/%lu%d.x",
-                         innconf->pathincoming, (unsigned long) now, cp->fd);
-                if (rename(buff, buff2)) {
-                    oerrno = errno;
-                    syslog(L_ERROR, "%s cant rename %s to %s: %m",
-                           CHANname(cp), failed ? "" : buff, buff2);
-                    snprintf(buff, sizeof(buff),
-                             "%d XBATCH failed -- cant rename batch to %s: %s",
-                             NNTP_FAIL_XBATCH, buff2, strerror(oerrno));
-                    NCwritereply(cp, buff);
-                    failed = 1;
-                }
-                cp->Reported++;
-                if (!failed) {
-                    snprintf(buff, sizeof(buff), "%d Batch transferred OK",
-                             NNTP_OK_XBATCH);
-                    NCwritereply(cp, buff);
-                    cp->Received++;
-                } else {
-                    /* Only reject, no call to ARTlog() because it will not be
-                     * useful for XBATCH -- errors were logged to news.err. */
-                    ARTreject(REJECT_OTHER, cp);
-                }
+            cp->Reported++;
+            if (NCstorebatch(cp, buff, sizeof(buff))) {
+                cp->Received++;
+                syslog(L_NOTICE, "%s accepted batch size %d", CHANname(cp),
+                       cp->XBatchSize);
+            } else {
+                ARTreject(REJECT_OTHER, cp);
             }
-            syslog(L_NOTICE, "%s accepted batch size %d", CHANname(cp),
-                   cp->XBatchSize);
+            NCwritereply(cp, buff);
             cp->State = CSgetcmd;
             cp->Start = cp->Next = cp->XBatchSize;
             cp->XBatchSize = 0;
