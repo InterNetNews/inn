@@ -1,0 +1,78 @@
+#!/usr/bin/perl
+#
+# Check the named authentication method in readers.conf through nnrpd.
+
+use strict;
+use warnings;
+use Cwd qw(getcwd);
+use File::Copy qw(copy);
+use File::Temp qw(tempdir);
+use FindBin qw($Bin);
+use IO::Socket::INET;
+
+my $root = "$Bin/../..";
+my $dir = tempdir(CLEANUP => 1);
+my $cwd = getcwd();
+chdir $dir or die "chdir $dir: $!";
+symlink "$root/tests/data/etc", 'etc' or die "symlink etc: $!";
+for my $name (qw(db ov-tmp spool tmp)) {
+    mkdir $name or die "mkdir $name: $!";
+}
+copy('etc/inn-tdx.conf', 'inn.conf') or die "copy inn.conf: $!";
+open(my $innconf, '>>', 'inn.conf') or die "open inn.conf: $!";
+print {$innconf} "nnrpdloadlimit: 0\n";
+close($innconf) or die "close inn.conf: $!";
+$ENV{INNCONF} = 'inn.conf';
+$ENV{INN_TESTSUITE} = 1;
+system("$root/storage/tradindexed/tdx-util", '-c', '-n', 'example.test') == 0
+  or die "cannot create test overview";
+
+# Give nnrpd a connected socket as inetd would.  The auth group excludes
+# loopback.  A valid method reaches the host check (502), while a missing
+# program gives the syntax error response (400) while parsing the group.
+sub check_method {
+    my ($program, $expected, $number) = @_;
+    open(my $conf, '>', 'readers.conf') or die "open readers.conf: $!";
+    print {$conf} "auth local {\n hosts: 192.0.2.1\n auth named {\n",
+      $program, "}\n}\n";
+    close($conf) or die "close readers.conf: $!";
+
+    my $listener = IO::Socket::INET->new(
+        LocalAddr => '127.0.0.1', Listen => 1, Proto => 'tcp',
+    ) or die "listen: $!";
+    my $client = IO::Socket::INET->new(
+        PeerAddr => '127.0.0.1', PeerPort => $listener->sockport,
+        Proto    => 'tcp',
+    ) or die "connect: $!";
+    my $server = $listener->accept or die "accept: $!";
+    my $pid = fork();
+    defined $pid or die "fork: $!";
+    if ($pid == 0) {
+        close $client;
+        close $listener;
+        open(STDIN, '<&', $server) or die "dup stdin: $!";
+        open(STDOUT, '>&', $server) or die "dup stdout: $!";
+        close $server;
+        alarm 10;
+        exec "$root/nnrpd/nnrpd", '-n', '-c', './readers.conf';
+        die "exec nnrpd: $!";
+    }
+    close $server;
+    close $listener;
+    my $reply = <$client> // '';
+    close $client;
+    waitpid($pid, 0) == $pid or die "waitpid: $!";
+    my $status = $?;
+    if ($reply eq "$expected\r\n" && $status == (1 << 8)) {
+        print "ok $number\n";
+    } else {
+        print "not ok $number\n# wait status $status, reply '$reply'\n";
+    }
+}
+
+print "1..2\n";
+alarm 30;
+check_method(" program: ckpasswd\n",
+    '502 You have no permission to talk.  Goodbye!', 1);
+check_method('', '400 NNTP server unavailable.  Try later!', 2);
+chdir $cwd or die "chdir $cwd: $!";
