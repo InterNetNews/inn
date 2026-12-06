@@ -1119,9 +1119,13 @@ NCproc(CHANNEL *cp)
             syslog(L_TRACE, "%s cp->Start=%lu cp->Next=%lu bp->Used=%lu",
                    CHANname(cp), (unsigned long) cp->Start,
                    (unsigned long) cp->Next, (unsigned long) bp->used);
-            if (bp->used > 15)
-                syslog(L_TRACE, "%s NCproc state=%u next \"%.15s\"",
-                       CHANname(cp), cp->State, &bp->data[cp->Next]);
+            if (cp->Next < bp->used) {
+                size_t remaining = bp->used - cp->Next;
+                int length = remaining < 15 ? (int) remaining : 15;
+
+                syslog(L_TRACE, "%s NCproc state=%u next \"%.*s\"",
+                       CHANname(cp), cp->State, length, &bp->data[cp->Next]);
+            }
         }
         switch (cp->State) {
         default:
