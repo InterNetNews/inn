@@ -17,12 +17,16 @@ name: snapshots
         description: Build even if a branch has not changed
         type: boolean
         default: false
+      validate_only:
+        description: Build and validate without updating the nightly release
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: snapshots
+  group: ${{ inputs.validate_only && 'snapshots-validate' || 'snapshots' }}
   cancel-in-progress: false
 
 jobs:
@@ -41,10 +45,22 @@ jobs:
             tree: STABLE
 
     steps:
-      - uses: actions/checkout@v7
+      - name: Check out the development branch
+        if: matrix.tree == 'CURRENT'
+        uses: actions/checkout@v7
         with:
-          ref: ${{ matrix.branch }}
+          ref: main
           persist-credentials: false
+      - name: Check out the stable branch
+        if: matrix.tree == 'STABLE'
+        uses: actions/checkout@v7
+        with:
+          ref: '2.7'
+          persist-credentials: false
+      - name: Check the selected branch
+        env:
+          EXPECTED_BRANCH: ${{ matrix.branch }}
+        run: test "$(git branch --show-current)" = "$EXPECTED_BRANCH"
       - name: Check whether the branch changed since its latest snapshot
         id: check
         shell: bash
@@ -53,9 +69,10 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TREE: ${{ matrix.tree }}
           FORCE: ${{ inputs.force }}
+          VALIDATE_ONLY: ${{ inputs.validate_only }}
         run: |
           set -euo pipefail
-          if [ "$FORCE" = true ]; then
+          if [ "$FORCE" = true ] || [ "$VALIDATE_ONLY" = true ]; then
               echo build=true >>"$GITHUB_OUTPUT"
               exit 0
           fi
@@ -118,6 +135,21 @@ jobs:
           ls -l inn-*.tar.gz*
         env:
           TREE: ${{ matrix.tree }}
+      - name: Build and install the generated archive
+        if: steps.check.outputs.build == 'true'
+        run: |
+          for archive in inn-*.tar.gz; do
+              work=$(mktemp -d "$RUNNER_TEMP/inn-snapshot.XXXXXX")
+              tar -xzf "$archive" -C "$work"
+              (
+                  cd "$work/${archive%.tar.gz}"
+                  ./configure
+                  make -j2
+                  CHOWNPROG=set CHGRPPROG=set make DESTDIR="$work/stage" install
+                  test -x "$work/stage/usr/local/news/bin/innd"
+                  test -s "$work/stage/usr/local/news/etc/inn.conf"
+              )
+          done
       - name: Keep the build log
         if: ${{ !cancelled() && steps.check.outputs.build == 'true' }}
         uses: actions/upload-artifact@v7
@@ -137,7 +169,8 @@ jobs:
     name: Publish
     needs: snapshot
     if: >-
-      ${{ !cancelled() && needs.snapshot.result != 'skipped'
+      ${{ !cancelled() && !inputs.validate_only
+      && needs.snapshot.result != 'skipped'
       && (github.repository == 'InterNetNews/inn'
       || github.event_name != 'schedule') }}
     runs-on: ubuntu-latest
