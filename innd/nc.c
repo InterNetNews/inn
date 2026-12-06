@@ -753,6 +753,7 @@ static void
 NCxbatch(CHANNEL *cp)
 {
     char *buff = NULL;
+    int size;
 
     cp->Start = cp->Next;
 
@@ -763,12 +764,11 @@ NCxbatch(CHANNEL *cp)
                cp->XBatchSize);
     }
 
-    cp->XBatchSize = atoi(cp->av[1]);
-    if (cp->XBatchSize <= 0
+    size = atoi(cp->av[1]);
+    if (size <= 0
         || ((innconf->maxartsize != 0)
-            && (innconf->maxartsize < (unsigned long) cp->XBatchSize))) {
-        syslog(L_NOTICE, "%s got bad xbatch size %d", CHANname(cp),
-               cp->XBatchSize);
+            && (innconf->maxartsize < (unsigned long) size))) {
+        syslog(L_NOTICE, "%s got bad xbatch size %d", CHANname(cp), size);
         xasprintf(&buff, "%d Invalid size for XBATCH", NNTP_ERR_SYNTAX);
         NCwritereply(cp, buff);
         free(buff);
@@ -782,6 +782,7 @@ NCxbatch(CHANNEL *cp)
         return;
     }
 
+    cp->XBatchSize = size;
     if (Tracing || cp->Tracing)
         syslog(L_TRACE, "%s will read batch of size %d", CHANname(cp),
                cp->XBatchSize);
@@ -1645,6 +1646,7 @@ NCproc(CHANNEL *cp)
                    cp->XBatchSize);
             cp->State = CSgetcmd;
             cp->Start = cp->Next = cp->XBatchSize;
+            cp->XBatchSize = 0;
             break;
         }
 
