@@ -282,6 +282,7 @@
 /tests/nnrpd/protocol.t
 /tests/nnrpd/tls.t
 /tests/nnrpd/tlscompress.t
+/tests/nnrpd/trackpost.t
 /tests/nnrpd/virtual-path.t
 /tests/overview/api.t
 /tests/overview/buffindexed.t

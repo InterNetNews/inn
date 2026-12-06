@@ -38,11 +38,11 @@ TESTS	= authprogs/ident.t expire/tombstone.t expire/tombstone-hisexpire.t \
 	lib/setenv.t lib/setproctitle.t lib/snprintf.t lib/strlcat.t \
 	lib/strlcpy.t lib/tst.t lib/uwildmat.t lib/vector.t lib/wire.t \
 	lib/xwrite.t nnrpd/auth-ext.t nnrpd/path-host.t nnrpd/tlscompress.t \
-	overview/api.t overview/buffindexed.t overview/expire-hdr.t \
-	overview/ovdb.t \
-	overview/ovdb-compress.t overview/ovsqlite.t overview/tdx-group.t \
-	overview/tradindexed.t overview/xref.t storage/archive-path.t \
-	storage/caf.t storage/cancel-tombstone.t util/innbind.t
+	nnrpd/trackpost.t overview/api.t overview/buffindexed.t \
+	overview/expire-hdr.t overview/ovdb.t overview/ovdb-compress.t \
+	overview/ovsqlite.t overview/tdx-group.t overview/tradindexed.t \
+	overview/xref.t storage/archive-path.t storage/caf.t \
+	storage/cancel-tombstone.t util/innbind.t
 
 ##  Extra stuff that needs to be built before tests can be run.
 
@@ -409,6 +409,15 @@ nnrpd/tlscompress.t: nnrpd/tlscompress-t.o ../nnrpd/line.o ../nnrpd/zlib.o \
 	    tap/basic.o $(LIBINN) $(SSL_LIBS) $(CRYPTO_LIBS) $(SASL_LIBS) \
 	    $(ZLIB_LDFLAGS) $(ZLIB_LIBS) $(LIBS)
 
+TRACKPOST_TEST_CFLAGS = $(CFLAGS) -Dpathconf=trackpost_pathconf
+
+nnrpd/trackpost.o: ../nnrpd/trackpost.c
+	$(CC) $(TRACKPOST_TEST_CFLAGS) -c -o $@ ../nnrpd/trackpost.c
+
+nnrpd/trackpost.t: nnrpd/trackpost-t.o nnrpd/trackpost.o tap/basic.o $(LIBINN)
+	$(LINK) nnrpd/trackpost-t.o nnrpd/trackpost.o tap/basic.o \
+	    $(LIBINN) $(LIBS)
+
 overview/api.t: overview/api-t.o tap/basic.o $(STORAGEDEPS)
 	$(LINKDEPS) overview/api-t.o tap/basic.o $(STORAGELIBS) $(LIBS)
 
@@ -513,11 +522,10 @@ SOURCES	= authprogs/ident-t.c clients/getlist-active.c \
 	  lib/strlcat-t.c lib/strlcpy-t.c lib/tst-t.c lib/uwildmat-t.c \
 	  lib/vector-t.c lib/wire-t.c lib/xmalloc.c lib/xwrite-t.c \
 	  nnrpd/auth-ext-t.c nnrpd/path-host-t.c nnrpd/tlscompress-t.c \
-	  overview/api-t.c overview/expire-hdr-t.c overview/ovdb-compress-t.c \
-	  overview/ovdb-t.c \
+	  nnrpd/trackpost-t.c overview/api-t.c overview/expire-hdr-t.c \
+	  overview/ovdb-compress-t.c overview/ovdb-t.c \
 	  overview/ovsqlite-damage-t.c overview/ovsqlite-read-t.c \
-	  overview/ovsqlite-t.c \
-	  overview/ovsqlite-write-t.c \
+	  overview/ovsqlite-t.c overview/ovsqlite-write-t.c \
 	  overview/tdx-group-t.c overview/xref-t.c runtests.c \
 	  storage/archive-path-t.c storage/caf-t.c \
 	  storage/cancel-tombstone-t.c tap/basic.c tap/float.c tap/messages.c \
@@ -534,6 +542,8 @@ depend: Makefile $(SOURCES)
 	        '$(HOOK_TEST_CFLAGS)' \
 	    --rule storage/archive-test.o ../backends/archive.c \
 	        '$(ARCHIVE_TEST_CFLAGS)' \
+	    --rule nnrpd/trackpost.o ../nnrpd/trackpost.c \
+	        '$(TRACKPOST_TEST_CFLAGS)' \
 	    --rule innd/nc-xbatch-test.o ../innd/nc.c '$(XBATCH_TEST_CFLAGS)' \
 	    --rule overview/buffindexed-t.o overview/overview-t.c \
 	        '$(BUFFINDEXED_TEST_CFLAGS)' \
@@ -1189,6 +1199,19 @@ nnrpd/tlscompress-t.o: nnrpd/tlscompress-t.c ../include/portable/system.h \
   ../include/inn/paths.h ../include/inn/qio.h ../include/inn/storage.h \
   ../include/inn/options.h ../include/inn/timer.h ../include/inn/vector.h \
   nnrpd/../../nnrpd/tls.h
+nnrpd/trackpost-t.o: nnrpd/trackpost-t.c ../include/portable/system.h \
+  ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/inn/libinn.h ../include/inn/concat.h ../include/inn/macros.h \
+  ../include/inn/portable-stdbool.h ../include/inn/xmalloc.h \
+  ../include/inn/system.h ../include/inn/xwrite.h ../include/inn/nntp.h \
+  tap/basic.h tap/macros.h nnrpd/../../nnrpd/nnrpd.h \
+  ../include/portable/socket.h ../include/portable/getaddrinfo.h \
+  ../include/portable/getnameinfo.h ../include/inn/paths.h \
+  ../include/inn/qio.h ../include/inn/storage.h ../include/inn/options.h \
+  ../include/inn/timer.h ../include/inn/vector.h
 overview/api-t.o: overview/api-t.c ../include/portable/system.h \
   ../include/config.h ../include/inn/macros.h \
   ../include/inn/portable-macros.h ../include/inn/options.h \
@@ -1495,6 +1518,18 @@ storage/archive-test.o: ../backends/archive.c \
   ../include/inn/xwrite.h ../include/inn/messages.h ../include/inn/paths.h \
   ../include/inn/qio.h ../include/inn/storage.h ../include/inn/options.h \
   ../include/inn/vector.h ../include/inn/wire.h
+nnrpd/trackpost.o: ../nnrpd/trackpost.c ../include/portable/system.h \
+  ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../nnrpd/nnrpd.h ../include/portable/socket.h \
+  ../include/portable/getaddrinfo.h ../include/portable/getnameinfo.h \
+  ../include/inn/libinn.h ../include/inn/concat.h ../include/inn/macros.h \
+  ../include/inn/portable-stdbool.h ../include/inn/xmalloc.h \
+  ../include/inn/system.h ../include/inn/xwrite.h ../include/inn/nntp.h \
+  ../include/inn/paths.h ../include/inn/qio.h ../include/inn/storage.h \
+  ../include/inn/options.h ../include/inn/timer.h ../include/inn/vector.h
 innd/nc-xbatch-test.o: ../innd/nc.c innd/xbatch-io.h \
   ../include/portable/system.h ../include/config.h ../include/inn/macros.h \
   ../include/inn/portable-macros.h ../include/inn/options.h \
