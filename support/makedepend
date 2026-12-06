@@ -20,6 +20,7 @@ fi
 flags="$1"
 shift
 sed '1,/DO NOT DELETE THIS LINE/!d' <Makefile >.makefile.tmp
+# GCC escapes spaces in prerequisite names with a backslash.
 for source in "$@"; do
     targets=${source%.c}.o
     if [ "$libtool" = true ]; then
@@ -30,8 +31,8 @@ for source in "$@"; do
         exit 1
     }
     printf '%s\n' "$deps" \
-        | sed -e 's%\(^\|  *\)/[^ ]*%\1%g' -e '/^ *\\$/d' \
-            -e 's/  *\(  \| \\\)/\1/g' -e 's/^ \([^ ]\)/  \1/g' \
+        | sed -E -e 's%(^| +)/([^ \\]|\\.)*%\1%g' -e '/^ *\\$/d' \
+            -e 's/ +(  | \\)/\1/g' -e 's/^ ([^ ])/  \1/g' \
         | sed -e '/ \\$/N; s/ \\\n *$//g; P; D' >>.makefile.tmp || exit 1
 done
 mv -f .makefile.tmp Makefile
