@@ -664,13 +664,9 @@ GetHeader(const char *header, bool stripspaces)
                                 if (t == limit)
                                     break;
                             }
-                            if ((*t == '\t' || *t == ' ')) {
-                                for (; (t < limit) && ISWHITE(*t); t++)
-                                    ;
-                                q = t;
-                            } else {
+                            if (*t != '\t' && *t != ' ')
                                 break;
-                            }
+                            q = t;
                         } else {
                             break;
                         }
@@ -693,15 +689,10 @@ GetHeader(const char *header, bool stripspaces)
                     }
                 }
                 if (pathheader && (VirtualPathlen > 0)) {
-                    const char *endofpath;
-                    const char *endofarticle;
-
-                    endofarticle = ARThandle->data + ARThandle->len - 1;
-                    endofpath = wire_endheader(p, endofarticle);
-                    if (endofpath == NULL)
-                        return NULL;
-                    for (s = p, prevchar = '\0';
-                         s + VirtualPathlen + 1 < endofpath; prevchar = *s++) {
+                    /* Only search for the virtual path in the field body,
+                     * which ends at q. */
+                    for (s = p, prevchar = '\0'; q - s > VirtualPathlen;
+                         prevchar = *s++) {
                         if ((prevchar != '\0' && prevchar != '!')
                             || *s != *VirtualPath
                             || strncasecmp(s, VirtualPath, VirtualPathlen - 1)
@@ -712,7 +703,7 @@ GetHeader(const char *header, bool stripspaces)
                             continue;
                         break;
                     }
-                    if (s + VirtualPathlen + 1 < endofpath) {
+                    if (q - s > VirtualPathlen) {
                         memcpy(retval, s, q - s);
                         *(retval + (int) (q - s)) = '\0';
                     } else {
