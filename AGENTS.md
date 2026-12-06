@@ -4,6 +4,25 @@ The [maintainer guide](doc/pod/hacking.pod) covers INN's coding conventions,
 portability requirements, and test suite. Commands below use GNU make.
 On the BSDs, invoke it as `gmake`, including for bootstrap.
 
+## Before you report or submit
+
+- The person submitting the work reviews the final text and diff,
+  verifies the claims, and takes responsibility for the submission.
+- Before opening an issue or pull request, check the relevant
+  documentation, open and closed issues and pull requests, recent commits
+  on the target branch, and `doc/pod/news.pod`. If an existing discussion
+  covers the problem, add any new evidence there. Follow
+  [SECURITY.md](SECURITY.md) for suspected vulnerabilities.
+- Describe what happens and who is affected. For behavior you observed,
+  give the revision, relevant configuration, command, and result. For a
+  conclusion based on reading the code, point to the relevant lines at
+  the revision you reviewed.
+- Label hardening suggestions as such and explain what they would
+  protect against. A review that finds no defect is a valid result.
+- Discuss changes to interfaces, on-disk formats, or operator workflows
+  with the maintainers before substantial implementation work if the
+  project has yet to agree on a direction.
+
 ## Commits and pull requests
 
 - Use `area: Imperative summary` for commit subjects. Follow the area's
