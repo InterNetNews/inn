@@ -32,7 +32,7 @@ clean clobber distclean maintclean:
 	rm -rf .libs
 
 profiled:
-	$(MAKEPROFILING) all
+	$(PROFILE_PROGRAMS)
 
 
 ##  Compilation rules.

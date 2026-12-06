@@ -34,7 +34,8 @@ clean clobber distclean:
 maintclean: distclean
 	rm -f $(MAN)
 
-profiled: all
+profiled:
+	$(PROFILE_PROGRAMS)
 
 $(FIXSCRIPT):
 	@echo Run configure before running make.  See INSTALL for details.
@@ -59,7 +60,7 @@ pgpverify:	pgpverify.in     $(FIXSCRIPT) ; $(FIX) pgpverify.in
 	$(POD2MAN) -s 1 -n "PGPVERIFY" $? > $@
 
 gencancel: gencancel.o $(LIBINN) $(LIBSTORAGE) $(LIBHIST)
-	$(LINK) gencancel.o $(LIBINN) $(LIBHIST) $(LIBSTORAGE) $(STORAGE_LIBS) \
+	$(LINK) gencancel.o $(LIBHIST) $(LIBSTORAGE) $(LIBINN) $(STORAGE_LIBS) \
 	    $(CANLOCK_LDFLAGS) $(CANLOCK_LIBS) $(LIBS)
 
 gencancel.o: gencancel.c
