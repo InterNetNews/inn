@@ -22,14 +22,14 @@ for component in authprogs backends contrib control expire frontends \
     history innd innfeed lib nnrpd storage; do
     set -- "$component"
     case "$component" in
-        innfeed)
-            # Report the lexer and parser sources, omitting generated C.
-            set -- "$@" --exclude 'innfeed/(config_[ly]|lex\.yy|y\.tab)\.[ch]$'
-            ;;
-        innd|lib)
-            # Some tests compile their own copies of these sources.
-            set -- "$@" "tests/$component"
-            ;;
+    innfeed)
+        # Report the lexer and parser sources, omitting generated C.
+        set -- "$@" --exclude 'innfeed/(config_[ly]|lex\.yy|y\.tab)\.[ch]$'
+        ;;
+    innd | lib)
+        # Some tests compile their own copies of these sources.
+        set -- "$@" "tests/$component"
+        ;;
     esac
     gcovr --root . --filter "$component/" \
         --html-details "$report_dir/$component.html" \
