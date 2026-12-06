@@ -268,7 +268,7 @@ snapshot:
 ##  This should only be run by a maintainer since it depends on the presence
 ##  of these programs, and sometimes a specific version.
 code-check:
-	@if command -v "codespell" >/dev/null 2>&1; then \
+	@set -e ; if command -v "codespell" >/dev/null 2>&1; then \
 	    echo "Running codespell to check misspelled words..." ; \
 	    codespell ; \
 	else \
