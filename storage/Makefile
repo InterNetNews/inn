@@ -93,7 +93,9 @@ ovtest:	ov.c libinnstorage.$(EXTLIB) $(LIBINN)
 	    libinnstorage.$(EXTLIB) $(LIBINN) $(STORAGE_LIBS) $(LIBS)
 
 $(LIBINN):      ; (cd ../lib ; $(MAKE))
-$(LIBHIST):	; (cd ../history ; $(MAKE))
+# History links against storage. Finish the local library before recursing.
+$(LIBHIST): libinnstorage.$(EXTLIB)
+	(cd ../history && $(MAKE) library)
 
 
 ##  Profiling.  The rules are a bit brute-force, but good enough.
