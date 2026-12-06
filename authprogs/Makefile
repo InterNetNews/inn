@@ -69,7 +69,7 @@ $(LIBINNAUTH): 	libinnauth.h libinnauth.c
 ##  Dependencies.  Default list, below, is probably good enough.
 
 depend: Makefile $(SOURCES)
-	$(MAKEDEPEND) '$(CFLAGS)' $(SOURCES)
+	$(MAKEDEPEND) '$(CFLAGS) $(KRB5_CPPFLAGS) $(DBM_CPPFLAGS)' $(SOURCES)
 
 # DO NOT DELETE THIS LINE -- make depend depends on it.
 auth_krb5.o: auth_krb5.c ../include/portable/system.h ../include/config.h \

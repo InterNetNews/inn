@@ -53,7 +53,7 @@ $(FIXSCRIPT):
 
 FIX	= $(SHELL) $(FIXSCRIPT)
 
-libinnhist.la: $(OBJECTS) $(LOBJECTS) $(LIBSTORAGE) $(LIBINN)
+libinnhist.la: $(LOBJECTS) $(LIBSTORAGE) $(LIBINN)
 	$(LIBLD) $(LDFLAGS) -o $@ $(LOBJECTS) \
 	    $(LIBSTORAGE) $(LIBINN) $(STORAGE_LIBS) $(LIBS) \
 	    -rpath $(PATHLIB) -version-info $(LTVERSION)
@@ -88,20 +88,20 @@ profiled: libinnhist$(PROFSUFFIX).a
 	date >$@
 
 libinnhist$(PROFSUFFIX).a: $(SOURCES)
-	rm -f $(OBJECTS)
+	rm -f $(OBJECTS) $(LOBJECTS)
 	$(MAKEPROFILING) libinnhist.a
 	mv libinnhist.a libinnhist$(PROFSUFFIX).a
 	$(RANLIB) libinnhist$(PROFSUFFIX).a
-	rm -f $(OBJECTS)
+	rm -f $(OBJECTS) $(LOBJECTS)
 
 
 ##  Dependencies.  Default list, below, is probably good enough.
 
 depend:	$(SOURCES) $(EXTRA_SOURCES)
-	$(MAKEDEPEND) '$(CFLAGS)' $(SOURCES) $(EXTRA_SOURCES)
+	$(MAKEDEPEND) --libtool '$(CFLAGS)' $(SOURCES) $(EXTRA_SOURCES)
 
 # DO NOT DELETE THIS LINE -- make depend depends on it.
-his.o: his.c ../include/portable/system.h ../include/config.h \
+his.o his.lo: his.c ../include/portable/system.h ../include/config.h \
   ../include/inn/macros.h ../include/inn/portable-macros.h \
   ../include/inn/options.h ../include/inn/system.h \
   ../include/portable/stdbool.h ../include/portable/macros.h \
@@ -112,7 +112,7 @@ his.o: his.c ../include/portable/system.h ../include/config.h \
   ../include/inn/messages.h ../include/inn/storage.h \
   ../include/inn/options.h ../include/inn/timer.h hisinterface.h \
   hismethods.h
-hismethods.o: hismethods.c hisinterface.h ../include/config.h \
+hismethods.o hismethods.lo: hismethods.c hisinterface.h ../include/config.h \
   ../include/inn/macros.h ../include/inn/portable-macros.h \
   ../include/inn/options.h ../include/inn/system.h \
   ../include/portable/stdbool.h ../include/inn/libinn.h \
@@ -120,22 +120,22 @@ hismethods.o: hismethods.c hisinterface.h ../include/config.h \
   ../include/inn/portable-stdbool.h ../include/inn/xmalloc.h \
   ../include/inn/system.h ../include/inn/xwrite.h hismethods.h \
   hissqlite/hissqlite.h hisv6/hisv6.h
-hissqlite/hissqlite-init.o: hissqlite/hissqlite-init.c hissqlite/hissqlite-init.h \
+hissqlite/hissqlite-init.o hissqlite/hissqlite-init.lo: hissqlite/hissqlite-init.c hissqlite/hissqlite-init.h \
   ../include/inn/sqlite-helper.h ../include/config.h \
   ../include/inn/macros.h ../include/inn/portable-macros.h \
   ../include/inn/options.h ../include/inn/system.h \
   ../include/portable/stdbool.h
-hissqlite/hissqlite-main.o: hissqlite/hissqlite-main.c hissqlite/hissqlite-main.h \
+hissqlite/hissqlite-main.o hissqlite/hissqlite-main.lo: hissqlite/hissqlite-main.c hissqlite/hissqlite-main.h \
   ../include/inn/sqlite-helper.h ../include/config.h \
   ../include/inn/macros.h ../include/inn/portable-macros.h \
   ../include/inn/options.h ../include/inn/system.h \
   ../include/portable/stdbool.h
-hissqlite/hissqlite-read.o: hissqlite/hissqlite-read.c hissqlite/hissqlite-read.h \
+hissqlite/hissqlite-read.o hissqlite/hissqlite-read.lo: hissqlite/hissqlite-read.c hissqlite/hissqlite-read.h \
   ../include/inn/sqlite-helper.h ../include/config.h \
   ../include/inn/macros.h ../include/inn/portable-macros.h \
   ../include/inn/options.h ../include/inn/system.h \
   ../include/portable/stdbool.h
-hissqlite/hissqlite.o: hissqlite/hissqlite.c ../include/portable/system.h \
+hissqlite/hissqlite.o hissqlite/hissqlite.lo: hissqlite/hissqlite.c ../include/portable/system.h \
   ../include/config.h ../include/inn/macros.h \
   ../include/inn/portable-macros.h ../include/inn/options.h \
   ../include/inn/system.h ../include/portable/stdbool.h \
@@ -149,7 +149,7 @@ hissqlite/hissqlite.o: hissqlite/hissqlite.c ../include/portable/system.h \
   ../include/inn/options.h hissqlite/hissqlite-init.h \
   ../include/inn/sqlite-helper.h hissqlite/hissqlite-main.h \
   hissqlite/hissqlite-read.h ../include/inn/innconf.h
-hisv6/hisv6.o: hisv6/hisv6.c ../include/portable/system.h ../include/config.h \
+hisv6/hisv6.o hisv6/hisv6.lo: hisv6/hisv6.c ../include/portable/system.h ../include/config.h \
   ../include/inn/macros.h ../include/inn/portable-macros.h \
   ../include/inn/options.h ../include/inn/system.h \
   ../include/portable/stdbool.h ../include/portable/macros.h \
@@ -164,7 +164,7 @@ hisv6/hisv6.o: hisv6/hisv6.c ../include/portable/system.h ../include/config.h \
   ../include/inn/portable-getnameinfo.h ../include/inn/innconf.h \
   ../include/inn/inndcomm.h ../include/inn/qio.h ../include/inn/sequence.h \
   ../include/inn/timer.h
-hissqlite/hissqlite-convert.o: hissqlite/hissqlite-convert.c \
+hissqlite/hissqlite-convert.o hissqlite/hissqlite-convert.lo: hissqlite/hissqlite-convert.c \
   ../include/portable/system.h ../include/config.h ../include/inn/macros.h \
   ../include/inn/portable-macros.h ../include/inn/options.h \
   ../include/inn/system.h ../include/portable/stdbool.h \
