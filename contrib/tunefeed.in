@@ -357,6 +357,8 @@ __END__
 # Documentation
 ############################################################################
 
+=for stopwords Allbery getlist hv NNTP tunefeed whitespace
+
 =head1 NAME
 
 tunefeed - Build a newsgroups pattern for a remote feed

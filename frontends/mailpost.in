@@ -678,6 +678,10 @@ __END__
 
 =encoding utf-8
 
+=for stopwords addr Brister crosspost fromhost hn inews Julien mailpost
+newsmaster nnrpd pathdb pathetc pathhost pathtmp prepended stdin tempdir
+Vixie whitespace Élie
+
 =head1 NAME
 
 mailpost - Feed an e-mail message into a newsgroup

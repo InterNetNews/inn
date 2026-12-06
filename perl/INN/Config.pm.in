@@ -220,6 +220,9 @@ __END__
 
 =encoding utf-8
 
+=for stopwords Brister innconfval InterNetNews Julien localmaxartsize
+namespace pathetc Tcl Élie
+
 =head1 NAME
 
 INN::Config - Export all the variables an INN Perl script might need
