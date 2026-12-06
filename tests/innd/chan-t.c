@@ -199,8 +199,8 @@ reader(CHANNEL *cp)
     SCHANwakeup(&Now);
 }
 
-/* Exercise NCproc through its normal reader.  Four consumed bytes precede
-   the retained data, and one more byte arrives before compaction. */
+/* Exercise NCproc through its normal reader.  Eight consumed bytes precede
+   a retained partial article smaller than the movement threshold. */
 static void
 test_compaction(void)
 {
@@ -213,9 +213,9 @@ test_compaction(void)
         sysdie("cannot create pipe");
     cp = NCcreate(fds[0], false, true);
     cp->State = CSgetbody;
-    memcpy(cp->In.data, "skipbody", 8);
-    cp->In.used = 8;
-    cp->Start = 4;
+    memcpy(cp->In.data, "consumedbody", 12);
+    cp->In.used = 12;
+    cp->Start = 8;
     cp->Next = cp->In.used;
     cp->Data.CurHeader = cp->Data.Body = cp->Start;
     cp->Data.HdrContent[HDR__SUBJECT].Value = cp->In.data + cp->Start;
@@ -223,7 +223,7 @@ test_compaction(void)
     end = cp->In.data + cp->In.used + 1;
     cp->Data.BytesHeader = end;
     cp->Data.HdrContent[HDR__ORGANIZATION].Value = end;
-    innconf->datamovethreshold = 1;
+    innconf->datamovethreshold = 6;
 
     if (write(fds[1], "!", 1) != 1)
         sysdie("cannot write to pipe");

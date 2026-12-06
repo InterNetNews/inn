@@ -491,6 +491,12 @@ beyond the configured article-size limit.
 
 =item *
 
+B<innd> now reclaims consumed input while receiving a stream of small
+rejected articles.  Previously, if each read left a partial article
+buffered, the input buffer could grow for the lifetime of the connection.
+
+=item *
+
 B<innd> no longer tries to remember an oversized article in history when the
 article ends after the server has been paused or throttled.  History is closed
 by then, so the attempt logged a write error and counted an I/O error.
