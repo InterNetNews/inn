@@ -25,6 +25,13 @@ to false.
 
 =item *
 
+Check named authentication methods inside the auth groups in
+F<readers.conf>.  Each such method must specify C<program:>.  Add the
+missing program or remove the unused method before upgrading, or
+B<nnrpd> will reject the configuration when a reader connects.
+
+=item *
+
 If you wish to take advantage of the new I<pathhistory> parameter in
 F<inn.conf>, which permits configuring a dedicated directory for the history
 database (previously necessarily in I<pathdb> along with various other

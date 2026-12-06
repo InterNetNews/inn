@@ -55,6 +55,10 @@ start_process(struct client *client, const char *command, const char *dir)
     struct vector *args;
 
     /* Parse the command and find the path to the binary. */
+    if (command == NULL) {
+        warn("%s auth: empty external command", client->host);
+        return NULL;
+    }
     args = vector_split_space(command, NULL);
     if (args->count == 0) {
         warn("%s auth: empty external command", client->host);

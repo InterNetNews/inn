@@ -811,6 +811,10 @@ authdecl_parse(AUTHGROUP *curauth, CONFFILE *f, CONFTOKEN *tok)
                 tok = CONFgettoken(PERMtoks, f);
             }
 
+            if (m->program == NULL) {
+                ReportError(f, "Missing 'program:' key.");
+            }
+
             if (tok == NULL) {
                 ReportError(f, "Unexpected EOF.");
             }

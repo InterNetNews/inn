@@ -257,6 +257,7 @@
 /tests/lib/network/client.t
 /tests/lib/network/server.t
 /tests/nnrpd/auth-ext.t
+/tests/nnrpd/auth-program.t
 /tests/nnrpd/auth-test
 /tests/nnrpd/tlscompress.t
 /tests/overview/api.t
