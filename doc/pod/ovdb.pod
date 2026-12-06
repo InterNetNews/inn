@@ -93,7 +93,7 @@ configuration file.  The following parameters can be set in that file:
 =item I<compress>
 
 If INN was compiled with zlib, and this I<compress> parameter is true,
-ovdb will compress overview records that are longer than 600 bytes.
+ovdb can compress overview records from 601 through 100,000 bytes.
 See the L<"COMPRESSION"> section below.
 
 =item I<cachesize>
@@ -235,9 +235,10 @@ before it is stored into the database.  In addition to consuming less disk
 space, compression keeps the average size of the database keys smaller.
 This in turn increases the average number of keys per page, which can
 significantly improve performance and also helps keep the database more
-compact.  This feature requires that INN be built with zlib.  Only records
-larger than 600 bytes get compressed, because that is the point at which
-compression starts to become significant.
+compact.  This feature requires that INN be built with zlib.  Records of
+600 bytes or less are stored uncompressed because compression saves little
+space.  Records over 100,000 bytes are also stored uncompressed because
+the reader limits how much data it will decompress for one record.
 
 If compression is not enabled (either from the I<compress> option in
 F<ovdb.conf> or INN was not built with zlib support), the database

@@ -98,6 +98,14 @@ ovsqlite overview method.
 
 =item *
 
+With compression enabled, the ovdb overview method now stores new records
+larger than 100,000 bytes uncompressed so that searches can read them.
+Older releases could write oversized compressed records that stopped a
+search before it reached later articles.  Existing records stored that
+way remain unreadable and may be removed by B<expireover>.
+
+=item *
+
 When SQLite uses WAL mode, B<ovsqlite-server> now commits a transaction after
 250 milliseconds without another modifying request, while retaining the
 existing row and transaction-time limits.  This shortens the delay before
