@@ -833,6 +833,10 @@ sub term_handler {
 
 __END__
 
+=for stopwords Cancelled cancelled d'Itri gpg gpg1 gpgv grephistory hlu
+honour innreport keyring killfile Miquel NoCeM nocem OpenPGP pathetc
+pathlog perl Smoorenburg syslog
+
 =head1 NAME
 
 perl-nocem - A NoCeM-on-spool implementation for INN 2.x
