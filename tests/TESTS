@@ -60,6 +60,7 @@ lib/wire
 lib/xmalloc
 lib/xwrite
 nnrpd/auth-ext
+nnrpd/auth-program
 nnrpd/tlscompress
 overview/api
 overview/buffindexed

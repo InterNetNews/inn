@@ -120,7 +120,7 @@ main(void)
     struct client *client;
     char *result;
 
-    plan(12 * 6 + 2);
+    plan(12 * 6 + 4);
 
     client = client_new();
 
@@ -149,6 +149,15 @@ main(void)
     is_string(NULL, result, "empty external command returns no user");
     is_string("example.com auth: empty external command\n", errors,
               "empty external command is reported");
+    free(errors);
+    errors = NULL;
+
+    errors_capture();
+    result = auth_external(client, NULL, ".", NULL, NULL);
+    errors_uncapture();
+    is_string(NULL, result, "null external command returns no user");
+    is_string("example.com auth: empty external command\n", errors,
+              "null external command is reported");
     free(errors);
     errors = NULL;
 
