@@ -110,3 +110,10 @@ by file. Select a filename to open the tested source on GitHub. For line
 execution counts and individual branch outcomes, download and extract the
 `gcc-coverage` artifact, then open the component's HTML report (for example,
 `history.html`).
+
+The x86-64 Linux build regenerates the Makefile dependencies with Perl,
+Python, and the available optional libraries enabled, including those of
+the test suite, and reports changes in prerequisites. It also checks that
+each built test object with a matching C source has a generated dependency
+on that source. Use `CHECK_DEPENDS=true ci/test` to run the same check in
+a disposable checkout.

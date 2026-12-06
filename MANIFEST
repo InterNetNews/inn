@@ -62,6 +62,7 @@ backends/shrinkfile.c                 Shrink file from beginning
 ci                                    Integration testing (Directory)
 ci/README.md                          Documentation for the ci directory
 ci/apt-packages                       Debian packages to install for tests
+ci/check-dependencies.py              Check generated build dependencies
 ci/coverage                           Run tests and generate GCC coverage reports
 ci/fil-c                              Filnix CI environment (Directory)
 ci/fil-c/flake.lock                   Pinned Filnix dependencies

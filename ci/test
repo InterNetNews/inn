@@ -32,6 +32,9 @@ test_shared() {
     (cd tests && make warnings benchmarks)
     (cd tests && make warnings && make)
     make check-manifest
+    if [ "${CHECK_DEPENDS:-false}" = true ]; then
+        python3 ci/check-dependencies.py
+    fi
     make test
 }
 
