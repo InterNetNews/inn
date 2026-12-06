@@ -1,5 +1,18 @@
 =encoding utf-8
 
+=head1 Upgrading to 2.7.5
+
+=over 2
+
+=item *
+
+Check named authentication methods inside the auth groups in
+F<readers.conf>.  Each such method must specify C<program:>.  Add the
+missing program or remove the unused method before upgrading, or
+B<nnrpd> will reject the configuration when a reader connects.
+
+=back
+
 =head1 Changes in 2.7.5 (not yet released)
 
 =over 2
