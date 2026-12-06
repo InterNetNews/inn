@@ -57,7 +57,7 @@ maintclean: distclean
 	rm -f $(MAN)
 
 profiled:
-	$(MAKEPROFILING) all
+	$(PROFILE_PROGRAMS)
 
 $(FIXSCRIPT):
 	@echo Run configure before running make.  See INSTALL for details.

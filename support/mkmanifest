@@ -153,11 +153,13 @@ doc/man/index.db
 expire/convdate
 expire/expire
 expire/expireover
+expire/expirep
 expire/expirerm
 expire/fastrm
 expire/grephistory
 expire/makedbz
 expire/makehistory
+expire/profiled
 expire/prunehistory
 frontends/bunbatch
 frontends/c7unbatch
@@ -184,6 +186,7 @@ frontends/sys2nf
 history/buildconfig
 history/hissqlite/hissqlite-convert
 history/hissqlite/hissqlite-util
+history/profiled
 include/config.h
 include/inn/paths.h
 include/inn/portable-getaddrinfo.h
@@ -194,12 +197,16 @@ include/inn/portable-stdbool.h
 include/inn/system.h
 include/inn/version.h
 innd/innd
+innd/inndp
 innd/tinyleaf
 innfeed/imapfeed
 innfeed/innfeed
+innfeed/innfeedp
 innfeed/procbatch
+lib/profiled
 lib/sqlite-helper-gen
 nnrpd/nnrpd
+nnrpd/nnrpdp
 perl/INN/Config.pm
 perl/INN/Utils/Shlock.pm
 samples/buffindexed.conf
@@ -268,6 +275,7 @@ site/nocem.ctl
 site/ovdb.conf
 site/ovsqlite.conf
 site/passwd.nntp
+site/profiled
 site/readers.conf
 site/send-uucp.cf
 site/startup_innd.pl
