@@ -26,7 +26,7 @@ tdxutil="../../storage/tradindexed/tdx-util"
 dirs='../data data tests/data'
 for dir in $dirs; do
     if [ -r "$dir/overview/1-4" ]; then
-        cd $dir
+        cd "$dir" || exit 1
         break
     fi
 done

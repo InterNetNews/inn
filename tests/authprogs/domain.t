@@ -14,13 +14,13 @@ printcount() {
 # nnrpd would.  Takes the client host, the domain to check it against, and the
 # user expected.
 runsuccess() {
-    output=$( (
+    (
         echo ClientHost: $1
         echo ClientIP: 127.0.0.1
         echo ClientPort: 0
         echo LocalIP: 127.0.0.1
         echo LocalPort: 119
-    ) | $domain $2 >output 2>&1)
+    ) | $domain $2 >output 2>&1
     status=$?
     printf '%s\r\n' "$3" >wanted
     if test $status = 0 && diff wanted output; then

@@ -39,7 +39,7 @@ archive="../../backends/archive"
 dirs='../data data data/storage'
 for dir in $dirs; do
     if [ -r "$dir/articles/1" ]; then
-        cd $dir
+        cd "$dir" || exit 1
         break
     fi
 done
