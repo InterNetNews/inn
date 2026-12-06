@@ -36,6 +36,23 @@ LOGFILE=${MOST_LOGS}/news.crit
 : ${INNWATCHSPOOLNODES:=200}
 : ${INNWATCHSLEEPTIME:=600}
 
+##  Match any state listed in the rule.  Split on whitespace with globbing
+##  disabled so that * matches every state even in a nonempty spool.
+matches_state() (
+    set -f
+    for cnd in ${CND:--}; do
+        case "${cnd}" in
+        -) [ -z "${STATE}" ] || [ "${STATE}" = "${LAB}" ] || continue ;;
+        +) [ -z "${STATE}" ] || continue ;;
+        '*') ;;
+        -*) [ "-${STATE}" != "${cnd}" ] || continue ;;
+        *) [ "${STATE}" = "${cnd}" ] || continue ;;
+        esac
+        return 0
+    done
+    return 1
+)
+
 ##  Parse JCL.
 while [ $# -gt 0 ]; do
     case X"$1" in
@@ -143,7 +160,10 @@ trap '(
         date
     ) >${INNWSTATUS}' 2
 
-cd ${SPOOL}
+cd "${SPOOL}" || {
+    rm -f "${LOCK}" "${WATCHPID}"
+    exit 1
+}
 
 NEXTSLEEP=1
 HASEXITED=false
@@ -205,7 +225,7 @@ do
         ##  Parse the line into seven fields, and assign them to local vars.
         ##  You're welcome to work out what's going on with quoting in
         ##  the next few lines if you feel inclined.
-        eval $(
+        eval "$(
             trap '' 2
             echo "${line}" \
                 | ${SED} -e "s/'/'\"'\"'/g" \
@@ -217,44 +237,15 @@ do
                                                 "LIM=" $6,              \
                                                 "CMD='"'"'" $7 "'"'"'", \
                                                 "CMT='"'"'" $8 "'"'"'" }'
-        )
+        )"
 
         ##  If there's no label, the label is the line number.
         test -z "${LAB}" && LAB=${LINE}
 
-        ##  Should we act on this line?  We will if one (or more) of the
-        ##  specified conditions is satisfied.
-        for X in a b; do # Meaningless trash because we have no goto.
-            if [ -z "${CND}" ]; then
-                X=-
-            else
-                X="${CND}"
-            fi
-            set -$- X ${X}
-            shift
-            for cnd; do
-                case "${cnd}" in
-                -)
-                    test -n "${STATE}" -a "X${STATE}" != "X${LAB}" && continue
-                    ;;
-                +)
-                    test -n "${STATE}" && continue
-                    ;;
-                '*') ;;
-                -*)
-                    test "X-${STATE}" = "X${cnd}" && continue
-                    ;;
-                *)
-                    test "X${STATE}" != "X${cnd}" && continue
-                    ;;
-                esac
-                break 2 # OK, continue with this line.
-            done
-            continue 2 # No, skip it.
-        done
+        matches_state || continue
 
         ##  Evaluate the expression, if there is one, and if that works.
-        if [ -z "${EXP}" -o "${EXP}" = "${PREVEXP}" ] \
+        if [ -z "${EXP}" ] || [ "${EXP}" = "${PREVEXP}" ] \
             || {
                 PREVEXP="${EXP}"
                 VALUE=$(
@@ -272,8 +263,10 @@ do
                 ;;
             esac
 
-            if [ \( -z "${STATE}" -o "${STATE}" != "${LAB}" -o "${OK}" = y \) \
-                -a "${VALUE}" "-${TST}" "${LIM}" ]; then
+            test "${VALUE}" "-${TST}" "${LIM}"
+            result=$?
+            if { [ -z "${STATE}" ] || [ "${STATE}" != "${LAB}" ] || [ "${OK}" = y ]; } \
+                && [ "$result" -eq 0 ]; then
                 R="${CMT} [${PROGNAME}:${LAB}] ${VALUE} ${TST} ${LIM}"
                 O=
                 case "${CMD}" in
@@ -318,9 +311,9 @@ do
 
             ##  Otherwise, if innd is not running, and reverse test succeeds,
             ##  restart it.
-            elif [ "${STATE}" = "${LAB}" -a \
-                \( "${CMD}" = "throttle" -o "${CMD}" = pause \) -a \
-                ! "${VALUE}" "-${TST}" "${LIM}" ]; then
+            elif [ "${STATE}" = "${LAB}" ] \
+                && { [ "${CMD}" = throttle ] || [ "${CMD}" = pause ]; } \
+                && [ "$result" -eq 1 ]; then
                 ctlinnd -s go "${REASON}"
                 STATE=''
                 REASON=''
@@ -338,7 +331,7 @@ do
     exec 0<&3
     exec 3<&-
 
-    if [ -n "${LOGFILE}" -a -f "${LOGFILE}" ]; then
+    if [ -n "${LOGFILE}" ] && [ -f "${LOGFILE}" ]; then
         if [ ! -f ${TIMESTAMP} ]; then
             DOIT=${LOGFILE}
         else
@@ -349,7 +342,7 @@ do
 
         # If the file has been modified more recently than the timestamp,
         # and the file has length greater than 0, send the warning.
-        if [ -n "${DOIT}" -a -s ${LOGFILE} ]; then
+        if [ -n "${DOIT}" ] && [ -s "${LOGFILE}" ]; then
             date >${TIMESTAMP}
             (
                 ls -l ${LOGFILE}
