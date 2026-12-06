@@ -76,6 +76,7 @@ __DATA__
 
 # The following additional files should be ignored.  The file names are
 # relative to the root of the tree.  Shell wildcards are supported.
+AGENTS.md
 BOOTSTRAP
 LIST.*
 Makefile.global

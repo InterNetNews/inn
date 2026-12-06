@@ -259,11 +259,14 @@ Running the test suite is done with:
 
     make check
 
-A single test can be run with verbose output via:
+After the tests have been built, run a single test from the F<tests>
+directory.  For example, from the top of the source tree:
 
-    tests/runtests -o <name-of-test>
+    (cd tests && ./runtests -o innd/chan)
 
-Using B<runtests> ensures that necessary environment variables are set up.
+B<runtests> sets up the test environment and C<-o> displays the test's
+complete output.  Some tests use the working directory to locate their
+fixtures under F<tests/data>.
 
 =head1 Makefiles
 
