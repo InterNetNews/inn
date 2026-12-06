@@ -20,6 +20,24 @@ static void reader(CHANNEL *cp UNUSED);
 static void writedone(CHANNEL *cp UNUSED);
 static void wakeup(CHANNEL *cp UNUSED);
 
+static struct buffer original_input;
+
+void *chan_test_realloc(void *, size_t, const char *, int);
+
+/* Keep the old input allocation live until the test has checked which
+   pointers moved.  All other channel allocations use the normal allocator. */
+void *
+chan_test_realloc(void *p, size_t size, const char *file, int line)
+{
+    char *replacement;
+
+    if (original_input.data == NULL || p != original_input.data)
+        return x_realloc(p, size, file, line);
+    replacement = xmalloc(size);
+    memcpy(replacement, p, original_input.used);
+    return replacement;
+}
+
 /* Initialize things enough to be able to call channel functions.  This only
    has to be called once. */
 static void
@@ -49,7 +67,7 @@ main(void)
     int fd;
     CHANNEL *cp;
 
-    test_init(15);
+    test_init(28);
     initialize();
     message_handlers_notice(0);
 
@@ -106,6 +124,8 @@ writedone(CHANNEL *cp)
 static void
 reader(CHANNEL *cp)
 {
+    static char external_header[] = "generated";
+
     ok(9, true);
     ok_int(10, strlen("some output"), CHANreadtext(cp));
     ok_int(11, strlen("some output"), cp->In.used);
@@ -116,16 +136,81 @@ reader(CHANNEL *cp)
     cp->In.used++;
     cp->In.left--;
     ok_string(12, "some output", cp->In.data);
+
+    /* Force the input buffer to grow while parsed header pointers refer into
+       it.  Their offsets must survive, while generated data stays external. */
+    cp->State = CSgetheader;
+    cp->Data.BytesHeader = cp->In.data + 2;
+    cp->Data.HdrContent[HDR__SUBJECT].Value = cp->In.data + 5;
+    cp->Data.HdrContent[HDR__KEYWORDS].Value = external_header;
+    memset(cp->In.data + cp->In.used, 0, cp->In.size - cp->In.used);
+    cp->In.used = cp->In.size;
+    original_input = cp->In;
+    cp->Data.HdrContent[HDR__ORGANIZATION].Value =
+        original_input.data + original_input.used;
+    ok_int(13, 0, CHANreadtext(cp));
+    ok(14, cp->In.size > original_input.size
+               && cp->In.data != original_input.data);
+    ok(15, cp->Data.BytesHeader == cp->In.data + 2);
+    ok(16, cp->Data.HdrContent[HDR__SUBJECT].Value == cp->In.data + 5);
+    ok(17, cp->Data.HdrContent[HDR__KEYWORDS].Value == external_header);
+    ok(18, cp->Data.HdrContent[HDR__ORGANIZATION].Value
+               == original_input.data + original_input.used);
+    cp->Data.HdrContent[HDR__ORGANIZATION].Value = NULL;
+    free(original_input.data);
+    original_input.data = NULL;
     SCHANwakeup(&Now);
+}
+
+/* Exercise NCproc through its normal reader.  Four consumed bytes precede
+   the retained data, and one more byte arrives before compaction. */
+static void
+test_compaction(void)
+{
+    static char generated[] = "generated";
+    CHANNEL *cp;
+    char *end;
+    int fds[2];
+
+    if (pipe(fds) < 0)
+        sysdie("cannot create pipe");
+    cp = NCcreate(fds[0], false, true);
+    cp->State = CSgetbody;
+    memcpy(cp->In.data, "skipbody", 8);
+    cp->In.used = 8;
+    cp->Start = 4;
+    cp->Next = cp->In.used;
+    cp->Data.CurHeader = cp->Data.Body = cp->Start;
+    cp->Data.HdrContent[HDR__SUBJECT].Value = cp->In.data + cp->Start;
+    cp->Data.HdrContent[HDR__KEYWORDS].Value = generated;
+    end = cp->In.data + cp->In.used + 1;
+    cp->Data.BytesHeader = end;
+    cp->Data.HdrContent[HDR__ORGANIZATION].Value = end;
+    innconf->datamovethreshold = 1;
+
+    if (write(fds[1], "!", 1) != 1)
+        sysdie("cannot write to pipe");
+    cp->Reader(cp);
+    ok(22, cp->Start == 0 && cp->Next == 5 && cp->In.used == 5);
+    ok(23, memcmp(cp->In.data, "body!", 5) == 0);
+    ok(24, cp->Data.CurHeader == 0 && cp->Data.Body == 0);
+    ok(25, cp->Data.HdrContent[HDR__SUBJECT].Value == cp->In.data);
+    ok(26, cp->Data.HdrContent[HDR__KEYWORDS].Value == generated);
+    ok(27, cp->Data.BytesHeader == end);
+    ok(28, cp->Data.HdrContent[HDR__ORGANIZATION].Value == end);
+
+    close(fds[1]);
+    cp->Reader(cp);
 }
 
 __attribute__((__noreturn__)) static void
 wakeup(CHANNEL *cp)
 {
-    ok(13, true);
-    ok_string(14, "some random text", cp->Argument);
+    ok(19, true);
+    ok_string(20, "some random text", cp->Argument);
     CHANclose(cp, CHANname(cp));
-    ok_int(15, CTfree, cp->Type);
+    ok_int(21, CTfree, cp->Type);
+    test_compaction();
     CHANshutdown();
     unlink("output");
     exit(0);

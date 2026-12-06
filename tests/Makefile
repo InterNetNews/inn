@@ -105,8 +105,17 @@ innd/artparse.t: innd/artparse-t.o innd/fakeinnd.o tap/basic.o $(INNOBJS)
 	$(LINK) innd/artparse-t.o innd/fakeinnd.o tap/basic.o $(INNOBJS) \
 	    $(INNDLIBS)
 
-innd/chan.t: innd/chan-t.o innd/fakeinnd.o tap/basic.o $(INNOBJS)
-	$(LINK) innd/chan-t.o innd/fakeinnd.o tap/basic.o $(INNOBJS) $(INNDLIBS)
+# Use a moving allocator in the channel test so buffer relocation is exercised
+# even when the system realloc would have grown the allocation in place.
+CHAN_TEST_OBJS = $(INNOBJS:../innd/chan.o=innd/chan-test.o)
+
+innd/chan-test.o: ../innd/chan.c ../innd/chan.o
+	$(CC) $(GCFLAGS) $(SYSTEMD_CFLAGS) -Dx_realloc=chan_test_realloc \
+	    -c -o $@ ../innd/chan.c
+
+innd/chan.t: innd/chan-t.o innd/fakeinnd.o tap/basic.o $(CHAN_TEST_OBJS)
+	$(LINK) innd/chan-t.o innd/fakeinnd.o tap/basic.o $(CHAN_TEST_OBJS) \
+	    $(INNDLIBS)
 
 lib/artnumber.t: lib/artnumber-t.o tap/basic.o $(LIBINN)
 	$(LINK) lib/artnumber-t.o tap/basic.o $(LIBINN)
