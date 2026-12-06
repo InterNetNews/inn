@@ -1,7 +1,7 @@
 OVSQLITELOBJECTS = ovsqlite/ovsqlite-server.lo ovsqlite/sql-main.lo \
 	ovsqlite/sql-init.lo ovsqlite/ovsqlite-private.lo
 
-ovsqlite/ovsqlite-server: $(OVSQLITELOBJECTS) libinnstorage.$(EXTLIB)
+ovsqlite/ovsqlite-server: $(OVSQLITELOBJECTS) libinnstorage.$(EXTLIB) $(LIBHIST)
 	$(LIBLD) $(LDFLAGS) $(SQLITE3_LDFLAGS) -o $@ $(OVSQLITELOBJECTS) \
 	$(LIBSTORAGE) $(LIBHIST) $(LIBINN) $(STORAGE_LIBS) $(SQLITE3_LIBS) \
 	$(LIBS)
