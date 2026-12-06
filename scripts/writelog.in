@@ -16,7 +16,7 @@ if [ $# -lt 2 ]; then
 fi
 LOGFILE="$1"
 shift
-MESSAGE="$@"
+MESSAGE="$*"
 
 ##  Handle the easy cases.
 case "X${LOGFILE}" in
@@ -53,5 +53,5 @@ if [ ${TRY} -lt ${MAXTRY} ]; then
     rm -f ${LOCK}
 else
     ##  This goes to errlog, usually.
-    echo "$0: Cannot grab lock ${LOCK}, held by:" $(cat ${LOCK}) 1>&2
+    echo "$0: Cannot grab lock ${LOCK}, held by: $(cat "${LOCK}")" 1>&2
 fi

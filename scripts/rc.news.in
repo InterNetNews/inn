@@ -34,13 +34,13 @@ case X"$1" in
 Xstop)
     # Stop cnfsstat (if running)
     if [ -f ${PATHRUN}/cnfsstat.pid ]; then
-        kill $(cat ${PATHRUN}/cnfsstat.pid)
+        kill "$(cat "${PATHRUN}/cnfsstat.pid")"
         rm -f ${PATHRUN}/cnfsstat.pid
     fi
 
     # Stop innwatch (if running)
     if [ -f $WATCHPID ]; then
-        kill $(cat $WATCHPID)
+        kill "$(cat "$WATCHPID")"
         rm -f $WATCHPID ${LOCKS}/LOCK.innwatch
     fi
 
@@ -120,7 +120,7 @@ fi
 
 ##  Clean shutdown or already running?
 if [ -f ${SERVERPID} ]; then
-    if kill -0 $(cat ${SERVERPID}) 2>/dev/null; then
+    if kill -0 "$(cat "${SERVERPID}")" 2>/dev/null; then
         echo 'INND is running'
         exit 0
     fi
