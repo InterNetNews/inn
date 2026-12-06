@@ -12,6 +12,12 @@ and prints a diff if formatting is needed. To apply the same fixes locally,
 run `python3 ci/reformat.py "$(git merge-base origin/main HEAD)"` from the
 repository root with the relevant formatters installed.
 
+Add `--lint` to run codespell, Perl::Critic, perltidy's warning checks,
+ShellCheck for shell scripts, and actionlint for workflow files. CI checks
+shell warnings and errors, including in workflow steps. It installs the
+Perl::Critic policies referenced by `.perlcriticrc` and a perltidy version
+that supports the project's warning options.
+
 The portability jobs run the suite with SQLite enabled. FreeBSD and NetBSD
 also test Cancel-Lock. All three BSDs and macOS exercise the Berkeley DB
 overview backend and build with Cyrus SASL. The BSDs install DBD::SQLite
