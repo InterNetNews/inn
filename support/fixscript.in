@@ -20,7 +20,10 @@
 
 PERLPATH='@PERL@'
 
+# Configure may reference these variables in the paths below.
+# shellcheck disable=SC2034
 prefix="@prefix@"
+# shellcheck disable=SC2034
 exec_prefix="@exec_prefix@"
 libdir="@libdir@"
 libperldir="@LIBPERLDIR@"
@@ -62,7 +65,7 @@ case "$interpreter" in
     ;;
 */perl* | *PERL*)
     path=$(echo "$interpreter" | sed 's%^#! *[^ ][^ ]*%'"$PERLPATH%")
-    lib="use lib '@LIBPERLDIR@'; use INN::Config;"
+    lib="use lib '$libperldir'; use INN::Config;"
     ;;
 *)
     echo "Unknown interpreter $interpreter" >&2

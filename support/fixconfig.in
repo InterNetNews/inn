@@ -11,6 +11,8 @@
 
 # The paths set by configure.
 prefix=@prefix@
+# Configure may reference exec_prefix in the paths below.
+# shellcheck disable=SC2034
 exec_prefix=@exec_prefix@
 bindir=@bindir@
 libexecdir=@libexecdir@
