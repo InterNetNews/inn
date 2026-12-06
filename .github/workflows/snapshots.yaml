@@ -55,20 +55,28 @@ jobs:
           FORCE: ${{ inputs.force }}
         run: |
           set -euo pipefail
+          if [ "$FORCE" = true ]; then
+              echo build=true >>"$GITHUB_OUTPUT"
+              exit 0
+          fi
           head=$(git rev-parse HEAD)
           # The newest complete tarball and checksum pair of this branch.
           release="$RUNNER_TEMP/nightly.json"
-          status=$(curl -sS -o "$release" -w '%{http_code}' \
+          status=$(curl -sS --retry 3 --retry-max-time 90 --connect-timeout 10 --max-time 30 \
+              -o "$release" -w '%{http_code}' \
               -H "Authorization: Bearer $GH_TOKEN" \
               "$GITHUB_API_URL/repos/$GH_REPO/releases/tags/nightly")
           case "$status" in
           200)
+              jq -es 'length == 1 and .[0].tag_name == "nightly" and (.[0].assets | type == "array")' \
+                  "$release" >/dev/null || { echo "Invalid nightly release response" >&2; exit 1; }
               names=$(jq -r '.assets[] | select(.state == "uploaded" and .size > 0) | .name' \
                   "$release")
               ;;
           404) names= ;;
           *)
               echo "Cannot look up nightly release (HTTP $status)" >&2
+              jq -c '.message | strings' "$release" >&2
               exit 1
               ;;
           esac
@@ -88,7 +96,7 @@ jobs:
                   | sed -n 's/^based on Git commit hash \([0-9a-f]*\)$/\1/p') \
                   || built=
           fi
-          if [ "$FORCE" != true ] && [ "$built" = "$head" ]; then
+          if [ "$built" = "$head" ]; then
               echo "$latest was built from $head; nothing to do"
               echo build=false >>"$GITHUB_OUTPUT"
           else
@@ -133,6 +141,7 @@ jobs:
       && (github.repository == 'InterNetNews/inn'
       || github.event_name != 'schedule') }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write
 
@@ -154,17 +163,34 @@ jobs:
               exit 0
           fi
           notes='Automatic snapshots of the main (CURRENT) and stable (STABLE) branches, built and tested by support/mksnapshot on the nights a branch has changed.  README.snapshot in each tarball names its commit; each tarball has a .sha256 checksum file.  The "Source code" archives below are not the snapshots.  Use snapshots with caution, as explained in the FAQ.'
-          status=$(curl -sS -o /dev/null -w '%{http_code}' \
+          release="$RUNNER_TEMP/nightly.json"
+          status=$(curl -sS --retry 3 --retry-max-time 90 --connect-timeout 10 --max-time 30 \
+              -o "$release" -w '%{http_code}' \
               -H "Authorization: Bearer $GH_TOKEN" \
               "$GITHUB_API_URL/repos/$GH_REPO/releases/tags/nightly")
           case "$status" in
-          200) gh release edit nightly --notes "$notes" ;;
+          200)
+              jq -es 'length == 1 and .[0].tag_name == "nightly"' "$release" >/dev/null \
+                  || { echo "Invalid nightly release response" >&2; exit 1; }
+              gh release edit nightly --notes "$notes"
+              ;;
           404)
+              # The by-tag endpoint only returns published releases.  Check
+              # for a draft with the same tag before creating a release.
+              absent=$(gh api graphql -F owner='{owner}' -F repo='{repo}' \
+                  -f query='query($owner: String!, $repo: String!) {
+                      repository(owner: $owner, name: $repo) { release(tagName: "nightly") { id } }
+                  }' --jq '.data.repository | has("release") and .release == null')
+              if [ "$absent" != true ]; then
+                  echo "Cannot create nightly. Check for an existing draft or published release." >&2
+                  exit 1
+              fi
               gh release create nightly --prerelease --target main \
                   --title 'Nightly snapshots' --notes "$notes"
               ;;
           *)
               echo "Cannot look up nightly release (HTTP $status)" >&2
+              jq -c '.message | strings' "$release" >&2
               exit 1
               ;;
           esac
