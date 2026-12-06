@@ -6,6 +6,12 @@ derivative), and `ci/test` runs the Linux build and test configurations.
 The GCC jobs run the same suite natively on `ubuntu-latest` (x86-64)
 and `ubuntu-24.04-arm` (arm64).
 
+On pull requests, the formatting job runs clang-format, Black, perltidy,
+and shfmt on the changed files each tool handles. It checks whole files
+and prints a diff if formatting is needed. To apply the same fixes locally,
+run `python3 ci/reformat.py "$(git merge-base origin/main HEAD)"` from the
+repository root with the relevant formatters installed.
+
 The portability jobs run the suite with SQLite enabled. FreeBSD and NetBSD
 also test Cancel-Lock. All three BSDs and macOS exercise the Berkeley DB
 overview backend and build with Cyrus SASL. The BSDs install DBD::SQLite
