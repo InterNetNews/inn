@@ -1669,11 +1669,11 @@ NCproc(CHANNEL *cp)
                     data->CurHeader -= cp->Start;
                     data->Body -= cp->Start;
                     value = (uintptr_t) (void *) data->BytesHeader;
-                    if (value >= first && value <= last)
+                    if (value >= first && value < last)
                         data->BytesHeader -= cp->Start;
                     for (i = 0; i < MAX_ARTHEADER; i++) {
                         value = (uintptr_t) (void *) hc[i].Value;
-                        if (value >= first && value <= last)
+                        if (value >= first && value < last)
                             hc[i].Value -= cp->Start;
                     }
                 }

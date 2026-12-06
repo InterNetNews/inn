@@ -787,7 +787,7 @@ CHANoffset(const struct buffer *buffer, const char *pointer, size_t *offset)
         return false;
     base = (uintptr_t) (const void *) buffer->data;
     value = (uintptr_t) (const void *) pointer;
-    if (value < base || value - base > buffer->used)
+    if (value < base || value - base >= buffer->used)
         return false;
     *offset = (size_t) (value - base);
     return true;
@@ -822,8 +822,8 @@ CHANresize(CHANNEL *cp, size_t size)
              || cp->State == CSeatarticle;
     have_bytes_header = false;
     if (adjust) {
-        have_bytes_header = CHANoffset(bp, cp->Data.BytesHeader,
-                                      &bytes_header_offset);
+        have_bytes_header =
+            CHANoffset(bp, cp->Data.BytesHeader, &bytes_header_offset);
         for (i = 0; i < MAX_ARTHEADER; i++)
             have_header[i] = CHANoffset(bp, hc[i].Value, &header_offset[i]);
     }
