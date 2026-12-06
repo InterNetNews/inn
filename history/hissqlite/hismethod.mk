@@ -22,10 +22,10 @@ hissqlite/hissqlite.o hissqlite/hissqlite.lo: \
 	hissqlite/hissqlite-read.h
 
 ##  Programs: the migration converter (C) and the inspect/dump utility (Perl).
-hissqlite/hissqlite-convert: hissqlite/hissqlite-convert.o libinnhist.la \
+hissqlite/hissqlite-convert: hissqlite/hissqlite-convert.lo libinnhist.la \
 	$(LIBSTORAGE) $(LIBINN)
 	$(LIBLD) $(LDFLAGS) $(SQLITE3_LDFLAGS) -o $@ \
-	    hissqlite/hissqlite-convert.o libinnhist.la \
+	    hissqlite/hissqlite-convert.lo libinnhist.la \
 	    $(LIBSTORAGE) $(LIBINN) $(STORAGE_LIBS) $(LIBS)
 
 hissqlite/hissqlite-util: hissqlite/hissqlite-util.in $(FIXSCRIPT)

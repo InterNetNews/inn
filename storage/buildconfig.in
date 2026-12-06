@@ -238,10 +238,7 @@ sub write_makefile {
         );
     }
     for (@{ $makefile->{makefiles} }) {
-        print MAKE "\n\n##  Included from $_\n\n";
-        open(FRAG, $_) or die "Can't open $_: $!\n";
-        print MAKE <FRAG>;
-        close FRAG;
+        print MAKE "include $_\n";
     }
     rename('Make.methods.new', 'Make.methods');
 }

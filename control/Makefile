@@ -72,7 +72,7 @@ $(LIBHIST):     ; (cd ../history ; $(MAKE))
 ##  Dependencies.  Default list, below, is probably good enough.
 
 depend: Makefile $(SOURCES)
-	$(MAKEDEPEND) '$(CFLAGS)' $(SOURCES)
+	$(MAKEDEPEND) '$(CFLAGS) $(CANLOCK_CPPFLAGS)' $(SOURCES)
 
 # DO NOT DELETE THIS LINE -- make depend depends on it.
 gencancel.o: gencancel.c ../include/portable/system.h ../include/config.h \

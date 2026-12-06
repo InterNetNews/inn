@@ -141,7 +141,7 @@ $(LIBHIST):	; (cd ../history ; $(MAKE))
 ##  Dependencies.  Default list, below, is probably good enough.
 
 depend:	Makefile $(SOURCES) $(EXTRA_SOURCES)
-	$(MAKEDEPEND) '$(CFLAGS)' $(SOURCES) $(EXTRA_SOURCES)
+	$(MAKEDEPEND) '$(CFLAGS) $(BDB_CPPFLAGS)' $(SOURCES) $(EXTRA_SOURCES)
 
 # DO NOT DELETE THIS LINE -- make depend depends on it.
 ctlinnd.o: ctlinnd.c ../include/portable/system.h ../include/config.h \
