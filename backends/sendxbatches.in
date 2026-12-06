@@ -18,7 +18,7 @@ fi
 LOCK=${LOCKS}/LOCK.sendxbatches
 shlock -p $$ -f ${LOCK}
 if [ $? -ne 0 ]; then
-    echo Locked by $(cat ${LOCK})
+    echo "Locked by $(cat "${LOCK}")"
     exit 1
 fi
 
@@ -34,4 +34,4 @@ if [ $? -ne 0 ]; then
     exit 1
 fi
 sleep 5
-$NEWSBIN/innxbatch -D -v "$host" $*
+"$NEWSBIN/innxbatch" -D -v "$host" "$@"
