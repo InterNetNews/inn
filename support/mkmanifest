@@ -343,6 +343,7 @@ tests/lib/xwrite.t
 tests/nnrpd/auth-ext.t
 tests/nnrpd/auth-test
 tests/nnrpd/tlscompress.t
+tests/nnrpd/trackpost.t
 tests/overview/api.t
 tests/overview/buffindexed.t
 tests/overview/ovsqlite.t

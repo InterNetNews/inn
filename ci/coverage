@@ -26,7 +26,7 @@ for component in authprogs backends contrib control expire frontends \
             # Report the lexer and parser sources, omitting generated C.
             set -- "$@" --exclude 'innfeed/(config_[ly]|lex\.yy|y\.tab)\.[ch]$'
             ;;
-        innd|lib)
+        innd|lib|nnrpd)
             # Some tests compile their own copies of these sources.
             set -- "$@" "tests/$component"
             ;;
