@@ -266,6 +266,10 @@ __END__
 
 =encoding utf-8
 
+=for stopwords batchtime cron crontab d'Itri Edvard exploder Julien maxsize
+Miquel pathbin pathetc pathoutgoing rnews setuid Smoorenburg subdirectory
+syslog Tuinder uucico UUCP uucp uudemon.day uudemon.hr uux uuxqt Élie
+
 =head1 NAME
 
 send-uucp - Send Usenet articles via UUCP

@@ -450,6 +450,10 @@ sub finish {
 }
 __END__
 
+=for stopwords CAF dexpire filesystem filesystems innd inodes mindays
+minseconds pathnews PID SIGINT SIGTERM subdirectory thdexpire timecaf
+timehash Titz
+
 =head1 NAME
 
 thdexpire - Dynamic expire daemon for timehash and timecaf storage
@@ -660,9 +664,9 @@ B<dexpire> program for the traditional spool.
 June 1998: wrote the first version for timehash.
 
 November 1998: added code for timecaf, works on multiple spool
-filesystems, PODed documentation.
+filesystems, documentation in POD format.
 
-July 1999: bugfixes.
+July 1999: bug fixes.
 
 =head1 SEE ALSO
 

@@ -90,6 +90,9 @@ while (1) {
 
 __END__
 
+=for stopwords args Biedl cancelled cancelling Christoph docancels frontend
+innd innfeed NoCeM pathetc pid
+
 =head1 NAME
 
 delayer - A pipe to delay line-based input by a given time
@@ -218,7 +221,7 @@ Reload the F<newsfeeds> configuration file:
 
 By default, output is buffered.  This increases the time until an article is
 actually sent if the number of articles is small.  Disable buffering to have
-a more accurate delay, at a price of a (possibly neglectable) performance
+a more accurate delay, at the cost of a (possibly negligible) performance
 overhead.
 
 =item B<--delay> I<seconds>

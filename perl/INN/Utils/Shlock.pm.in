@@ -86,6 +86,8 @@ __END__
 
 =encoding utf-8
 
+=for stopwords InterNetNews Julien lockfile shlock Élie
+
 =head1 NAME
 
 INN::Utils::Shlock - Wrapper around the shlock program
@@ -115,7 +117,7 @@ Using INN::Utils::Shlock is straight-forward:
     INN::Utils::Shlock::unlock($lockfile);
 
 These two functions return C<1> on success, C<0> on failure.  For example,
-the success of (un)locking can be checked as:
+the return value of each operation can be checked as:
 
     INN::Utils::Shlock::lock($lockfile)
         or die "cannot create lock file";
