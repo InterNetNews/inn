@@ -62,6 +62,7 @@ ci/README.md                          Documentation for the ci directory
 ci/apt-packages                       Debian packages to install for tests
 ci/coverage                           Run tests and generate GCC coverage reports
 ci/install                            Script to set up the test environment
+ci/install-lint                       Install the tools needed for PR lint checks
 ci/portable                           Set up and run the platform-specific CI builds
 ci/reformat.py                        Reformat source files changed since a commit
 ci/test                               Script to run tests
