@@ -578,8 +578,8 @@ enable_wal(void)
     bool have_mode = false;
     int status;
 
-    status = sqlite3_prepare_v2(connection, "pragma journal_mode = 'WAL';",
-                                -1, &stmt, NULL);
+    status = sqlite3_prepare_v2(connection, "pragma journal_mode = 'WAL';", -1,
+                                &stmt, NULL);
     if (status != SQLITE_OK) {
         warn("cannot enable WAL mode: %s", sqlite3_errmsg(connection));
         return false;
@@ -764,9 +764,8 @@ open_db(void)
         /* As before, leave the synchronous setting alone when the journal
            mode pragma itself failed. */
         if (enable_wal()) {
-            status = sqlite3_exec(connection,
-                                  "pragma synchronous = 'NORMAL';", 0, NULL,
-                                  &errmsg);
+            status = sqlite3_exec(connection, "pragma synchronous = 'NORMAL';",
+                                  0, NULL, &errmsg);
             if (status != SQLITE_OK) {
                 warn("cannot set synchronous mode: %s", errmsg);
                 sqlite3_free(errmsg);
