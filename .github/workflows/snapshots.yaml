@@ -57,9 +57,21 @@ jobs:
           set -euo pipefail
           head=$(git rev-parse HEAD)
           # The newest complete tarball and checksum pair of this branch.
-          names=$(gh release view nightly --json assets \
-              -q '.assets[] | select(.state == "uploaded" and .size > 0) | .name') \
-              || names=
+          release="$RUNNER_TEMP/nightly.json"
+          status=$(curl -sS -o "$release" -w '%{http_code}' \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              "$GITHUB_API_URL/repos/$GH_REPO/releases/tags/nightly")
+          case "$status" in
+          200)
+              names=$(jq -r '.assets[] | select(.state == "uploaded" and .size > 0) | .name' \
+                  "$release")
+              ;;
+          404) names= ;;
+          *)
+              echo "Cannot look up nightly release (HTTP $status)" >&2
+              exit 1
+              ;;
+          esac
           latest=
           for name in $(grep "^inn-$TREE-[0-9]\{8\}\.tar\.gz$" <<<"$names" \
               | sort -r); do
@@ -126,7 +138,6 @@ jobs:
 
     steps:
       - uses: actions/download-artifact@v7
-        continue-on-error: true
         with:
           pattern: snapshot-*
           path: dist
@@ -143,12 +154,20 @@ jobs:
               exit 0
           fi
           notes='Automatic snapshots of the main (CURRENT) and stable (STABLE) branches, built and tested by support/mksnapshot on the nights a branch has changed.  README.snapshot in each tarball names its commit; each tarball has a .sha256 checksum file.  The "Source code" archives below are not the snapshots.  Use snapshots with caution, as explained in the FAQ.'
-          if gh release view nightly >/dev/null 2>&1; then
-              gh release edit nightly --notes "$notes"
-          else
+          status=$(curl -sS -o /dev/null -w '%{http_code}' \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              "$GITHUB_API_URL/repos/$GH_REPO/releases/tags/nightly")
+          case "$status" in
+          200) gh release edit nightly --notes "$notes" ;;
+          404)
               gh release create nightly --prerelease --target main \
                   --title 'Nightly snapshots' --notes "$notes"
-          fi
+              ;;
+          *)
+              echo "Cannot look up nightly release (HTTP $status)" >&2
+              exit 1
+              ;;
+          esac
           # Assets whose upload completed; a failed upload can leave an
           # asset in another state or with a size of zero.
           assets() {
