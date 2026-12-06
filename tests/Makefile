@@ -324,6 +324,9 @@ nnrpd/auth-ext.t: nnrpd/auth-ext-t.o ../nnrpd/auth-ext.o tap/basic.o tap/message
 nnrpd/auth-test: nnrpd/auth-test.in $(FIXSCRIPT)
 	$(FIX) -i nnrpd/auth-test.in
 
+nnrpd/tlscompress-t.o: ../nnrpd/nnrpd.h ../nnrpd/tls.h ../include/config.h \
+	    ../include/portable/system.h tap/basic.h
+
 nnrpd/tlscompress.t: nnrpd/tlscompress-t.o ../nnrpd/line.o ../nnrpd/zlib.o \
 	    tap/basic.o $(LIBINN)
 	$(LINK) nnrpd/tlscompress-t.o ../nnrpd/line.o ../nnrpd/zlib.o \

@@ -14,6 +14,7 @@
 
 #include "portable/system.h"
 
+#include <signal.h>
 #include <sys/wait.h>
 
 #include "tap/basic.h"
@@ -128,6 +129,8 @@ read_command(char *buf, size_t size)
         READTYPE r;
 
         close(fds[0]);
+        /* Bound the whole child, including work outside the input wait. */
+        alarm(10);
         r = line_read(&NNTPline, 5, &p, &len, NULL);
         if (r == RTok && write(fds[1], p, len) != (ssize_t) len)
             _exit(2);
@@ -158,7 +161,9 @@ check_command(const char *what, const char *expected)
     int status;
 
     status = read_command(buf, sizeof(buf));
-    if (WIFSIGNALED(status))
+    if (WIFSIGNALED(status) && WTERMSIG(status) == SIGALRM)
+        diag("%s: reader timed out", what);
+    else if (WIFSIGNALED(status))
         diag("%s: reader killed by signal %d", what, WTERMSIG(status));
     ok(WIFEXITED(status) && WEXITSTATUS(status) == 0,
        "%s: command read without a crash", what);
