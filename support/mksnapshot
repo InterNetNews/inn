@@ -109,7 +109,7 @@ GIT_BRANCH=$(git rev-parse --abbrev-ref HEAD)
 GIT_HASH=$(git log -1 --pretty=%H)
 GIT_COMMIT_DATE=$(git log -1 --pretty=%cd --date=format:%Y-%m-%d)
 
-if [ "$tree" = "BETA" -o "$tree" = "RC" ]; then
+if [ "$tree" = "BETA" ] || [ "$tree" = "RC" ]; then
 
     cat >README.$extension <<EOF
 This is a $releasename based on the current development version
@@ -150,7 +150,7 @@ EOF
 
 fi
 
-if [ "$tree" = "BETA" -o "$tree" = "RC" ]; then
+if [ "$tree" = "BETA" ] || [ "$tree" = "RC" ]; then
     make release RELEASENUMBER="$number" RELEASEEXTENSION="$extension"
 elif [ "$tree" = "GIT" ]; then
     if [ "$GIT_BRANCH" = main ]; then
