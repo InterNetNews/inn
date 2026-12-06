@@ -17,7 +17,7 @@ LIBM_LDFLAGS    = '-lm'
 ##  added to EXTRA.
 
 TESTS	= authprogs/ident.t expire/tombstone.t expire/tombstone-hisexpire.t \
-	innd/artparse.t innd/chan.t lib/artnumber.t \
+	innd/artparse.t innd/chan.t innd/xref-realloc.t lib/artnumber.t \
 	lib/asprintf.t lib/bloom.t lib/bloom-hiswalk.t lib/buffer.t \
 	lib/canlock.t lib/concat.t lib/conffile.t \
 	lib/confparse.t lib/daemon.t lib/date.t \
@@ -134,6 +134,16 @@ innd/chan-test.o: ../innd/chan.c ../innd/chan.o
 
 innd/chan.t: innd/chan-t.o innd/fakeinnd.o tap/basic.o $(CHAN_TEST_OBJS)
 	$(LINK) innd/chan-t.o innd/fakeinnd.o tap/basic.o $(CHAN_TEST_OBJS) \
+	    $(INNDLIBS)
+
+XREF_TEST_OBJS = $(INNOBJS:../innd/art.o=innd/art-xref-test.o)
+
+innd/art-xref-test.o: ../innd/art.c ../innd/art.o
+	$(CC) $(GCFLAGS) $(SYSTEMD_CFLAGS) -Dx_realloc=xref_test_realloc \
+	    -c -o $@ ../innd/art.c
+
+innd/xref-realloc.t: innd/xref-realloc-t.o innd/fakeinnd.o tap/basic.o $(XREF_TEST_OBJS)
+	$(LINK) innd/xref-realloc-t.o innd/fakeinnd.o tap/basic.o $(XREF_TEST_OBJS) \
 	    $(INNDLIBS)
 
 lib/artnumber.t: lib/artnumber-t.o tap/basic.o $(LIBINN)
