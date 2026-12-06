@@ -64,7 +64,7 @@ maintclean: distclean
 # Ensure the header exists before compiling any objects.
 $(OBJECTS) $(LOBJECTS): ovsqlite/sql-read.h
 
-libinnstorage.la: $(OBJECTS) $(LOBJECTS) $(LIBINN)
+libinnstorage.la: $(LOBJECTS) $(LIBINN)
 	$(LIBLD) $(LDFLAGS) -o $@ $(LOBJECTS) \
 	    $(LIBINN) $(STORAGE_LIBS) $(LIBS) \
 	    -rpath $(PATHLIB) -version-info $(LTVERSION)
@@ -101,11 +101,11 @@ $(LIBHIST):	; (cd ../history ; $(MAKE))
 profiled: libinnstorage$(PROFSUFFIX).a
 
 libinnstorage$(PROFSUFFIX).a: $(SOURCES)
-	rm -f $(OBJECTS)
+	rm -f $(OBJECTS) $(LOBJECTS)
 	$(MAKEPROFILING) libinnstorage.a
 	mv libinnstorage.a libinnstorage$(PROFSUFFIX).a
 	$(RANLIB) libinnstorage$(PROFSUFFIX).a
-	rm -f $(OBJECTS)
+	rm -f $(OBJECTS) $(LOBJECTS)
 
 
 # TODO bodge in missing dependency.  This isn't a full solution
@@ -117,10 +117,10 @@ ovsqlite/ovsqlite-server.lo: ovsqlite/sql-init.h
 ##  Dependencies.  Default list, below, is probably good enough.
 
 depend:	Makefile $(SOURCES) $(EXTRA_SOURCES)
-	$(MAKEDEPEND) '$(CFLAGS)' $(SOURCES) $(EXTRA_SOURCES)
+	$(MAKEDEPEND) --libtool '$(CFLAGS)' $(SOURCES) $(EXTRA_SOURCES)
 
 # DO NOT DELETE THIS LINE -- make depend depends on it.
-expire.o: expire.c ../include/portable/system.h ../include/config.h \
+expire.o expire.lo: expire.c ../include/portable/system.h ../include/config.h \
   ../include/inn/macros.h ../include/inn/portable-macros.h \
   ../include/inn/options.h ../include/inn/system.h \
   ../include/portable/stdbool.h ../include/portable/macros.h \
@@ -132,7 +132,7 @@ expire.o: expire.c ../include/portable/system.h ../include/config.h \
   ../include/inn/storage.h ../include/inn/options.h \
   ../include/inn/overview.h ../include/inn/paths.h ../include/inn/vector.h \
   ovinterface.h
-interface.o: interface.c ../include/portable/system.h ../include/config.h \
+interface.o interface.lo: interface.c ../include/portable/system.h ../include/config.h \
   ../include/inn/macros.h ../include/inn/portable-macros.h \
   ../include/inn/options.h ../include/inn/system.h \
   ../include/portable/stdbool.h ../include/portable/macros.h \
@@ -143,7 +143,7 @@ interface.o: interface.c ../include/portable/system.h ../include/config.h \
   ../include/inn/system.h ../include/inn/xwrite.h \
   ../include/inn/messages.h ../include/inn/paths.h ../include/inn/wire.h \
   interface.h ../include/inn/storage.h ../include/inn/options.h methods.h
-methods.o: methods.c interface.h ../include/config.h \
+methods.o methods.lo: methods.c interface.h ../include/config.h \
   ../include/inn/macros.h ../include/inn/portable-macros.h \
   ../include/inn/options.h ../include/inn/system.h \
   ../include/portable/stdbool.h ../include/inn/storage.h \
@@ -151,7 +151,7 @@ methods.o: methods.c interface.h ../include/config.h \
   ../include/inn/portable-stdbool.h methods.h cnfs/cnfs.h \
   timecaf/timecaf.h interface.h timehash/timehash.h tradspool/tradspool.h \
   trash/trash.h
-ov.o: ov.c ../include/portable/system.h ../include/config.h \
+ov.o ov.lo: ov.c ../include/portable/system.h ../include/config.h \
   ../include/inn/macros.h ../include/inn/portable-macros.h \
   ../include/inn/options.h ../include/inn/system.h \
   ../include/portable/stdbool.h ../include/portable/macros.h \
@@ -162,7 +162,7 @@ ov.o: ov.c ../include/portable/system.h ../include/config.h \
   ../include/inn/messages.h ../include/inn/ov.h ../include/inn/history.h \
   ../include/inn/storage.h ../include/inn/options.h \
   ../include/inn/vector.h ../include/inn/wire.h ovinterface.h ovmethods.h
-overdata.o: overdata.c ../include/portable/system.h ../include/config.h \
+overdata.o overdata.lo: overdata.c ../include/portable/system.h ../include/config.h \
   ../include/inn/macros.h ../include/inn/portable-macros.h \
   ../include/inn/options.h ../include/inn/system.h \
   ../include/portable/stdbool.h ../include/portable/macros.h \
@@ -174,7 +174,7 @@ overdata.o: overdata.c ../include/portable/system.h ../include/config.h \
   ../include/inn/storage.h ../include/inn/options.h \
   ../include/inn/vector.h ../include/inn/wire.h ovinterface.h \
   ../include/inn/history.h ../include/inn/ov.h
-overview.o: overview.c ../include/portable/system.h ../include/config.h \
+overview.o overview.lo: overview.c ../include/portable/system.h ../include/config.h \
   ../include/inn/macros.h ../include/inn/portable-macros.h \
   ../include/inn/options.h ../include/inn/system.h \
   ../include/portable/stdbool.h ../include/portable/macros.h \
@@ -186,7 +186,7 @@ overview.o: overview.c ../include/portable/system.h ../include/config.h \
   ../include/inn/storage.h ../include/inn/options.h \
   ../include/inn/overview.h ../include/inn/vector.h ../include/inn/wire.h \
   ovinterface.h ovmethods.h
-ovmethods.o: ovmethods.c ovinterface.h ../include/config.h \
+ovmethods.o ovmethods.lo: ovmethods.c ovinterface.h ../include/config.h \
   ../include/inn/macros.h ../include/inn/portable-macros.h \
   ../include/inn/options.h ../include/inn/system.h \
   ../include/portable/stdbool.h ../include/inn/history.h \
@@ -196,7 +196,7 @@ ovmethods.o: ovmethods.c ovinterface.h ../include/config.h \
   ../include/inn/storage.h ../include/inn/options.h ovmethods.h \
   buffindexed/buffindexed.h ovdb/ovdb.h ovsqlite/ovsqlite.h \
   tradindexed/tradindexed.h
-tombstone.o: tombstone.c ../include/portable/system.h ../include/config.h \
+tombstone.o tombstone.lo: tombstone.c ../include/portable/system.h ../include/config.h \
   ../include/inn/macros.h ../include/inn/portable-macros.h \
   ../include/inn/options.h ../include/inn/system.h \
   ../include/portable/stdbool.h ../include/portable/macros.h \
@@ -206,7 +206,7 @@ tombstone.o: tombstone.c ../include/portable/system.h ../include/config.h \
   ../include/inn/system.h ../include/inn/xwrite.h \
   ../include/inn/messages.h ../include/inn/storage.h \
   ../include/inn/options.h ../include/inn/tombstone.h
-buffindexed/buffindexed.o: buffindexed/buffindexed.c ../include/portable/system.h \
+buffindexed/buffindexed.o buffindexed/buffindexed.lo: buffindexed/buffindexed.c ../include/portable/system.h \
   ../include/config.h ../include/inn/macros.h \
   ../include/inn/portable-macros.h ../include/inn/options.h \
   ../include/inn/system.h ../include/portable/stdbool.h \
@@ -221,7 +221,7 @@ buffindexed/buffindexed.o: buffindexed/buffindexed.c ../include/portable/system.
   ../include/inn/messages.h ../include/inn/ov.h ../include/inn/history.h \
   ../include/inn/storage.h ../include/inn/options.h ../include/inn/paths.h \
   ovinterface.h buffindexed/shmem.h buffindexed/buffindexed.h
-buffindexed/shmem.o: buffindexed/shmem.c ../include/portable/system.h \
+buffindexed/shmem.o buffindexed/shmem.lo: buffindexed/shmem.c ../include/portable/system.h \
   ../include/config.h ../include/inn/macros.h \
   ../include/inn/portable-macros.h ../include/inn/options.h \
   ../include/inn/system.h ../include/portable/stdbool.h \
@@ -230,7 +230,7 @@ buffindexed/shmem.o: buffindexed/shmem.c ../include/portable/system.h \
   ../include/inn/portable-stdbool.h ../include/inn/xmalloc.h \
   ../include/inn/system.h ../include/inn/xwrite.h \
   ../include/inn/messages.h buffindexed/shmem.h
-cnfs/cnfs.o: cnfs/cnfs.c ../include/portable/system.h ../include/config.h \
+cnfs/cnfs.o cnfs/cnfs.lo: cnfs/cnfs.c ../include/portable/system.h ../include/config.h \
   ../include/inn/macros.h ../include/inn/portable-macros.h \
   ../include/inn/options.h ../include/inn/system.h \
   ../include/portable/stdbool.h ../include/portable/macros.h \
@@ -244,7 +244,7 @@ cnfs/cnfs.o: cnfs/cnfs.c ../include/portable/system.h ../include/config.h \
   ../include/inn/wire.h interface.h ../include/inn/storage.h \
   ../include/inn/options.h methods.h interface.h cnfs/cnfs-private.h \
   cnfs/cnfs.h
-ovdb/ovdb.o: ovdb/ovdb.c ../include/portable/system.h ../include/config.h \
+ovdb/ovdb.o ovdb/ovdb.lo: ovdb/ovdb.c ../include/portable/system.h ../include/config.h \
   ../include/inn/macros.h ../include/inn/portable-macros.h \
   ../include/inn/options.h ../include/inn/system.h \
   ../include/portable/stdbool.h ../include/portable/macros.h \
@@ -259,7 +259,7 @@ ovdb/ovdb.o: ovdb/ovdb.c ../include/portable/system.h ../include/config.h \
   ../include/inn/paths.h ../include/inn/storage.h ../include/inn/options.h \
   ../include/portable/socket-unix.h ../include/inn/ov.h \
   ../include/inn/history.h ovdb/ovdb-private.h ovdb/ovdb.h ovinterface.h
-ovsqlite/ovsqlite-private.o: ovsqlite/ovsqlite-private.c \
+ovsqlite/ovsqlite-private.o ovsqlite/ovsqlite-private.lo: ovsqlite/ovsqlite-private.c \
   ovsqlite/ovsqlite-private.h ../include/portable/system.h \
   ../include/config.h ../include/inn/macros.h \
   ../include/inn/portable-macros.h ../include/inn/options.h \
@@ -267,7 +267,7 @@ ovsqlite/ovsqlite-private.o: ovsqlite/ovsqlite-private.c \
   ../include/portable/macros.h ../include/portable/stdbool.h \
   ../include/inn/buffer.h ../include/inn/portable-stdbool.h \
   ../include/inn/xmalloc.h ../include/inn/system.h
-ovsqlite/ovsqlite.o: ovsqlite/ovsqlite.c ovsqlite/ovsqlite.h ../include/config.h \
+ovsqlite/ovsqlite.o ovsqlite/ovsqlite.lo: ovsqlite/ovsqlite.c ovsqlite/ovsqlite.h ../include/config.h \
   ../include/inn/macros.h ../include/inn/portable-macros.h \
   ../include/inn/options.h ../include/inn/system.h \
   ../include/portable/stdbool.h ../include/inn/ov.h \
@@ -285,15 +285,15 @@ ovsqlite/ovsqlite.o: ovsqlite/ovsqlite.c ovsqlite/ovsqlite.h ../include/config.h
   ../include/inn/portable-socket.h ../include/inn/innconf.h \
   ../include/inn/newsuser.h ../include/inn/paths.h \
   ovsqlite/../ovinterface.h ovsqlite/sql-read.h ovsqlite/sqlite-helper.h
-ovsqlite/sql-read.o: ovsqlite/sql-read.c ovsqlite/sql-read.h \
+ovsqlite/sql-read.o ovsqlite/sql-read.lo: ovsqlite/sql-read.c ovsqlite/sql-read.h \
   ovsqlite/sqlite-helper.h ../include/config.h ../include/inn/macros.h \
   ../include/inn/portable-macros.h ../include/inn/options.h \
   ../include/inn/system.h ../include/portable/stdbool.h
-ovsqlite/sqlite-helper.o: ovsqlite/sqlite-helper.c ovsqlite/sqlite-helper.h \
+ovsqlite/sqlite-helper.o ovsqlite/sqlite-helper.lo: ovsqlite/sqlite-helper.c ovsqlite/sqlite-helper.h \
   ../include/config.h ../include/inn/macros.h \
   ../include/inn/portable-macros.h ../include/inn/options.h \
   ../include/inn/system.h ../include/portable/stdbool.h
-timecaf/caf.o: timecaf/caf.c ../include/portable/system.h ../include/config.h \
+timecaf/caf.o timecaf/caf.lo: timecaf/caf.c ../include/portable/system.h ../include/config.h \
   ../include/inn/macros.h ../include/inn/portable-macros.h \
   ../include/inn/options.h ../include/inn/system.h \
   ../include/portable/stdbool.h ../include/portable/macros.h \
@@ -302,7 +302,7 @@ timecaf/caf.o: timecaf/caf.c ../include/portable/system.h ../include/config.h \
   ../include/inn/portable-stdbool.h ../include/inn/xmalloc.h \
   ../include/inn/system.h ../include/inn/xwrite.h \
   ../include/inn/messages.h timecaf/caf.h
-timecaf/timecaf.o: timecaf/timecaf.c ../include/portable/system.h \
+timecaf/timecaf.o timecaf/timecaf.lo: timecaf/timecaf.c ../include/portable/system.h \
   ../include/config.h ../include/inn/macros.h \
   ../include/inn/portable-macros.h ../include/inn/options.h \
   ../include/inn/system.h ../include/portable/stdbool.h \
@@ -316,7 +316,7 @@ timecaf/timecaf.o: timecaf/timecaf.c ../include/portable/system.h \
   ../include/inn/messages.h ../include/inn/paths.h ../include/inn/wire.h \
   methods.h interface.h ../include/inn/storage.h ../include/inn/options.h \
   timecaf/timecaf.h interface.h
-timehash/timehash.o: timehash/timehash.c ../include/portable/system.h \
+timehash/timehash.o timehash/timehash.lo: timehash/timehash.c ../include/portable/system.h \
   ../include/config.h ../include/inn/macros.h \
   ../include/inn/portable-macros.h ../include/inn/options.h \
   ../include/inn/system.h ../include/portable/stdbool.h \
@@ -328,7 +328,7 @@ timehash/timehash.o: timehash/timehash.c ../include/portable/system.h \
   ../include/inn/messages.h ../include/inn/paths.h ../include/inn/wire.h \
   methods.h interface.h ../include/inn/storage.h ../include/inn/options.h \
   timehash/timehash.h interface.h
-tradindexed/tdx-cache.o: tradindexed/tdx-cache.c ../include/portable/system.h \
+tradindexed/tdx-cache.o tradindexed/tdx-cache.lo: tradindexed/tdx-cache.c ../include/portable/system.h \
   ../include/config.h ../include/inn/macros.h \
   ../include/inn/portable-macros.h ../include/inn/options.h \
   ../include/inn/system.h ../include/portable/stdbool.h \
@@ -339,7 +339,7 @@ tradindexed/tdx-cache.o: tradindexed/tdx-cache.c ../include/portable/system.h \
   ../include/inn/xwrite.h ../include/inn/messages.h \
   ../include/inn/storage.h ../include/inn/options.h \
   tradindexed/tdx-private.h
-tradindexed/tdx-data.o: tradindexed/tdx-data.c ../include/portable/system.h \
+tradindexed/tdx-data.o tradindexed/tdx-data.lo: tradindexed/tdx-data.c ../include/portable/system.h \
   ../include/config.h ../include/inn/macros.h \
   ../include/inn/portable-macros.h ../include/inn/options.h \
   ../include/inn/system.h ../include/portable/stdbool.h \
@@ -354,7 +354,7 @@ tradindexed/tdx-data.o: tradindexed/tdx-data.c ../include/portable/system.h \
   ../include/inn/ov.h ../include/inn/storage.h ../include/inn/options.h \
   ../include/inn/overview.h ovinterface.h tradindexed/tdx-private.h \
   tradindexed/tdx-structure.h
-tradindexed/tdx-group.o: tradindexed/tdx-group.c ../include/portable/system.h \
+tradindexed/tdx-group.o tradindexed/tdx-group.lo: tradindexed/tdx-group.c ../include/portable/system.h \
   ../include/config.h ../include/inn/macros.h \
   ../include/inn/portable-macros.h ../include/inn/options.h \
   ../include/inn/system.h ../include/portable/stdbool.h \
@@ -370,7 +370,7 @@ tradindexed/tdx-group.o: tradindexed/tdx-group.c ../include/portable/system.h \
   ../include/inn/qio.h ../include/inn/vector.h tradindexed/tdx-private.h \
   ../include/inn/storage.h ../include/inn/options.h \
   tradindexed/tdx-structure.h
-tradindexed/tradindexed.o: tradindexed/tradindexed.c ../include/portable/system.h \
+tradindexed/tradindexed.o tradindexed/tradindexed.lo: tradindexed/tradindexed.c ../include/portable/system.h \
   ../include/config.h ../include/inn/macros.h \
   ../include/inn/portable-macros.h ../include/inn/options.h \
   ../include/inn/system.h ../include/portable/stdbool.h \
@@ -382,7 +382,7 @@ tradindexed/tradindexed.o: tradindexed/tradindexed.c ../include/portable/system.
   ../include/inn/history.h ../include/inn/storage.h \
   ../include/inn/options.h tradindexed/tdx-private.h \
   tradindexed/tdx-structure.h tradindexed/tradindexed.h
-tradspool/tradspool.o: tradspool/tradspool.c ../include/portable/system.h \
+tradspool/tradspool.o tradspool/tradspool.lo: tradspool/tradspool.c ../include/portable/system.h \
   ../include/config.h ../include/inn/macros.h \
   ../include/inn/portable-macros.h ../include/inn/options.h \
   ../include/inn/system.h ../include/portable/stdbool.h \
@@ -394,7 +394,7 @@ tradspool/tradspool.o: tradspool/tradspool.c ../include/portable/system.h \
   ../include/inn/messages.h ../include/inn/paths.h ../include/inn/qio.h \
   ../include/inn/wire.h methods.h interface.h ../include/inn/storage.h \
   ../include/inn/options.h tradspool/tradspool.h interface.h
-trash/trash.o: trash/trash.c ../include/portable/system.h ../include/config.h \
+trash/trash.o trash/trash.lo: trash/trash.c ../include/portable/system.h ../include/config.h \
   ../include/inn/macros.h ../include/inn/portable-macros.h \
   ../include/inn/options.h ../include/inn/system.h \
   ../include/portable/stdbool.h ../include/portable/macros.h \
@@ -404,7 +404,7 @@ trash/trash.o: trash/trash.c ../include/portable/system.h ../include/config.h \
   ../include/inn/system.h ../include/inn/xwrite.h methods.h interface.h \
   ../include/inn/storage.h ../include/inn/options.h trash/trash.h \
   interface.h
-ovsqlite/ovsqlite-server.o: ovsqlite/ovsqlite-server.c ../include/config.h \
+ovsqlite/ovsqlite-server.o ovsqlite/ovsqlite-server.lo: ovsqlite/ovsqlite-server.c ../include/config.h \
   ../include/inn/macros.h ../include/inn/portable-macros.h \
   ../include/inn/options.h ../include/inn/system.h \
   ../include/portable/stdbool.h ../include/inn/messages.h \
@@ -420,15 +420,15 @@ ovsqlite/ovsqlite-server.o: ovsqlite/ovsqlite-server.c ../include/config.h \
   ../include/inn/xmalloc.h ../include/inn/system.h ../include/inn/xwrite.h \
   ../include/inn/storage.h ../include/inn/options.h ovsqlite/sql-init.h \
   ovsqlite/sqlite-helper.h ovsqlite/sql-main.h
-ovsqlite/sql-init.o: ovsqlite/sql-init.c ovsqlite/sql-init.h \
+ovsqlite/sql-init.o ovsqlite/sql-init.lo: ovsqlite/sql-init.c ovsqlite/sql-init.h \
   ovsqlite/sqlite-helper.h ../include/config.h ../include/inn/macros.h \
   ../include/inn/portable-macros.h ../include/inn/options.h \
   ../include/inn/system.h ../include/portable/stdbool.h
-ovsqlite/sql-main.o: ovsqlite/sql-main.c ovsqlite/sql-main.h \
+ovsqlite/sql-main.o ovsqlite/sql-main.lo: ovsqlite/sql-main.c ovsqlite/sql-main.h \
   ovsqlite/sqlite-helper.h ../include/config.h ../include/inn/macros.h \
   ../include/inn/portable-macros.h ../include/inn/options.h \
   ../include/inn/system.h ../include/portable/stdbool.h
-tradindexed/tdx-util.o: tradindexed/tdx-util.c ../include/portable/system.h \
+tradindexed/tdx-util.o tradindexed/tdx-util.lo: tradindexed/tdx-util.c ../include/portable/system.h \
   ../include/config.h ../include/inn/macros.h \
   ../include/inn/portable-macros.h ../include/inn/options.h \
   ../include/inn/system.h ../include/portable/stdbool.h \

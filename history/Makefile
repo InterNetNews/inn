@@ -50,7 +50,7 @@ $(FIXSCRIPT):
 
 FIX	= $(SHELL) $(FIXSCRIPT)
 
-libinnhist.la: $(OBJECTS) $(LOBJECTS) $(LIBSTORAGE) $(LIBINN)
+libinnhist.la: $(LOBJECTS) $(LIBSTORAGE) $(LIBINN)
 	$(LIBLD) $(LDFLAGS) -o $@ $(LOBJECTS) \
 	    $(LIBSTORAGE) $(LIBINN) $(STORAGE_LIBS) $(LIBS) \
 	    -rpath $(PATHLIB) -version-info $(LTVERSION)
@@ -85,20 +85,20 @@ profiled: libinnhist$(PROFSUFFIX).a
 	date >$@
 
 libinnhist$(PROFSUFFIX).a: $(SOURCES)
-	rm -f $(OBJECTS)
+	rm -f $(OBJECTS) $(LOBJECTS)
 	$(MAKEPROFILING) libinnhist.a
 	mv libinnhist.a libinnhist$(PROFSUFFIX).a
 	$(RANLIB) libinnhist$(PROFSUFFIX).a
-	rm -f $(OBJECTS)
+	rm -f $(OBJECTS) $(LOBJECTS)
 
 
 ##  Dependencies.  Default list, below, is probably good enough.
 
 depend:	$(SOURCES) $(EXTRA_SOURCES)
-	$(MAKEDEPEND) '$(CFLAGS)' $(SOURCES) $(EXTRA_SOURCES)
+	$(MAKEDEPEND) --libtool '$(CFLAGS)' $(SOURCES) $(EXTRA_SOURCES)
 
 # DO NOT DELETE THIS LINE -- make depend depends on it.
-his.o: his.c ../include/portable/system.h ../include/config.h \
+his.o his.lo: his.c ../include/portable/system.h ../include/config.h \
   ../include/inn/macros.h ../include/inn/portable-macros.h \
   ../include/inn/options.h ../include/inn/system.h \
   ../include/portable/stdbool.h ../include/portable/macros.h \
@@ -109,7 +109,7 @@ his.o: his.c ../include/portable/system.h ../include/config.h \
   ../include/inn/messages.h ../include/inn/storage.h \
   ../include/inn/options.h ../include/inn/timer.h hisinterface.h \
   hismethods.h
-hismethods.o: hismethods.c hisinterface.h ../include/config.h \
+hismethods.o hismethods.lo: hismethods.c hisinterface.h ../include/config.h \
   ../include/inn/macros.h ../include/inn/portable-macros.h \
   ../include/inn/options.h ../include/inn/system.h \
   ../include/portable/stdbool.h ../include/inn/libinn.h \
@@ -117,7 +117,7 @@ hismethods.o: hismethods.c hisinterface.h ../include/config.h \
   ../include/inn/portable-stdbool.h ../include/inn/xmalloc.h \
   ../include/inn/system.h ../include/inn/xwrite.h hismethods.h \
   hisv6/hisv6.h
-hisv6/hisv6.o: hisv6/hisv6.c ../include/portable/system.h ../include/config.h \
+hisv6/hisv6.o hisv6/hisv6.lo: hisv6/hisv6.c ../include/portable/system.h ../include/config.h \
   ../include/inn/macros.h ../include/inn/portable-macros.h \
   ../include/inn/options.h ../include/inn/system.h \
   ../include/portable/stdbool.h ../include/portable/macros.h \

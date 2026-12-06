@@ -162,10 +162,7 @@ sub write_makefile {
     print MAKE makefile_var('EXTRA_SOURCES', @$extra);
     print MAKE makefile_var('PROGRAMS', @$programs);
     for (@$makefiles) {
-        print MAKE "\n\n##  Included from $_\n\n";
-        open(FRAG, $_) or die "Can't open $_: $!\n";
-        print MAKE <FRAG>;
-        close FRAG;
+        print MAKE "include $_\n";
     }
     rename('Make.methods.new', 'Make.methods');
 }

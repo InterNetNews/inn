@@ -5,37 +5,33 @@
 ##  This shell script automates the process of updating the dependencies in
 ##  INN's Makefiles.  It uses gcc -MM to do this, since only the maintainers
 ##  should normally have to do this and using a compiler to parse include
-##  directives is more reliable than more ad hoc methods.  It takes compiler
-##  flags as its first argument and then a list of all source files to
-##  process.
+##  directives is more reliable than more ad hoc methods.  It takes an
+##  optional --libtool flag, followed by the compiler flags and a list of
+##  source files.  With --libtool, generate dependencies for both .o and .lo.
 ##
 ##  The Makefile is updated in place, and everything after "DO NOT DELETE
 ##  THIS LINE" is removed and replaced by the dependencies.
 
+libtool=false
+if [ "$1" = --libtool ]; then
+    libtool=true
+    shift
+fi
 flags="$1"
 shift
 sed '1,/DO NOT DELETE THIS LINE/!d' <Makefile >.makefile.tmp
 for source in "$@"; do
-    case $source in
-    */*)
-        base=$(echo "$source" | sed 's/\..*//')
-        gcc -MM $flags "$source" | sed "s%^[^.: ][^.: ]*%$base%" \
-            | sed -e 's%\(^\|  *\)/[^ ]* *%\1%g' -e '/^ *\\$/d' \
-                -e 's/  *\(  \| \\\)/\1/g' -e 's/^ \([^ ]\)/  \1/g' \
-            | sed -e '/ \\$/N; s/ \\\n *$//g; P; D' \
-                >>.makefile.tmp
-        ;;
-    *)
-        gcc -MM $flags "$source" \
-            | sed -e 's%\(^\|  *\)/[^ ]*%\1%g' -e '/^ *\\$/d' \
-                -e 's/  *\(  \| \\\)/\1/g' -e 's/^ \([^ ]\)/  \1/g' \
-            | sed -e '/ \\$/N; s/ \\\n *$//g; P; D' \
-                >>.makefile.tmp
-        ;;
-    esac
-    if [ $? != 0 ]; then
-        rm .makefile.tmp
-        exit
+    targets=${source%.c}.o
+    if [ "$libtool" = true ]; then
+        targets="$targets ${source%.c}.lo"
     fi
+    deps=$(gcc -MM $flags -MT "$targets" "$source") || {
+        rm -f .makefile.tmp
+        exit 1
+    }
+    printf '%s\n' "$deps" \
+        | sed -e 's%\(^\|  *\)/[^ ]*%\1%g' -e '/^ *\\$/d' \
+            -e 's/  *\(  \| \\\)/\1/g' -e 's/^ \([^ ]\)/  \1/g' \
+        | sed -e '/ \\$/N; s/ \\\n *$//g; P; D' >>.makefile.tmp || exit 1
 done
 mv -f .makefile.tmp Makefile
