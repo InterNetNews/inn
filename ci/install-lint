@@ -1,0 +1,55 @@
+#!/bin/sh
+
+##  Install only the tools needed for this pull request on the Ubuntu runner.
+
+set -eu
+tools=$(python3 ci/reformat.py --lint --list-tools "$1")
+set --
+for tool in $tools; do
+    case "$tool" in
+    actionlint)
+        version=1.7.12
+        archive=actionlint_${version}_linux_amd64.tar.gz
+        (
+            cd "$RUNNER_TEMP"
+            curl -fsSLO --retry 3 "https://github.com/rhysd/actionlint/releases/download/v$version/$archive"
+            echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $archive" | sha256sum -c -
+            mkdir -p lint-bin
+            tar -xzf "$archive" -C lint-bin actionlint
+            echo "$RUNNER_TEMP/lint-bin" >>"$GITHUB_PATH"
+        )
+        # actionlint uses ShellCheck for embedded workflow scripts.
+        if ! command -v shellcheck >/dev/null 2>&1; then
+            set -- "$@" shellcheck
+        fi
+        ;;
+    perlcritic)
+        set -- "$@" libperl-critic-perl libperl-critic-community-perl \
+            libperl-critic-pulp-perl libperl-critic-toomuchcode-perl aspell-en
+        ;;
+    perltidy)
+        # The packaged perltidy lacks the -wlt, -wnt and -wuk checks.
+        (
+            cd "$RUNNER_TEMP"
+            archive=Perl-Tidy-20260826.tar.gz
+            curl -fsSLO --retry 3 "https://cpan.metacpan.org/authors/id/S/SH/SHANCOCK/$archive"
+            echo "104e3e5ee5c84524d5e50324d664c7859b1ac422ab97a3e7a248985a4b4f7f64  $archive" | sha256sum -c -
+            tar -xzf "$archive"
+            cd Perl-Tidy-20260826
+            perl Makefile.PL INSTALL_BASE="$RUNNER_TEMP/perltidy"
+            make install
+            echo "$RUNNER_TEMP/perltidy/bin" >>"$GITHUB_PATH"
+            echo "PERL5LIB=$RUNNER_TEMP/perltidy/lib/perl5" >>"$GITHUB_ENV"
+        )
+        ;;
+    *)
+        if ! command -v "$tool" >/dev/null 2>&1; then
+            set -- "$@" "$tool"
+        fi
+        ;;
+    esac
+done
+if [ "$#" -gt 0 ]; then
+    sudo apt-get update -qq
+    sudo apt-get install -y --no-install-recommends "$@"
+fi

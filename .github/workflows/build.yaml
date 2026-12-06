@@ -6,7 +6,7 @@ name: build
 
 jobs:
   format:
-    name: Check formatting
+    name: Check formatting and lint
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     permissions:
@@ -16,18 +16,13 @@ jobs:
         with:
           # Compare the PR merge commit with its base-branch parent.
           fetch-depth: 2
-      - name: Install missing formatters for changed files
-        run: |
-          missing=$(python3 ci/reformat.py --missing-tools HEAD^1)
-          if [ -n "$missing" ]; then
-            read -ra packages <<< "$missing"
-            sudo apt-get update -qq
-            sudo apt-get install -y --no-install-recommends "${packages[@]}"
-          fi
+      - name: Install tools for changed files
+        run: ci/install-lint HEAD^1
       - name: Check changed files
-        run: |
-          python3 ci/reformat.py HEAD^1
-          git diff --exit-code
+        run: python3 ci/reformat.py --lint HEAD^1
+      - name: Show formatting changes
+        if: ${{ !cancelled() }}
+        run: git diff --exit-code
 
   fil-c:
     name: Fil-C

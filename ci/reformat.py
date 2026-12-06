@@ -43,8 +43,6 @@ EXCLUDED = (
 
 def formatter(name):
     path = Path(name)
-    if path.is_symlink() or not path.is_file():
-        return None
     if any(fnmatchcase(name, pattern) for pattern in EXCLUDED):
         return None
     if name.endswith((".c", ".h")):
@@ -84,13 +82,80 @@ def formatter(name):
     return None
 
 
+def shellcheck(name, tool):
+    if name in ("support/config.guess", "support/config.sub") or any(
+        fnmatchcase(name, pattern) for pattern in EXCLUDED
+    ):
+        return None
+    with open(name, "rb") as script:
+        first = script.readline(256)
+    command = ("shellcheck", "--severity=warning")
+    if re.match(
+        rb"^#!\s*/\S*/(?:env\s+)?(?:sh|bash|dash|ksh|mksh|bats)(?:\s|$)", first
+    ):
+        return command
+    if first.strip() == b"#! @SHELL@":
+        # configure supplies the absolute interpreter path.
+        return (*command, "--shell=sh", "--exclude=SC2239")
+    if not first.startswith(b"#!") and (
+        tool == "shfmt" or name.endswith(".sh")
+    ):
+        return (*command, "--shell=sh")
+    return None
+
+
+def checks(name, lint):
+    tool = formatter(name)
+    if tool:
+        options = OPTIONS[tool]
+        if lint and tool == "perltidy":
+            # The same warnings as make code-check, in the formatting pass.
+            options = options + [
+                "-se",
+                "-wlt=1",
+                "-wma",
+                "-wmauc=0",
+                "-wmr",
+                "-wnt",
+                "-wuk",
+                "-wvt=c p r u",
+                "-wvxl=*_unused",
+            ]
+        yield (tool, *options)
+
+    if not lint:
+        return
+    yield ("codespell", "--config=.codespellrc", "--")
+    if tool == "perltidy":
+        yield ("perlcritic", "--profile", ".perlcriticrc", "--quiet")
+    if tool in ("shfmt", None):
+        command = shellcheck(name, tool)
+        if command:
+            yield command
+    if name.startswith(".github/workflows/") and name.endswith(
+        (".yaml", ".yml")
+    ):
+        yield ("actionlint",)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("base", help="base commit to compare against HEAD")
-    parser.add_argument(
+    tools = parser.add_mutually_exclusive_group()
+    tools.add_argument(
         "--missing-tools",
         action="store_true",
-        help="list required formatters missing from PATH",
+        help="list required tools missing from PATH",
+    )
+    tools.add_argument(
+        "--list-tools",
+        action="store_true",
+        help="list the tools needed for the changed files",
+    )
+    parser.add_argument(
+        "--lint",
+        action="store_true",
+        help="also check spelling, Perl policies, shell scripts and workflows",
     )
     args = parser.parse_args()
 
@@ -109,16 +174,27 @@ def main():
     )
     files = defaultdict(list)
     for name in os.fsdecode(changed).split("\0"):
-        if name:
-            tool = formatter(name)
-            if tool:
-                files[tool].append("./" + name)
+        path = Path(name)
+        if not name or path.is_symlink() or not path.is_file():
+            continue
+        for cmd in checks(name, args.lint):
+            # codespell matches basename exclusions such as NEWS on bare
+            # top-level paths, and */doc/man/* on paths starting with ./.
+            if cmd[0] == "codespell" and "/" not in name:
+                files[cmd].append(name)
+            else:
+                files[cmd].append("./" + name)
 
-    if args.missing_tools:
-        print(" ".join(tool for tool in files if not shutil.which(tool)))
+    if args.list_tools or args.missing_tools:
+        required = sorted({cmd[0] for cmd in files})
+        if args.missing_tools:
+            required = [tool for tool in required if not shutil.which(tool)]
+        print(" ".join(required))
         return
-    for tool, paths in files.items():
-        subprocess.run([tool, *OPTIONS[tool], *paths], check=True)
+    # actionlint delegates embedded shell scripts to ShellCheck.
+    os.environ.setdefault("SHELLCHECK_OPTS", "--severity=warning")
+    for cmd, paths in files.items():
+        subprocess.run([*cmd, *paths], check=True)
 
 
 if __name__ == "__main__":
