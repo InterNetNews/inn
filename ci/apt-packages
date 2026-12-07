@@ -19,6 +19,7 @@ libssl-dev
 libsystemd-dev
 libtest-minimumversion-perl
 libtest-pod-perl
+openssl
 perl
 python3-dev
 sasl2-bin
