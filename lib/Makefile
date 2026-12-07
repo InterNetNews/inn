@@ -516,7 +516,9 @@ sequence.o sequence.lo: sequence.c ../include/portable/system.h ../include/confi
 sqlite-helper.o sqlite-helper.lo: sqlite-helper.c ../include/inn/sqlite-helper.h \
   ../include/config.h ../include/inn/macros.h \
   ../include/inn/portable-macros.h ../include/inn/options.h \
-  ../include/inn/system.h ../include/portable/stdbool.h
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/inn/portable-stdbool.h ../include/inn/concat.h \
+  ../include/inn/macros.h ../include/inn/xmalloc.h
 timer.o timer.lo: timer.c ../include/portable/system.h ../include/config.h \
   ../include/inn/macros.h ../include/inn/portable-macros.h \
   ../include/inn/options.h ../include/inn/system.h \

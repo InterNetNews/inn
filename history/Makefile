@@ -124,17 +124,17 @@ hissqlite/hissqlite-init.o hissqlite/hissqlite-init.lo: hissqlite/hissqlite-init
   ../include/inn/sqlite-helper.h ../include/config.h \
   ../include/inn/macros.h ../include/inn/portable-macros.h \
   ../include/inn/options.h ../include/inn/system.h \
-  ../include/portable/stdbool.h
+  ../include/portable/stdbool.h ../include/inn/portable-stdbool.h
 hissqlite/hissqlite-main.o hissqlite/hissqlite-main.lo: hissqlite/hissqlite-main.c hissqlite/hissqlite-main.h \
   ../include/inn/sqlite-helper.h ../include/config.h \
   ../include/inn/macros.h ../include/inn/portable-macros.h \
   ../include/inn/options.h ../include/inn/system.h \
-  ../include/portable/stdbool.h
+  ../include/portable/stdbool.h ../include/inn/portable-stdbool.h
 hissqlite/hissqlite-read.o hissqlite/hissqlite-read.lo: hissqlite/hissqlite-read.c hissqlite/hissqlite-read.h \
   ../include/inn/sqlite-helper.h ../include/config.h \
   ../include/inn/macros.h ../include/inn/portable-macros.h \
   ../include/inn/options.h ../include/inn/system.h \
-  ../include/portable/stdbool.h
+  ../include/portable/stdbool.h ../include/inn/portable-stdbool.h
 hissqlite/hissqlite.o hissqlite/hissqlite.lo: hissqlite/hissqlite.c ../include/portable/system.h \
   ../include/config.h ../include/inn/macros.h \
   ../include/inn/portable-macros.h ../include/inn/options.h \
