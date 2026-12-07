@@ -14,6 +14,13 @@ use warnings;
 
 use IO::Socket::INET ();
 
+# Supply the active filter test over a private pipe.
+if (@ARGV == 1 && $ARGV[0] eq '--active-sample') {
+    print "example.incomplete\t  10 1\r\n", "example.next 10 1 y\r\n",
+      ".\r\n";
+    exit;
+}
+
 # Process a list command.  Only a very minimal wildmat syntax is supported.
 sub list {
     my ($fh, $list, $wildmat) = @_;
