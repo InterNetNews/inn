@@ -64,7 +64,7 @@ runfailure() {
 # relies on crypt(3).
 crypt_supported() {
     hash=$(sed -n 's/^foo:\([^:]*\).*/\1/p' "$1")
-    perl -e 'exit(crypt($ARGV[0], $ARGV[1]) eq $ARGV[1] ? 0 : 1)' \
+    "${PERL:-perl}" -e 'exit(crypt($ARGV[0], $ARGV[1]) eq $ARGV[1] ? 0 : 1)' \
         foopass "$hash" >/dev/null 2>&1
 }
 
