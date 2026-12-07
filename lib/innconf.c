@@ -643,8 +643,10 @@ innconf_read(const char *path)
         return false;
 
     innconf = innconf_parse(group);
-    if (!innconf_validate(group))
+    if (!innconf_validate(group)) {
+        config_free(group);
         return false;
+    }
     config_free(group);
     innconf_set_defaults();
 
@@ -688,8 +690,10 @@ innconf_check(const char *path)
         return false;
 
     innconf = innconf_parse(group);
-    if (!innconf_validate(group))
+    if (!innconf_validate(group)) {
+        config_free(group);
         return false;
+    }
 
     /* Now, do the work that innconf_read doesn't do.  Get a list of
        parameters defined in innconf and then walk our list of valid
@@ -706,6 +710,7 @@ innconf_check(const char *path)
             okay = false;
         }
     }
+    vector_free(params);
 
     /* Check and warn about a few other parameters. */
     if (innconf->peertimeout < 3 * 60)
