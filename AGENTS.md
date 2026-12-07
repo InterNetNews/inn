@@ -61,9 +61,9 @@ On the BSDs, invoke it as `gmake`, including for bootstrap.
   `--line-length 79` for Python, and `shfmt -s -ln=posix -i 4 -bn` for
   POSIX shell. The top-level `make reformat` target runs across the tree.
   For a focused patch, apply its options only to the files you edit and
-  respect its exclusions for generated sources. Skip perltidy on
-  `control/pgpverify.in`. Use `make code-check` for the repository's linters.
-  Both targets skip missing tools, so check which ones actually ran.
+  respect its exclusions for generated sources. Use `make code-check` for
+  the repository's linters. Both targets skip missing tools, so check which
+  ones actually ran.
 - Use the existing portability wrappers in `include/portable` and
   configure checks for platform differences. Keep shared make rules and
   shell commands usable with BSD and GNU tools.

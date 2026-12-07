@@ -1,4 +1,4 @@
-#! /usr/bin/perl -w
+#! /usr/bin/perl
 # use lib '@LIBPERLDIR@'; use INN::Config;
 # If running inside INN, uncomment the above and point to INN::Config.
 #
@@ -154,6 +154,8 @@
 # -- Checks to ensure that the temporary file is really a file, and
 #    not a link or some other weirdness.
 
+use warnings;
+
 # Path to the GnuPG gpg binary, if you have GnuPG and don't want to use
 # gpgv.  This will be used in preference to gpgv and PGP.  If you have INN
 # and the script is able to successfully include your INN::Config module,
@@ -235,18 +237,20 @@ $syslog_level = 'err';
 #
 # $log_date = 0;  # Zero means don't do it.
 # $log_date = 1;  # Non-zero means do it.
-$log_date = -t STDOUT; # Do it if STDOUT is to a terminal.
+$log_date = -t STDOUT;    # Do it if STDOUT is to a terminal.
 
 # End of configuration section.
-
 
 require 5;
 
 use strict;
-use vars qw($gpg $gpg_has_allow_weak_digest_algos_flag $gpgv $pgp $keyring
-            $tmpdir $lockdir $syslog_method $syslog_facility $syslog_level
-            $log_date $findid $test $messageid);
+use vars qw(
+    $gpg $gpg_has_allow_weak_digest_algos_flag $gpgv $pgp $keyring
+    $tmpdir $lockdir $syslog_method $syslog_facility $syslog_level
+    $log_date $findid $test $messageid
+);
 
+use Errno qw(EEXIST ENOENT ESRCH);
 use Fcntl qw(O_WRONLY O_CREAT O_EXCL);
 use File::Temp qw(tempdir);
 use FileHandle;
@@ -259,13 +263,13 @@ use Getopt::Long;
 # certainly from someone running the script manually.
 Getopt::Long::Configure('bundling_override');
 GetOptions(
-  'test'      => sub { $test = 1 },
-  'findid=s'  => \$findid
+    'test'     => sub { $test = 1 },
+    'findid=s' => \$findid,
 ) or die "Usage: $0 [--findid='string'] [--test] < message\n";
 
 # Grab various defaults from INN::Config if running inside INN.
 $pgp = $INN::Config::pgp
-    if $INN::Config::pgp && $INN::Config::pgp ne "no-pgp-found-during-configure";
+  if $INN::Config::pgp && $INN::Config::pgp ne "no-pgp-found-during-configure";
 $gpgv = $INN::Config::gpgv if $INN::Config::gpgv;
 $gpg = $INN::Config::gpg if $INN::Config::gpg;
 $gpg_has_allow_weak_digest_algos_flag
@@ -273,9 +277,12 @@ $gpg_has_allow_weak_digest_algos_flag
   if $INN::Config::gpg_has_allow_weak_digest_algos_flag;
 $tmpdir = $INN::Config::pathtmp if $INN::Config::pathtmp;
 $lockdir = $INN::Config::locks if $INN::Config::locks;
-$syslog_facility = $INN::Config::syslog_facility if $INN::Config::syslog_facility;
-if (! $keyring && $INN::Config::newsetc) {
-  $keyring = $INN::Config::newsetc . '/pgp' if -d $INN::Config::newsetc . '/pgp';
+$syslog_facility = $INN::Config::syslog_facility
+  if $INN::Config::syslog_facility;
+
+if (!$keyring && $INN::Config::newsetc) {
+    $keyring = $INN::Config::newsetc . '/pgp'
+      if -d $INN::Config::newsetc . '/pgp';
 }
 
 # Trim /path/to/prog to prog for error messages.
@@ -283,50 +290,59 @@ $0 =~ s%^.*/%%;
 
 # Make sure that the signature verification program can be executed.
 if ($gpg) {
-  if (! -x $gpg) {
-    &fail("$0: $gpg: " . (-e _ ? "cannot execute" : "no such file") . "\n");
-  }
+    if (!-x $gpg) {
+        &fail("$0: $gpg: "
+            . (-e _ ? "cannot execute" : "no such file")
+            . "\n");
+    }
 } elsif ($gpgv) {
-  if (! -x $gpgv) {
-    &fail("$0: $gpgv: " . (-e _ ? "cannot execute" : "no such file") . "\n");
-  }
-} elsif (! -x $pgp) {
-  &fail("$0: $pgp: " . (-e _ ? "cannot execute" : "no such file") . "\n");
+    if (!-x $gpgv) {
+        &fail("$0: $gpgv: "
+            . (-e _ ? "cannot execute" : "no such file")
+            . "\n");
+    }
+} elsif (!-x $pgp) {
+    &fail("$0: $pgp: " . (-e _ ? "cannot execute" : "no such file") . "\n");
 }
 
-# Parse the article headers and generate the PGP message.
-my ($nntp_format, $header, $dup) = &parse_header();
-exit 1 unless $$header{'X-PGP-Sig'};
-my ($message, $signature, $version)
-    = &generate_message($nntp_format, $header, $dup);
-if ($test) {
-  print "-----MESSAGE-----\n$message\n-----END MESSAGE-----\n\n";
-  print "-----SIGNATURE-----\n$signature\n-----SIGNATURE-----\n\n";
-}
+exit main();
 
-# The call to pgp needs to be locked because it tries to both read and
-# write a file named randseed.bin but doesn't do its own locking as it
-# should, and the consequences of a multiprocess conflict is failure to
-# verify.
-my $lock;
-unless ($gpg or $gpgv) {
-  $lock = "$lockdir/LOCK.$0";
-  until (&shlock($lock) > 0) {
-    sleep(2);
-  }
-}
+sub main {
+    # Parse the article headers and generate the PGP message.
+    my ($nntp_format, $header, $dup) = &parse_header();
+    my $pgp_sig;
+    ($messageid, $pgp_sig) = @{$header}{ qw(Message-ID X-PGP-Sig) };
+    return 1 unless $pgp_sig;
+    my ($message, $signature, $version)
+      = &generate_message($nntp_format, $header, $dup, $pgp_sig);
+    if ($test) {
+        print "-----MESSAGE-----\n$message\n-----END MESSAGE-----\n\n";
+        print "-----SIGNATURE-----\n$signature\n-----SIGNATURE-----\n\n";
+    }
 
-# Verify the message.
-my ($ok, $signer) = pgp_verify($signature, $version, $message);
-unless ($gpg or $gpgv) {
-  unlink ($lock) or &errmsg("$0: unlink $lock: $!\n");
-}
-print "$signer\n" if $signer;
-unless ($ok == 0) {
-  &errmsg("$0: verification failed\n");
-}
-exit $ok;
+    # The call to pgp needs to be locked because it tries to both read and
+    # write a file named randseed.bin but doesn't do its own locking as it
+    # should, and the consequences of a multiprocess conflict is failure to
+    # verify.
+    my $lock;
+    unless ($gpg or $gpgv) {
+        $lock = "$lockdir/LOCK.$0";
+        while (shlock($lock) <= 0) {
+            sleep(2);
+        }
+    }
 
+    # Verify the message.
+    my ($ok, $signer) = pgp_verify($signature, $version, $message);
+    unless ($gpg or $gpgv) {
+        unlink($lock) or &errmsg("$0: unlink $lock: $!\n");
+    }
+    print "$signer\n" if $signer;
+    unless ($ok == 0) {
+        &errmsg("$0: verification failed\n");
+    }
+    return $ok;
+}
 
 # Parse the article headers and return a flag saying whether the message
 # is in NNTP format and then two references to hashes.  The first hash
@@ -335,89 +351,86 @@ exit $ok;
 # regards to the headers it checks.  It's also insistent about the
 # colon-space rule.
 sub parse_header {
-  my (%header, %dup, $label, $value, $nntp_format);
-  while (<>) {
-    # If the first header line ends with \r\n, this article is in the
-    # encoding it would be in during an NNTP session.  Some article
-    # storage managers keep them this way for efficiency.
-    $nntp_format = /\r\n$/ if $. == 1;
-    s/\r?\n$//;
+    my (%header, %dup, $label, $value, $nntp_format);
+    while (<>) {
+        # If the first header line ends with \r\n, this article is in the
+        # encoding it would be in during an NNTP session.  Some article
+        # storage managers keep them this way for efficiency.
+        $nntp_format = /\r\n$/ if $. == 1;
+        s/\r?\n$//;
 
-    last if /^$/;
-    if (/^(\S+):[ \t](.+)/) {
-      ($label, $value) = ($1, $2);
-      $dup{$label} = 1 if exists $header{$label};
-      $header{$label} = $value;
-    } elsif (/^\s/) {
-      &fail("$0: non-header at line $.: $_\n") unless $label;
-      $header{$label} .= "\n$_";
-    } else {
-      &fail("$0: non-header at line $.: $_\n");
+        last if /^$/;
+        if (/^(\S+):[ \t](.+)/) {
+            ($label, $value) = ($1, $2);
+            $dup{$label} = 1 if exists $header{$label};
+            $header{$label} = $value;
+        } elsif (/^\s/) {
+            &fail("$0: non-header at line $.: $_\n") unless $label;
+            $header{$label} .= "\n$_";
+        } else {
+            &fail("$0: non-header at line $.: $_\n");
+        }
     }
-  }
-  $messageid = $header{'Message-ID'};
-  return ($nntp_format, \%header, \%dup);
+    return ($nntp_format, \%header, \%dup);
 }
 
 # Generate the PGP message to verify.  Takes a flag indicating wire
-# format, the hash of headers and header duplicates returned by
-# parse_header and returns a list of three elements.  The first is the
-# message to verify, the second is the signature, and the third is the
-# version number.
+# format, the headers and duplicates returned by parse_header, and the
+# X-PGP-Sig header value.  Returns the message to verify, the signature,
+# and the version number.
 sub generate_message {
-  my ($nntp_format, $header, $dup) = @_;
+    my ($nntp_format, $header, $dup, $pgp_sig) = @_;
 
-  # The regexp below might be too strict about the structure of PGP
-  # signature lines.
+    # The regexp below might be too strict about the structure of PGP
+    # signature lines.
 
-  # The $sep value means the separator between the radix64 signature lines
-  # can have any amount of spaces or tabs, but must have at least one
-  # space or tab; if there is a newline then the space or tab has to
-  # follow the newline.  Any number of newlines can appear as long as each
-  # is followed by at least one space or tab.  *phew*
-  my $sep = "[ \t]*(\n?[ \t]+)+";
+    # The $sep value means the separator between the radix64 signature lines
+    # can have any amount of spaces or tabs, but must have at least one
+    # space or tab; if there is a newline then the space or tab has to
+    # follow the newline.  Any number of newlines can appear as long as each
+    # is followed by at least one space or tab.  *phew*
+    my $sep = "[ \t]*(\n?[ \t]+)+";
 
-  # Match all of the characters in a radix64 string.
-  my $r64 = '[a-zA-Z0-9+/]';
+    # Match all of the characters in a radix64 string.
+    my $r64 = '[a-zA-Z0-9+/]';
 
-  local $_ = $$header{'X-PGP-Sig'};
-  &fail("$0: X-PGP-Sig not in expected format\n")
-    unless /^(\S+)$sep(\S+)(($sep$r64{64})+$sep$r64+=?=?$sep=$r64{4})$/;
+    local $_ = $pgp_sig;
+    &fail("$0: X-PGP-Sig not in expected format\n")
+      unless /^(\S+)$sep(\S+)(($sep$r64{64})+$sep$r64+=?=?$sep=$r64{4})$/;
 
-  my ($version, $signed_headers, $signature) = ($1, $3, $4);
-  $signature =~ s/$sep/\n/g;
-  $signature =~ s/^\s+//;
+    my ($version, $signed_headers, $signature) = ($1, $3, $4);
+    $signature =~ s/$sep/\n/g;
+    $signature =~ s/^\s+//;
 
-  my $message = "X-Signed-Headers: $signed_headers\n";
-  my $label;
-  foreach $label (split(",", $signed_headers)) {
-    &fail("$0: duplicate signed $label header, can't verify\n")
-      if $$dup{$label};
-    $message .= "$label: ";
-    $message .= $$header{$label} if exists $$header{$label};
-    $message .= "\n";
-  }
-  $message .= "\n";             # end of headers
-
-  while (<>) {                  # read body lines
-    if ($nntp_format) {
-      # Check for end of article; some news servers (eg, Highwind's
-      # "Breeze") include the dot-CRLF of the NNTP protocol in the article
-      # data passed to this script.
-      last if $_ eq ".\r\n";
-
-      # Remove NNTP encoding.
-      s/^\.\./\./;
-      s/\r\n$/\n/;
+    my $message = "X-Signed-Headers: $signed_headers\n";
+    for my $label (split(/,/, $signed_headers)) {
+        &fail("$0: duplicate signed $label header, can't verify\n")
+          if $$dup{$label};
+        $message .= "$label: ";
+        $message .= $$header{$label} if exists $$header{$label};
+        $message .= "\n";
     }
-    $message .= $_;
-  }
+    $message .= "\n";    # end of headers
 
-  # Strip off all trailing whitespaces for compatibility with the way that
-  # pgpverify used to work, using attached signatures.
-  $message =~ s/[ \t]+\n/\n/g;
+    while (<>) {         # read body lines
+        if ($nntp_format) {
+           # Check for end of article; some news servers (eg, Highwind's
+           # "Breeze") include the dot-CRLF of the NNTP protocol in the article
+           # data passed to this script.
+            last if $_ eq ".\r\n";
 
-  return ($message, $signature, $version);
+            # Remove NNTP encoding.
+            s/^\.\./\./;
+            s/\r\n$/\n/;
+        }
+        $message .= $_;
+    }
+
+    # Strip off all trailing whitespaces for compatibility with the way that
+    # pgpverify used to work, using attached signatures.
+    $message =~ s/[ \t]+\n/\n/g;
+
+    return ($message, $signature, $version);
 }
 
 # Check a detached signature for given data.  Takes a signature block (in
@@ -432,344 +445,350 @@ sub generate_message {
 # This code is taken almost verbatim from PGP::Sign except for the code to
 # figure out the PGP style.
 sub pgp_verify {
-  my ($signature, $version, $message) = @_;
-  chomp $signature;
+    my ($signature, $version, $message) = @_;
+    chomp $signature;
 
-  # Ignore SIGPIPE, since we're going to be talking to PGP.
-  local $SIG{PIPE} = 'IGNORE';
+    # Ignore SIGPIPE, since we're going to be talking to PGP.
+    local $SIG{PIPE} = 'IGNORE';
 
-  # Set the PGP style based on whether $gpg or $gpgv is set.
-  my $pgpstyle = ($gpg || $gpgv ? 'GPG' : 'PGP2');
+    # Set the PGP style based on whether $gpg or $gpgv is set.
+    my $pgpstyle = ($gpg || $gpgv ? 'GPG' : 'PGP2');
 
-  # Because this is a detached signature, we actually need to save both
-  # the signature and the data to files and then run PGP on the signature
-  # file to make it verify the signature.  Because this is a detached
-  # signature, though, we don't have to do any data mangling, which makes
-  # our lives much easier.  It would be nice to do this without having to
-  # use temporary files, but I don't see any way to do so without running
-  # into mangling problems.
-  #
-  # PGP v5 *requires* there be some subheader or another.  *sigh*.  So we
-  # supply one if Version isn't given.  :)
-  my $umask = umask 077;
-  my $dir = eval {
-    tempdir ('pgpverify-XXXXXXXXXX', DIR => $tmpdir, CLEANUP => 1);
-  };
-  unless (defined $dir) {
-    &errmsg ("Unable to create temporary directory in $tmpdir: $@");
-    umask $umask;
-    return (255, undef);
-  }
-
-  # PGP 5 looks for the signed data by stripping .asc from the signature.
-  my $datafilename = "$dir/message";
-  my $sigfilename = "$datafilename.asc";
-  my $sigfile;
-  unless (sysopen ($sigfile, $sigfilename, O_WRONLY|O_CREAT|O_EXCL, 0600)) {
-    &errmsg ("Unable to create signature temp file $sigfilename: $!\n");
-    umask $umask;
-    return (255, undef);
-  }
-  if ($pgpstyle eq 'PGP2') {
-    print $sigfile "-----BEGIN PGP MESSAGE-----\n";
-  } else {
-    print $sigfile "-----BEGIN PGP SIGNATURE-----\n";
-  }
-  if (defined $version) {
-    print $sigfile "Version: $version\n";
-  } elsif ($pgpstyle ne 'GPG') {
-    print $sigfile "Comment: Use GnuPG; it's better :)\n";
-  }
-  print $sigfile "\n", $signature;
-  if ($pgpstyle eq 'PGP2') {
-    print $sigfile "\n-----END PGP MESSAGE-----\n";
-  } else {
-    print $sigfile "\n-----END PGP SIGNATURE-----\n";
-  }
-  close $sigfile;
-
-  my $datafile;
-  unless (sysopen ($datafile, $datafilename, O_WRONLY|O_CREAT|O_EXCL, 0600)) {
-    &errmsg ("Unable to create data temp file $datafilename: $!\n");
-    umask $umask;
-    return (255, undef);
-  }
-  print $datafile $message;
-  close $datafile;
-
-  # Figure out what command line we'll be using.
-  my @command;
-  if ($pgpstyle eq 'GPG') {
-    if ($gpg) {
-      @command = ($gpg, qw/--verify/);
-      if ($gpg_has_allow_weak_digest_algos_flag) {
-        push (@command, qw/--allow-weak-digest-algos/);
-      }
-      push (@command, qw/--quiet --status-fd=1 --logger-fd=1/);
-    } else {
-      @command = ($gpgv, qw/--quiet --status-fd=1 --logger-fd=1/);
+    # Because this is a detached signature, we actually need to save both
+    # the signature and the data to files and then run PGP on the signature
+    # file to make it verify the signature.  Because this is a detached
+    # signature, though, we don't have to do any data mangling, which makes
+    # our lives much easier.  It would be nice to do this without having to
+    # use temporary files, but I don't see any way to do so without running
+    # into mangling problems.
+    #
+    # PGP v5 *requires* there be some subheader or another.  *sigh*.  So we
+    # supply one if Version isn't given.  :)
+    my $umask = umask 077;
+    my $dir
+      = eval { tempdir('pgpverify-XXXXXXXXXX', DIR => $tmpdir, CLEANUP => 1); };
+    unless (defined $dir) {
+        &errmsg("Unable to create temporary directory in $tmpdir: $@");
+        umask $umask;
+        return (255, undef);
     }
-  } else {
-    @command = ($pgp, '+batchmode', '+language=en');
-  }
 
-  # Now, call PGP to check the signature.  Because we've written
-  # everything out to a file, this is actually fairly simple; all we need
-  # to do is grab stdout.  PGP prints its banner information to stderr, so
-  # just ignore stderr.  Set PGPPATH if desired.
-  #
-  # For GnuPG, use pubring.gpg if an explicit keyring was configured or
-  # found.  Otherwise, use trustedkeys.gpg in the default keyring location
-  # if found and non-zero, or fall back on pubring.gpg.  This is
-  # definitely not the logic that I would use if writing this from
-  # scratch, but it has the most backward compatibility.
-  local $ENV{PGPPATH} = $keyring if ($keyring && $pgpstyle ne 'GPG');
-  if ($pgpstyle eq 'GPG') {
-    if ($keyring) {
-      push (@command, "--keyring=$keyring/pubring.gpg");
-    } else {
-      my $home = $ENV{GNUPGHOME} || $ENV{HOME};
-      $home .= '/.gnupg' if $home;
-      if ($home && ! -s "$home/trustedkeys.gpg" && -f "$home/pubring.gpg") {
-        push (@command, "--keyring=pubring.gpg");
-      }
+    # PGP 5 looks for the signed data by stripping .asc from the signature.
+    my $datafilename = "$dir/message";
+    my $sigfilename = "$datafilename.asc";
+    my $sigfile;
+    unless (sysopen($sigfile, $sigfilename, O_WRONLY | O_CREAT | O_EXCL, 0600))
+    {
+        &errmsg("Unable to create signature temp file $sigfilename: $!\n");
+        umask $umask;
+        return (255, undef);
     }
-  }
-  push (@command, $sigfilename);
-  push (@command, $datafilename);
-  my $input = new FileHandle;
-  my $output = new FileHandle;
-  my $pid = eval { open3 ($input, $output, $output, @command) };
-  if ($@) {
-    &errmsg ($@);
-    &errmsg ("Execution of $command[0] failed.\n");
-    umask $umask;
-    return (255, undef);
-  }
-  close $input;
+    if ($pgpstyle eq 'PGP2') {
+        print $sigfile "-----BEGIN PGP MESSAGE-----\n";
+    } else {
+        print $sigfile "-----BEGIN PGP SIGNATURE-----\n";
+    }
+    if (defined $version) {
+        print $sigfile "Version: $version\n";
+    } elsif ($pgpstyle ne 'GPG') {
+        print $sigfile "Comment: Use GnuPG; it's better :)\n";
+    }
+    print $sigfile "\n", $signature;
+    if ($pgpstyle eq 'PGP2') {
+        print $sigfile "\n-----END PGP MESSAGE-----\n";
+    } else {
+        print $sigfile "\n-----END PGP SIGNATURE-----\n";
+    }
+    close $sigfile;
 
-  # Check for the message that gives us the key status and return the
-  # appropriate thing to our caller.  This part is a zoo due to all of the
-  # different formats used.  GPG has finally done the right thing and
-  # implemented a separate status stream with parseable data.
-  #
-  # MIT PGP 2.6.2 and PGP 6.5.2:
-  #   Good signature from user "Russ Allbery <rra@stanford.edu>".
-  # ViaCrypt PGP 4.0:
-  #   Good signature from user:  Russ Allbery <rra@stanford.edu>
-  # PGP 5.0:
-  #   Good signature made 1999-02-10 03:29 GMT by key:
-  #     1024 bits, Key ID 0AFC7476, Created 1999-02-10
-  #      "Russ Allbery <rra@stanford.edu>"
-  #
-  # Also, PGP v2 prints out "Bad signature" while PGP v5 uses "BAD
-  # signature", and PGP v6 reverts back to "Bad signature".
-  local $_;
-  local $/ = '';
-  my $signer;
-  my $ok = 255;
-  while (<$output>) {
-    print if $test;
+    my $datafile;
+    unless (
+        sysopen($datafile, $datafilename, O_WRONLY | O_CREAT | O_EXCL, 0600))
+    {
+        &errmsg("Unable to create data temp file $datafilename: $!\n");
+        umask $umask;
+        return (255, undef);
+    }
+    print $datafile $message;
+    close $datafile;
+
+    # Figure out what command line we'll be using.
+    my @command;
     if ($pgpstyle eq 'GPG') {
-      if (/\[GNUPG:\]\s+GOODSIG\s+\S+\s+(\S+)/) {
-        $ok = 0;
-        $signer = $1;
-      } elsif (/\[GNUPG:\]\s+NODATA/ || /\[GNUPG:\]\s+UNEXPECTED/) {
-        $ok = 1;
-        last;
-      } elsif (/\[GNUPG:\]\s+NO_PUBKEY/) {
-        $ok = 2;
-        last;
-      } elsif (/\[GNUPG:\]\s+BADSIG\s+/) {
-        $ok = 3;
-        last;
-      }
+        if ($gpg) {
+            @command = ($gpg, qw/--verify/);
+            if ($gpg_has_allow_weak_digest_algos_flag) {
+                push(@command, qw/--allow-weak-digest-algos/);
+            }
+            push(@command, qw/--quiet --status-fd=1 --logger-fd=1/);
+        } else {
+            @command = ($gpgv, qw/--quiet --status-fd=1 --logger-fd=1/);
+        }
     } else {
-      if (/^Good signature from user(?::\s+(.*)|\s+\"(.*)\"\.)$/m) {
-        $signer = $+;
-        $ok = 0;
-      } elsif (/^Good signature made .* by key:\n.+\n\s+\"(.*)\"/m) {
-        $signer = $1;
-        $ok = 0;
-      } elsif (/^\S+: Good signature from \"(.*)\"/m) {
-        $signer = $1;
-        $ok = 0;
-      } elsif (/^(?:\S+: )?Bad signature /im) {
-        $ok = 3;
-        last;
-      }
+        @command = ($pgp, '+batchmode', '+language=en');
     }
-    # If the --findid flag is used, and the signature is good,
-    # override the value of the signer with the string specified in
-    # the --findid flag.
-    if (defined ($findid) and $ok eq 0) {
-      $signer = $findid if (/$findid/);
+
+    # Now, call PGP to check the signature.  Because we've written
+    # everything out to a file, this is actually fairly simple; all we need
+    # to do is grab stdout.  PGP prints its banner information to stderr, so
+    # just ignore stderr.  Set PGPPATH if desired.
+    #
+    # For GnuPG, use pubring.gpg if an explicit keyring was configured or
+    # found.  Otherwise, use trustedkeys.gpg in the default keyring location
+    # if found and non-zero, or fall back on pubring.gpg.  This is
+    # definitely not the logic that I would use if writing this from
+    # scratch, but it has the most backward compatibility.
+    local $ENV{PGPPATH} = $keyring if ($keyring && $pgpstyle ne 'GPG');
+    if ($pgpstyle eq 'GPG') {
+        if ($keyring) {
+            push(@command, "--keyring=$keyring/pubring.gpg");
+        } else {
+            my $home = $ENV{GNUPGHOME} || $ENV{HOME};
+            $home .= '/.gnupg' if $home;
+            if ($home && !-s "$home/trustedkeys.gpg" && -f "$home/pubring.gpg")
+            {
+                push(@command, "--keyring=pubring.gpg");
+            }
+        }
     }
-  }
-  close $input;
-  waitpid ($pid, 0);
-  umask $umask;
+    push(@command, $sigfilename);
+    push(@command, $datafilename);
+    my $input = FileHandle->new();
+    my $output = FileHandle->new();
+    my $pid = eval { open3($input, $output, $output, @command) };
+    if ($@) {
+        &errmsg($@);
+        &errmsg("Execution of $command[0] failed.\n");
+        umask $umask;
+        return (255, undef);
+    }
+    close $input;
 
-  if (defined ($findid) and $ok eq 0 and $signer ne $findid) {
-    $ok = 4;
-  }
+    # Check for the message that gives us the key status and return the
+    # appropriate thing to our caller.  This part is a zoo due to all of the
+    # different formats used.  GPG has finally done the right thing and
+    # implemented a separate status stream with parseable data.
+    #
+    # MIT PGP 2.6.2 and PGP 6.5.2:
+    #   Good signature from user "Russ Allbery <rra@stanford.edu>".
+    # ViaCrypt PGP 4.0:
+    #   Good signature from user:  Russ Allbery <rra@stanford.edu>
+    # PGP 5.0:
+    #   Good signature made 1999-02-10 03:29 GMT by key:
+    #     1024 bits, Key ID 0AFC7476, Created 1999-02-10
+    #      "Russ Allbery <rra@stanford.edu>"
+    #
+    # Also, PGP v2 prints out "Bad signature" while PGP v5 uses "BAD
+    # signature", and PGP v6 reverts back to "Bad signature".
+    local $_;
+    local $/ = '';
+    my $signer;
+    my $ok = 255;
+    while (<$output>) {
+        print if $test;
+        if ($pgpstyle eq 'GPG') {
+            if (/\[GNUPG:\]\s+GOODSIG\s+\S+\s+(\S+)/) {
+                $ok = 0;
+                $signer = $1;
+            } elsif (/\[GNUPG:\]\s+NODATA/ || /\[GNUPG:\]\s+UNEXPECTED/) {
+                $ok = 1;
+                last;
+            } elsif (/\[GNUPG:\]\s+NO_PUBKEY/) {
+                $ok = 2;
+                last;
+            } elsif (/\[GNUPG:\]\s+BADSIG\s+/) {
+                $ok = 3;
+                last;
+            }
+        } else {
+            if (/^Good signature from user(?::\s+(.*)|\s+\"(.*)\"\.)$/m) {
+                $signer = $+;
+                $ok = 0;
+            } elsif (/^Good signature made .* by key:\n.+\n\s+\"(.*)\"/m) {
+                $signer = $1;
+                $ok = 0;
+            } elsif (/^\S+: Good signature from \"(.*)\"/m) {
+                $signer = $1;
+                $ok = 0;
+            } elsif (/^(?:\S+: )?Bad signature /im) {
+                $ok = 3;
+                last;
+            }
+        }
+        # If the --findid flag is used, and the signature is good,
+        # override the value of the signer with the string specified in
+        # the --findid flag.
+        if (defined($findid) and $ok eq 0) {
+            $signer = $findid if (/$findid/);
+        }
+    }
+    close $input;
+    waitpid($pid, 0);
+    umask $umask;
 
-  return ($ok, $signer || '');
+    if (defined($findid) and $ok eq 0 and $signer ne $findid) {
+        $ok = 4;
+    }
+
+    return ($ok, $signer || '');
 }
 
 # Log an error message, attempting syslog first based on $syslog_method
 # and falling back on stderr.
 sub errmsg {
-  my ($message) = @_;
-  local $@;
-  $message =~ s/\n$//;
+    my ($message) = @_;
+    local $@;
+    $message =~ s/\n$//;
 
-  my $date = '';
-  if ($log_date) {
-    $date = strftime ('%Y-%m-%d %T ', localtime);
-  }
-
-  if ($syslog_method && $] >= 5.006) {
-    eval "use Sys::Syslog";
-    $syslog_method = 'internal';
-  }
-
-  if ($syslog_method eq "logger") {
-    my @loggers = ('/usr/ucb/logger', '/usr/bin/logger',
-                   '/usr/local/bin/logger');
-    my $try;
-    foreach $try (@loggers) {
-      if (-x $try) {
-        $syslog_method = $try;
-        last;
-      }
+    my $date = '';
+    if ($log_date) {
+        $date = strftime('%Y-%m-%d %T ', localtime);
     }
-    $syslog_method = '' if $syslog_method eq 'logger';
-  }
 
-  if ($syslog_method ne '' && $syslog_method !~ m%/logger$%) {
-    eval "use Sys::Syslog";
-  }
+    if ($syslog_method && $] >= 5.006) {
+        eval "use Sys::Syslog";
+        $syslog_method = 'internal';
+    }
 
-  if ($@ || $syslog_method eq '') {
-    warn $date, "$0: trying to use Perl's syslog: $@\n" if $@;
-    warn $date, $message, "\n";
-    warn $date, "... while processing $messageid\n"
-      if $messageid;
-
-  } else {
-    $message .= " processing $messageid"
-      if $messageid;
-
-    if ($syslog_method =~ m%/logger$%) {
-      unless (system($syslog_method, "-i", "-p",
-                     "$syslog_facility.$syslog_level", $message) == 0) {
-        if ($? >> 8) {
-          warn $date, "$0: $syslog_method exited status ",  $? >>  8, "\n";
-        } else {
-          warn $date, "$0: $syslog_method died on signal ", $? & 255, "\n";
+    if ($syslog_method eq "logger") {
+        for my $try (qw(/usr/ucb/logger /usr/bin/logger /usr/local/bin/logger))
+        {
+            if (-x $try) {
+                $syslog_method = $try;
+                last;
+            }
         }
-        $syslog_method = '';
-        &errmsg($message);
-      }
+        $syslog_method = '' if $syslog_method eq 'logger';
+    }
+
+    if ($syslog_method ne '' && $syslog_method !~ m%/logger$%) {
+        eval "use Sys::Syslog";
+    }
+
+    if ($@ || $syslog_method eq '') {
+        warn $date, "$0: trying to use Perl's syslog: $@\n" if $@;
+        warn $date, $message, "\n";
+        warn $date, "... while processing $messageid\n"
+          if $messageid;
 
     } else {
-      # setlogsock arrived in Perl 5.004_03 to enable Sys::Syslog to use a
-      # Unix domain socket to talk to syslogd, which is the only way to do
-      # it when syslog runs with the -l switch.
-      if ($syslog_method eq "unix") {
-        if ($^O eq "dec_osf" && $] >= 5) {
-          eval 'sub Sys::Syslog::_PATH_LOG { "/dev/log" }';
-        }
-        if ($] <= 5.00403 || ! eval "setlogsock('unix')") {
-          warn $date, "$0: cannot use syslog_method 'unix' on this system\n";
-          $syslog_method = '';
-          &errmsg($message);
-          return;
-        }
-      }
+        $message .= " processing $messageid"
+          if $messageid;
 
-      # Unfortunately, there is no way to definitively know in this
-      # program if the message was logged.  I wish there were a way to
-      # send a message to stderr if and only if the syslog attempt failed.
-      &openlog($0, 'pid', $syslog_facility);
-      &syslog($syslog_level, '%s', $message);
-      &closelog();
+        if ($syslog_method =~ m%/logger$%) {
+            unless (
+                system(
+                    $syslog_method, "-i", "-p",
+                    "$syslog_facility.$syslog_level", $message,
+                ) == 0
+            ) {
+                if ($? >> 8) {
+                    warn $date, "$0: $syslog_method exited status ", $? >> 8,
+                      "\n";
+                } else {
+                    warn $date, "$0: $syslog_method died on signal ",
+                      $? & 255, "\n";
+                }
+                $syslog_method = '';
+                &errmsg($message);
+            }
+
+        } else {
+           # setlogsock arrived in Perl 5.004_03 to enable Sys::Syslog to use a
+           # Unix domain socket to talk to syslogd, which is the only way to do
+           # it when syslog runs with the -l switch.
+            if ($syslog_method eq "unix") {
+                if ($^O eq "dec_osf" && $] >= 5) {
+                    eval 'sub Sys::Syslog::_PATH_LOG { "/dev/log" }';
+                }
+                if ($] <= 5.00403 || !eval "setlogsock('unix')") {
+                    warn $date,
+                      "$0: cannot use syslog_method 'unix' on this system\n";
+                    $syslog_method = '';
+                    &errmsg($message);
+                    return;
+                }
+            }
+
+           # Unfortunately, there is no way to definitively know in this
+           # program if the message was logged.  I wish there were a way to
+           # send a message to stderr if and only if the syslog attempt failed.
+            &openlog($0, 'pid', $syslog_facility);
+            &syslog($syslog_level, '%s', $message);
+            &closelog();
+        }
     }
-  }
 }
 
 sub fail {
-  &errmsg($_[0]);
-  exit 255;
+    &errmsg($_[0]);
+    exit 255;
 }
 
 # Get a lock in essentially the same fashion as INN's shlock.  return 1 on
 # success, 0 for normal failure, -1 for abnormal failure.  "normal
 # failure" is that a lock is apparently in use by someone else.
 sub shlock {
-  my ($file) = @_;
-  my ($ltmp, $pid);
+    my ($file) = @_;
+    my ($ltmp, $pid);
 
-  unless (defined(&ENOENT)) {
-    eval "require POSIX qw(:errno_h)";
-    if ($@) {
-      # values taken from BSD/OS 3.1
-      sub ENOENT {  2 }
-      sub ESRCH  {  3 }
-      sub EEXIST { 17 }
-    }
-  }
+    $ltmp = ($file =~ m%(.*/)%)[0] . "shlock$$";
 
-  $ltmp = ($file =~ m%(.*/)%)[0] . "shlock$$";
+    # This should really attempt to use another temp name.
+    -e $ltmp && (unlink($ltmp) || return -1);
 
-  # This should really attempt to use another temp name.
-  -e $ltmp && (unlink($ltmp) || return -1);
+    open(LTMP, ">$ltmp") || return -1;
+    print LTMP "$$\n" || (unlink($ltmp), return -1);
+    close(LTMP) || (unlink($ltmp), return -1);
 
-  open(LTMP, ">$ltmp") || return -1;
-  print LTMP "$$\n" || (unlink($ltmp), return -1);
-  close(LTMP) || (unlink($ltmp), return -1);
+    if (!link($ltmp, $file)) {
+        if ($! == EEXIST) {
+            if (open(LOCK, "<$file")) {
+                $pid = <LOCK>;
+                if ($pid =~ /^\d+$/ && (kill(0, $pid) == 1 || $! != ESRCH)) {
+                    unlink($ltmp);
+                    return 0;
+                }
 
-  if (!link($ltmp, $file)) {
-    if ($! == &EEXIST) {
-      if (open(LOCK, "<$file")) {
-        $pid = <LOCK>;
-        if ($pid =~ /^\d+$/ && (kill(0, $pid) == 1 || $! != &ESRCH)) {
-          unlink($ltmp);
-          return 0;
+             # OK, the pid in the lockfile is not a number or no longer exists.
+                close(LOCK);    # silent failure is ok here
+
+                # Unlink failed.
+                if (unlink($file) != 1 && $! != ENOENT) {
+                    unlink($ltmp);
+                    return 0;
+                }
+
+           # Check if open failed for reason other than file no longer present.
+            } elsif ($! != ENOENT) {
+                unlink($ltmp);
+                return -1;
+            }
+
+           # Either this process unlinked the lockfile because it was bogus, or
+           # between this process's link() and open() the other process holding
+           # the lock unlinked it.  This process can now try to acquire.
+            if (!link($ltmp, $file)) {
+                unlink($ltmp);
+                # Another process may have acquired the lock.
+                return $! == EEXIST ? 0 : -1;
+            }
+
+        } else {    # First attempt to link failed.
+            unlink($ltmp);
+            return 0;
         }
-
-        # OK, the pid in the lockfile is not a number or no longer exists.
-        close(LOCK);            # silent failure is ok here
-
-        # Unlink failed.
-        if (unlink($file) != 1 && $! != &ENOENT) {
-          unlink($ltmp);
-          return 0;
-        }
-
-      # Check if open failed for reason other than file no longer present.
-      } elsif ($! != &ENOENT) {
-        unlink($ltmp);
-        return -1;
-      }
-
-      # Either this process unlinked the lockfile because it was bogus, or
-      # between this process's link() and open() the other process holding
-      # the lock unlinked it.  This process can now try to acquire.
-      if (! link($ltmp, $file)) {
-        unlink($ltmp);
-        return $! == &EEXIST ? 0 : -1; # Maybe another proc grabbed the lock.
-      }
-
-    } else {                    # First attempt to link failed.
-      unlink($ltmp);
-      return 0;
     }
-  }
-  unlink($ltmp);
-  return 1;
+    unlink($ltmp);
+    return 1;
 }
+
+__END__
+
+=for stopwords acknowledgement Allbery cryptographic Cryptographically
+cryptographically findid gpg gpgv keyring MERCHANTABILITY newgroup pathtmp
+pgp pgpverify Ralston Redistributions rmgroup signcontrol stdout subdirectory
+UIDs UUNET
 
 =head1 NAME
 
@@ -999,6 +1018,6 @@ public keys used for hierarchy administration.
 =cut
 
 # Local variables:
-# cperl-indent-level: 2
+# cperl-indent-level: 4
 # fill-column: 74
 # End:
