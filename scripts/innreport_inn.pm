@@ -2053,13 +2053,14 @@ sub collect($$$$$$) {
                 $nnrpd_connect{$cust}++;
                 $nnrpd_dom_connect{$dom}++;
             }
-            $nnrpd_articles{$cust} += $articles;
-            $nnrpd_dom_articles{$dom} += $articles;
-            # Articles by hour of day, counted when the session ends.  The
-            # article count of a session is not reset by STARTTLS or AUTHINFO
-            # SASL, so only the final exit line gives its total.
+            # The article count of a session is not reset by STARTTLS or
+            # AUTHINFO SASL, so only the final exit line gives its total;
+            # counting the "exit for" lines too would count articles twice.
             if ($left !~ / exit for /o) {
+                $nnrpd_articles{$cust} += $articles;
+                $nnrpd_dom_articles{$dom} += $articles;
                 $nnrpd_client_articles{$cust} += $articles;
+                # Articles by hour of day, counted when the session ends.
                 my ($h) = $hour =~ /^(\d+)/;
                 $nnrpd_hour_articles{$h} += $articles;
                 $nnrpd_hour_connect{$h} ||= 0;
