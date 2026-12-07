@@ -31,10 +31,11 @@ on the target OS. It installs that job's packages and runs
 `ci/test --portable` with its configure options.
 
 The Fil-C job uses the x86-64 Linux `/opt/fil` distribution, including its
-OpenSSL, zlib, Kerberos, PAM, and libxcrypt libraries. The job runs
-`make test` with author tests enabled and SQLite disabled. The xmalloc
-tests inject allocation failures so Fil-C exercises INN's default and
-custom error handlers for all eight wrappers.
+OpenSSL, zlib, Kerberos, PAM, and libxcrypt libraries. It compiles the
+SQLite amalgamation with Fil-C for the hissqlite and ovsqlite tests and
+enables keyword generation in innd. The job runs `make test` with author
+tests enabled. The xmalloc tests inject allocation failures so Fil-C
+exercises INN's default and custom error handlers for all eight wrappers.
 
 Fil-C checks memory accesses as the compiled code runs. The TAP harness
 redirects test programs' standard error, so the job also collects Fil-C's

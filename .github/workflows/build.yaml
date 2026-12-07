@@ -50,11 +50,24 @@ jobs:
           tar -xf "$dist.tar.xz"
           cd "$dist"
           sudo ./setup.sh --unattended
+      - name: Build SQLite with Fil-C
+        working-directory: ${{ runner.temp }}
+        env:
+          SQLITE_DIST: sqlite-amalgamation-3540100
+          SHA256: 0a9c8e34352dad46006aa82836d5383bff9dc6bc9ce5a60553c05aa30e6ad1f9
+        run: |
+          curl -fLO --retry 3 "https://sqlite.org/2026/$SQLITE_DIST.zip"
+          echo "$SHA256  $SQLITE_DIST.zip" | sha256sum -c -
+          unzip -q "$SQLITE_DIST.zip"
+          cd "$SQLITE_DIST"
+          "$CC" -O1 -fPIC -shared sqlite3.c -o libsqlite3.so -pthread -ldl
+          sudo install -m 644 sqlite3.h /opt/fil/include/
+          sudo install -m 755 libsqlite3.so /opt/fil/lib/
       - name: Configure
         run: |
           ./autogen
-          ./configure --without-sqlite3 --with-zlib --with-openssl \
-            --with-krb5=/opt/fil
+          ./configure --enable-keywords --with-sqlite3=/opt/fil \
+            --with-zlib --with-openssl --with-krb5=/opt/fil
       - name: Build
         run: make -j"$(nproc)"
       - name: Test
