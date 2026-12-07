@@ -51,7 +51,7 @@ char *errors = NULL;
  * error_capture.
  */
 static void __attribute__((__format__(printf, 2, 0)))
-message_log_buffer(int len UNUSED, const char *fmt, va_list args,
+message_log_buffer(size_t len UNUSED, const char *fmt, va_list args,
                    int error UNUSED)
 {
     char *message;
