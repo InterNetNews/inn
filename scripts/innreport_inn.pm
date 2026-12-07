@@ -18,6 +18,32 @@ use warnings;
 my $MIN = 1E10;
 my $MAX = -1;
 
+# Clients with group lines for at least this many distinct groups logged
+# during the period are listed as group walkers.  The default can be
+# changed with the nnrpd_walker_groups option of innreport.conf, applied
+# by configure().
+my $NNRPD_WALKER_GROUPS = 1000;
+
+# Distinct groups in the group lines logged for each NNRP client, used to
+# find group walkers.
+# Each group name gets a number in %nnrpd_group_number.  The numbers of the
+# groups a client selected are first kept in a small hash in
+# %nnrpd_groups_few; past $NNRPD_FEW_GROUPS groups, they move to a bit
+# string in %nnrpd_groups_many, which stays small even when many clients
+# walk a large active file.  %nnrpd_groups_distinct counts the groups of
+# each client.  $NNRPD_FEW_GROUPS only trades memory for speed and does not
+# change any figure of the reports, so it is not a configuration option.
+my $NNRPD_FEW_GROUPS = 256;
+my %nnrpd_group_number;
+my %nnrpd_groups_few;
+my %nnrpd_groups_many;
+my %nnrpd_groups_distinct;
+
+# Connections and articles read of each client, kept apart from
+# %nnrpd_connect and %nnrpd_articles which adjust() modifies.
+my %nnrpd_client_connect;
+my %nnrpd_client_articles;
+
 my %ctlinnd = (
     'a' => 'addhist',
     'D' => 'allow',
@@ -279,6 +305,9 @@ our %nnrpd_time_time;
 our $nnrpd_time_times;
 our %nnrpd_unrecogn_cmd;
 our %nnrpd_unrecognized;
+our %nnrpd_walker;
+our %nnrpd_walker_articles;
+our %nnrpd_walker_connect;
 our %nntplink_accepted;
 our %nntplink_auth;
 our %nntplink_bpipe;
@@ -1850,6 +1879,7 @@ sub collect($$$$$$) {
             my $dom = &host2dom($cust);
             $nnrpd_dom_connect{$dom}++;
             $nnrpd_connect{$cust}++;
+            $nnrpd_client_connect{$cust}++;
             # All connections, kept apart from %nnrpd_connect which adjust()
             # modifies; used as the base of the TLS session share.
             $nnrpd_connect_total++;
@@ -1866,6 +1896,14 @@ sub collect($$$$$$) {
             $cust = lc $cust unless $CASE_SENSITIVE;
             my $dom = &host2dom($cust);
 
+            # nnrpd logs this line for each group selected in a session,
+            # with the number of articles read in it (possibly zero).
+            my $gnum = $nnrpd_group_number{$group};
+            unless (defined $gnum) {
+                $gnum = scalar(keys(%nnrpd_group_number));
+                $nnrpd_group_number{$group} = $gnum;
+            }
+            &walker_group($cust, $gnum);
             if ($num) {
                 $nnrpd_group{$group} += $num;
                 $nnrpd_groups{$cust}++;
@@ -2015,6 +2053,7 @@ sub collect($$$$$$) {
             # article count of a session is not reset by STARTTLS or AUTHINFO
             # SASL, so only the final exit line gives its total.
             if ($left !~ / exit for /o) {
+                $nnrpd_client_articles{$cust} += $articles;
                 my ($h) = $hour =~ /^(\d+)/;
                 $nnrpd_hour_articles{$h} += $articles;
                 $nnrpd_hour_connect{$h} ||= 0;
@@ -2700,6 +2739,21 @@ sub adjust($$) {
         undef(%nnrpd_connect) unless ($c);
     }
 
+    # Flag the clients that selected many distinct groups: usually a program
+    # walking every group of the active file rather than a person reading
+    # news.  Their connections and articles are copied so that the section
+    # totals only cover the walkers.
+    foreach my $cust (keys(%nnrpd_groups_distinct)) {
+        my $groups = $nnrpd_groups_distinct{$cust};
+        next if $groups < $NNRPD_WALKER_GROUPS;
+        $nnrpd_walker{$cust} = $groups;
+        $nnrpd_walker_connect{$cust} = $nnrpd_client_connect{$cust} || 0;
+        $nnrpd_walker_articles{$cust} = $nnrpd_client_articles{$cust} || 0;
+    }
+    undef(%nnrpd_groups_few);
+    undef(%nnrpd_groups_many);
+    undef(%nnrpd_group_number);
+
     # Fill some hashes
     {
         # Since the checkpoint counts include entries for all server
@@ -3018,6 +3072,38 @@ sub datecmp() {
     $date1 += substr($a, 7, 2);
     $date2 += substr($b, 7, 2);
     $date1 - $date2;
+}
+
+# configure: Apply the settings of innreport.conf meant for this module.
+# innreport calls it before parsing the logs, with a reference to a hash of
+# the settings found in the configuration file, already checked.
+sub configure($) {
+    my ($settings) = @_;
+
+    $NNRPD_WALKER_GROUPS = $settings->{'nnrpd_walker_groups'}
+      if defined $settings->{'nnrpd_walker_groups'};
+}
+
+# walker_group: Record that a client selected a group, given by its number,
+# and count the distinct groups of the client.
+sub walker_group($$) {
+    my ($cust, $gnum) = @_;
+
+    if (defined $nnrpd_groups_many{$cust}) {
+        return if vec($nnrpd_groups_many{$cust}, $gnum, 1);
+        vec($nnrpd_groups_many{$cust}, $gnum, 1) = 1;
+    } else {
+        my $few = $nnrpd_groups_few{$cust} ||= {};
+        return if $few->{$gnum};
+        $few->{$gnum} = 1;
+        if (keys(%$few) > $NNRPD_FEW_GROUPS) {
+            my $bits = '';
+            vec($bits, $_, 1) = 1 foreach keys(%$few);
+            $nnrpd_groups_many{$cust} = $bits;
+            delete $nnrpd_groups_few{$cust};
+        }
+    }
+    $nnrpd_groups_distinct{$cust}++;
 }
 
 sub host2dom($) {
