@@ -97,4 +97,5 @@ storage/sm
 util/convdate
 util/innbind
 util/inndf
+util/innreport
 util/innupgrade
