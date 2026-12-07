@@ -1710,6 +1710,19 @@ MatchUser(char *pat, char *user)
     return (ret);
 }
 
+#if defined(DO_PERL) || defined(DO_PYTHON)
+/* Embedded hooks use only the first word of the configured command. */
+static char *
+hook_program(const char *command)
+{
+    size_t length;
+
+    command += strspn(command, " \t");
+    length = strcspn(command, " \t");
+    return length > 0 ? xstrndup(command, length) : NULL;
+}
+#endif
+
 void
 PERMgetpermissions(void)
 {
@@ -1718,6 +1731,13 @@ PERMgetpermissions(void)
     char *user[2];
     static ACCESSGROUP *noaccessconf;
 
+    /* A configured realm owns its access group.  The fallback group is
+       private to this function and is replaced when permissions change. */
+    if (noaccessconf != NULL) {
+        PERMaccessconf = NULL;
+        free_accessgroup(noaccessconf);
+        noaccessconf = NULL;
+    }
     free(VirtualPath);
     VirtualPath = NULL;
     VirtualPathlen = 0;
@@ -1732,8 +1752,7 @@ PERMgetpermissions(void)
     if (!success_auth) {
         /* If we haven't successfully authenticated, we can't do anything. */
         syslog(L_TRACE, "%s no_success_auth", Client.host);
-        if (!noaccessconf)
-            noaccessconf = xmalloc(sizeof(ACCESSGROUP));
+        noaccessconf = xcalloc(1, sizeof(*noaccessconf));
         PERMaccessconf = noaccessconf;
         SetDefaultAccess(PERMaccessconf);
         return;
@@ -1741,16 +1760,12 @@ PERMgetpermissions(void)
     } else if ((success_auth->access_script != NULL)
                && (success_auth->access_type == PERMperl_access)) {
         char *uname;
-        char *cpp, *script_path;
-        char **args;
+        char *script_path;
         struct vector *access_vec;
 
         i = 0;
-        cpp = xstrdup(success_auth->access_script);
-        args = 0;
-        Argify(cpp, &args);
-        script_path = concat(args[0], (char *) 0);
-        if ((script_path != NULL) && (strlen(script_path) > 0)) {
+        script_path = hook_program(success_auth->access_script);
+        if (script_path != NULL) {
             if (!PerlLoaded) {
                 loadPerl();
             }
@@ -1776,30 +1791,23 @@ PERMgetpermissions(void)
                   NNTP_FAIL_TERMINATING);
             ExitWithStats(1, true);
         }
-        free(cpp);
-        free(args);
 #endif /* DO_PERL */
 #ifdef DO_PYTHON
     } else if ((success_auth->access_script != NULL)
                && (success_auth->access_type == PERMpython_access)) {
         char *uname;
-        char *cpp, *script_path;
-        char **args;
+        char *script_path;
         struct vector *access_vec;
 
         i = 0;
-        cpp = xstrdup(success_auth->access_script);
-        args = 0;
-        Argify(cpp, &args);
-        script_path = concat(args[0], (char *) 0);
-        if ((script_path != NULL) && (strlen(script_path) > 0)) {
+        script_path = hook_program(success_auth->access_script);
+        if (script_path != NULL) {
             uname = xstrdup(PERMuser);
             access_vec = vector_new();
 
             PY_access(script_path, access_vec, uname);
             free(script_path);
             free(uname);
-            free(args);
 
             access_realms[0] = xcalloc(1, sizeof(ACCESSGROUP));
             memset(access_realms[0], 0, sizeof(ACCESSGROUP));
@@ -1814,7 +1822,6 @@ PERMgetpermissions(void)
                   NNTP_FAIL_TERMINATING);
             ExitWithStats(1, true);
         }
-        free(cpp);
 #endif /* DO_PYTHON */
     } else {
         for (i = 0; access_realms[i]; i++)
@@ -1911,8 +1918,7 @@ PERMgetpermissions(void)
             VirtualPathlen = strlen(VirtualPath);
         }
     } else {
-        if (!noaccessconf)
-            noaccessconf = xmalloc(sizeof(ACCESSGROUP));
+        noaccessconf = xcalloc(1, sizeof(*noaccessconf));
         PERMaccessconf = noaccessconf;
         SetDefaultAccess(PERMaccessconf);
         syslog(L_TRACE, "%s no_access_realm", Client.host);
@@ -2177,15 +2183,11 @@ AuthenticateUser(AUTHGROUP *auth, char *username, char *password,
     for (i = 0; auth->auth_methods[i]; i++) {
         if (auth->auth_methods[i]->type == PERMperl_auth) {
 #ifdef DO_PERL
-            char *script_path, *cp;
-            char **args;
+            char *script_path;
             char newUser[BIG_BUFFER];
 
-            cp = xstrdup(auth->auth_methods[i]->program);
-            args = 0;
-            Argify(cp, &args);
-            script_path = concat(args[0], (char *) 0);
-            if ((script_path != NULL) && (strlen(script_path) > 0)) {
+            script_path = hook_program(auth->auth_methods[i]->program);
+            if (script_path != NULL) {
                 if (!PerlLoaded)
                     loadPerl();
                 PERLsetup(NULL, script_path, "authenticate");
@@ -2214,15 +2216,11 @@ AuthenticateUser(AUTHGROUP *auth, char *username, char *password,
 #endif /* DO_PERL */
         } else if (auth->auth_methods[i]->type == PERMpython_auth) {
 #ifdef DO_PYTHON
-            char *script_path, *cp;
-            char **args;
+            char *script_path;
             char newUser[BIG_BUFFER];
 
-            cp = xstrdup(auth->auth_methods[i]->program);
-            args = 0;
-            Argify(cp, &args);
-            script_path = concat(args[0], (char *) 0);
-            if ((script_path != NULL) && (strlen(script_path) > 0)) {
+            script_path = hook_program(auth->auth_methods[i]->program);
+            if (script_path != NULL) {
                 newUser[0] = '\0';
                 PY_authenticate(script_path, username, password, code,
                                 errorstr, newUser);
