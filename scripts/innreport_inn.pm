@@ -1835,8 +1835,10 @@ sub collect($$$$$$) {
         # for ovsqlite WAL mode
         return 1
           if $left =~ /^ovsqlite: direct reader not available, using server$/o;
-        # connect
-        if ($left =~ /(\S+) (\([0-9a-fA-F:.]*\) )?connect(?: - port \d+)?$/o) {
+        # connect (anchored, as "<host> user connect" is the AUTHINFO USER
+        # line of a user named connect)
+        if ($left =~ /^(\S+) (\([0-9a-fA-F:.]*\) )?connect(?: - port \d+)?$/o)
+        {
             my $cust = $1;
             $cust = lc $cust unless $CASE_SENSITIVE;
             my $dom = &host2dom($cust);
@@ -1844,8 +1846,9 @@ sub collect($$$$$$) {
             $nnrpd_connect{$cust}++;
             return 1;
         }
-        # group
-        if ($left =~ /(\S+) group (\S+) (\d+)$/o) {
+        # group (anchored, as "<host> user <name> group <group> <n>" is the
+        # AUTHINFO USER line of a user whose name ends like a group line)
+        if ($left =~ /^(\S+) group (\S+) (\d+)$/o) {
             my ($cust, $group, $num) = ($1, $2, $3);
             $cust = lc $cust unless $CASE_SENSITIVE;
             my $dom = &host2dom($cust);
@@ -1911,10 +1914,41 @@ sub collect($$$$$$) {
             $nnrpd_no_permission{$cust}++;
             return 1;
         }
+        # bad_auth <user> (<log record>), failed AUTHINFO (a username is a
+        # bytes string); not counted as a no permission client because the
+        # client may retry in the same session
+        return 1 if $left =~ /^\S+ bad_auth .+ \(.*\)$/o;
+        # auth <user> (<log record> -> <auth string>), successful AUTHINFO
+        # GENERIC, counted like an AUTHINFO USER login.  The log record is
+        # the command as the client sent it, starting with AUTHINFO GENERIC
+        # in any case; the user name itself can contain " (".
+        if ($left =~ /^\S+ auth (.+?) \((?i:AUTHINFO GENERIC) .* -> .*\)$/o) {
+            my $user = $1;
+            $nnrpd_auth{$user}++;
+            return 1;
+        }
         # Authentication failure
         # User not known to the underlying authentication module
         return 1 if $left =~ / ckpasswd: pam_authenticate failed: /o;
         return 1 if $left =~ / ckpasswd: user .+ unknown$/o;
+        # Wrong password given to ckpasswd, followed by a bad_auth line
+        return 1
+          if $left =~ /^\S+\ auth:\ program\ error:\ ckpasswd:
+                       \ invalid\ password\ for\ user\ .+$/ox;
+        # Messages logged by the authenticators and resolvers shipped with
+        # INN on each failed login or unmatched host
+        return 1
+          if $left =~ /^\S+\ auth:\ program\ error:\ (?:
+                         auth_krb5:\ (?:bad\ password\ for|unknown\ user)\ \S
+                       | auth_krb5:\ failure\ validating\ password$
+                       | (?:auth_krb5|ckpasswd):\ null\ username$
+                       | domain:\ host\ \S+\ didn't\ match\ domain\ )/ox;
+        # Other messages of external authenticators and resolvers may report
+        # operational errors: list them as unknown entries.  This includes the
+        # pam_acct_mgmt failures of ckpasswd, which may come from a PAM
+        # service or system error.  They must not reach the AUTHINFO USER
+        # pattern below when they end with "user <name>".
+        return 0 if $left =~ /^\S+ auth: program error: /o;
         # AUTHINFO (a username is a bytes string)
         if (
             ($left =~ /\S+ user (.+)$/o)

@@ -13,7 +13,7 @@ Dec  6 03:00:31 news innd: peer1.example.net:21 checkpoint seconds 1200 accepted
 Dec  6 02:30:40 news nnrpd[100]: reader1.example.com (192.0.2.10) connect - port 119
 Dec  6 02:30:41 news nnrpd[100]: starttls: TLSv1.3 with cipher TLS_AES_256_GCM_SHA384 (256/256 bits) no authentication
 Dec  6 02:30:42 news nnrpd[100]: reader1.example.com user alice
-Dec  6 02:30:43 news nnrpd[100]: reader1.example.com auth alice (AUTHINFO GENERIC authprog alice -> )
+Dec  6 02:30:43 news nnrpd[111]: generic.example.com auth Alice (staff)@realm.example (Authinfo Generic authprog token -> realm.example:R:Alice (staff)::*)
 Dec  6 02:30:44 news nnrpd[100]: reader1.example.com group news.software.nntp 120
 Dec  6 02:30:50 news nnrpd[100]: reader1.example.com group comp.os.linux.misc 300
 Dec  6 02:31:40 news nnrpd[100]: reader1.example.com post ok <p1@example.com>
@@ -38,11 +38,16 @@ Dec  6 03:10:01 news nnrpd[103]: 198.51.100.7 failure to negotiate TLS session
 Dec  6 03:10:05 news nnrpd[104]: 203.0.113.40 (203.0.113.40) connect - port 119
 Dec  6 03:10:06 news nnrpd[104]: 203.0.113.40 auth: program error: ckpasswd: invalid password for user mallory
 Dec  6 03:10:06 news nnrpd[104]: 203.0.113.40 bad_auth
-Dec  6 03:10:07 news nnrpd[104]: 203.0.113.40 auth: program error: ckpasswd: invalid password for user mallory
+Dec  6 03:10:07 news nnrpd[104]: 203.0.113.40 auth: program error: auth_krb5: bad password for mallory
+Dec  6 03:10:07 news nnrpd[104]: 203.0.113.40 auth: program error: auth_krb5: failure validating password
 Dec  6 03:10:07 news nnrpd[104]: 203.0.113.40 bad_auth
+Dec  6 03:10:20 news nnrpd[104]: 203.0.113.40 auth: program error: auth_krb5: Kerberos authentication for mallory failed: Cannot contact any KDC for realm
+Dec  6 03:10:20 news nnrpd[104]: 203.0.113.40 auth: program error: auth_krb5: failure validating password
 Dec  6 03:10:20 news nnrpd[104]: 203.0.113.40 bad_auth
 Dec  6 03:10:21 news nnrpd[104]: 203.0.113.40 auth: program error: ckpasswd: line too long in /etc/news/passwd
 Dec  6 03:10:21 news nnrpd[104]: 203.0.113.40 bad_auth
+Dec  6 03:10:22 news nnrpd[104]: 203.0.113.40 auth: program error: ckpasswd: pam_acct_mgmt failed: Authentication service cannot retrieve authentication info
+Dec  6 03:10:22 news nnrpd[104]: 203.0.113.40 bad_auth
 Dec  6 03:10:30 news nnrpd[104]: 203.0.113.40 timeout short
 Dec  6 03:10:30 news nnrpd[104]: 203.0.113.40 times user 0.001 system 0.001 idle 0.000 elapsed 25.000
 Dec  6 03:12:00 news nnrpd[106]: 198.51.100.99 (198.51.100.99) connect - port 119
@@ -53,6 +58,10 @@ Dec  6 03:20:01 news nnrpd[105]: starttls: TLSv1.3 with cipher TLS_AES_256_GCM_S
 Dec  6 03:20:02 news nnrpd[105]: reader1.example.com group news.software.nntp 120
 Dec  6 03:21:02 news nnrpd[105]: reader1.example.com exit articles 4 groups 1
 Dec  6 03:21:02 news nnrpd[105]: reader1.example.com times user 0.020 system 0.010 idle 0.000 elapsed 62.000
+Dec  6 03:20:00 news nnrpd[108]: reader5.example.com (192.0.2.70) connect - port 119
+Dec  6 03:20:01 news nnrpd[108]: reader5.example.com user connect
+Dec  6 03:20:02 news nnrpd[108]: reader5.example.com user victim.example.com group alt.test 7
+Dec  6 03:20:30 news nnrpd[108]: reader5.example.com times user 0.001 system 0.001 idle 0.000 elapsed 30.000
 Dec  6 03:30:00 news nnrpd[107]: reader3.example.com (::ffff:192.0.2.77) connect - port 119
 Dec  6 03:30:01 news nnrpd[107]: reader3.example.com group misc.test 2
 Dec  6 03:30:02 news nnrpd[107]: reader3.example.com exit for STARTTLS articles 2 groups 1
