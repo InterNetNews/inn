@@ -30,6 +30,7 @@ jobs:
     permissions:
       contents: read
     env:
+      AUTHOR_TESTING: 1
       C_TAP_VERBOSE: 1
     steps:
       - uses: actions/checkout@v7
@@ -61,6 +62,115 @@ jobs:
           set -- "$RUNNER_TEMP"/sanitizer.*
           if [ -f "$1" ]; then
             cat "$@"
+            exit 1
+          fi
+
+  memory-sanitizer:
+    name: Clang MemorySanitizer
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      AUTHOR_TESTING: 1
+      C_TAP_VERBOSE: 1
+      CC: clang -fsanitize=memory -fsanitize-memory-track-origins=2
+      CFLAGS: -O1 -g -fno-omit-frame-pointer -fno-optimize-sibling-calls -fPIE
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install test dependencies
+        run: sudo ci/install
+      - name: Identify the dependency build environment
+        id: compiler
+        run: |
+          key=$({ clang --version; getconf GNU_LIBC_VERSION; echo "$CC $CFLAGS"; } | sha256sum)
+          echo "key=${key%% *}" >> "$GITHUB_OUTPUT"
+      - name: Prepare SQLite
+        uses: ./ci/msan
+        with:
+          library: sqlite
+          compiler: ${{ steps.compiler.outputs.key }}
+      - name: Prepare zlib
+        uses: ./ci/msan
+        with:
+          library: zlib
+          compiler: ${{ steps.compiler.outputs.key }}
+      - name: Prepare Berkeley DB
+        uses: ./ci/msan
+        with:
+          library: bdb
+          compiler: ${{ steps.compiler.outputs.key }}
+      - name: Prepare libcanlock
+        uses: ./ci/msan
+        with:
+          library: canlock
+          compiler: ${{ steps.compiler.outputs.key }}
+      - name: Prepare MIT Kerberos
+        uses: ./ci/msan
+        with:
+          library: krb5
+          compiler: ${{ steps.compiler.outputs.key }}
+      - name: Prepare OpenSSL
+        uses: ./ci/msan
+        with:
+          library: openssl
+          compiler: ${{ steps.compiler.outputs.key }}
+      - name: Prepare Cyrus SASL
+        uses: ./ci/msan
+        with:
+          library: sasl
+          compiler: ${{ steps.compiler.outputs.key }}
+          dependency-fingerprint: ${{ hashFiles('ci/msan/bdb*') }}
+      - name: Prepare libxcrypt
+        uses: ./ci/msan
+        with:
+          library: xcrypt
+          compiler: ${{ steps.compiler.outputs.key }}
+      - name: Build with MemorySanitizer
+        run: |
+          ./autogen
+          clang -fsanitize=memory -c ci/msan/services.c -o "$RUNNER_TEMP/services.o"
+          ./configure \
+            LDFLAGS="-pie -Wl,--wrap=getservbyname,--wrap=getservbyport $RUNNER_TEMP/services.o" \
+            LIBS="-L$RUNNER_TEMP/msan-xcrypt/lib -lcrypt -L$RUNNER_TEMP/msan-bdb/lib -ldb" \
+            --disable-hardening-flags ac_cv_func_strlcpy=no ac_cv_func_strlcat=no \
+            --disable-shared --enable-keywords \
+            --with-bdb="$RUNNER_TEMP/msan-bdb" --without-blocklist \
+            --with-canlock="$RUNNER_TEMP/msan-canlock" \
+            --with-krb5="$RUNNER_TEMP/msan-krb5" \
+            --with-openssl="$RUNNER_TEMP/msan-openssl" --without-perl --without-python \
+            --with-sasl="$RUNNER_TEMP/msan-sasl" \
+            --with-sqlite3="$RUNNER_TEMP/msan-sqlite" --with-zlib="$RUNNER_TEMP/msan-zlib"
+          make -j"$(nproc)"
+          make -C tests -j"$(nproc)" build
+          nm storage/ovsqlite/ovsqlite-server | grep ' T sqlite3_open$'
+          nm storage/ovsqlite/ovsqlite-server | grep ' T deflate$'
+          nm frontends/ovdb_init | grep ' T db_create$'
+          nm tests/lib/canlock.t | grep ' T cl_verify_multi$'
+          nm authprogs/auth_krb5 | grep ' T krb5_init_context$'
+          nm nnrpd/nnrpd | grep ' T SSL_accept$'
+          nm nnrpd/nnrpd | grep ' T sasl_server_init$'
+          nm authprogs/ckpasswd | grep ' T crypt$'
+      - name: Run the test suite
+        env:
+          MSAN_OPTIONS: halt_on_error=1:exit_code=86:log_path=${{ runner.temp }}/msan
+          SASLPASSWD2: ${{ runner.temp }}/msan-sasl/sbin/saslpasswd2
+        run: make -j"$(nproc)" test
+      - name: Upload MemorySanitizer reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: clang-msan-reports
+          path: ${{ runner.temp }}/msan.*
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Check for MemorySanitizer reports
+        if: ${{ !cancelled() }}
+        run: |
+          set -- "$RUNNER_TEMP"/msan.*
+          if [ -f "$1" ]; then
+            printf 'MemorySanitizer wrote %s reports:\n' "$#"
+            grep -h '^SUMMARY:' "$@" | sort | uniq -c | sort -nr
             exit 1
           fi
 

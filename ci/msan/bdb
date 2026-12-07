@@ -1,0 +1,26 @@
+#!/bin/sh
+
+# The Debian source package includes fixes needed by modern C compilers.
+set -eu
+
+source=db5.3_5.3.28+dfsg2
+revision=$source-9
+mirror=https://snapshot.debian.org/archive/debian
+mirror=$mirror/20241015T144446Z/pool/main/d/db5.3
+sha256=045f392c75dffc9d4f3bd44978b90ca8d45b935cf0ae4202bf79a760f2ce07b1
+cd "$RUNNER_TEMP"
+for file in "$revision.dsc" "$source.orig.tar.xz" "$revision.debian.tar.xz"; do
+    curl -fsSL --retry 3 -o "$file" "$mirror/$file"
+done
+# dpkg-source verifies both archives against the pinned source description.
+echo "$sha256  $revision.dsc" | sha256sum -c -
+dpkg-source -x "$revision.dsc" msan-bdb-src
+cd msan-bdb-src/build_unix
+# Berkeley DB's configure probes use implicit-int definitions of main.
+# Initialize unused fields in overflow records and lock requests.
+CFLAGS="$CFLAGS -std=gnu89" ../dist/configure \
+    --disable-shared --enable-static --enable-umrw
+make -j"$(nproc)" libdb.a
+mkdir -p "$RUNNER_TEMP/msan-bdb/include" "$RUNNER_TEMP/msan-bdb/lib"
+cp db.h "$RUNNER_TEMP/msan-bdb/include/"
+cp libdb.a "$RUNNER_TEMP/msan-bdb/lib/"

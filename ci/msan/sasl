@@ -1,0 +1,30 @@
+#!/bin/sh
+
+# Build a static Cyrus SASL with the PLAIN and sasldb plugins used by INN.
+set -eu
+
+archive=cyrus-sasl-2.1.28
+sha256=7ccfc6abd01ed67c1a0924b353e526f1b766b21f42d4562ee635a8ebfc5bb38c
+cd "$RUNNER_TEMP"
+curl -fsSL --retry 3 -o "$archive.tar.gz" \
+    "https://github.com/cyrusimap/cyrus-sasl/releases/download/$archive/$archive.tar.gz"
+echo "$sha256  $archive.tar.gz" | sha256sum -c -
+tar -xzf "$archive.tar.gz"
+cd "$archive"
+patch -p1 <"$GITHUB_WORKSPACE/ci/msan/sasl.patch"
+./configure \
+    --prefix="$RUNNER_TEMP/msan-sasl" \
+    --disable-shared --enable-static --disable-sample \
+    --disable-checkapop --disable-cram --disable-digest --disable-scram \
+    --disable-otp --disable-gssapi --disable-anon --enable-plain \
+    --with-dblib=berkeley \
+    --with-bdb-incdir="$RUNNER_TEMP/msan-bdb/include" \
+    --with-bdb-libdir="$RUNNER_TEMP/msan-bdb/lib" \
+    --without-pam --without-saslauthd --without-pwcheck \
+    --without-authdaemond
+# Cyrus SASL 2.1.28 does not detect time.h, and current Clang rejects its
+# resulting implicit time and clock declarations.  Pass the workaround to
+# make because its configure script discards appended compiler flags.
+sasl_cflags="$CFLAGS -include time.h"
+make -j"$(nproc)" CFLAGS="$sasl_cflags"
+make install CFLAGS="$sasl_cflags"

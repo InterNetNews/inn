@@ -67,6 +67,18 @@ ci/fil-c/flake.lock                   Pinned Filnix dependencies
 ci/fil-c/flake.nix                    Fil-C build environment for INN
 ci/install                            Script to set up the test environment
 ci/install-lint                       Install the tools needed for PR lint checks
+ci/msan                               MemorySanitizer support (Directory)
+ci/msan/action.yml                    Build or restore an instrumented library
+ci/msan/bdb                           Build Berkeley DB for MemorySanitizer
+ci/msan/canlock                       Build libcanlock for MemorySanitizer
+ci/msan/krb5                          Build MIT Kerberos for MemorySanitizer
+ci/msan/openssl                       Build OpenSSL for MemorySanitizer
+ci/msan/sasl                          Build Cyrus SASL for MemorySanitizer
+ci/msan/sasl.patch                    Initialize Cyrus SASL addrinfo padding
+ci/msan/services.c                    Annotate libc service lookups for MSan
+ci/msan/sqlite                        Build SQLite for MemorySanitizer
+ci/msan/xcrypt                        Build libxcrypt for MemorySanitizer
+ci/msan/zlib                          Build zlib for MemorySanitizer
 ci/portable                           Set up and run the platform-specific CI builds
 ci/reformat.py                        Reformat source files changed since a commit
 ci/test                               Script to run tests

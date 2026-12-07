@@ -1,0 +1,17 @@
+#!/bin/sh
+
+# Build the static OpenSSL libraries and development headers used by INN.
+set -eu
+
+archive=openssl-3.5.10
+sha256=809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03
+cd "$RUNNER_TEMP"
+curl -fsSL --retry 3 -o "$archive.tar.gz" \
+    "https://github.com/openssl/openssl/releases/download/$archive/$archive.tar.gz"
+echo "$sha256  $archive.tar.gz" | sha256sum -c -
+tar -xzf "$archive.tar.gz"
+cd "$archive"
+./Configure linux-x86_64 enable-msan no-shared no-apps no-module no-legacy \
+    no-quic --prefix="$RUNNER_TEMP/msan-openssl" --libdir=lib
+make -j"$(nproc)" build_libs
+make install_dev
