@@ -35,6 +35,11 @@ immediate visibility after acceptance, and non-WAL batching is unchanged.
 
 =item *
 
+Fixed a memory leak in B<overchan> that caused its memory use to grow with
+each article processed by an overview channel.
+
+=item *
+
 Two new options have been added to B<ovsqlite-util>.  The B<-s> option reports
 SQLite storage utilization, database and journal file sizes, and counts of
 active and deleted newsgroups, their articles, and orphaned article records.
