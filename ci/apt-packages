@@ -10,10 +10,12 @@ libdbd-sqlite3-perl
 libgd-perl
 libkrb5-dev
 libmime-tools-perl
+libpam0g-dev
 libperl-dev
 libsasl2-dev
 libsqlite3-dev
 libssl-dev
+libsystemd-dev
 libtest-minimumversion-perl
 libtest-pod-perl
 perl
