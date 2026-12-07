@@ -1,0 +1,149 @@
+Daily Usenet report from Dec  6 02:30:29 to Dec  6 03:35:00
+
+Unknown entries from news log file:
+First 3 / 3 lines (100.0%)
+Dec  6 02:30:43 news nnrpd[100]: reader1.example.com auth alice (AUTHINFO GENERIC authprog alice -> )
+Dec  6 03:10:21 news nnrpd[104]: 203.0.113.40 auth: program error: ckpasswd: line too long in /etc/news/passwd
+Dec  6 03:12:01 news nnrpd[106]: 198.51.100.99 bad_auth <none> (AUTHINFO GENERIC authprog bob)
+
+
+Log entries by program:
+Program name                                     Lines  %Lines      Size  %Size
+nnrpd                                               50   74.6%    4.4 KB  71.4%
+innd                                                12   17.9%    1.4 KB  22.5%
+inn                                                  5    7.5%    0.4 KB   6.2%
+
+TOTAL: 3                                            67  100.0%    6.2 KB 100.0%
+
+History cache:
+Reason                                                         Count     %Count
+Positive hits                                                   1200      75.0%
+Negative hits                                                    300      18.8%
+Cache misses                                                      80       5.0%
+Do not exist                                                      20       1.2%
+
+TOTAL: 4                                                        1600     100.0%
+
+innd timer:
+Code region              Time    Pct    Invoked   Min(ms)    Avg(ms)    Max(ms)
+article cancel   00:00:00.000   0.0%          0     0.000      0.000      0.000
+article cleanup  00:00:00.300   0.1%        450     0.667      0.667      0.667
+article logging  00:00:00.200   0.0%        450     0.444      0.444      0.444
+article parse    00:00:00.400   0.1%      30000     0.013      0.013      0.013
+article write    00:00:04.000   0.7%        450     8.889      8.889      8.889
+data move        00:00:00.080   0.0%      12000     0.007      0.007      0.007
+hisstat          00:00:00.000   0.0%          0     0.000      0.000      0.000
+history grep     00:00:00.000   0.0%          0     0.000      0.000      0.000
+history lookup   00:00:01.200   0.2%       2400     0.500      0.500      0.500
+history sync     00:00:00.010   0.0%          1    10.000     10.000     10.000
+history write    00:00:00.900   0.1%        450     2.000      2.000      2.000
+idle             00:09:50.000  98.3%      30000    19.667     19.667     19.667
+nntp read        00:00:00.600   0.1%      12000     0.050      0.050      0.050
+overview write   00:00:01.500   0.2%        450     3.333      3.333      3.333
+perl filter      00:00:00.000   0.0%          0     0.000      0.000      0.000
+python filter    00:00:00.900   0.1%        460     1.957      1.957      1.957
+site send        00:00:00.000   0.0%          0     0.000      0.000      0.000
+
+TOTAL: 17        00:10:00.090 100.0%          -         -          -          -
+
+Incoming feeds (innd):
+Server                Connects  Offered   Taken Refused  Reject %Accpt  Elapsed
+peer1.example.net            1      865     820      30      15   94%  00:30:00
+peer2.example.org            1      256      35     220       1   13%  00:10:00
+
+TOTAL: 2                     2     1121     855     250      16   76%  00:40:00
+
+Incoming volume (innd):
+Server                   AcceptVol    DupVol    RejVol  TotalVol %Acc   Vol/Art
+peer1.example.net           2.5 MB    0.0 KB   40.0 KB    2.5 MB  98%    3.1 KB
+peer2.example.org         100.0 KB    0.0 KB    2.0 KB  102.0 KB  98%    2.8 KB
+
+TOTAL: 2                    2.6 MB    0.0 KB   42.0 KB    2.6 MB  98%    3.1 KB
+
+Incoming articles (innd):
+Date                        Articles    %Arts Art/sec      Size   %Size  KB/sec
+Dec  6 02:30:29 - 02:59:59         2    50.0%    0.00    6.0 KB   60.0%    0.00
+Dec  6 03:00:00 - 03:35:00         2    50.0%    0.00    4.0 KB   40.0%    0.00
+
+TOTAL: 01:04:31                    4   100.0%    0.00   10.0 KB  100.0%    0.00
+
+Sites sending bad articles:
+Server                   Total  Group  Dist Duplic Unapp TooOld Site Line Other
+peer2.example.org            1      0     0      1     0      0    0    0     0
+
+TOTAL: 1                     1      0     0      1     0      0    0    0     0
+
+Python filter (innd) [Top 20]:
+Reason                                                                    Count
+Crosspost Limit Exceeded                                                      2
+EMP Body Reject                                                               1
+
+TOTAL: 2                                                                      3
+
+NNRP readership statistics [Top 100]:
+System                         Conn   Arts      Size Groups Post  Rej   Elapsed
+reader1.example.com               2     16   40.0 KB      3    1    0  00:02:03
+reader3.example.com               1      5    0.0 KB      2    0    0  00:00:05
+reader2.example.org               1      3    0.0 KB      1    0    0  00:01:02
+
+TOTAL: 3                          4     24   40.0 KB      6    1    0  00:03:10
+
+NNRP connection statistics (by domain) [Top 100]:
+System                         Conn   Arts      Size Groups Post  Rej   Elapsed
+*.example.com                     3     21   40.0 KB      5    1    0  00:02:08
+*.example.org                     1      3    0.0 KB      1    0    0  00:01:02
+*.example.net                     1      0    0.0 KB      0    0    0  00:30:00
+
+TOTAL: 3                          5     24   40.0 KB      6    1    0  00:33:10
+
+NNRP auth users [Top 20]:
+User                                                                       Conn
+mallory                                                                       2
+alice                                                                         1
+
+TOTAL: 2                                                                      3
+
+NNRP total resource statistics [Top 20]:
+System                                   User(ms) System(ms)  Idle(ms)  Elapsed
+reader4.example.net                         5.000     2.000     0.000  00:30:00
+reader1.example.com                         0.070     0.030     0.000  00:02:03
+reader2.example.org                         0.010     0.010     0.000  00:01:02
+203.0.113.40                                0.001     0.001     0.000  00:00:25
+reader3.example.com                         0.010     0.010     0.000  00:00:05
+198.51.100.99                               0.001     0.001     0.000  00:00:02
+
+TOTAL: 6                                    5.092     2.052     0.000  00:33:37
+
+Curious NNRP explorers [Top 20]:
+System                                                                     Conn
+198.51.100.7                                                                  1
+198.51.100.99                                                                 1
+203.0.113.40                                                                  1
+reader4.example.net                                                           1
+
+TOTAL: 4                                                                      4
+
+NNRP no permission clients [Top 20]:
+System                                                                     Conn
+203.0.113.40                                                                  4
+user                                                                          1
+
+TOTAL: 2                                                                      5
+
+Newsgroup request counts (by hierarchy) [Top 100]:
+Hierarchy                                                          Count    Pct
+comp                                                                 300  54.7%
+news                                                                 240  43.8%
+alt                                                                    5   0.9%
+misc                                                                   3   0.5%
+
+TOTAL: 4                                                             548 100.0%
+
+Newsgroup request counts (by newsgroup) [Top 100]:
+Newsgroup                                                                 Count
+comp.os.linux.misc                                                          300
+news.software.nntp                                                          240
+alt.test                                                                      5
+misc.test                                                                     3
+
+TOTAL: 4                                                                    548
