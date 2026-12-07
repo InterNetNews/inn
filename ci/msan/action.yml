@@ -1,0 +1,38 @@
+name: Build an instrumented MSan dependency
+description: Restore or build the static library and headers for an INN dependency
+inputs:
+  library:
+    description: Library name in ci/msan/<library>
+    required: true
+  compiler:
+    description: Fingerprint of the compiler, libc and build flags
+    required: true
+  dependency-fingerprint:
+    description: Fingerprint of recipes for libraries consumed by this build
+    required: false
+    default: independent
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: cache
+      with:
+        path: ${{ runner.temp }}/msan-${{ inputs.library }}
+        key: msan-${{ inputs.library }}-${{ runner.arch }}-${{ inputs.compiler }}-${{ inputs.dependency-fingerprint }}-${{ hashFiles(format('ci/msan/{0}*', inputs.library)) }}
+    - if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        LIBRARY: ${{ inputs.library }}
+      run: '"ci/msan/$LIBRARY"'
+    - name: Check the archive for MemorySanitizer instrumentation
+      shell: bash
+      env:
+        LIBRARY: ${{ inputs.library }}
+      run: |
+        nm -u "$RUNNER_TEMP/msan-$LIBRARY"/lib/*.a \
+          | awk '$NF == "__msan_init" { found = 1 } END { exit !found }'
+    - if: steps.cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/msan-${{ inputs.library }}
+        key: ${{ steps.cache.outputs.cache-primary-key }}

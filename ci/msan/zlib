@@ -1,0 +1,17 @@
+#!/bin/sh
+
+# Build only the static library and install the headers used by INN.
+set -eu
+
+archive=zlib-1.4
+sha256=02dd159783677a749c04adbdd02b55b8a2bcc7e054f51b76b549199a916ad584
+cd "$RUNNER_TEMP"
+curl -fsSL --retry 3 -o "$archive.tar.gz" "https://zlib.net/fossils/$archive.tar.gz"
+echo "$sha256  $archive.tar.gz" | sha256sum -c -
+tar -xzf "$archive.tar.gz"
+cd "$archive"
+./configure --static --prefix="$RUNNER_TEMP/msan-zlib"
+make -j"$(nproc)" libz.a
+mkdir -p "$RUNNER_TEMP/msan-zlib/include" "$RUNNER_TEMP/msan-zlib/lib"
+cp zlib.h zconf.h "$RUNNER_TEMP/msan-zlib/include/"
+cp libz.a "$RUNNER_TEMP/msan-zlib/lib/"

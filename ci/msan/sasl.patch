@@ -1,0 +1,8 @@
+--- a/lib/saslutil.c
++++ b/lib/saslutil.c
+@@ -538,4 +538,5 @@ get_fqhostname(
+ /* gethostname hasn't returned a FQDN, we have to canonify it ourselves */
++    memset(&hints, 0, sizeof(hints));
+     hints.ai_family = PF_UNSPEC;
+     hints.ai_flags = AI_CANONNAME;
+     hints.ai_socktype = SOCK_STREAM;	/* TCP only */
