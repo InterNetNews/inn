@@ -500,13 +500,19 @@ dnl INN_SEARCH_AUX_LIBS for libraries that are only used by particular
 dnl subsections of INN.
 
 dnl Check for setproctitle in libc first, then libutil if not found there.
-dnl We have a replacement function if we can't find it, and then we also need
-dnl to check for pstat.
+dnl The replacement can use pstat on HP-UX or zsetproctitle on Fil-C.
 AC_SEARCH_LIBS([setproctitle], [util],
     [AC_DEFINE([HAVE_SETPROCTITLE], [1],
         [Define if you have the setproctitle function.])],
     [AC_LIBOBJ([setproctitle])
-     AC_CHECK_FUNCS([pstat])])
+     AC_CHECK_FUNCS([pstat])
+     AC_CACHE_CHECK([for zsetproctitle in stdfil.h], [inn_cv_zsetproctitle],
+         [AC_LINK_IFELSE([AC_LANG_PROGRAM([[#include <stdfil.h>]],
+              [[zsetproctitle("inn");]])],
+              [inn_cv_zsetproctitle=yes], [inn_cv_zsetproctitle=no])])
+     AS_IF([test x"$inn_cv_zsetproctitle" = xyes],
+         [AC_DEFINE([HAVE_ZSETPROCTITLE], [1],
+             [Define if stdfil.h provides zsetproctitle.])])])
 
 dnl The rat's nest of networking libraries.  The common cases are not to
 dnl need any extra libraries, or to need -lsocket -lnsl.  We need to avoid
