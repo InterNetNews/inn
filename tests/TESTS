@@ -46,6 +46,7 @@ lib/qio
 lib/reallocarray
 lib/reservedfd
 lib/setenv
+lib/setproctitle
 lib/snprintf
 lib/strlcat
 lib/strlcpy

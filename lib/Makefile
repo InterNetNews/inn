@@ -643,12 +643,14 @@ setenv.o setenv.lo: setenv.c ../include/config.h ../include/inn/macros.h \
 seteuid.o seteuid.lo: seteuid.c ../include/config.h ../include/inn/macros.h \
   ../include/inn/portable-macros.h ../include/inn/options.h \
   ../include/inn/system.h ../include/portable/stdbool.h
-setproctitle.o setproctitle.lo: setproctitle.c ../include/portable/system.h \
-  ../include/config.h ../include/inn/macros.h \
+setproctitle.o setproctitle.lo: setproctitle.c \
+  ../include/portable/system.h ../include/config.h ../include/inn/macros.h \
   ../include/inn/portable-macros.h ../include/inn/options.h \
   ../include/inn/system.h ../include/portable/stdbool.h \
   ../include/portable/macros.h ../include/portable/stdbool.h \
-  ../include/portable/setproctitle.h ../include/inn/messages.h
+  ../include/portable/setproctitle.h ../include/inn/messages.h \
+  ../include/portable/uio.h ../include/inn/xmalloc.h \
+  ../include/inn/system.h
 snprintf.o snprintf.lo: snprintf.c ../include/config.h ../include/inn/macros.h \
   ../include/inn/portable-macros.h ../include/inn/options.h \
   ../include/inn/system.h ../include/portable/stdbool.h

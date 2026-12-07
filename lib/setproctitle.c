@@ -46,63 +46,83 @@ setproctitle(const char *format, ...)
 
 #else
 
-static char *title_start = NULL;
-static char *title_end = NULL;
+#    include "portable/uio.h"
+
+#    include "inn/xmalloc.h"
+
+static struct iovec *title_args;
+static int title_argc;
+static char *title;
+static size_t title_size;
 
 void
 setproctitle_init(int argc, char *argv[])
 {
-    title_start = argv[0];
-    title_end = argv[argc - 1] + strlen(argv[argc - 1]) - 1;
+    char *end = NULL;
+    size_t size;
+    int i;
+
+    title_argc = 0;
+    title_size = 0;
+    if (argc == 0)
+        return;
+    title_args = xreallocarray(title_args, argc, sizeof(*title_args));
+
+    /* Only adjacent arguments can contribute to one process title.  Save
+       each pointer and size before getopt can permute argv or a title
+       update can overwrite the original string terminators. */
+    for (i = 0; i < argc; i++) {
+        if (i > 0 && argv[i] != end)
+            break;
+        size = strlen(argv[i]) + 1;
+        title_args[i].iov_base = argv[i];
+        title_args[i].iov_len = size;
+        title_size += size;
+        title_argc++;
+        end = argv[i] + size;
+    }
+    title = xrealloc(title, title_size);
 }
 
 void
 setproctitle(const char *format, ...)
 {
+    const char *name = message_program_name;
     va_list args;
-    size_t length;
-    ssize_t delta;
-    char *title;
+    size_t used;
+    const char *source;
+    int i, length;
 
-    if (title_start == NULL || title_end == NULL) {
+    if (title_argc == 0) {
         warn("setproctitle called without setproctitle_init");
         return;
     }
 
-    /* setproctitle prepends the program name to its arguments.  Our emulation
-       should therefore do the same thing.  However, some operating systems
-       seem to do that automatically even when we completely overwrite argv,
-       so start our title with a - so that they'll instead put (nnrpd) at the
-       end, thinking we're swapped out. */
-    title = title_start;
-    *title++ = '-';
-    *title++ = ' ';
-    /* Remaining length after initial "- ". */
-    length = (title_end - title_start + 1) - 2;
-
-    /* Now, put in the actual content.  Get the program name from
-       message_program_name if it's set. */
-    if (message_program_name != NULL) {
-        delta = snprintf(title, length, "%s: ", message_program_name);
-        if (delta < 0 || (size_t) delta >= length)
-            return;
-        if (delta > 0) {
-            title += delta;
-            length -= delta;
-        }
-    }
-    va_start(args, format);
-    delta = vsnprintf(title, length, format, args);
-    va_end(args);
-    if (delta < 0 || (size_t) delta >= length)
+    /* A leading dash keeps ps from prepending the program name twice on
+       systems that supply it automatically. */
+    length = snprintf(title, title_size, "- %s%s", name ? name : "",
+                      name ? ": " : "");
+    if (length < 0)
         return;
-    if (delta > 0) {
-        title += delta;
-        length -= delta;
+    if ((size_t) length < title_size) {
+        va_start(args, format);
+        length = vsnprintf(title + length, title_size - length, format, args);
+        va_end(args);
+        if (length < 0)
+            return;
     }
-    for (; length > 1; length--, title++)
-        *title = ' ';
-    *title = '\0';
+
+    /* Pad a shorter replacement so ps does not show the old title's tail.
+       Even adjacent arguments may be separate objects.  Write each through
+       its own pointer, including the last argument's terminating nul. */
+    used = strlen(title);
+    memset(title + used, ' ', title_size - used - 1);
+    title[title_size - 1] = '\0';
+    source = title;
+    for (i = 0; i < title_argc; i++) {
+        memcpy(title_args[i].iov_base, source, title_args[i].iov_len);
+        source += title_args[i].iov_len;
+    }
 }
 
 #endif /* !HAVE_PSTAT */
