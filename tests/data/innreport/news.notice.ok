@@ -118,6 +118,13 @@ reader3.example.com                         0.010     0.010     0.000  00:00:05
 
 TOTAL: 7                                    5.093     2.053     0.000  00:34:07
 
+NNRP activity by hour:
+Hour                                            Conn   %Conn  Articles   %Arts
+02:00 - 02:59                                      2   22.2%        15   68.2%
+03:00 - 03:59                                      7   77.8%         7   31.8%
+
+TOTAL: 2                                           9  100.0%        22  100.0%
+
 NNRP authentication failures [Top 20]:
 System                                                                    Count
 203.0.113.40                                                                  5
