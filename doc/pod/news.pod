@@ -40,6 +40,12 @@ each article processed by an overview channel.
 
 =item *
 
+When filtering an active list by newsgroup type, B<getlist> now reports
+the full text of a malformed entry and continues with the next entry.
+Previously it could warn repeatedly about the same entry.
+
+=item *
+
 Two new options have been added to B<ovsqlite-util>.  The B<-s> option reports
 SQLite storage utilization, database and journal file sizes, and counts of
 active and deleted newsgroups, their articles, and orphaned article records.

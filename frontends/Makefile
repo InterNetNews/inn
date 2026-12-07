@@ -167,10 +167,10 @@ getlist.o: getlist.c ../include/portable/system.h ../include/config.h \
   ../include/inn/macros.h ../include/inn/portable-macros.h \
   ../include/inn/options.h ../include/inn/system.h \
   ../include/portable/stdbool.h ../include/portable/macros.h \
-  ../include/portable/stdbool.h ../include/inn/innconf.h \
-  ../include/inn/macros.h ../include/inn/portable-stdbool.h \
-  ../include/inn/libinn.h ../include/inn/concat.h ../include/inn/xmalloc.h \
-  ../include/inn/system.h ../include/inn/xwrite.h \
+  ../include/portable/stdbool.h ../include/inn/buffer.h \
+  ../include/inn/portable-stdbool.h ../include/inn/innconf.h \
+  ../include/inn/macros.h ../include/inn/libinn.h ../include/inn/concat.h \
+  ../include/inn/xmalloc.h ../include/inn/system.h ../include/inn/xwrite.h \
   ../include/inn/messages.h ../include/inn/nntp.h ../include/inn/paths.h \
   ../include/inn/qio.h ../include/inn/vector.h
 inews.o: inews.c ../include/portable/system.h ../include/config.h \
