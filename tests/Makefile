@@ -41,8 +41,9 @@ TESTS	= authprogs/ident.t expire/tombstone.t expire/tombstone-hisexpire.t \
 
 ##  Extra stuff that needs to be built before tests can be run.
 
-EXTRA	= runtests clients/getlist-active clients/server-list docs/pod.t \
-	  lib/xmalloc nnrpd/auth-program.t nnrpd/auth-test nnrpd/tls.t \
+EXTRA	= runtests authprogs/krb5.t clients/getlist-active \
+	  clients/server-list docs/pod.t lib/xmalloc \
+	  nnrpd/auth-program.t nnrpd/auth-test nnrpd/tls.t \
 	  overview/ovsqlite-read.t overview/ovsqlite-write.t \
 	  perl/minimum-version.t
 
@@ -116,6 +117,9 @@ docs/pod.t: docs/pod.t.in $(FIXSCRIPT)
 
 authprogs/ident.t: authprogs/ident-t.o tap/basic.o $(LIBINN)
 	$(LINK) authprogs/ident-t.o tap/basic.o $(LIBINN) $(LIBS)
+
+authprogs/krb5.t: authprogs/krb5.t.in $(FIXSCRIPT)
+	$(FIX) -i authprogs/krb5.t.in
 
 expire/tombstone.t: expire/tombstone-t.o tap/basic.o $(STORAGEDEPS)
 	$(LINKDEPS) expire/tombstone-t.o tap/basic.o $(STORAGELIBS) $(LIBS)
