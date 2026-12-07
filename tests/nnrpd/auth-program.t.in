@@ -87,7 +87,7 @@ sub check_reader {
     local $SIG{PIPE} = 'IGNORE';
     eval {
         alarm 15;
-        $dialogue->($client);
+        $dialogue->($client, $pid);
     };
     my $error = $@;
     alarm 0;
@@ -139,7 +139,7 @@ sub access_config {
       . "access local {\n users: \"*\"\n read: \"*\"\n}\n";
 }
 
-print "1..10\n";
+print "1..11\n";
 
 # The auth group excludes loopback. A valid method reaches the host check,
 # while a missing program is a syntax error when parsing the group.
@@ -155,6 +155,33 @@ for my $case (
         $label,
         "auth local {\n hosts: 192.0.2.1\n auth named {\n$program}\n}\n",
         1, sub { expect_reply($_[0], $expected) },
+    );
+}
+
+# These platforms expose updated titles through ps while nnrpd is running.
+if ($^O eq 'linux' || ($^O eq 'freebsd' && $built{HAVE_SETPROCTITLE})) {
+    check_reader(
+        'process title shows connected client',
+        access_config('default: reader'),
+        0,
+        sub {
+            my ($client, $pid) = @_;
+            expect_reply($client, qr/^20[01] /);
+            open(my $ps, '-|', 'ps', '-ww', '-o', 'args=', '-p', $pid)
+              or die "ps: $!";
+            my $title = <$ps>;
+            close($ps) or die "ps failed\n";
+            defined $title or die "ps returned no title\n";
+            $title =~ /nnrpd: 127\.0\.0\.1 connect/
+              or die "unexpected process title: $title";
+            print {$client} "QUIT\r\n";
+            expect_reply($client, qr/^205 /);
+        },
+    );
+} else {
+    skip_test(
+        'process title shows connected client',
+        'ps display not tested on this platform',
     );
 }
 
