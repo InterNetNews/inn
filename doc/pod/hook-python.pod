@@ -368,8 +368,8 @@ specific initialization.  If no errors have occurred, the method
 C<authenticate> is called.  Depending on the NNTP response code returned
 by C<authenticate>, the authentication hook either succeeds or fails,
 after which the processing of the auth group continues as usual.
-When the connection with the client is closed, the method C<authen_close>
-is called if it exists.
+If C<authen_init> ran, B<nnrpd> calls the optional C<authen_close> method
+after disconnecting the client.
 
 Only the C<authenticate> method is required.
 
@@ -399,8 +399,8 @@ loading of that file, then that method is called immediately after the
 file is loaded.  If no errors have occurred, the method C<access> is
 called.  The dictionary returned by C<access> is used to generate an
 access group that is then used to determine the access rights of the
-client.  When the connection with the client is closed, the method
-C<access_close> is called, if it exists.
+client.  If C<access_init> ran, B<nnrpd> calls the optional C<access_close>
+method after disconnecting the client.
 
 While you may include the I<users> parameter in a dynamically generated
 access group, some care should be taken (unless your pattern is just
@@ -434,8 +434,8 @@ loading of that file, then that method is called immediately after the
 file is loaded.  Every time a reader asks B<nnrpd> to read or post an
 article, the Python method C<dynamic> is invoked before proceeding with
 the requested operation.  Based on the value returned by C<dynamic>, the
-operation is either permitted or denied.  When the connection with the
-client is closed, the method C<access_close> is called if it exists.
+operation is either permitted or denied.  If C<dynamic_init> ran, B<nnrpd>
+calls the optional C<dynamic_close> method after disconnecting the client.
 
 =head2 Writing a Python B<nnrpd> Authentication Module
 
@@ -534,6 +534,12 @@ state information or close a database connection.  This method may be omitted.
 
 =back
 
+Use the close method to signal any non-daemon threads started by your
+hook to finish.  After the close methods return, Python waits for
+non-daemon threads and runs handlers registered with C<atexit>.  A thread
+that keeps running can keep the reader process alive indefinitely after
+the client has disconnected.
+
 =head2 The I<attributes> Dictionary
 
 The keys and associated values of the I<attributes> dictionary are
@@ -613,9 +619,16 @@ C<nnrpd.set_auth_hook>.  For example:
     myauth = AUTH()
     nnrpd.set_auth_hook(myauth)
 
-When writing and testing your Python filter, don't be afraid to make use of
-C<try:>/C<except:> and the provided C<nnrpd.syslog> function.  stdout and
-stderr will be disabled, so your filter will die silently otherwise.
+Use C<nnrpd.syslog> for hook diagnostics, including exceptions caught
+with C<try>/C<except>.  Standard output is the NNTP client connection.
+Output from C<print> can reach the client during a session.  Any output
+still buffered for that connection at exit is discarded.
+
+When B<innd> starts B<nnrpd> with standard error directed to a log file,
+Python may write C<BrokenPipeError: [Errno 32] Broken pipe> there as it
+tries to flush buffered output after disconnect.  Under inetd(8), standard
+error may point to the same disconnected socket.  In standalone daemon
+mode, B<nnrpd> closes standard error before Python finalizes.
 
 Also, remember to try importing your module interactively before loading
 it, to ensure there are no obvious errors.  One typo can ruin your whole
