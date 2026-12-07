@@ -110,12 +110,13 @@ check_failure calloc c C 207
 check_failure asprintf a A 232
 check_failure vasprintf v V 252
 
-# Check the smaller ones again just for grins.
-ok_xmalloc "malloc retry"       0 "" "m" "21" "30000000"
-ok_xmalloc "realloc retry"      0 "" "r" "32" "30000000"
-ok_xmalloc "reallocarray retry" 0 "" "y" "32" "30000000"
-ok_xmalloc "strdup retry"       0 "" "s" "64" "30000000"
-ok_xmalloc "strndup retry"      0 "" "n" "20" "30000000"
-ok_xmalloc "calloc retry"       0 "" "c" "24" "30000000"
-ok_xmalloc "asprintf retry"     0 "" "a" "30" "30000000"
-ok_xmalloc "vasprintf retry"    0 "" "v" "35" "30000000"
+# Check that each wrapper retries after a returning error handler.
+ok_xmalloc "malloc retry"       0 "malloc 21 xmalloc.c 43" "m" 21 retry
+ok_xmalloc "realloc retry"      0 "realloc 32 xmalloc.c 73" "r" 32 retry
+ok_xmalloc "reallocarray retry" 0 "reallocarray 32 xmalloc.c 103" \
+    "y" 32 retry
+ok_xmalloc "strdup retry" 0 "strdup 64 xmalloc.c 135" "s" 64 retry
+ok_xmalloc "strndup retry" 0 "strndup 20 xmalloc.c 182" "n" 20 retry
+ok_xmalloc "calloc retry" 0 "calloc 24 xmalloc.c 207" "c" 24 retry
+ok_xmalloc "asprintf retry" 0 "asprintf 30 xmalloc.c 232" "a" 30 retry
+ok_xmalloc "vasprintf retry" 0 "vasprintf 35 xmalloc.c 252" "v" 35 retry
