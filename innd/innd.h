@@ -402,9 +402,9 @@ typedef struct _CHANNEL {
     int XBatchSize;
     int LargeArtSize;
     int LargeCmdSize;
-    int ActiveCnx;
+    char *PeerLabel; /* Owned label of a connection subject to a limit. */
     int MaxCnx;
-    int HoldTime;
+    int64_t HoldUntil; /* Hold deadline in milliseconds, or zero. */
     time_t ArtBeg;
     int ArtMax;
     size_t Start;      /* where current cmd/article starts
@@ -740,7 +740,7 @@ extern void CHANreadloop(void) __attribute__((__noreturn__));
 extern void CHANsetup(int count);
 extern void CHANshutdown(void);
 extern void CHANtracing(CHANNEL *cp, bool flag);
-extern void CHANcount_active(CHANNEL *cp);
+extern bool CHANadmit(CHANNEL *cp, const char *label, int maximum, int hold);
 
 extern void RCHANadd(CHANNEL *cp);
 extern void RCHANremove(CHANNEL *cp);
@@ -812,9 +812,9 @@ extern bool RCnolimit(CHANNEL *cp);
 extern bool RCauthorized(CHANNEL *cp, char *pass);
 extern int RCcanpost(CHANNEL *cp, char *group);
 extern char *RChostname(const CHANNEL *cp);
-extern char *RClabelname(CHANNEL *cp);
 extern void RCclose(void);
 extern void RChandoff(int fd, HANDOFF h);
+extern void RCaccept(int fd, const struct sockaddr_storage *remote);
 extern void RCreadlist(void);
 extern void RCsetup(void);
 

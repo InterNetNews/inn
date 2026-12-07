@@ -47,11 +47,12 @@ struct channels {
     fd_set read_set;
     fd_set sleep_set;
     fd_set write_set;
-    int sleep_count;  /* Number of sleeping channels. */
-    int max_fd;       /* Max fd in read_set or write_set. */
-    int max_sleep_fd; /* Max fd in sleep_set. */
-    int table_size;   /* Total number of channels. */
-    CHANNEL *table;   /* Table of channel structs. */
+    int64_t next_hold; /* Earliest pending peer hold deadline. */
+    int sleep_count;   /* Number of sleeping channels. */
+    int max_fd;        /* Max fd in read_set or write_set. */
+    int max_sleep_fd;  /* Max fd in sleep_set. */
+    int table_size;    /* Total number of channels. */
+    CHANNEL *table;    /* Table of channel structs. */
 
     /* Special prioritized channels, for the control and remconn channels.  We
        check these first each time. */
@@ -108,6 +109,7 @@ CHANshutdown(void)
     FD_ZERO(&channels.read_set);
     FD_ZERO(&channels.sleep_set);
     FD_ZERO(&channels.write_set);
+    channels.next_hold = 0;
     channels.sleep_count = 0;
     channels.max_fd = -1;
     channels.max_sleep_fd = -1;
@@ -302,6 +304,33 @@ CHANtracing(CHANNEL *cp, bool flag)
 }
 
 
+/* Milliseconds since the epoch, for peer hold deadlines. */
+static int64_t
+CHANnow_ms(void)
+{
+    struct timeval now;
+
+    gettimeofday(&now, NULL);
+    return (int64_t) now.tv_sec * 1000 + now.tv_usec / 1000;
+}
+
+
+/* Count admitted connections under this incoming.conf peer label. */
+static int
+CHANactive(const char *label)
+{
+    int count = 0;
+    int i = 0;
+    CHANNEL *cp;
+
+    while ((cp = CHANiter(&i, CTnntp)) != NULL)
+        if (cp->PeerLabel != NULL && cp->HoldUntil == 0
+            && strcmp(cp->PeerLabel, label) == 0)
+            count++;
+    return count;
+}
+
+
 /*
 **  Close an NNTP channel.  Called by CHANclose to do the special handling for
 **  NNTP channels, which carry quite a bit more data than other channels.
@@ -382,35 +411,27 @@ CHANclose_nntp(CHANNEL *cp, const char *name)
         cp->Data.XrefBufLength = 0;
     }
 
-    /* If this was a peer who was connection-limited, take note that one of
-       their connections was just closed and possibly wake up another one.
+    /* Only an admitted connection releases a slot. */
+    if (cp->PeerLabel != NULL) {
+        char *label = cp->PeerLabel;
+        cp->PeerLabel = NULL;
+        if (cp->HoldUntil == 0 && channels.next_hold != 0) {
+            int active = CHANactive(label);
+            int i = 0;
+            CHANNEL *held;
+            int64_t now = CHANnow_ms();
 
-       FIXME: This is a butt-ugly way of handling this and a layering
-       violation to boot.  This needs to happen in the NC code, possibly via a
-       channel closing callback. */
-    if (cp->MaxCnx > 0) {
-        char *label, *tmplabel;
-        int tfd;
-        CHANNEL *tempchan;
-
-        label = RClabelname(cp);
-        if (label != NULL) {
-            for (tfd = 0; tfd <= channels.max_fd; tfd++) {
-                if (tfd == cp->fd)
-                    continue;
-                tempchan = &channels.table[tfd];
-                if (tempchan->fd < 0 || tempchan->Type != CTnntp)
-                    continue;
-                tmplabel = RClabelname(tempchan);
-                if (tmplabel == NULL)
-                    continue;
-                if (strcmp(label, tmplabel) == 0 && tempchan->ActiveCnx == 0) {
-                    tempchan->ActiveCnx = cp->ActiveCnx;
-                    RCHANadd(tempchan);
+            while ((held = CHANiter(&i, CTnntp)) != NULL) {
+                if (held->HoldUntil > now && active < held->MaxCnx
+                    && strcmp(label, held->PeerLabel) == 0) {
+                    held->HoldUntil = 0;
+                    RCHANadd(held);
                     break;
                 }
             }
         }
+        cp->HoldUntil = 0;
+        free(label);
     }
 }
 
@@ -452,7 +473,6 @@ CHANclose(CHANNEL *cp, const char *name)
     if (cp->Argument != NULL)
         free(cp->Argument);
     cp->Argument = NULL;
-    cp->ActiveCnx = 0;
 
     /* Free the buffers if they got big. */
     if (cp->In.size > BIG_BUFFER) {
@@ -605,27 +625,15 @@ CHANiter(int *ip, enum channel_type type)
 **  When removing a channel from the read and write masks, we want to lower
 **  the last file descriptor if we removed the highest one.  Called from both
 **  RCHANremove and WCHANremove.
-**
-**  An NNTP channel paused because its peer is over max-connections is in
-**  neither mask, but it must stay at or below the last file descriptor so
-**  that the main loop still checks its hold time and CHANclose_nntp can
-**  resume it.
 */
 static void
 CHANresetlast(int fd)
 {
-    CHANNEL *cp;
-
     if (fd == channels.max_fd)
         while (!FD_ISSET(channels.max_fd, &channels.read_set)
                && !FD_ISSET(channels.max_fd, &channels.write_set)
-               && channels.max_fd > 1) {
-            cp = &channels.table[channels.max_fd];
-            if (cp->Type == CTnntp && cp->fd >= 0 && cp->MaxCnx > 0
-                && cp->ActiveCnx == 0)
-                break;
+               && channels.max_fd > 1)
             channels.max_fd--;
-        }
 }
 
 
@@ -650,6 +658,9 @@ CHANresetlastsleeping(int fd)
 void
 RCHANadd(CHANNEL *cp)
 {
+    /* Completing a buffered greeting must not enable a held peer. */
+    if (cp->HoldUntil != 0)
+        return;
     FD_SET(cp->fd, &channels.read_set);
     if (cp->fd > channels.max_fd)
         channels.max_fd = cp->fd;
@@ -1075,35 +1086,56 @@ CHANdiagnose(void)
 }
 
 
-/*
-**  Count the number of active connections for a given peer.
-**
-**  FIXME: This seems like an overly cumbersome way to do this, and also seems
-**  like a layering violation.  Do we really have to do this here?
-*/
-void
-CHANcount_active(CHANNEL *cp)
+/* Decide admission once, before sending the greeting. Keep a copy of the
+   peer label since reloading incoming.conf frees the configuration entries. */
+bool
+CHANadmit(CHANNEL *cp, const char *label, int maximum, int hold)
 {
-    int found;
-    CHANNEL *tempchan;
-    char *label, *tmplabel;
-    int fd;
-
-    if (cp->fd < 0 || cp->Type != CTnntp || cp->ActiveCnx != 0)
-        return;
-    found = 1;
-    label = RClabelname(cp);
-    if (label == NULL)
-        return;
-    for (fd = 0; fd <= channels.max_fd; fd++) {
-        tempchan = &channels.table[fd];
-        tmplabel = RClabelname(tempchan);
-        if (tmplabel == NULL)
-            continue;
-        if (strcmp(label, tmplabel) == 0 && tempchan->ActiveCnx != 0)
-            found++;
+    cp->MaxCnx = maximum;
+    if (maximum == 0)
+        return true;
+    if (CHANactive(label) >= maximum) {
+        if (hold == 0)
+            return false;
+        cp->HoldUntil = CHANnow_ms() + (int64_t) hold * 1000;
+        if (channels.next_hold == 0 || cp->HoldUntil < channels.next_hold)
+            channels.next_hold = cp->HoldUntil;
     }
-    cp->ActiveCnx = found;
+    cp->PeerLabel = xstrdup(label);
+    return true;
+}
+
+
+/* Close expired holds independently of socket activity and of the read and
+   write descriptor bounds. A released hold may leave an early wakeup. */
+static void
+CHANholdtimeout(struct timeval *tv)
+{
+    int64_t now = CHANnow_ms();
+    int64_t left;
+    CHANNEL *cp;
+    int i = 0;
+
+    if (channels.next_hold <= now) {
+        channels.next_hold = 0;
+        while ((cp = CHANiter(&i, CTnntp)) != NULL) {
+            if (cp->HoldUntil == 0)
+                continue;
+            if (cp->HoldUntil <= now)
+                CHANclose(cp, CHANname(cp));
+            else if (channels.next_hold == 0
+                     || cp->HoldUntil < channels.next_hold)
+                channels.next_hold = cp->HoldUntil;
+        }
+    }
+    if (channels.next_hold == 0)
+        return;
+    left = channels.next_hold - now;
+    if (left / 1000 < tv->tv_sec
+        || (left / 1000 == tv->tv_sec && (left % 1000) * 1000 < tv->tv_usec)) {
+        tv->tv_sec = left / 1000;
+        tv->tv_usec = (left % 1000) * 1000;
+    }
 }
 
 
@@ -1235,8 +1267,6 @@ CHANreadloop(void)
         PROCscan();
 
         /* Wait for data, note the time. */
-        rdfds = channels.read_set;
-        wrfds = channels.write_set;
         tv = TimeOut;
         if (innconf->timer != 0) {
             unsigned long now = TMRnow();
@@ -1249,6 +1279,11 @@ CHANreadloop(void)
                 tv.tv_sec = innconf->timer;
             }
         }
+
+        if (channels.next_hold != 0)
+            CHANholdtimeout(&tv);
+        rdfds = channels.read_set;
+        wrfds = channels.write_set;
 
         /* Mask signals when not in select to prevent a signal handler
            from accessing data that the main code is mutating. */
@@ -1341,25 +1376,6 @@ CHANreadloop(void)
         startpoint = fd;
         do {
             cp = &channels.table[fd];
-
-            /* Check to see if this peer has too many open connections, and if
-               so, either close or make inactive this connection. */
-            if (cp->Type == CTnntp && cp->MaxCnx > 0 && cp->HoldTime > 0) {
-                CHANcount_active(cp);
-                if (cp->ActiveCnx > cp->MaxCnx && cp->fd > 0) {
-                    if (cp->Started + cp->HoldTime < Now.tv_sec)
-                        CHANclose(cp, CHANname(cp));
-                    else {
-                        if (fd >= lastfd)
-                            fd = 0;
-                        else
-                            fd++;
-                        cp->ActiveCnx = 0;
-                        RCHANremove(cp);
-                    }
-                    continue;
-                }
-            }
 
             /* Anything to read? */
             if (FD_ISSET(fd, &channels.read_set) && FD_ISSET(fd, &rdfds)) {

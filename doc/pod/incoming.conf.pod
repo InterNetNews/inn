@@ -119,9 +119,11 @@ The following keys are allowed:
 
 =item I<hold-time>
 
-This key requires a positive integer value.  It defines the hold time
-before closing, if the connection is over I<max-connections>.  A value
-of zero specifies immediate close.  The default is C<0>.
+When a peer reaches I<max-connections>, B<innd> holds an additional
+connection for up to this many seconds.  It sends the greeting immediately
+and starts reading commands when a slot becomes available.  If the hold
+time expires first, B<innd> closes the connection.  The default of C<0>
+refuses the connection immediately with a 400 response.
 
 =item I<hostname>
 

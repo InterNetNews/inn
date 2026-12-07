@@ -447,19 +447,7 @@ RCreader(CHANNEL *cp)
     int fd;
     struct sockaddr_storage remote;
     socklen_t size;
-    int i = 0;
     unsigned int j;
-    REMOTEHOST *rp;
-    CHANNEL *new;
-    char *name;
-    long reject_val = 0;
-    char *reject_message;
-    int count;
-    int found;
-    time_t now;
-    CHANNEL tempchan;
-    char buff[SMBUF];
-    char addr[INET6_ADDRSTRLEN];
 
     for (j = 0; j < chanlimit; j++) {
         if (RCchan[j] == cp) {
@@ -490,6 +478,26 @@ RCreader(CHANNEL *cp)
         close(fd);
         return;
     }
+
+    RCaccept(fd, &remote);
+}
+
+/* Set up an accepted connection using the peer's incoming.conf entry. */
+void
+RCaccept(int fd, const struct sockaddr_storage *remote)
+{
+    int i = 0;
+    REMOTEHOST *rp;
+    CHANNEL *new;
+    char *name;
+    long reject_val = 0;
+    char *reject_message;
+    int count;
+    int found;
+    time_t now;
+    CHANNEL tempchan;
+    char buff[SMBUF];
+    char addr[INET6_ADDRSTRLEN];
 
     /* If RemoteTimer is not zero, then check the limits on incoming
        connections on a total and per host basis.
@@ -523,7 +531,7 @@ RCreader(CHANNEL *cp)
 
        Finally, if neither rejection happened, add the entry to the table, and
        continue on as a normal connect. */
-    memcpy(&tempchan.Address, &remote, sizeof(tempchan.Address));
+    memcpy(&tempchan.Address, remote, sizeof(tempchan.Address));
     reject_message = NULL;
     if (RemoteTimer != 0) {
         now = time(NULL);
@@ -539,7 +547,7 @@ RCreader(CHANNEL *cp)
             }
             if (network_sockaddr_equal(
                     (struct sockaddr *) &remotetable[i].Address,
-                    (struct sockaddr *) &remote))
+                    (const struct sockaddr *) remote))
                 found++;
             i = (i + 1) & (REMOTETABLESIZE - 1);
         }
@@ -555,7 +563,7 @@ RCreader(CHANNEL *cp)
                       NNTP_FAIL_TERMINATING);
         } else {
             i = (remotefirst + remotecount) & (REMOTETABLESIZE - 1);
-            memcpy(&remotetable[i].Address, &remote,
+            memcpy(&remotetable[i].Address, remote,
                    sizeof(remotetable[i].Address));
             remotetable[i].Expires = now + RemoteTimer;
             remotecount++;
@@ -569,7 +577,7 @@ RCreader(CHANNEL *cp)
     if (reject_message != NULL) {
         new = CHANcreate(fd, CTreject, CSwritegoodbye, RCrejectreader,
                          RCrejectwritedone);
-        memcpy(&remotetable[i].Address, &remote,
+        memcpy(&remotetable[i].Address, remote,
                sizeof(remotetable[i].Address));
         /* Use cp->Rejected for the response code in CHANclose. */
         new->Rejected = reject_val;
@@ -584,7 +592,7 @@ RCreader(CHANNEL *cp)
     /* See if it's one of our servers. */
     for (name = NULL, rp = RCpeerlist, i = RCnpeerlist; --i >= 0; rp++)
         if (network_sockaddr_equal((struct sockaddr *) &rp->Address,
-                                   (struct sockaddr *) &remote)) {
+                                   (const struct sockaddr *) remote)) {
             name = rp->Name;
             break;
         }
@@ -610,23 +618,15 @@ RCreader(CHANNEL *cp)
             new->List = rp->List;
             new->Xbatch = rp->Xbatch;
             new->CanAuthenticate = true; /* Can use AUTHINFO. */
-            new->MaxCnx = rp->MaxCnx;
-            new->HoldTime = rp->HoldTime;
-            memcpy(&new->Address, &remote, sizeof(new->Address));
-            if (new->MaxCnx > 0 && new->HoldTime == 0) {
-                CHANcount_active(new);
-                if ((new->ActiveCnx > new->MaxCnx) && (new->fd > 0)) {
-                    snprintf(buff, sizeof(buff),
-                             "You are limited to %d connection%s", new->MaxCnx,
-                             (new->MaxCnx != 1) ? "s" : "");
-                    NCwriteshutdown(new, buff);
-                    syslog(L_NOTICE, "too many connections from %s",
-                           rp->Label);
-                } else {
-                    NCwritereply(new, (char *) NCgreeting);
-                }
-            } else {
+            memcpy(&new->Address, remote, sizeof(new->Address));
+            if (CHANadmit(new, rp->Label, rp->MaxCnx, rp->HoldTime)) {
                 NCwritereply(new, (char *) NCgreeting);
+            } else {
+                snprintf(buff, sizeof(buff),
+                         "You are limited to %d connection%s", rp->MaxCnx,
+                         rp->MaxCnx == 1 ? "" : "s");
+                NCwriteshutdown(new, buff);
+                syslog(L_NOTICE, "too many connections from %s", rp->Label);
             }
         }
     } else if (AnyIncoming && (i < 0 || !rp->Skip)) {
@@ -643,7 +643,7 @@ RCreader(CHANNEL *cp)
         xasprintf(&reject_message, "%d Permission denied", NNTP_ERR_ACCESS);
         new = CHANcreate(fd, CTreject, CSwritegoodbye, RCrejectreader,
                          RCrejectwritedone);
-        memcpy(&new->Address, &remote, sizeof(new->Address));
+        memcpy(&new->Address, remote, sizeof(new->Address));
         /* Use cp->Rejected for the response code in CHANclose. */
         new->Rejected = reject_val;
         RCHANremove(new);
@@ -655,9 +655,9 @@ RCreader(CHANNEL *cp)
     }
 
     if (new != NULL) {
-        memcpy(&new->Address, &remote, sizeof(new->Address));
+        memcpy(&new->Address, remote, sizeof(new->Address));
         network_sockaddr_sprint(addr, sizeof(addr),
-                                (struct sockaddr *) &remote);
+                                (const struct sockaddr *) remote);
         notice("%s connected %d streaming %s", name ? name : addr, new->fd,
                (!StreamingOff && new->Streaming) ? "allowed" : "not allowed");
     }
@@ -1671,23 +1671,6 @@ RChostname(const CHANNEL *cp)
     network_sockaddr_sprint(buff, sizeof(buff),
                             (struct sockaddr *) &cp->Address);
     return buff;
-}
-
-/*
-**  Find the label name of a remote host we've connected to.
-*/
-char *
-RClabelname(CHANNEL *cp)
-{
-    REMOTEHOST *rp;
-    int i;
-
-    for (rp = RCpeerlist, i = RCnpeerlist; --i >= 0; rp++) {
-        if (network_sockaddr_equal((struct sockaddr *) &cp->Address,
-                                   (struct sockaddr *) &rp->Address))
-            return rp->Label;
-    }
-    return NULL;
 }
 
 /*
