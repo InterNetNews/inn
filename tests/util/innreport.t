@@ -58,7 +58,7 @@ run_innreport() {
     ' "$innreport" -f "$data/innreport.conf" -notdaily "$1"
 }
 
-echo 2
+echo 4
 
 # Run innreport and keep its output, then compare it with the expected one.
 output="innreport.output"
@@ -72,4 +72,34 @@ if diff "$data/news.notice.ok" "$output"; then
 else
     printcount "not ok"
 fi
-rm -f "$output"
+
+# A log can start in the middle of a reader session.  Its TLS negotiation
+# still belongs to the report, even without a connect line; the TLS ratio
+# then has no connections to divide by.
+log="innreport.log"
+cat >"$log" <<'EOF'
+Dec  6 03:00:00 news innd: SERVER cancelled +id
+Dec  6 03:00:01 news nnrpd[120]: starttls: TLSv1.3 with cipher TLS_AES_128_GCM_SHA256 (128/128 bits) no authentication
+EOF
+if run_innreport "$log" >"$output" 2>&1; then
+    printcount "ok" "- report without connection starts"
+else
+    printcount "not ok" "- report without connection starts"
+    cat "$output"
+fi
+if awk '
+    /^NNRP TLS sessions / { tls = 1 }
+    tls && $1 == "TLSv1.3" && $2 == "TLS_AES_128_GCM_SHA256" {
+        session = ($3 == 128 && $4 == 1 && $5 == "-")
+    }
+    tls && $1 == "TOTAL:" {
+        total = ($2 == 1 && $3 == "-" && $4 == 1 && $5 == "-")
+        tls = 0
+    }
+    END { exit !(session && total) }
+' "$output"; then
+    printcount "ok" "- TLS ratio without connection starts"
+else
+    printcount "not ok" "- TLS ratio without connection starts"
+fi
+rm -f "$output" "$log"
