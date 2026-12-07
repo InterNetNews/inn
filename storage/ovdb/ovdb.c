@@ -2020,6 +2020,8 @@ ovdb_add(const char *group, ARTNUM artnum, TOKEN token, char *data, int len,
     /* Hmm...  Berkeley DB needs something like a 'struct iovec' so that we
        don't have to make a new buffer and copy everything in to it. */
 
+    /* The complete header, including padding, is stored in Berkeley DB. */
+    memset(databuf, 0, sizeof(struct ovdata));
     ((struct ovdata *) (void *) databuf)->token = token;
     ((struct ovdata *) (void *) databuf)->arrived = arrived;
     ((struct ovdata *) (void *) databuf)->expires = expires;
