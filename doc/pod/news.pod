@@ -110,6 +110,12 @@ fragments of stale process memory in spool files.
 
 =item *
 
+The ovdb overview method now clears the padding in new overview record
+headers.  The padding could previously contain bytes from earlier heap
+allocations.
+
+=item *
+
 With compression enabled, the ovdb overview method now stores new records
 larger than 100,000 bytes uncompressed so that searches can read them.
 Older releases could write oversized compressed records that stopped a
