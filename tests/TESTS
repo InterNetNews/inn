@@ -1,4 +1,5 @@
 authprogs/ckpasswd
+authprogs/krb5
 authprogs/domain
 authprogs/ident
 clients/getlist
