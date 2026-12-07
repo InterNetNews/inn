@@ -60,9 +60,28 @@ run_innreport() {
 
 echo 4
 
+# Generate a session large enough to exercise the walker bitmap instead of
+# storing a thousand group lines in the fixture.
+# The client first fails to authenticate, so that adjust() removes it from
+# the readership statistics, which must not affect the walker section.
+log="innreport.log"
+{
+    cat "$data/news.notice"
+    awk 'BEGIN {
+        host = "crawler.example.net"
+        prefix = "Dec  6 03:%02d:%02d news nnrpd[110]: " host
+        printf prefix " (192.0.2.60) connect - port 119\n", 40, 0
+        printf prefix " bad_auth\n", 40, 0
+        for (i = 1; i <= 1000; i++)
+            printf prefix " group local.walk.g%d 0\n", 40 + int(i / 60), i % 60, i
+        printf prefix " exit articles 5 groups 1000\n", 57, 0
+        printf prefix " times user 1.000 system 0.500 idle 0.000 elapsed 960.000\n", 57, 0
+    }'
+} >"$log"
+
 # Run innreport and keep its output, then compare it with the expected one.
 output="innreport.output"
-if run_innreport "$data/news.notice" >"$output" 2>&1; then
+if run_innreport "$log" >"$output" 2>&1; then
     printcount "ok"
 else
     printcount "not ok"
@@ -76,7 +95,6 @@ fi
 # A log can start in the middle of a reader session.  Its TLS negotiation
 # still belongs to the report, even without a connect line; the TLS ratio
 # then has no connections to divide by.
-log="innreport.log"
 cat >"$log" <<'EOF'
 Dec  6 03:00:00 news innd: SERVER cancelled +id
 Dec  6 03:00:01 news nnrpd[120]: starttls: TLSv1.3 with cipher TLS_AES_128_GCM_SHA256 (128/128 bits) no authentication

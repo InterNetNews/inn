@@ -292,6 +292,17 @@ should not normally be changed unless you know exactly what you are doing.
 The Perl module that will be loaded is F<< I<module>.pm >> located in the
 directory set with the I<libpath> option.
 
+=item I<nnrpd_walker_groups>
+
+The number of distinct newsgroups for which group lines of a news reader
+must be logged during the period of the report for it to be listed among
+NNRP group walkers, usually programs walking the whole active file.  The
+count is kept per client host and taken from the group lines that
+B<nnrpd> logs for each newsgroup selected in a session; such a line is
+logged when the reader leaves the newsgroup, so it can come later than
+the selection.  The value must be a positive integer.  The default
+is C<1000>.  This option is only read from the I<default> section.
+
 =item I<separator>
 
 Sets the separator between hours, minutes and seconds in file names if
