@@ -687,6 +687,7 @@ open_db(void)
         if (sqlite3_db_readonly(connection, "main"))
             die("cannot get write access to the database");
     }
+    free(path);
     status =
         sqlite_helper_init(&sql_main_helper, (sqlite3_stmt **) &sql_main,
                            connection, SQLITE_PREPARE_PERSISTENT, &errmsg);
