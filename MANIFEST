@@ -5,6 +5,7 @@ File Name                             Description
 .github                               GitHub configuration (Directory)
 .github/CODE_OF_CONDUCT.md            Code of Conduct of the project
 .github/dependabot.yml                Configuration for GitHub dependabot
+.github/lsan.supp                     LeakSanitizer suppression for setenv test
 .github/workflows                     GitHub Actions workflows (Directory)
 .github/workflows/build.yaml          Default GitHub Actions testing workflow
 .github/workflows/snapshots.yaml      Nightly snapshots GitHub Actions workflow

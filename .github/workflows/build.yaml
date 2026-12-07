@@ -24,6 +24,46 @@ jobs:
         if: ${{ !cancelled() }}
         run: git diff --exit-code
 
+  sanitizers:
+    name: Clang sanitizers
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      C_TAP_VERBOSE: 1
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install test dependencies
+        run: sudo ci/install
+      - name: Build with Clang sanitizers
+        env:
+          ASAN_OPTIONS: detect_leaks=0:strict_string_checks=1
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1:report_error_type=1
+        run: |
+          ./autogen
+          ./configure \
+            CC='clang -fsanitize=address,undefined' \
+            CFLAGS='-O1 -g -fno-omit-frame-pointer' \
+            --disable-shared --enable-keywords --enable-tagged-hash \
+            --with-bdb --with-canlock --with-krb5 --with-openssl \
+            --with-perl --with-python --with-sasl --with-sqlite3 --with-zlib
+          make -j"$(nproc)"
+          make -C tests -j"$(nproc)" build
+      - name: Run the test suite
+        env:
+          ASAN_OPTIONS: detect_leaks=1:strict_string_checks=1:log_path=${{ runner.temp }}/sanitizer
+          LSAN_OPTIONS: suppressions=${{ github.workspace }}/.github/lsan.supp:print_suppressions=0
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1:report_error_type=1:log_path=${{ runner.temp }}/sanitizer
+        run: make -j"$(nproc)" test
+      - name: Check for sanitizer reports from test processes
+        if: ${{ !cancelled() }}
+        run: |
+          set -- "$RUNNER_TEMP"/sanitizer.*
+          if [ -f "$1" ]; then
+            cat "$@"
+            exit 1
+          fi
+
   fil-c:
     name: Fil-C
     runs-on: ubuntu-latest

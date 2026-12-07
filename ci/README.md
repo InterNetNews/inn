@@ -30,6 +30,19 @@ To reproduce a portability job, run `ci/portable` from the repository root
 on the target OS. It installs that job's packages and runs
 `ci/test --portable` with its configure options.
 
+The native x86-64 Linux Clang job runs the test suite with AddressSanitizer,
+LeakSanitizer, and UndefinedBehaviorSanitizer.  It enables the optional
+libraries installed by `ci/install`, along with embedded Perl and Python, to
+cover as much of the native build as practical.  It also compiles automatic
+keyword generation and tagged-hash history support.  It collects reports from
+child processes even when a test redirects their standard error or overlooks
+their exit status.  Any sanitizer report fails the job.  Leak detection starts
+after configure so allocations in Autoconf probes do not change feature
+detection.  The replacement setenv test is the only leak suppression because
+putenv can retain its argument.  Author testing stays disabled because the
+xmalloc retry tests deliberately set an address-space limit smaller than
+AddressSanitizer's shadow mapping.
+
 The Fil-C job uses the x86-64 Linux `/opt/fil` distribution, including its
 OpenSSL, zlib, Kerberos, PAM, and libxcrypt libraries. The job runs
 `make test` with author tests enabled and SQLite disabled. The xmalloc
