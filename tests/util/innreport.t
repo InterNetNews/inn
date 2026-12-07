@@ -58,7 +58,7 @@ run_innreport() {
     ' "$innreport" -f "$data/innreport.conf" -notdaily "$1"
 }
 
-echo 4
+echo 1..6
 
 # Generate a session large enough to exercise the walker bitmap instead of
 # storing a thousand group lines in the fixture.
@@ -93,17 +93,26 @@ else
 fi
 
 # A log can start in the middle of a reader session.  Its TLS negotiation
-# still belongs to the report, even without a connect line; the TLS ratio
-# then has no connections to divide by.
+# and article count still belong to the report, even without a connect line.
 cat >"$log" <<'EOF'
 Dec  6 03:00:00 news innd: SERVER cancelled +id
 Dec  6 03:00:01 news nnrpd[120]: starttls: TLSv1.3 with cipher TLS_AES_128_GCM_SHA256 (128/128 bits) no authentication
+Dec  6 03:00:02 news nnrpd[120]: reader.example.org exit articles 3 groups 1
 EOF
 if run_innreport "$log" >"$output" 2>&1; then
     printcount "ok" "- report without connection starts"
 else
     printcount "not ok" "- report without connection starts"
     cat "$output"
+fi
+if awk '
+    $1 == "reader.example.org" && $2 == 0 && $3 == 3 { reader = 1 }
+    $1 == "*.example.org" && $2 == 0 && $3 == 3 { domain = 1 }
+    END { exit !(reader && domain) }
+' "$output"; then
+    printcount "ok" "- readership without a connection start"
+else
+    printcount "not ok" "- readership without a connection start"
 fi
 if awk '
     /^NNRP TLS sessions / { tls = 1 }
@@ -119,5 +128,24 @@ if awk '
     printcount "ok" "- TLS ratio without connection starts"
 else
     printcount "not ok" "- TLS ratio without connection starts"
+fi
+
+# Pruning a separate denied client must not discard this reader's activity
+# from the domain totals.
+cat >>"$log" <<'EOF'
+Dec  6 03:00:02 news nnrpd[120]: reader.example.org artstats get 3 time 2 size 4096
+Dec  6 03:00:02 news nnrpd[120]: reader.example.org times user 0.001 system 0.001 idle 0.000 elapsed 60.000
+Dec  6 03:00:03 news nnrpd[121]: denied.example.org (192.0.2.121) connect - port 119
+Dec  6 03:00:03 news nnrpd[121]: denied.example.org no_permission
+EOF
+if run_innreport "$log" >"$output" 2>&1 && awk '
+    $1 == "*.example.org" && $2 == 0 && $3 == 3 &&
+        $4 == 4.0 && $5 == "KB" && $9 == "00:01:00" { domain = 1 }
+    END { exit !domain }
+' "$output"; then
+    printcount "ok" "- domain activity survives pruning another client"
+else
+    printcount "not ok" "- domain activity survives pruning another client"
+    cat "$output"
 fi
 rm -f "$output" "$log"
