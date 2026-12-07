@@ -1164,9 +1164,8 @@ tradspool_next(ARTHANDLE *article, const RETRTYPE amount)
         if (priv.curdir) {
             closedir(priv.curdir);
             priv.curdir = NULL;
-            free(priv.curdirname);
-            priv.curdirname = NULL;
         }
+        free(priv.curdirname);
 
         /* Advance ngtp to the next entry, if it exists, otherwise start
          * searching down another ngtable hashchain. */
