@@ -14,6 +14,9 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <sys/ipc.h>
+#include <sys/sem.h>
+#include <sys/shm.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 
@@ -570,7 +573,7 @@ main(void)
     int fd;
     char trailing = 0;
 
-    test_init(23);
+    test_init(25);
 
     if (access("../data/overview/basic", F_OK) == 0) {
         if (chdir("../data") < 0) {
@@ -650,6 +653,10 @@ main(void)
     }
 
     if (strcmp(innconf->ovmethod, "buffindexed") == 0) {
+        key_t key = ftok("ov-tmp/buffer", 0);
+
+        if (key == (key_t) -1 || key == IPC_PRIVATE)
+            bail("cannot get a usable IPC key for ov-tmp/buffer");
         fd = open("ov-tmp/group.index", O_WRONLY | O_APPEND);
         if (fd < 0 || xwrite(fd, &trailing, 1) != 1)
             sysbail("cannot append partial group.index entry");
@@ -658,12 +665,16 @@ main(void)
         ok(22, !status);
         if (status)
             OVclose();
+        ok(23, shmget(key, 1, 0) == -1 && errno == ENOENT);
+        ok(24, semget(key, 0, 0) == -1 && errno == ENOENT);
     } else {
         skip(22, "partial group.index test is buffindexed-specific");
+        skip(23, "shared memory is buffindexed-specific");
+        skip(24, "semaphores are buffindexed-specific");
     }
     if (system("/bin/rm -rf ov-tmp") < 0)
         sysdie("Cannot rm ov-tmp");
-    ok(23, true);
+    ok(25, true);
 
     return 0;
 }
