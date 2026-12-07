@@ -1,0 +1,17 @@
+#!/bin/sh
+
+# Build the static password-hashing library exercised by ckpasswd tests.
+set -eu
+
+archive=libxcrypt-4.5.2
+sha256=71513a31c01a428bccd5367a32fd95f115d6dac50fb5b60c779d5c7942aec071
+cd "$RUNNER_TEMP"
+curl -fsSL --retry 3 -o "$archive.tar.xz" \
+    "https://github.com/besser82/libxcrypt/releases/download/v4.5.2/$archive.tar.xz"
+echo "$sha256  $archive.tar.xz" | sha256sum -c -
+tar -xJf "$archive.tar.xz"
+cd "$archive"
+./configure --disable-shared --enable-static --disable-werror \
+    --prefix="$RUNNER_TEMP/msan-xcrypt" --libdir="$RUNNER_TEMP/msan-xcrypt/lib"
+make -j"$(nproc)"
+make install

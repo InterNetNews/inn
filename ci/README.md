@@ -39,9 +39,31 @@ child processes even when a test redirects their standard error or overlooks
 their exit status.  Any sanitizer report fails the job.  Leak detection starts
 after configure so allocations in Autoconf probes do not change feature
 detection.  The replacement setenv test is the only leak suppression because
-putenv can retain its argument.  Author testing stays disabled because the
-xmalloc retry tests deliberately set an address-space limit smaller than
-AddressSanitizer's shadow mapping.
+putenv can retain its argument.  Author testing is enabled.  The xmalloc
+retry tests inject one allocation failure instead of limiting the address
+space, so they remain compatible with sanitizer shadow mappings.
+
+The x86-64 Linux MemorySanitizer job builds INN, SQLite, zlib, Berkeley DB,
+libcanlock, OpenSSL, Cyrus SASL, MIT Kerberos, and libxcrypt with origin
+tracking and uses Ubuntu's system libc.  It links static archives into INN to
+exercise compressed SQLite, ovdb overview, Cancel-Lock, TLS, SASL and
+Kerberos authentication failures, and password hashing.  Berkeley DB is
+built with `--enable-umrw` so it initializes unused record fields and lock
+request timeouts that its instrumented code reads.  Each library has a
+separate cache keyed by its pinned source and build recipe, Clang and glibc
+versions, target architecture, and compiler flags.  A cache key also includes
+the recipe fingerprints of libraries consumed by that build; the Cyrus SASL
+key includes Berkeley DB.  On a cache hit the job restores the library and
+headers.  A recipe change rebuilds that dependency and its consumers.  Other
+optional libraries are disabled.
+
+This configuration uses PIE and disables fortification so calls such as
+gethostname reach the corresponding MemorySanitizer interceptors.  It builds
+INN's strlcpy and strlcat replacements with instrumentation.  The linker
+wrappers in `ci/msan/services.c` describe the fields glibc fills in for
+getservbyname and getservbyport.  All enabled tests run, and a report from
+any test process fails the job.  The log groups repeated summaries and the
+artifact retains the full reports.
 
 The Fil-C job builds on x86-64 Linux with Berkeley DB, Cyrus SASL, embedded
 Perl and Python, SQLite, OpenSSL, zlib, Kerberos, PAM, libxcrypt, and keyword
