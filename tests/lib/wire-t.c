@@ -181,6 +181,7 @@ main(void)
     article = wire_to_native(".\r\n", 3, &size);
     ok_int(47, 0, size);
     ok_string(48, "", article);
+    free(article);
     article = wire_from_native("", 0, &size);
     ok_int(49, 3, size);
     ok_string(50, ".\r\n", article);

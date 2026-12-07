@@ -168,6 +168,9 @@ ok_article(int n, const char *path, const char *error, bool slow, bool shift)
     ok_string(n++, error, cp->Error);
     free(article);
     free(wire);
+    free(cp->In.data);
+    free(cp->Data.Path.Data);
+    free(cp->Data.Path.List);
     free(cp);
 }
 
