@@ -131,6 +131,7 @@ print_active(struct nntp *nntp, const char *types)
                    group->strings[2], group->strings[3]);
         status = nntp_read_line(nntp, &line);
     }
+    cvector_free(group);
     if (status != NNTP_READ_OK)
         die_nntp_status(status);
 }
@@ -147,12 +148,14 @@ get_authinfo(const char *server, char **username, char **password)
     char *path, *line;
     QIOSTATE *passwords;
     struct cvector *info = NULL;
+    bool found = false;
 
     path = concatpath(innconf->pathetc, INN_PATH_NNTPPASS);
     passwords = QIOopen(path);
     if (passwords == NULL) {
         if (errno != ENOENT)
             warn("cannot open %s", path);
+        free(path);
         return false;
     }
     free(path);
@@ -168,9 +171,12 @@ get_authinfo(const char *server, char **username, char **password)
             continue;
         *username = xstrdup(info->strings[1]);
         *password = xstrdup(info->strings[2]);
-        return true;
+        found = true;
+        break;
     }
-    return false;
+    cvector_free(info);
+    QIOclose(passwords);
+    return found;
 }
 
 
