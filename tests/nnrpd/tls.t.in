@@ -1,0 +1,192 @@
+#!/usr/bin/perl
+#
+# Exercise an implicit TLS connection to nnrpd over loopback.
+
+use strict;
+use warnings;
+use Cwd qw(abs_path getcwd);
+use File::Basename qw(dirname);
+use File::Copy qw(copy);
+use File::Spec;
+use File::Temp qw(tempdir);
+use IPC::Open3 qw(open3);
+use IO::Socket::INET;
+use Symbol qw(gensym);
+
+sub skip_all {
+    my ($reason) = @_;
+    print "1..0 # skip $reason\n";
+    exit 0;
+}
+
+my $root = abs_path(dirname($0) . '/../..');
+my %built;
+open(my $header, '<', "$root/include/config.h") or die "open config.h: $!";
+while (<$header>) {
+    $built{$1} = 1 if /^#define (\w+) 1$/;
+}
+close($header) or die "close config.h: $!";
+skip_all('built without OpenSSL') if !$built{HAVE_OPENSSL};
+skip_all('OpenBSD LibreSSL rejects nnrpd TLS negotiation')
+  if $^O eq 'openbsd';
+
+my ($openssl) = grep { -x $_ && -f _ }
+  map { File::Spec->catfile($_, 'openssl') } File::Spec->path();
+skip_all('openssl command unavailable') if !$openssl;
+
+my $cwd = getcwd();
+my $dir = tempdir(CLEANUP => 1);
+my $pid;
+my $client_pid;
+my ($client_in, $client_out, $client_error);
+my $error;
+
+print "1..1\n";
+eval {
+    local $SIG{ALRM} = sub { die "TLS test timed out\n" };
+    alarm 40;
+
+    chdir $dir or die "chdir $dir: $!";
+    symlink "$root/tests/data/etc", 'etc' or die "symlink etc: $!";
+    for my $name (qw(db ov-tmp spool tmp)) {
+        mkdir $name or die "mkdir $name: $!";
+    }
+    copy('etc/inn-tdx.conf', 'inn.conf') or die "copy inn.conf: $!";
+    open(my $innconf, '>>', 'inn.conf') or die "open inn.conf: $!";
+    print {$innconf}
+      qq(nnrpdloadlimit: 0\n),
+      qq(tlscertfile: "$dir/cert.pem"\n),
+      qq(tlskeyfile: "$dir/key.pem"\n),
+      qq(tlsprotocols: [ TLSv1.2 ]\n),
+      qq(fromhost: localhost.example\n),
+      qq(pathhost: localhost.example\n);
+    close($innconf) or die "close inn.conf: $!";
+    open(my $readers, '>', 'readers.conf') or die "open readers.conf: $!";
+    print {$readers}
+      "auth local {\n hosts: 127.0.0.1\n default: reader\n}\n",
+      "access local {\n users: reader\n read: \"*\"\n}\n";
+    close($readers) or die "close readers.conf: $!";
+
+    $ENV{INNCONF} = 'inn.conf';
+    $ENV{INN_TESTSUITE} = 1;
+    system("$root/storage/tradindexed/tdx-util", '-c', '-n', 'example.test')
+      == 0
+      or die "cannot create test overview\n";
+
+    open(my $cert_config, '>', 'certificate.conf')
+      or die "open certificate config: $!";
+    print {$cert_config}
+      "[req]\n",
+      "distinguished_name = subject\n",
+      "prompt = no\n",
+      "[subject]\n",
+      "CN = localhost\n";
+    close($cert_config) or die "close certificate config: $!";
+
+    my $cert_pid = fork();
+    defined $cert_pid or die "fork certificate command: $!";
+    if ($cert_pid == 0) {
+        open(STDOUT, '>', 'certificate.log') or die "redirect stdout: $!";
+        open(STDERR, '>&', STDOUT) or die "redirect stderr: $!";
+        exec $openssl, qw(req -new -x509 -newkey rsa:2048 -nodes -days 1),
+          '-config', 'certificate.conf', '-keyout', 'key.pem', '-out',
+          'cert.pem';
+        die "exec openssl: $!";
+    }
+    waitpid($cert_pid, 0) == $cert_pid or die "wait for openssl: $!";
+    if ($? != 0) {
+        my $status = $?;
+        open(my $log, '<', 'certificate.log')
+          or die "open certificate log: $!";
+        local $/;
+        my $output = <$log>;
+        close($log) or die "close certificate log: $!";
+        die "openssl certificate generation failed with status $status:\n",
+          $output;
+    }
+
+    my $listener = IO::Socket::INET->new(
+        LocalAddr => '127.0.0.1', Listen => 1, Proto => 'tcp',
+    ) or die "listen: $!";
+
+    $client_error = gensym;
+    $client_pid = open3(
+        $client_in, $client_out, $client_error, $openssl, 's_client',
+        '-quiet',
+        '-tls1_2', '-connect',
+        '127.0.0.1:' . $listener->sockport,
+    );
+    my $server = $listener->accept or die "accept: $!";
+
+    $pid = fork();
+    defined $pid or die "fork nnrpd: $!";
+    if ($pid == 0) {
+        close $client_in;
+        close $client_out;
+        close $listener;
+        open(STDIN, '<&', $server) or die "dup stdin: $!";
+        open(STDOUT, '>&', $server) or die "dup stdout: $!";
+        open(STDERR, '>', 'server.log') or die "open server log: $!";
+        close $server;
+        alarm 20;
+        exec "$root/nnrpd/nnrpd", '-n', '-S', '-c', './readers.conf';
+        die "exec nnrpd: $!";
+    }
+    close $server;
+    close $listener;
+
+    my $greeting = <$client_out>;
+    defined $greeting or die "expected nnrpd greeting, received EOF\n";
+    $greeting =~ /^20[01] / or die "unexpected nnrpd greeting: $greeting";
+    print {$client_in} "QUIT\r\n" or die "write QUIT: $!";
+    my $reply = <$client_out>;
+    defined $reply or die "expected QUIT response, received EOF\n";
+    $reply =~ /^205 / or die "unexpected QUIT response: $reply";
+    close($client_in) or die "close TLS client input: $!";
+    undef $client_in;
+    close($client_out) or die "close TLS client output: $!";
+    undef $client_out;
+
+    waitpid($client_pid, 0) == $client_pid or die "wait for openssl: $!";
+    my $client_status = $?;
+    undef $client_pid;
+    local $/;
+    my $client_log = <$client_error>;
+    close($client_error) or die "close client error: $!";
+    undef $client_error;
+    $client_status == 0
+      or die "openssl exited with status $client_status:\n", $client_log;
+
+    waitpid($pid, 0) == $pid or die "wait for nnrpd: $!";
+    my $status = $?;
+    undef $pid;
+    $status == 0 or die "nnrpd exited with status $status\n";
+    alarm 0;
+};
+$error = $@;
+alarm 0;
+close $client_in if $client_in;
+close $client_out if $client_out;
+if (defined $client_pid) {
+    kill 'KILL', $client_pid;
+    waitpid($client_pid, 0);
+}
+if ($client_error) {
+    local $/;
+    $error .= <$client_error>;
+    close($client_error);
+}
+if (defined $pid) {
+    kill 'KILL', $pid;
+    waitpid($pid, 0);
+}
+if ($error && -s 'server.log') {
+    open(my $log, '<', 'server.log') or die "open server log: $!";
+    local $/;
+    $error .= <$log>;
+    close($log) or die "close server log: $!";
+}
+chdir $cwd or die "chdir $cwd: $!";
+
+print($error ? "not ok" : "ok", " 1 - implicit TLS connection\n");
+print "# $_\n" for split(/\n/, $error);

@@ -39,7 +39,7 @@ TESTS	= authprogs/ident.t expire/tombstone.t expire/tombstone-hisexpire.t \
 ##  Extra stuff that needs to be built before tests can be run.
 
 EXTRA	= runtests clients/getlist-active clients/server-list docs/pod.t \
-	  lib/xmalloc nnrpd/auth-program.t nnrpd/auth-test \
+	  lib/xmalloc nnrpd/auth-program.t nnrpd/auth-test nnrpd/tls.t \
 	  overview/ovsqlite-read.t overview/ovsqlite-write.t \
 	  perl/minimum-version.t
 
@@ -341,6 +341,9 @@ nnrpd/auth-program.t: nnrpd/auth-program.t.in $(FIXSCRIPT)
 
 nnrpd/auth-test: nnrpd/auth-test.in $(FIXSCRIPT)
 	$(FIX) -i nnrpd/auth-test.in
+
+nnrpd/tls.t: nnrpd/tls.t.in $(FIXSCRIPT)
+	$(FIX) -i nnrpd/tls.t.in
 
 nnrpd/tlscompress-t.o: ../nnrpd/nnrpd.h ../nnrpd/tls.h ../include/config.h \
 	    ../include/portable/system.h tap/basic.h
