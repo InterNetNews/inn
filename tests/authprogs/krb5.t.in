@@ -1,0 +1,115 @@
+#!/usr/bin/perl
+#
+# Exercise a failed Kerberos authentication without requiring a KDC.
+
+use strict;
+use warnings;
+use Cwd qw(abs_path);
+use File::Basename qw(dirname);
+use File::Temp qw(tempdir);
+
+sub skip_all {
+    my ($reason) = @_;
+    print "1..0 # skip $reason\n";
+    exit 0;
+}
+
+sub slurp {
+    my ($path) = @_;
+    open(my $file, '<', $path) or die "open $path: $!";
+    local $/;
+    my $contents = <$file>;
+    close($file) or die "close $path: $!";
+    return $contents;
+}
+
+sub result {
+    my ($success, $number, $name, $diagnostic) = @_;
+    print($success ? 'ok' : 'not ok', " $number - $name\n");
+    if (!$success && defined $diagnostic) {
+        print "# $_\n" for split(/\n/, $diagnostic);
+    }
+}
+
+my $root = abs_path(dirname($0) . '/../..');
+my %built;
+open(my $header, '<', "$root/include/config.h") or die "open config.h: $!";
+while (<$header>) {
+    $built{$1} = 1 if /^#define (\w+) 1$/;
+}
+close($header) or die "close config.h: $!";
+skip_all('built without Kerberos') if !$built{HAVE_KRB5};
+
+my $program = "$root/authprogs/auth_krb5";
+skip_all('Kerberos authenticator was not built') if !-x $program;
+
+my $dir = tempdir(CLEANUP => 1);
+open(my $config, '>', "$dir/krb5.conf") or die "open krb5.conf: $!";
+print {$config} <<'END_CONFIG';
+[libdefaults]
+    default_realm = INN.TEST
+    dns_lookup_kdc = false
+    dns_lookup_realm = false
+    udp_preference_limit = 1
+
+[realms]
+    INN.TEST = {
+        kdc = 127.0.0.1:1
+    }
+END_CONFIG
+close($config) or die "close krb5.conf: $!";
+
+open(my $input, '>', "$dir/input") or die "open input: $!";
+print {$input}
+  "ClientAuthname: inn-test\n",
+  "ClientPassword: incorrect\n",
+  ".\n";
+close($input) or die "close input: $!";
+
+my $pid = fork();
+defined $pid or die "fork auth_krb5: $!";
+if ($pid == 0) {
+    $ENV{KRB5_CONFIG} = "$dir/krb5.conf";
+    $ENV{KRB5CCNAME} = "FILE:$dir/ccache";
+    $ENV{KRB5_KTNAME} = "FILE:$dir/keytab";
+    open(STDIN, '<', "$dir/input") or die "open input: $!";
+    open(STDOUT, '>', "$dir/output") or die "open output: $!";
+    open(STDERR, '>', "$dir/error") or die "open error: $!";
+    exec $program;
+    die "exec auth_krb5: $!";
+}
+
+my $wait_error;
+my $status;
+eval {
+    local $SIG{ALRM} = sub { die "Kerberos test timed out\n" };
+    alarm 15;
+    waitpid($pid, 0) == $pid or die "wait for auth_krb5: $!";
+    $status = $?;
+    undef $pid;
+    alarm 0;
+};
+$wait_error = $@;
+alarm 0;
+if (defined $pid) {
+    kill 'KILL', $pid;
+    waitpid($pid, 0);
+}
+
+my $output = slurp("$dir/output");
+my $error = slurp("$dir/error");
+my $diagnostic = ($wait_error || '') . $output . $error;
+
+print "1..3\n";
+result(
+    !$wait_error && defined($status) && ($status >> 8) == 1, 1,
+    'authentication fails', $diagnostic,
+);
+result($output eq '', 2, 'authentication does not emit a user', $diagnostic);
+result(
+    $error =~ /Kerberos authentication for inn-test failed:/
+      && $error =~ /failure validating password/,
+    3,
+    'failure reaches Kerberos credential lookup',
+    $diagnostic,
+);

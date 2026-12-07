@@ -199,6 +199,7 @@
 /support/fixscript
 /tests/runtests
 /tests/authprogs/ident.t
+/tests/authprogs/krb5.t
 /tests/clients/getlist-active
 /tests/clients/server-list
 /tests/docs/pod.t
