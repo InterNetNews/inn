@@ -20,7 +20,7 @@ struct peer {
 };
 
 static void
-configure(const char *file, int hold)
+configure(const char *file, int hold, int resume_limit)
 {
     char *sample = test_file_path("../samples/incoming.conf");
     FILE *in, *out;
@@ -42,11 +42,11 @@ configure(const char *file, int hold)
             " max-connections: 2\n}\n"
             "peer handoff {\n hostname: 192.0.2.3\n max-connections: 1\n"
             " hold-time: %d\n}\n"
-            "peer resume {\n hostname: 192.0.2.5\n max-connections: 1\n"
+            "peer resume {\n hostname: 192.0.2.5\n max-connections: %d\n"
             " hold-time: 60\n}\n"
             "peer idle {\n hostname: 192.0.2.4\n max-connections: 1\n"
             " hold-time: 1\n}\n",
-            hold);
+            hold, resume_limit);
     if (fclose(out) != 0)
         sysbail("close %s", file);
     RCreadlist();
@@ -114,6 +114,83 @@ reply(int fd, const char *expected)
            && strncmp(line, expected, strlen(expected)) == 0;
 }
 
+static void
+disconnect_peer(struct peer peer)
+{
+    CHANclose(CHANfromdescriptor(peer.server), "peer-limit test");
+    close(peer.client);
+}
+
+/* Inspect the same paused state reported by ctlinnd name, synchronously
+   after each close. Descriptor order does not matter. */
+static int
+held_count(const struct peer *peers, size_t count)
+{
+    int held = 0;
+    size_t i;
+
+    for (i = 0; i < count; i++) {
+        CHANNEL *cp = CHANfromdescriptor(peers[i].server);
+        if (cp->Type != CTnntp || cp->State != CSgetcmd)
+            return -1; /* A closed or refused connection cannot take a slot. */
+        if (cp->HoldUntil != 0)
+            held++;
+    }
+    return held;
+}
+
+static void
+test_one_slot(const char *file)
+{
+    struct peer active[2], waiters[4];
+    size_t i;
+
+    configure(file, 1, 2);
+    for (i = 0; i < ARRAY_SIZE(active); i++)
+        active[i] = connect_peer("192.0.2.5");
+    for (i = 0; i < ARRAY_SIZE(waiters); i++)
+        waiters[i] = connect_peer("192.0.2.5");
+
+    is_int(4, held_count(waiters, ARRAY_SIZE(waiters)),
+           "four waiters share two occupied slots");
+    disconnect_peer(active[0]);
+    is_int(3, held_count(waiters, ARRAY_SIZE(waiters)),
+           "first close admits exactly one waiter");
+    disconnect_peer(active[1]);
+    is_int(2, held_count(waiters, ARRAY_SIZE(waiters)),
+           "second close admits one more waiter");
+
+    for (i = 0; i < ARRAY_SIZE(waiters); i++)
+        disconnect_peer(waiters[i]);
+}
+
+static void
+test_lowered_limit(const char *file)
+{
+    struct peer active[3], waiter;
+    size_t i;
+
+    configure(file, 1, 3);
+    for (i = 0; i < ARRAY_SIZE(active); i++)
+        active[i] = connect_peer("192.0.2.5");
+    is_int(0, held_count(active, ARRAY_SIZE(active)),
+           "three connections admitted under the old limit");
+
+    configure(file, 1, 1);
+    waiter = connect_peer("192.0.2.5");
+    is_int(1, held_count(&waiter, 1), "new connection held after reload");
+    disconnect_peer(active[0]);
+    is_int(1, held_count(&waiter, 1),
+           "two active connections exceed the new limit");
+    disconnect_peer(active[1]);
+    is_int(1, held_count(&waiter, 1),
+           "one active connection fills the new limit");
+    disconnect_peer(active[2]);
+    is_int(0, held_count(&waiter, 1),
+           "last close admits the waiter under the new limit");
+    disconnect_peer(waiter);
+}
+
 /* Exercise the actual sample's ME entry and inherited limit. */
 static void
 test_sample(void)
@@ -139,10 +216,8 @@ test_sample(void)
     ok(reply(peers[8].client, "200 "),
        "built-in IPv4 loopback peer is unlimited");
 #endif
-    for (i = 0; i < ARRAY_SIZE(peers); i++) {
-        CHANclose(CHANfromdescriptor(peers[i].server), "sample");
-        close(peers[i].client);
-    }
+    for (i = 0; i < ARRAY_SIZE(peers); i++)
+        disconnect_peer(peers[i]);
 }
 
 static void
@@ -166,6 +241,7 @@ main(void)
         LIVE,
         WAITING,
         IDLE,
+        EARLIER,
         LAST,
         COUNT
     };
@@ -177,7 +253,7 @@ main(void)
     struct timeval start, end;
     bool expired;
 
-    plan(18);
+    plan(29);
     message_handlers_notice(0);
     alarm(30);
     config = test_file_path("data/etc/inn.conf");
@@ -197,7 +273,9 @@ main(void)
     gettimeofday(&Now, NULL);
     NCsetup();
     TimeOut.tv_sec = 60;
-    configure(file, 1);
+    test_one_slot(file);
+    test_lowered_limit(file);
+    configure(file, 1, 1);
     test_sample();
 
     peer[FIRST] = connect_peer("192.0.2.1");
@@ -205,15 +283,16 @@ main(void)
     peer[REFUSED] = connect_peer("192.0.2.2");
     peer[ACTIVE] = connect_peer("192.0.2.3");
     peer[OLD] = connect_peer("192.0.2.3");
-    /* Defer dispatch until the first waiter's deadline passes. The second
-       waiter gets the longer hold time from the reloaded configuration. */
-    configure(file, 60);
-    sleep(2);
-    peer[NEXT] = connect_peer("192.0.2.3");
-    CHANclose(CHANfromdescriptor(peer[ACTIVE].server), "handoff");
     peer[LIVE] = connect_peer("192.0.2.5");
     peer[WAITING] = connect_peer("192.0.2.5");
     peer[IDLE] = connect_peer("192.0.2.4");
+    peer[EARLIER] = connect_peer("192.0.2.4");
+    /* Defer dispatch until OLD and EARLIER are due. NEXT gets the longer
+       hold from the reload. LAST starts its own one-second hold afterward. */
+    configure(file, 60, 1);
+    sleep(2);
+    peer[NEXT] = connect_peer("192.0.2.3");
+    CHANclose(CHANfromdescriptor(peer[ACTIVE].server), "handoff");
     gettimeofday(&start, NULL);
     peer[LAST] = connect_peer("192.0.2.4");
     unlink(file);
@@ -241,16 +320,21 @@ main(void)
     ok(reply(peer[LIVE].client, "200 "), "peer admitted before waiting peer");
     ok(reply(peer[WAITING].client, "200 "), "waiting peer greeted");
     ok(reply(peer[IDLE].client, "200 "), "idle peer admitted");
+    ok(reply(peer[EARLIER].client, "200 "), "first idle waiter greeted");
     ok(reply(peer[LAST].client, "200 "), "highest descriptor gets a greeting");
 
     /* Leave all peers idle while waiting for the deadline. */
+    ok(reply(peer[EARLIER].client, ""), "first idle waiter expires");
     expired = reply(peer[LAST].client, "");
     gettimeofday(&end, NULL);
     ok(expired
            && (end.tv_sec - start.tv_sec) * 1000
                       + (end.tv_usec - start.tv_usec) / 1000
                   >= 999,
-       "hold expires after its deadline while all peers are idle");
+       "second idle waiter expires on its own deadline");
+    command(peer[IDLE].client);
+    ok(reply(peer[IDLE].client, "203 "),
+       "original connection retains its slot");
     ok(reply(peer[OLD].client, ""), "handoff skips an overdue waiter");
     command(peer[NEXT].client);
     ok(reply(peer[NEXT].client, "203 "),
