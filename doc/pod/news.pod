@@ -104,6 +104,12 @@ overview buffers could previously exhaust the system's semaphore limit.
 
 =item *
 
+CAF headers written by the timecaf storage method no longer contain
+uninitialized structure padding.  The padding could previously store small
+fragments of stale process memory in spool files.
+
+=item *
+
 With compression enabled, the ovdb overview method now stores new records
 larger than 100,000 bytes uncompressed so that searches can read them.
 Older releases could write oversized compressed records that stopped a

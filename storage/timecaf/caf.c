@@ -866,6 +866,7 @@ CAFCreateCAFFile(char *cfpath, ARTNUM artnum, ARTNUM tocsize, size_t estcfsize,
     }
 
     /* Initialize the header. */
+    memset(&head, 0, sizeof(head));
     memcpy(head.Magic, CAF_MAGIC, CAF_MAGIC_LEN);
     head.Low = artnum;
     head.High = artnum;
@@ -903,8 +904,6 @@ CAFCreateCAFFile(char *cfpath, ARTNUM artnum, ARTNUM tocsize, size_t estcfsize,
         CAFError(CAF_ERR_IO);
         goto fail;
     }
-
-    head.spare[0] = head.spare[1] = head.spare[2] = 0;
 
     if (OurWrite(fd, &head, sizeof(head)) < 0) {
         goto fail;
