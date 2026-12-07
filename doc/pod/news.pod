@@ -159,7 +159,7 @@ syslog.
 =item *
 
 Before switching the overview database to WAL mode, B<ovsqlite-server> now
-checks with a scratch database that WAL mode works in I<pathoverview>, and
+checks with a scratch database beside it that WAL mode works there, and
 otherwise uses PERSIST mode with a warning.  On some network filesystems,
 such as an NFS mount on an illumos client, SQLite reported WAL mode as
 enabled although it could not use it, which left the database unreadable.

@@ -491,15 +491,15 @@ else
 fi
 
 # Tests 33-41: the WAL probe.  A directory in place of the shared-memory
-# file of the probe's scratch database makes WAL mode unusable there, as on
-# a filesystem where that file cannot be mapped.  The server must then warn,
-# keep a new database in rollback mode, and still store and serve data; once
-# WAL mode works, it must switch the database to it.  Keep the directory
-# name no longer than ov-tmp-integ so that the socket path stays within the
-# limit of a deep build path.
+# file of the probe's scratch database, ovsqlite.db-probe-<pid>, makes WAL
+# mode unusable there, as on a filesystem where that file cannot be mapped.
+# The server must then warn, keep a new database in rollback mode, and still
+# store and serve data; once WAL mode works, it must switch the database to
+# it.  Keep the directory name no longer than ov-tmp-integ so that the
+# socket path stays within the limit of a deep build path.
 fbdir="$(pwd)/ov-tmp-fb"
 rm -rf "$fbdir"
-mkdir -p "$fbdir/ovsqlite.db-probe-shm"
+mkdir -p "$fbdir"
 cat >"$fbdir/inn.conf" <<EOF
 domain:          news.example.com
 pathhost:        inn.example.com
@@ -524,11 +524,18 @@ INNCONF="$fbdir/inn.conf"
 export INNCONF
 
 # Start a server against $fbdir with log file $1; return 0 once it listens.
-# Wait up to 30 seconds: a new database can take several seconds on a slow
-# system.
+# With $2 "block", a directory stands in place of the shared-memory file of
+# the server's probe; with "stale", a file stands in place of its scratch
+# database, which a probe that runs removes.  Wait up to 30 seconds: a new
+# database can take several seconds on a slow system.
 start_fallback_server() {
     rm -f "$fbdir/ovsqlite.sock"
-    $server -d >"$fbdir/$1" 2>&1 &
+    # The shell replaces itself with the server, so $$ is the server's pid.
+    sh -c 'if [ "$3" = stale ]; then
+            : >"$1/ovsqlite.db-probe-$$"
+        else
+            mkdir -p "$1/ovsqlite.db-probe-$$-shm"
+        fi && exec "$2" -d' sh "$fbdir" "$server" "$2" >"$fbdir/$1" 2>&1 &
     server_pid=$!
     waited=0
     while [ ! -S "$fbdir/ovsqlite.sock" ] && [ $waited -lt 300 ]; do
@@ -591,7 +598,7 @@ EOF
     fi
 }
 
-if start_fallback_server server.log; then
+if start_fallback_server server.log block; then
     printcount "ok" "# server start with an unusable WAL probe"
     if grep -q 'cannot use WAL mode' "$fbdir/server.log"; then
         printcount "ok" "# probe failure reported"
@@ -648,7 +655,7 @@ fi
 # The data must survive a restart, which runs the failing probe again on
 # the existing database, and the database must stay out of WAL mode.
 restart_ok=false
-if start_fallback_server server2.log && fallback_reader; then
+if start_fallback_server server2.log block && fallback_reader; then
     restart_ok=true
 fi
 if ! stop_fallback_server; then
@@ -662,36 +669,43 @@ else
     printcount "not ok" "# data kept after a restart (header: $header)"
 fi
 
-if [ ! -e "$fbdir/ovsqlite.db-probe" ] \
-    && [ ! -e "$fbdir/ovsqlite.db-probe-wal" ] \
+# Print the files of a probe's scratch database left in directory $1,
+# leaving out the directories the tests put in place of shared-memory files.
+probe_leftovers() {
+    for pl_file in "$1"/ovsqlite.db-probe-*; do
+        if [ -e "$pl_file" ] && [ ! -d "$pl_file" ]; then
+            echo "$pl_file"
+        fi
+    done
+}
+
+leftovers=$(probe_leftovers "$fbdir")
+if [ -z "$leftovers" ] \
     && grep -q 'cannot use WAL mode' "$fbdir/server2.log"; then
     printcount "ok" "# scratch database removed after a failed probe"
 else
-    printcount "not ok" "# scratch database removed after a failed probe"
+    printcount "not ok" "# scratch database removed after a failed probe: $leftovers"
 fi
 
 # Once WAL mode works, a probe runs again on the database, which is still in
-# rollback mode: it must remove a stale scratch database first and its own
-# afterwards, and the server must then switch the database to WAL mode.
-rmdir "$fbdir/ovsqlite.db-probe-shm"
-: >"$fbdir/ovsqlite.db-probe"
+# rollback mode: it must remove a stale scratch database of its process
+# first and its own afterwards, and the server must then switch the database
+# to WAL mode.
 wal_ok=false
-if start_fallback_server server3.log; then
+if start_fallback_server server3.log stale; then
     wal_ok=true
 fi
 if ! stop_fallback_server; then
     wal_ok=false
 fi
 header=$(header_bytes "$fbdir/ovsqlite.db")
-if [ "$wal_ok" = true ] && [ "$header" = "2 2" ] \
-    && [ ! -e "$fbdir/ovsqlite.db-probe" ] \
-    && [ ! -e "$fbdir/ovsqlite.db-probe-wal" ] \
-    && [ ! -e "$fbdir/ovsqlite.db-probe-shm" ]; then
+leftovers=$(probe_leftovers "$fbdir")
+if [ "$wal_ok" = true ] && [ "$header" = "2 2" ] && [ -z "$leftovers" ]; then
     printcount "ok" "# scratch database removed after a working probe"
 else
     sed 's/^/# /' "$fbdir/server3.log"
     printcount "not ok" \
-        "# scratch database removed after a working probe: $header"
+        "# scratch database removed after a working probe: $header $leftovers"
 fi
 INNCONF="$tmpdir/inn.conf"
 export INNCONF

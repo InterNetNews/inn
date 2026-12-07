@@ -289,14 +289,18 @@ ovsqlite/ovsqlite.o ovsqlite/ovsqlite.lo: ovsqlite/ovsqlite.c ovsqlite/ovsqlite.
   ../include/inn/portable-socket.h ../include/inn/innconf.h \
   ../include/inn/newsuser.h ../include/inn/paths.h \
   ovsqlite/../ovinterface.h ovsqlite/sql-read.h ovsqlite/sqlite-helper.h
-ovsqlite/sql-read.o ovsqlite/sql-read.lo: ovsqlite/sql-read.c ovsqlite/sql-read.h \
-  ovsqlite/sqlite-helper.h ../include/config.h ../include/inn/macros.h \
-  ../include/inn/portable-macros.h ../include/inn/options.h \
-  ../include/inn/system.h ../include/portable/stdbool.h
-ovsqlite/sqlite-helper.o ovsqlite/sqlite-helper.lo: ovsqlite/sqlite-helper.c ovsqlite/sqlite-helper.h \
-  ../include/config.h ../include/inn/macros.h \
-  ../include/inn/portable-macros.h ../include/inn/options.h \
-  ../include/inn/system.h ../include/portable/stdbool.h
+ovsqlite/sql-read.o ovsqlite/sql-read.lo: ovsqlite/sql-read.c \
+  ovsqlite/sql-read.h ovsqlite/sqlite-helper.h ../include/config.h \
+  ../include/inn/macros.h ../include/inn/portable-macros.h \
+  ../include/inn/options.h ../include/inn/system.h \
+  ../include/portable/stdbool.h ../include/inn/portable-stdbool.h
+ovsqlite/sqlite-helper.o ovsqlite/sqlite-helper.lo: \
+  ovsqlite/sqlite-helper.c ovsqlite/sqlite-helper.h ../include/config.h \
+  ../include/inn/macros.h ../include/inn/portable-macros.h \
+  ../include/inn/options.h ../include/inn/system.h \
+  ../include/portable/stdbool.h ../include/inn/portable-stdbool.h \
+  ../include/inn/concat.h ../include/inn/macros.h ../include/inn/xmalloc.h \
+  ../include/inn/system.h
 timecaf/caf.o timecaf/caf.lo: timecaf/caf.c ../include/portable/system.h ../include/config.h \
   ../include/inn/macros.h ../include/inn/portable-macros.h \
   ../include/inn/options.h ../include/inn/system.h \
@@ -408,30 +412,33 @@ trash/trash.o trash/trash.lo: trash/trash.c ../include/portable/system.h ../incl
   ../include/inn/system.h ../include/inn/xwrite.h methods.h interface.h \
   ../include/inn/storage.h ../include/inn/options.h trash/trash.h \
   interface.h
-ovsqlite/ovsqlite-server.o ovsqlite/ovsqlite-server.lo: ovsqlite/ovsqlite-server.c ../include/config.h \
+ovsqlite/ovsqlite-server.o ovsqlite/ovsqlite-server.lo: \
+  ovsqlite/ovsqlite-server.c ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/inn/messages.h ovsqlite/ovsqlite-private.h \
+  ../include/portable/system.h ../include/portable/macros.h \
+  ../include/portable/stdbool.h ../include/inn/buffer.h \
+  ../include/inn/portable-stdbool.h ../include/portable/setproctitle.h \
+  ../include/portable/socket.h ../include/portable/getaddrinfo.h \
+  ../include/portable/getnameinfo.h ../include/portable/socket-unix.h \
+  ../include/inn/concat.h ../include/inn/macros.h \
+  ../include/inn/confparse.h ../include/inn/fdflag.h \
+  ../include/inn/portable-socket.h ../include/inn/innconf.h \
+  ../include/inn/libinn.h ../include/inn/xmalloc.h ../include/inn/system.h \
+  ../include/inn/xwrite.h ../include/inn/storage.h \
+  ../include/inn/options.h ovsqlite/sqlite-helper.h ovsqlite/sql-init.h \
+  ovsqlite/sql-main.h
+ovsqlite/sql-init.o ovsqlite/sql-init.lo: ovsqlite/sql-init.c \
+  ovsqlite/sql-init.h ovsqlite/sqlite-helper.h ../include/config.h \
   ../include/inn/macros.h ../include/inn/portable-macros.h \
   ../include/inn/options.h ../include/inn/system.h \
-  ../include/portable/stdbool.h ../include/inn/messages.h \
-  ovsqlite/ovsqlite-private.h ../include/portable/system.h \
-  ../include/portable/macros.h ../include/portable/stdbool.h \
-  ../include/inn/buffer.h ../include/inn/portable-stdbool.h \
-  ../include/portable/setproctitle.h ../include/portable/socket.h \
-  ../include/portable/getaddrinfo.h ../include/portable/getnameinfo.h \
-  ../include/portable/socket-unix.h ../include/inn/concat.h \
-  ../include/inn/macros.h ../include/inn/confparse.h \
-  ../include/inn/fdflag.h ../include/inn/portable-socket.h \
-  ../include/inn/innconf.h ../include/inn/libinn.h \
-  ../include/inn/xmalloc.h ../include/inn/system.h ../include/inn/xwrite.h \
-  ../include/inn/storage.h ../include/inn/options.h ovsqlite/sql-init.h \
-  ovsqlite/sqlite-helper.h ovsqlite/sql-main.h
-ovsqlite/sql-init.o ovsqlite/sql-init.lo: ovsqlite/sql-init.c ovsqlite/sql-init.h \
-  ovsqlite/sqlite-helper.h ../include/config.h ../include/inn/macros.h \
-  ../include/inn/portable-macros.h ../include/inn/options.h \
-  ../include/inn/system.h ../include/portable/stdbool.h
-ovsqlite/sql-main.o ovsqlite/sql-main.lo: ovsqlite/sql-main.c ovsqlite/sql-main.h \
-  ovsqlite/sqlite-helper.h ../include/config.h ../include/inn/macros.h \
-  ../include/inn/portable-macros.h ../include/inn/options.h \
-  ../include/inn/system.h ../include/portable/stdbool.h
+  ../include/portable/stdbool.h ../include/inn/portable-stdbool.h
+ovsqlite/sql-main.o ovsqlite/sql-main.lo: ovsqlite/sql-main.c \
+  ovsqlite/sql-main.h ovsqlite/sqlite-helper.h ../include/config.h \
+  ../include/inn/macros.h ../include/inn/portable-macros.h \
+  ../include/inn/options.h ../include/inn/system.h \
+  ../include/portable/stdbool.h ../include/inn/portable-stdbool.h
 tradindexed/tdx-util.o tradindexed/tdx-util.lo: tradindexed/tdx-util.c ../include/portable/system.h \
   ../include/config.h ../include/inn/macros.h \
   ../include/inn/portable-macros.h ../include/inn/options.h \
