@@ -13,6 +13,7 @@ libmime-tools-perl
 libpam0g-dev
 libperl-dev
 libsasl2-dev
+libsasl2-modules
 libsqlite3-dev
 libssl-dev
 libsystemd-dev
@@ -20,4 +21,5 @@ libtest-minimumversion-perl
 libtest-pod-perl
 perl
 python3-dev
+sasl2-bin
 zlib1g-dev

@@ -1,48 +1,70 @@
 #!/usr/bin/perl
 #
-# Check the named authentication method in readers.conf through nnrpd.
+# Exercise readers.conf authentication methods over a loopback connection.
 
 use strict;
 use warnings;
 use Cwd qw(abs_path getcwd);
 use File::Basename qw(dirname);
 use File::Copy qw(copy);
+use File::Spec;
 use File::Temp qw(tempdir);
 use IO::Socket::INET;
+use POSIX qw(mkfifo);
 
 my $root = abs_path(dirname($0) . '/../..');
 my $dir = tempdir(CLEANUP => 1);
 my $cwd = getcwd();
+my $number = 0;
+my %built;
+open(my $header, '<', "$root/include/config.h") or die "open config.h: $!";
+while (<$header>) {
+    $built{$1} = 1 if /^#define (\w+) 1$/;
+}
+close($header) or die "close config.h: $!";
+
 chdir $dir or die "chdir $dir: $!";
 symlink "$root/tests/data/etc", 'etc' or die "symlink etc: $!";
-for my $name (qw(db ov-tmp spool tmp)) {
+for my $name (qw(db ov-tmp sasl spool tmp)) {
     mkdir $name or die "mkdir $name: $!";
 }
 copy('etc/inn-tdx.conf', 'inn.conf') or die "copy inn.conf: $!";
 open(my $innconf, '>>', 'inn.conf') or die "open inn.conf: $!";
-print {$innconf} "nnrpdloadlimit: 0\n";
+print {$innconf} qq(nnrpdloadlimit: 0\npathfilter: "$dir"\n);
 close($innconf) or die "close inn.conf: $!";
 $ENV{INNCONF} = 'inn.conf';
 $ENV{INN_TESTSUITE} = 1;
+# Keep SASL's INN.conf separate from inn.conf on case-insensitive filesystems.
+$ENV{SASL_CONF_PATH} = "$dir/sasl";
+alarm 30;
 system("$root/storage/tradindexed/tdx-util", '-c', '-n', 'example.test') == 0
   or die "cannot create test overview";
+alarm 0;
 
-# Give nnrpd a connected socket as inetd would.  The auth group excludes
-# loopback.  A valid method reaches the host check (502), while a missing
-# program gives the syntax error response (400) while parsing the group.
-sub check_method {
-    my ($program, $expected, $number) = @_;
-    open(my $conf, '>', 'readers.conf') or die "open readers.conf: $!";
-    print {$conf} "auth local {\n hosts: 192.0.2.1\n auth named {\n",
-      $program, "}\n}\n";
-    close($conf) or die "close readers.conf: $!";
+sub write_file {
+    my ($file, $text) = @_;
+    open(my $out, '>', $file) or die "open $file: $!";
+    print {$out} $text or die "write $file: $!";
+    close($out) or die "close $file: $!";
+}
 
+sub skip_test {
+    my ($label, $reason) = @_;
+    $number++;
+    print "ok $number - $label # skip $reason\n";
+}
+
+# Give nnrpd a connected socket as inetd would. A failed dialogue should
+# report its own case and leave the next one with a fresh reader.
+sub check_reader {
+    my ($label, $config, $exit_code, $dialogue) = @_;
+    write_file('readers.conf', $config);
     my $listener = IO::Socket::INET->new(
         LocalAddr => '127.0.0.1', Listen => 1, Proto => 'tcp',
     ) or die "listen: $!";
     my $client = IO::Socket::INET->new(
         PeerAddr => '127.0.0.1', PeerPort => $listener->sockport,
-        Proto    => 'tcp',
+        Proto    => 'tcp', Timeout        => 10,
     ) or die "connect: $!";
     my $server = $listener->accept or die "accept: $!";
     my $pid = fork();
@@ -52,29 +74,232 @@ sub check_method {
         close $listener;
         open(STDIN, '<&', $server) or die "dup stdin: $!";
         open(STDOUT, '>&', $server) or die "dup stdout: $!";
+        open(STDERR, '>&', $server) or die "dup stderr: $!";
         close $server;
-        alarm 10;
+        alarm 15;
         exec "$root/nnrpd/nnrpd", '-n', '-c', './readers.conf';
         die "exec nnrpd: $!";
     }
     close $server;
     close $listener;
-    my $reply = <$client> // '';
+    $client->autoflush(1);
+    local $SIG{ALRM} = sub { die "timed out waiting for nnrpd\n" };
+    local $SIG{PIPE} = 'IGNORE';
+    eval {
+        alarm 15;
+        $dialogue->($client);
+    };
+    my $error = $@;
+    alarm 0;
     close $client;
-    waitpid($pid, 0) == $pid or die "waitpid: $!";
-    my $status = $?;
-    if ($reply eq "$expected\r\n" && $status == (1 << 8)) {
-        print "ok $number\n";
-    } else {
-        print "not ok $number\n# wait status $status, reply '$reply'\n";
+    my $status;
+    eval {
+        alarm 5;
+        waitpid($pid, 0) == $pid or die "waitpid: $!";
+        $status = $?;
+    };
+    $error .= $@;
+    alarm 0;
+    if (!defined $status) {
+        kill 'KILL', $pid;
+        waitpid($pid, 0);
+    } elsif ($status != ($exit_code << 8)) {
+        $error .= "nnrpd wait status $status (expected exit $exit_code)\n";
+    }
+    $number++;
+    print($error ? "not ok" : "ok", " $number - $label\n");
+    print "# $_\n" for split(/\n/, $error);
+}
+
+sub expect_reply {
+    my ($client, $expected) = @_;
+    my $reply = <$client>;
+    defined $reply or die "expected $expected, received EOF\n";
+    $reply =~ s/\r\n\z// or die "unterminated NNTP reply\n";
+    $reply =~ $expected or die "expected $expected, received '$reply'\n";
+}
+
+sub expect_eof {
+    my ($client) = @_;
+    defined(read($client, my $extra, 1))
+      or die "read after final NNTP reply: $!";
+    die "unexpected data after final NNTP reply\n" if length($extra);
+}
+
+sub send_password {
+    my ($client, $password) = @_;
+    print {$client} "AUTHINFO USER reader\r\n";
+    expect_reply($client, qr/^381 /);
+    print {$client} "AUTHINFO PASS $password\r\n";
+}
+
+sub access_config {
+    my ($method) = @_;
+    return "auth local {\n hosts: 127.0.0.1\n $method\n}\n"
+      . "access local {\n users: \"*\"\n read: \"*\"\n}\n";
+}
+
+print "1..10\n";
+
+# The auth group excludes loopback. A valid method reaches the host check,
+# while a missing program is a syntax error when parsing the group.
+for my $case (
+    [
+        'named method', " program: ckpasswd\n",
+        qr/^502 You have no permission to talk\.  Goodbye!$/,
+    ],
+    ['missing program', '', qr/^400 NNTP server unavailable\.  Try later!$/],
+) {
+    my ($label, $program, $expected) = @{$case};
+    check_reader(
+        $label,
+        "auth local {\n hosts: 192.0.2.1\n auth named {\n$program}\n}\n",
+        1, sub { expect_reply($_[0], $expected) },
+    );
+}
+
+# Distributions can package Cyrus SASL's plugins separately from its tools.
+# An explicitly selected saslpasswd2 (as in Filnix) requires the full test.
+sub setup_sasl {
+    return 'built without Cyrus SASL' if !$built{HAVE_SASL};
+    my ($tool) = $ENV{SASLPASSWD2}
+      || grep { -x $_ && -f _ } map { "$_/saslpasswd2" } File::Spec->path();
+    return 'saslpasswd2 unavailable' if !$tool;
+    if (!$ENV{SASLPASSWD2}) {
+        my ($viewer) = grep { -x $_ }
+          map { dirname($tool) . "/$_" } qw(saslpluginviewer pluginviewer);
+        if ($viewer) {
+            open(my $plugins, '-|', $viewer, '-a', '-s')
+              or die "start $viewer: $!";
+            my ($plain, $db);
+            while (<$plugins>) {
+                $plain = 1 if /SASL mechanism: PLAIN,/;
+                $db = 1 if /Plugin "sasldb"/;
+            }
+            close($plugins) or die "SASL plugin listing failed\n";
+            return 'PLAIN plugin unavailable' if !$plain;
+            return 'sasldb plugin unavailable' if !$db;
+        }
+    }
+    require MIME::Base64;
+    my $db = "$dir/sasl/sasldb";
+    write_file(
+        'sasl/INN.conf', "pwcheck_method: auxprop\nauxprop_plugin: sasldb\n"
+          . "sasldb_path: $db\n",
+    );
+    open(
+        my $passwd, '|-', $tool, '-p', '-c', '-f', $db, '-u', 'ci.invalid',
+        'reader',
+    ) or die "start saslpasswd2: $!";
+    print {$passwd} "test-password\n" or die "write saslpasswd2: $!";
+    close($passwd) or die "saslpasswd2 failed\n";
+    return;
+}
+
+my $sasl_skip;
+my $sasl_error;
+{
+    local $SIG{ALRM} = sub { die "timed out preparing sasldb\n" };
+    local $SIG{PIPE} = 'IGNORE';
+    eval {
+        alarm 20;
+        $sasl_skip = setup_sasl();
+    };
+    $sasl_error = $@;
+    alarm 0;
+}
+if ($built{DO_PYTHON}) {
+    copy('etc/reader_auth.py', 'reader_auth.py') or die "copy Python hook: $!";
+}
+for my $method (
+    ['SASL', 'auth: /bin/false', $sasl_skip],
+    [
+        'Perl', qq(perl_auth: "$dir/etc/reader-auth.pl"),
+        $built{DO_PERL} ? undef : 'built without embedded Perl',
+    ],
+    [
+        'Python', 'python_auth: reader_auth',
+        $built{DO_PYTHON} ? undef : 'built without embedded Python',
+    ],
+) {
+    my ($name, $setting, $skip) = @{$method};
+    for my $case (
+        ['rejects incorrect password', 'wrong', qr/^481 /],
+        ['accepts correct password', 'test-password', qr/^281 /],
+    ) {
+        my ($label, $password, $expected) = @{$case};
+        if ($skip) {
+            skip_test("$name $label", $skip);
+            next;
+        }
+        if ($name eq 'SASL' && $sasl_error) {
+            $number++;
+            print "not ok $number - $name $label\n# $sasl_error";
+            next;
+        }
+        check_reader(
+            "$name $label",
+            access_config($setting),
+            0,
+            sub {
+                my ($client) = @_;
+                expect_reply($client, qr/^20[01] /);
+                if ($name eq 'SASL') {
+                    my $token = MIME::Base64::encode_base64(
+                        "\0reader\@ci.invalid\0$password", '',);
+                    print {$client} "AUTHINFO SASL PLAIN $token\r\n";
+                } else {
+                    send_password($client, $password);
+                }
+                expect_reply($client, $expected);
+                print {$client} "QUIT\r\n";
+                expect_reply($client, qr/^205 /);
+            },
+        );
     }
 }
 
-print "1..2\n";
-alarm 30;
-check_method(
-    " program: ckpasswd\n",
-    '502 You have no permission to talk.  Goodbye!', 1,
-);
-check_method('', '400 NNTP server unavailable.  Try later!', 2);
+my $import = 'Python hook import failure ends the session';
+my $shutdown = 'Python hook thread finishes after the client receives EOF';
+if ($built{DO_PYTHON}) {
+    check_reader(
+        $import, access_config('python_auth: missing_reader_hook'), 1,
+        sub {
+            my ($client) = @_;
+            expect_reply($client, qr/^20[01] /);
+            send_password($client, 'test-password');
+            expect_reply(
+                $client,
+                qr/^400 Internal error \(3\)\.  Goodbye!$/,
+            );
+            expect_eof($client);
+        },
+    );
+
+    copy('etc/reader_shutdown.py', 'reader_shutdown.py')
+      or die "copy shutdown hook: $!";
+    mkfifo('client-eof', 0600) or die "mkfifo: $!";
+    local $ENV{PYTHONUNBUFFERED};
+    delete $ENV{PYTHONUNBUFFERED};
+    check_reader(
+        $shutdown, access_config('python_auth: reader_shutdown'), 0,
+        sub {
+            my ($client) = @_;
+            expect_reply($client, qr/^20[01] /);
+            send_password($client, 'wrong');
+            expect_reply($client, qr/^481 /);
+            print {$client} "QUIT\r\n";
+            expect_reply($client, qr/^205 /);
+            expect_eof($client);
+
+            # Release the non-daemon hook thread only after the socket closes.
+            open(my $signal, '>', 'client-eof') or die "open FIFO: $!";
+            print {$signal} "1" or die "write FIFO: $!";
+            close($signal) or die "close FIFO: $!";
+        },
+    );
+} else {
+    skip_test($import, 'built without embedded Python');
+    skip_test($shutdown, 'built without embedded Python');
+}
 chdir $cwd or die "chdir $cwd: $!";
