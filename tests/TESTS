@@ -65,6 +65,7 @@ lib/xmalloc
 lib/xwrite
 nnrpd/auth-ext
 nnrpd/auth-program
+nnrpd/tls
 nnrpd/tlscompress
 overview/api
 overview/buffindexed
