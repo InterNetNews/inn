@@ -273,6 +273,26 @@ overview method validates its F<group.index> file and no longer frees memory
 twice when mapping overview data fails.  Many thanks to Kevin Bowling for the
 patches.
 
+=item *
+
+B<innreport> now reports more B<nnrpd> statistics in daily Usenet reports:
+TLS sessions by protocol and cipher with their ratio to the connections
+logged in the same period, TLS negotiation failures on TLS ports,
+authentication failures (a count of C<bad_auth> log records) by client,
+activity by hour of day, clients with at least 1000 distinct group names
+logged by default (usually programs walking the whole active file, with the
+threshold configurable through the new I<nnrpd_walker_groups> option in
+F<innreport.conf>), connections by address family, and, when
+I<nnrpdoverstats> is set in F<inn.conf> or F<readers.conf>, the counts of
+overview records found and skipped and the share found.  A dash appears
+for the TLS ratio when no connections were logged during the period.
+
+Successful and failed C<AUTHINFO GENERIC> lines are now recognized,
+users of a successful C<AUTHINFO GENERIC> are listed among NNRP auth
+users, and users failing to authenticate with an external program no
+longer are.  Articles read before STARTTLS or AUTHINFO SASL are no
+longer counted twice in the NNRP readership and domain statistics.
+
 =back
 
 =head1 Changes in 2.7.5 (not yet released)
