@@ -59,6 +59,12 @@ programs' standard error, so the job also collects Fil-C's reports in
 the job log and fails the check, including a panic in a child whose exit
 status the test overlooked.
 
+The `nnrpd/auth-program` test connects to nnrpd over loopback. It checks
+accepted and rejected credentials for each configured authentication
+backend and verifies the live process title on Linux and native FreeBSD.
+The SASL cases use a temporary password database and need `saslpasswd2`
+and the PLAIN and sasldb plugins.
+
 Tests are run automatically via GitHub Actions workflows using these
 scripts and the configuration in the `.github/workflows` directory.
 
