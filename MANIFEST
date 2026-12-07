@@ -963,6 +963,10 @@ tests/data/etc/reader-auth.pl         Embedded Perl hook for reader login tests
 tests/data/etc/reader_auth.py         Embedded Python hook for reader login tests
 tests/data/etc/reader_shutdown.py     Embedded Python hook for reader shutdown tests
 tests/data/etc/storage.conf           Storage configuration for testing
+tests/data/innreport                  innreport test files (Directory)
+tests/data/innreport/innreport.conf   Configuration for the innreport test
+tests/data/innreport/news.notice      Synthetic log file for innreport
+tests/data/innreport/news.notice.ok   Expected innreport text report
 tests/data/overview                   Test overview data (Directory)
 tests/data/overview/1-4               Overview info for test articles 1-4
 tests/data/overview/1-4stripped       Overview info for 1-4 without Xref
@@ -1093,4 +1097,5 @@ tests/util                            Test suite for utilities (Directory)
 tests/util/convdate.t                 Tests for expire/convdate
 tests/util/innbind-t.c                Tests for backends/innbind
 tests/util/inndf.t                    Tests for backends/inndf
+tests/util/innreport.t                Tests for scripts/innreport
 tests/util/innupgrade.t               Tests for scripts/innupgrade
