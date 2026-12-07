@@ -286,6 +286,9 @@ our %nnrpd_hierarchy;
 our %nnrpd_hour_articles;
 our %nnrpd_hour_connect;
 our %nnrpd_no_permission;
+our %nnrpd_overview_count;
+our %nnrpd_overview_hit;
+our %nnrpd_overview_miss;
 our %nnrpd_post_error;
 our %nnrpd_post_ok;
 our %nnrpd_post_rej;
@@ -2238,12 +2241,23 @@ sub collect($$$$$$) {
         return 1 if $left =~ /^\S+ EOF in AUTHINFO SASL$/o;
         # ioctl: ...
         return 1 if $left =~ /^ioctl: /o;
-        # other stats
-        return 1
-          if $left =~ /^\S+\ overstats\ count\ \d+\ hit\ \d+\ miss\ \d+
-                       \ time\ \d+\ size\ \d+\ dbz\ \d+\ seek\ \d+
-                       \ get\ \d+\ artcheck\ \d+
-                       $/ox;
+        # overstats (logged at the end of a session when nnrpdoverstats is
+        # true): count is the number of OVER and XOVER commands, hit and miss
+        # the number of overview records found and skipped (empty, or the
+        # article is no longer in storage when nnrpdcheckart is true)
+        if (
+            $left =~ /^(\S+)\ overstats\ count\ (\d+)\ hit\ (\d+)
+                       \ miss\ (\d+)\ time\ \d+\ size\ \d+\ dbz\ \d+
+                       \ seek\ \d+\ get\ \d+\ artcheck\ \d+
+                       $/ox
+        ) {
+            my ($cust, $count, $hit, $miss) = ($1, $2, $3, $4);
+            $cust = lc $cust unless $CASE_SENSITIVE;
+            $nnrpd_overview_count{$cust} += $count;
+            $nnrpd_overview_hit{$cust} += $hit;
+            $nnrpd_overview_miss{$cust} += $miss;
+            return 1;
+        }
         # starttls: <protocol> with cipher <cipher> (<used>/<total> bits)
         # Logged for both STARTTLS and implicit TLS.  The line does not
         # name the client, so sessions are counted by protocol and cipher.

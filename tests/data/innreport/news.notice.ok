@@ -141,6 +141,13 @@ Hour                                            Conn   %Conn  Articles   %Arts
 
 TOTAL: 2                                          10  100.0%        27  100.0%
 
+NNRP overview statistics [Top 20]:
+System                                   Commands    Records   Missing  %Found
+reader1.example.com                             3        450         2   99.6%
+reader2.example.org                             1         40         0  100.0%
+
+TOTAL: 2                                        4        490         2   99.6%
+
 NNRP authentication failures [Top 20]:
 System                                                                    Count
 203.0.113.40                                                                  7
