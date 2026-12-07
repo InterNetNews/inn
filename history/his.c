@@ -168,6 +168,7 @@ HISopen(const char *path, const char *method, int flags)
     h->stats = nullhist;
     h->sub = (*h->methods->open)(path, flags, h);
     if (h->sub == NULL) {
+        free((void *) h->error);
         free(h);
         h = NULL;
     }
