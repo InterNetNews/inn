@@ -203,7 +203,7 @@ fi
 # INN::Config and innconfval.  The server is already stopped, so vacuum can
 # take an exclusive lock offline.
 if [ ! -r "$util_source" ] \
-    || ! perl -MDBI -MDBD::SQLite -MCompress::Zlib -e 1 \
+    || ! "${PERL:-perl}" -MDBI -MDBD::SQLite -MCompress::Zlib -e 1 \
         >/dev/null 2>&1; then
     printcount "ok" "# skip ovsqlite-util dependencies unavailable"
     printcount "ok" "# skip ovsqlite-util dependencies unavailable"
@@ -216,7 +216,7 @@ if [ ! -r "$util_source" ] \
     printcount "ok" "# skip ovsqlite-util dependencies unavailable"
     printcount "ok" "# skip ovsqlite-util dependencies unavailable"
 else
-    stats_output=$(perl "$util_source" -s -p "$tmpdir" 2>&1)
+    stats_output=$("${PERL:-perl}" "$util_source" -s -p "$tmpdir" 2>&1)
     stats_rc=$?
     if [ $stats_rc -eq 0 ]; then
         printcount "ok" "# statistics command"
@@ -272,7 +272,7 @@ else
         printcount "not ok" "# WAL file size statistic"
     fi
 
-    vac_output=$(perl "$util_source" -v -p "$tmpdir" 2>&1)
+    vac_output=$("${PERL:-perl}" "$util_source" -v -p "$tmpdir" 2>&1)
     vac_rc=$?
     if [ $vac_rc -eq 0 ] \
         && echo "$vac_output" | grep -q '^Vacuum complete\.$'; then
@@ -283,7 +283,7 @@ else
         printcount "not ok" "# vacuum command"
     fi
 
-    stats_after=$(perl "$util_source" -s -p "$tmpdir" 2>&1)
+    stats_after=$("${PERL:-perl}" "$util_source" -s -p "$tmpdir" 2>&1)
     if echo "$stats_after" | grep -q '^Total articles: 99$' \
         && echo "$stats_after" | grep -q '^Total groups: 11$'; then
         printcount "ok" "# counts after vacuum"

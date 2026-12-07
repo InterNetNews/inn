@@ -49,7 +49,7 @@ EXTRA	= runtests clients/getlist-active clients/server-list docs/pod.t \
 BENCHMARKS = lib/history-bench
 
 all check test tests: $(TESTS) $(EXTRA)
-	./runtests -l TESTS
+	PERL="$(PERL)" ./runtests -l TESTS
 
 build: $(TESTS) $(EXTRA)
 

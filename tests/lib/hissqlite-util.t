@@ -35,7 +35,7 @@ fi
 # Run the source directly with -p so the test does not depend on an installed
 # INN::Config and innconfval.
 if [ ! -r "$util_source" ] \
-    || ! perl -MDBI -MDBD::SQLite -e 1 >/dev/null 2>&1; then
+    || ! "${PERL:-perl}" -MDBI -MDBD::SQLite -e 1 >/dev/null 2>&1; then
     echo "1..0 # skip hissqlite-util dependencies unavailable"
     exit 0
 fi
@@ -48,7 +48,7 @@ mkdir -p "$tmpdir"
 
 # Create a minimal hissqlite schema with one real and one remembered entry,
 # then delete many filler rows so freelist pages exist for the vacuum test.
-if ! perl -MDBI -MDBD::SQLite -e '
+if ! "${PERL:-perl}" -MDBI -MDBD::SQLite -e '
 use strict;
 use warnings;
 my $path = $ARGV[0];
@@ -116,13 +116,13 @@ $dbh->disconnect;
 fi
 printcount "ok" "# create test database"
 
-stats_output=$(perl "$util_source" -s -p "$tmpdir" 2>&1)
+stats_output=$("${PERL:-perl}" "$util_source" -s -p "$tmpdir" 2>&1)
 stats_rc=$?
-count_output=$(perl "$util_source" -c -p "$tmpdir" 2>&1)
+count_output=$("${PERL:-perl}" "$util_source" -c -p "$tmpdir" 2>&1)
 count_rc=$?
-vac_output=$(perl "$util_source" -v -p "$tmpdir" 2>&1)
+vac_output=$("${PERL:-perl}" "$util_source" -v -p "$tmpdir" 2>&1)
 vac_rc=$?
-count_after=$(perl "$util_source" -c -p "$tmpdir" 2>&1)
+count_after=$("${PERL:-perl}" "$util_source" -c -p "$tmpdir" 2>&1)
 count_after_rc=$?
 
 if [ $stats_rc -eq 0 ]; then
