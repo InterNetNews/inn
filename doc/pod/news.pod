@@ -25,16 +25,16 @@ with Perl since 5.6.1.
 =item *
 
 B<innd> once again enforces the I<max-connections> and I<hold-time> parameters
-set in F<incoming.conf>.  They had no effect since S<INN 2.5.0>: a peer could
-open as many simultaneous connections as it wanted, and C<ctlinnd name>
-reported all its connections as paused.  As the sample F<incoming.conf>
-sets I<max-connections> to C<8> for every peer, B<innd> now refuses the
-ninth simultaneous connection of a peer with a 400 response and logs
+set in F<incoming.conf>.  Since S<INN 2.5.0>, peers could exceed their
+configured limits, and C<ctlinnd name> reported even their active
+connections as paused.  The sample F<incoming.conf> sets I<max-connections>
+to C<8> for every peer.  With that configuration, B<innd> now refuses a
+peer's ninth simultaneous connection with a 400 response and logs
 C<too many connections from> followed by the label of the peer.  The limit
 applies to each peer block, and is shared by all the hostnames it lists.
-When I<hold-time> is set to a positive value, extra connections are not
-refused but paused, and closed after that number of seconds unless another
-connection of the peer ends before.
+With a positive I<hold-time>, B<innd> greets each extra connection and
+waits for a slot before reading commands.  It closes the connection when
+the hold time expires, even if the server is idle.
 
 This also applies to the peer C<ME> of the sample F<incoming.conf>, which
 lists C<localhost>, C<127.0.0.1> and C<::1>.  Local programs connecting to

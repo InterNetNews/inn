@@ -1029,7 +1029,7 @@ CCnameWriteInfo(struct buffer *buffer, CHANNEL *cp)
         buffer_append_sprintf(buffer, ":reject::");
         break;
     case CTnntp:
-        mode = (cp->MaxCnx > 0 && cp->ActiveCnx == 0) ? "paused" : "";
+        mode = cp->HoldUntil != 0 ? "paused" : "";
         buffer_append_sprintf(
             buffer, ":%s:%lu:%s", cp->State == CScancel ? "cancel" : "nntp",
             (unsigned long) (Now.tv_sec - cp->LastActive), mode);

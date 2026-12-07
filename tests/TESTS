@@ -10,6 +10,7 @@ expire/tombstone-e2e
 expire/tombstone-hisexpire
 innd/artparse
 innd/chan
+innd/peer-limit
 lib/artnumber
 lib/asprintf
 lib/bloom
