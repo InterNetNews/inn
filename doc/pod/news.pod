@@ -114,6 +114,11 @@ immediate visibility after acceptance, and non-WAL batching is unchanged.
 
 =item *
 
+Fixed a memory leak in B<overchan> that caused its memory use to grow with
+each article processed by an overview channel.
+
+=item *
+
 The use of the I<domain> parameter is now disambiguated:
 
 =over 2
