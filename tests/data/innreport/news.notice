@@ -62,6 +62,12 @@ Dec  6 03:20:00 news nnrpd[108]: reader5.example.com (192.0.2.70) connect - port
 Dec  6 03:20:01 news nnrpd[108]: reader5.example.com user connect
 Dec  6 03:20:02 news nnrpd[108]: reader5.example.com user victim.example.com group alt.test 7
 Dec  6 03:20:30 news nnrpd[108]: reader5.example.com times user 0.001 system 0.001 idle 0.000 elapsed 30.000
+Dec  6 03:25:00 news nnrpd[109]: reader6.example.org (198.51.100.20) connect - port 119
+Dec  6 03:25:01 news nnrpd[109]: reader6.example.org group alt.test 4
+Dec  6 03:25:02 news nnrpd[109]: reader6.example.org exit for AUTHINFO SASL articles 4 groups 1
+Dec  6 03:25:03 news nnrpd[109]: reader6.example.org group alt.test 2
+Dec  6 03:25:04 news nnrpd[109]: reader6.example.org exit articles 6 groups 1
+Dec  6 03:25:04 news nnrpd[109]: reader6.example.org times user 0.002 system 0.002 idle 0.000 elapsed 4.000
 Dec  6 03:30:00 news nnrpd[107]: reader3.example.com (::ffff:192.0.2.77) connect - port 119
 Dec  6 03:30:01 news nnrpd[107]: reader3.example.com group misc.test 2
 Dec  6 03:30:02 news nnrpd[107]: reader3.example.com exit for STARTTLS articles 2 groups 1
