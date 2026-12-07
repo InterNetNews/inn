@@ -294,7 +294,7 @@ ovsqlite/sql-read.o ovsqlite/sql-read.lo: ovsqlite/sql-read.c ovsqlite/sql-read.
   ../include/inn/sqlite-helper.h ../include/config.h \
   ../include/inn/macros.h ../include/inn/portable-macros.h \
   ../include/inn/options.h ../include/inn/system.h \
-  ../include/portable/stdbool.h
+  ../include/portable/stdbool.h ../include/inn/portable-stdbool.h
 timecaf/caf.o timecaf/caf.lo: timecaf/caf.c ../include/portable/system.h ../include/config.h \
   ../include/inn/macros.h ../include/inn/portable-macros.h \
   ../include/inn/options.h ../include/inn/system.h \
@@ -426,12 +426,12 @@ ovsqlite/sql-init.o ovsqlite/sql-init.lo: ovsqlite/sql-init.c ovsqlite/sql-init.
   ../include/inn/sqlite-helper.h ../include/config.h \
   ../include/inn/macros.h ../include/inn/portable-macros.h \
   ../include/inn/options.h ../include/inn/system.h \
-  ../include/portable/stdbool.h
+  ../include/portable/stdbool.h ../include/inn/portable-stdbool.h
 ovsqlite/sql-main.o ovsqlite/sql-main.lo: ovsqlite/sql-main.c ovsqlite/sql-main.h \
   ../include/inn/sqlite-helper.h ../include/config.h \
   ../include/inn/macros.h ../include/inn/portable-macros.h \
   ../include/inn/options.h ../include/inn/system.h \
-  ../include/portable/stdbool.h
+  ../include/portable/stdbool.h ../include/inn/portable-stdbool.h
 tradindexed/tdx-util.o tradindexed/tdx-util.lo: tradindexed/tdx-util.c ../include/portable/system.h \
   ../include/config.h ../include/inn/macros.h \
   ../include/inn/portable-macros.h ../include/inn/options.h \
