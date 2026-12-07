@@ -14,6 +14,9 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <sys/ipc.h>
+#include <sys/sem.h>
+#include <sys/shm.h>
 #include <sys/stat.h>
 
 #include "inn/hashtab.h"
@@ -506,7 +509,7 @@ main(void)
     struct hash *groups;
     bool status;
 
-    test_init(21);
+    test_init(24);
 
     if (access("../data/overview/basic", F_OK) == 0) {
         if (chdir("../data") < 0) {
@@ -574,9 +577,29 @@ main(void)
     ok(20, overview_verify_data("overview/bogus"));
     hash_free(groups);
     OVclose();
+
+    if (strcmp(innconf->ovmethod, "buffindexed") == 0) {
+        key_t key = ftok("ov-tmp/buffer", 0);
+
+        if (key == (key_t) -1 || key == IPC_PRIVATE)
+            bail("cannot get a usable IPC key for ov-tmp/buffer");
+        if (unlink("ov-tmp/group.index") < 0
+            || mkdir("ov-tmp/group.index", 0700) < 0)
+            sysbail("cannot replace group.index with a directory");
+        status = OVopen(OV_READ | OV_WRITE);
+        ok(21, !status);
+        if (status)
+            OVclose();
+        ok(22, shmget(key, 1, 0) == -1 && errno == ENOENT);
+        ok(23, semget(key, 0, 0) == -1 && errno == ENOENT);
+    } else {
+        skip(21, "failed group.index open is buffindexed-specific");
+        skip(22, "shared memory is buffindexed-specific");
+        skip(23, "semaphores are buffindexed-specific");
+    }
     if (system("/bin/rm -rf ov-tmp") < 0)
         sysdie("Cannot rm ov-tmp");
-    ok(21, true);
+    ok(24, true);
 
     return 0;
 }

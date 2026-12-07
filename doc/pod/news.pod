@@ -19,6 +19,12 @@ B<nnrpd> will reject the configuration when a reader connects.
 
 =item *
 
+The buffindexed overview method now releases its shared memory and semaphores
+when it cannot open the group index.  Repeated failures with different
+overview buffers could previously exhaust the system's semaphore limit.
+
+=item *
+
 With compression enabled, the ovdb overview method now stores new records
 larger than 100,000 bytes uncompressed so that searches can read them.
 Older releases could write oversized compressed records that stopped a
