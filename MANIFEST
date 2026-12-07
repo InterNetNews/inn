@@ -932,6 +932,9 @@ tests/data/etc/inn-tdx.conf           Basic inn.conf for testing tradindexed
 tests/data/etc/inn.conf               Basic inn.conf file for testing
 tests/data/etc/passwd                 DES password data for ckpasswd tests
 tests/data/etc/passwd-bcrypt          bcrypt password data for ckpasswd tests
+tests/data/etc/reader-auth.pl         Embedded Perl hook for reader login tests
+tests/data/etc/reader_auth.py         Embedded Python hook for reader login tests
+tests/data/etc/reader_shutdown.py     Embedded Python hook for reader shutdown tests
 tests/data/etc/storage.conf           Storage configuration for testing
 tests/data/overview                   Test overview data (Directory)
 tests/data/overview/1-4               Overview info for test articles 1-4
@@ -1017,7 +1020,7 @@ tests/lib/xmalloc.t                   Tests for lib/xmalloc.c
 tests/lib/xwrite-t.c                  Tests for lib/xwrite.c
 tests/nnrpd                           Test suite for nnrpd (Directory)
 tests/nnrpd/auth-ext-t.c              Tests for auth_external in nnrpd
-tests/nnrpd/auth-program.t.in         Tests for named authentication methods
+tests/nnrpd/auth-program.t.in         Tests for reader authentication methods
 tests/nnrpd/auth-test.in              Helper program for external auth tests
 tests/nnrpd/tlscompress-t.c           Tests for nnrpd input with TLS compression
 tests/overview                        Test suite for overview (Directory)
