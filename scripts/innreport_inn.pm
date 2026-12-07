@@ -278,6 +278,7 @@ our %nnrpd_dom_reset_peer;
 our %nnrpd_dom_timeout;
 our %nnrpd_dom_times;
 our %nnrpd_dom_unrecognized;
+our %nnrpd_family;
 our %nnrpd_gethostbyaddr;
 our %nnrpd_group;
 our %nnrpd_groups;
@@ -1873,9 +1874,11 @@ sub collect($$$$$$) {
           if $left =~ /^ovsqlite: direct reader not available, using server$/o;
         # connect (anchored, as "<host> user connect" is the AUTHINFO USER
         # line of a user named connect)
-        if ($left =~ /^(\S+) (\([0-9a-fA-F:.]*\) )?connect(?: - port \d+)?$/o)
+        if ($left
+            =~ /^(\S+) (?:\(([0-9a-fA-F:.]*)\) )?connect(?: - port \d+)?$/o)
         {
-            my $cust = $1;
+            my ($cust, $ip) = ($1, $2);
+            $nnrpd_family{ &ip_family(defined($ip) ? $ip : $cust) }++;
             $cust = lc $cust unless $CASE_SENSITIVE;
             my $dom = &host2dom($cust);
             $nnrpd_dom_connect{$dom}++;
@@ -3103,6 +3106,17 @@ sub walker_group($$) {
         }
     }
     $nnrpd_groups_distinct{$cust}++;
+}
+
+# ip_family: Return the address family of an IP address, or "Unknown" for
+# anything else (like a host name).  IPv4-mapped IPv6 addresses are
+# reported as IPv4.
+sub ip_family($) {
+    my $ip = shift;
+
+    return "IPv4" if $ip =~ /^(?:::ffff:)?\d+\.\d+\.\d+\.\d+$/i;
+    return "IPv6" if $ip =~ /^[\da-f]*:[\da-f:.]*$/i;
+    return "Unknown";
 }
 
 sub host2dom($) {

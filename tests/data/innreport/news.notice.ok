@@ -119,6 +119,13 @@ reader3.example.com                         0.010     0.010     0.000  00:00:05
 
 TOTAL: 8                                    6.093     2.553     0.000  00:50:07
 
+NNRP connections by address family:
+Family                                                             Conn   %Conn
+IPv4                                                                  9   90.0%
+IPv6                                                                  1   10.0%
+
+TOTAL: 2                                                             10  100.0%
+
 NNRP group walkers [Top 20]:
 System                                               Conn     Groups   Articles
 crawler.example.net                                     1       1000          5
