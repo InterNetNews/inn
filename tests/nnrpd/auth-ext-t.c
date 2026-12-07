@@ -94,6 +94,7 @@ test_external(struct client *client, const char *arg, const char *user,
     errors_uncapture();
     validate_input(false);
     is_string(user, result, "user");
+    free(result);
     is_string(error, errors, "errors");
     if (errors && (error == NULL || strcmp(error, errors) != 0))
         warn("%s", errors);
@@ -105,12 +106,14 @@ test_external(struct client *client, const char *arg, const char *user,
     errors_uncapture();
     validate_input(true);
     is_string(user, result, "user with username and password");
+    free(result);
     is_string(error, errors, "errors with username and password");
     if (errors && (error == NULL || strcmp(error, errors) != 0))
         warn("%s", errors);
     free(errors);
     errors = NULL;
 
+    free(command);
     test_file_path_free(auth_test_path);
 }
 

@@ -133,6 +133,7 @@ main(void)
         data[i++] = '0';
     }
     test_md5(12, "57edf4a22be3c955ac49da2e2107b67a", data, 80);
+    free(data);
 
     n = 13;
     for (i = 0; i < ARRAY_SIZE(testdata); i++)
