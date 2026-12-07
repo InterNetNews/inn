@@ -11,7 +11,7 @@
 int
 main(void)
 {
-#if HAVE_SETPROCTITLE || HAVE_PSTAT
+#if HAVE_SETPROCTITLE || HAVE_PSTAT || HAVE_ZSETPROCTITLE
     skip_all("this platform uses a system process-title interface");
 #else
     char packed[] = "nnrpd\0-s\0.............";
