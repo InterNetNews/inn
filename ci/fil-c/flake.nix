@@ -17,6 +17,7 @@
         ];
         PERL = "${fil.perl}/bin/perl";
         PYTHON = "${fil.python312}/bin/python3";
+        SASLPASSWD2 = "${fil.lib.getBin fil.cyrus_sasl}/bin/saslpasswd2";
         PATH_KRB5_CONFIG = "${fil.lib.getDev fil.krb5}/bin/krb5-config";
       };
     };
