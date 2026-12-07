@@ -307,6 +307,17 @@ $CASE_SENSITIVE = 1 if $ref{'casesensitive'};
 
 my $CLASS = &GetValue($output{'default'}{'module'});
 
+# Settings of innreport.conf passed to the configure() function of the
+# module, if it has one.
+my %MODULE_SETTINGS;
+if (defined $output{'default'}{'nnrpd_walker_groups'}) {
+    my $groups = &GetValue($output{'default'}{'nnrpd_walker_groups'});
+    die "Error in section 'default' option 'nnrpd_walker_groups'."
+      . " Not a positive integer.\n"
+      unless $groups =~ /^[1-9][0-9]*$/;
+    $MODULE_SETTINGS{'nnrpd_walker_groups'} = $groups;
+}
+
 my $HTML_EXTENSION = $output{'default'}{'html_file_extension'};
 $HTML_EXTENSION
   = defined($HTML_EXTENSION)
@@ -418,6 +429,13 @@ if (length($CLASS) == 0) {
 } else {
     eval "use lib qw($LIBPATH); use $CLASS;";    # initialization
     die "Can't find/load $CLASS.pm : $@\n" if $@;
+}
+
+# Modules written without a configure() function keep working.
+{
+    no strict 'refs';
+    my $configure = $CLASS . '::configure';
+    &$configure(\%MODULE_SETTINGS) if defined &$configure;
 }
 
 my $collectFunc;
