@@ -17,7 +17,7 @@ LIBM_LDFLAGS    = '-lm'
 ##  added to EXTRA.
 
 TESTS	= authprogs/ident.t expire/tombstone.t expire/tombstone-hisexpire.t \
-	innd/artparse.t innd/chan.t lib/artnumber.t \
+	innd/artparse.t innd/chan.t innd/peer-limit.t lib/artnumber.t \
 	lib/asprintf.t lib/bloom.t lib/bloom-hiswalk.t lib/buffer.t \
 	lib/canlock.t lib/concat.t lib/conffile.t \
 	lib/confparse.t lib/daemon.t lib/date.t \
@@ -125,6 +125,9 @@ expire/tombstone-hisexpire.t: expire/tombstone-hisexpire-t.o tap/basic.o \
 	$(LINKDEPS) expire/tombstone-hisexpire-t.o tap/basic.o \
 	    $(STORAGELIBS) $(LIBS)
 
+innd/artparse-t.o innd/chan-t.o innd/fakeinnd.o innd/peer-limit-t.o: \
+	../innd/innd.h
+
 innd/artparse.t: innd/artparse-t.o innd/fakeinnd.o tap/basic.o $(INNOBJS)
 	$(LINK) innd/artparse-t.o innd/fakeinnd.o tap/basic.o $(INNOBJS) \
 	    $(INNDLIBS)
@@ -139,6 +142,10 @@ innd/chan-test.o: ../innd/chan.c ../innd/chan.o
 
 innd/chan.t: innd/chan-t.o innd/fakeinnd.o tap/basic.o $(CHAN_TEST_OBJS)
 	$(LINK) innd/chan-t.o innd/fakeinnd.o tap/basic.o $(CHAN_TEST_OBJS) \
+	    $(INNDLIBS)
+
+innd/peer-limit.t: innd/peer-limit-t.o innd/fakeinnd.o tap/basic.o $(INNOBJS)
+	$(LINK) innd/peer-limit-t.o innd/fakeinnd.o tap/basic.o $(INNOBJS) \
 	    $(INNDLIBS)
 
 lib/artnumber.t: lib/artnumber-t.o tap/basic.o $(LIBINN)
