@@ -235,7 +235,11 @@ else
     else
         printcount "not ok" "# journal mode statistic"
     fi
-    if echo "$stats_output" | grep -q '^Compression: enabled$'; then
+    compression=disabled
+    if grep -q '^#define HAVE_ZLIB 1$' ../include/config.h; then
+        compression=enabled
+    fi
+    if echo "$stats_output" | grep -Fxq "Compression: $compression"; then
         printcount "ok" "# compression statistic"
     else
         printcount "not ok" "# compression statistic"
