@@ -43,17 +43,21 @@ putenv can retain its argument.  Author testing stays disabled because the
 xmalloc retry tests deliberately set an address-space limit smaller than
 AddressSanitizer's shadow mapping.
 
-The Fil-C job uses the x86-64 Linux `/opt/fil` distribution, including its
-OpenSSL, zlib, Kerberos, PAM, and libxcrypt libraries. The job runs
-`make test` with author tests enabled and SQLite disabled. The xmalloc
-tests inject allocation failures so Fil-C exercises INN's default and
-custom error handlers for all eight wrappers.
+The Fil-C job builds on x86-64 Linux with Berkeley DB, Cyrus SASL, embedded
+Perl and Python, SQLite, OpenSSL, zlib, Kerberos, PAM, libxcrypt, and keyword
+generation. The flake in `ci/fil-c` pins the Filnix package set. On x86-64
+Linux, `nix develop ./ci/fil-c` opens the same build environment. CI uses
+the Filnix binary cache and caches the Berkeley DB and Cyrus SASL builds in
+GitHub Actions. Changing the flake or its lock file gives those builds a
+new cache key.
 
-Fil-C checks memory accesses as the compiled code runs. The TAP harness
-redirects test programs' standard error, so the job also collects Fil-C's
-reports in `/var/filc/panics`. Any report produced during the suite is
-printed to the job log and fails the check, including a panic in a child
-whose exit status the test overlooked.
+The job runs `make test` with author tests enabled. The xmalloc tests
+inject allocation failures so Fil-C exercises INN's default and custom
+error handlers for all eight wrappers. The TAP harness redirects test
+programs' standard error, so the job also collects Fil-C's reports in
+`/var/filc/panics`. Any report produced during the suite is printed to
+the job log and fails the check, including a panic in a child whose exit
+status the test overlooked.
 
 Tests are run automatically via GitHub Actions workflows using these
 scripts and the configuration in the `.github/workflows` directory.
