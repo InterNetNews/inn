@@ -1,4 +1,4 @@
-Daily Usenet report from Dec  6 02:30:29 to Dec  6 03:35:00
+Daily Usenet report from Dec  6 02:30:29 to Dec  6 03:57:00
 
 Unknown entries from news log file:
 First 3 / 3 lines (100.0%)
@@ -9,11 +9,11 @@ Dec  6 03:10:22 news nnrpd[104]: 203.0.113.40 auth: program error: ckpasswd: pam
 
 Log entries by program:
 Program name                                     Lines  %Lines      Size  %Size
-nnrpd                                               59   77.6%    5.4 KB  75.2%
-innd                                                12   15.8%    1.4 KB  19.5%
-inn                                                  5    6.6%    0.4 KB   5.3%
+nnrpd                                             1063   98.4%   80.7 KB  97.9%
+innd                                                12    1.1%    1.4 KB   1.7%
+inn                                                  5    0.5%    0.4 KB   0.5%
 
-TOTAL: 3                                            76  100.0%    7.1 KB 100.0%
+TOTAL: 3                                          1080  100.0%   82.5 KB 100.0%
 
 History cache:
 Reason                                                         Count     %Count
@@ -63,9 +63,9 @@ TOTAL: 2                    2.6 MB    0.0 KB   42.0 KB    2.6 MB  98%    3.1 KB
 Incoming articles (innd):
 Date                        Articles    %Arts Art/sec      Size   %Size  KB/sec
 Dec  6 02:30:29 - 02:59:59         2    50.0%    0.00    6.0 KB   60.0%    0.00
-Dec  6 03:00:00 - 03:35:00         2    50.0%    0.00    4.0 KB   40.0%    0.00
+Dec  6 03:00:00 - 03:57:00         2    50.0%    0.00    4.0 KB   40.0%    0.00
 
-TOTAL: 01:04:31                    4   100.0%    0.00   10.0 KB  100.0%    0.00
+TOTAL: 01:26:31                    4   100.0%    0.00   10.0 KB  100.0%    0.00
 
 Sites sending bad articles:
 Server                   Total  Group  Dist Duplic Unapp TooOld Site Line Other
@@ -109,6 +109,7 @@ TOTAL: 5                                                                      5
 NNRP total resource statistics [Top 20]:
 System                                   User(ms) System(ms)  Idle(ms)  Elapsed
 reader4.example.net                         5.000     2.000     0.000  00:30:00
+crawler.example.net                         1.000     0.500     0.000  00:16:00
 reader1.example.com                         0.070     0.030     0.000  00:02:03
 reader2.example.org                         0.010     0.010     0.000  00:01:02
 reader5.example.com                         0.001     0.001     0.000  00:00:30
@@ -116,29 +117,38 @@ reader5.example.com                         0.001     0.001     0.000  00:00:30
 reader3.example.com                         0.010     0.010     0.000  00:00:05
 198.51.100.99                               0.001     0.001     0.000  00:00:02
 
-TOTAL: 7                                    5.093     2.053     0.000  00:34:07
+TOTAL: 8                                    6.093     2.553     0.000  00:50:07
+
+NNRP group walkers [Top 20]:
+System                                               Conn     Groups   Articles
+crawler.example.net                                     1       1000          5
+reader1.example.com                                     2          2         16
+reader4.example.net                                     1          2          0
+
+TOTAL: 3                                                4       1004         21
 
 NNRP activity by hour:
 Hour                                            Conn   %Conn  Articles   %Arts
-02:00 - 02:59                                      2   22.2%        15   68.2%
-03:00 - 03:59                                      7   77.8%         7   31.8%
+02:00 - 02:59                                      2   20.0%        15   55.6%
+03:00 - 03:59                                      8   80.0%        12   44.4%
 
-TOTAL: 2                                           9  100.0%        22  100.0%
+TOTAL: 2                                          10  100.0%        27  100.0%
 
 NNRP authentication failures [Top 20]:
 System                                                                    Count
 203.0.113.40                                                                  5
 198.51.100.99                                                                 1
+crawler.example.net                                                           1
 
-TOTAL: 2                                                                      6
+TOTAL: 3                                                                      7
 
 NNRP TLS sessions (%Conn: ratio to connections logged):
 Protocol and cipher                                   Bits  Sessions     %Conn
-TLSv1.3 TLS_AES_256_GCM_SHA384                         256         2     22.2%
-TLSv1.2 ECDHE-ECDSA-AES256-GCM-SHA384                  256         1     11.1%
-TLSv1.3 TLS_AES_128_GCM_SHA256                         128         1     11.1%
+TLSv1.3 TLS_AES_256_GCM_SHA384                         256         2     20.0%
+TLSv1.2 ECDHE-ECDSA-AES256-GCM-SHA384                  256         1     10.0%
+TLSv1.3 TLS_AES_128_GCM_SHA256                         128         1     10.0%
 
-TOTAL: 3                                                 -         4     44.4%
+TOTAL: 3                                                 -         4     40.0%
 
 NNRP TLS negotiation failures [Top 20]:
 System                                                                    Count
@@ -159,8 +169,9 @@ TOTAL: 5                                                                      5
 NNRP no permission clients [Top 20]:
 System                                                                     Conn
 203.0.113.40                                                                  5
+crawler.example.net                                                           1
 
-TOTAL: 1                                                                      5
+TOTAL: 2                                                                      6
 
 Newsgroup request counts (by hierarchy) [Top 100]:
 Hierarchy                                                          Count    Pct

@@ -18,6 +18,7 @@ section default {
     html               false;       # generate HTML reports?
     graph              true;        # need "html" to true.
     archive            true;        # false: only keep the latest HTML report.
+   #nnrpd_walker_groups 1000;      # distinct groups to be a group walker.
 
     # Change to .xhtml to let the web server serve correct MIME type.
     index                "index.html"; # name of the HTML index file.
