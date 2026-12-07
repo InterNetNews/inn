@@ -187,6 +187,7 @@ our %inn_flow_size;
 our $inn_flow_size_total;
 our %inn_flow_time;
 our $inn_flow_total;
+our $nnrpd_connect_total = 0;
 our %inn_linecount;
 our %inn_site_path;
 our %inn_tooold;
@@ -267,6 +268,9 @@ our %nnrpd_time_max;
 our %nnrpd_time_min;
 our %nnrpd_time_num;
 our %nnrpd_timeout;
+our %nnrpd_tls_bits;
+our %nnrpd_tls_failure;
+our %nnrpd_tls_sessions;
 our %nnrpd_times;
 our %nnrpd_time_time;
 our $nnrpd_time_times;
@@ -1844,6 +1848,9 @@ sub collect($$$$$$) {
             my $dom = &host2dom($cust);
             $nnrpd_dom_connect{$dom}++;
             $nnrpd_connect{$cust}++;
+            # All connections, kept apart from %nnrpd_connect which adjust()
+            # modifies; used as the base of the TLS session share.
+            $nnrpd_connect_total++;
             return 1;
         }
         # group (anchored, as "<host> user <name> group <group> <n>" is the
@@ -2094,7 +2101,12 @@ sub collect($$$$$$) {
         # can't getsockname
         return 1 if $left =~ /^\S+ can\'t getsockname$/o;
         # can't initialize TLS session
-        return 1 if $left =~ /^\S+ failure to negotiate TLS session$/o;
+        if ($left =~ /^(\S+) failure to negotiate TLS session$/o) {
+            my $cust = $1;
+            $cust = lc $cust unless $CASE_SENSITIVE;
+            $nnrpd_tls_failure{$cust}++;
+            return 1;
+        }
         # reverse lookup failed
         return 1
           if $left =~ /^\?\ reverse\ lookup\ for\ \S+\ failed:
@@ -2168,11 +2180,19 @@ sub collect($$$$$$) {
                        \ time\ \d+\ size\ \d+\ dbz\ \d+\ seek\ \d+
                        \ get\ \d+\ artcheck\ \d+
                        $/ox;
-        # starttls
-        return 1
-          if $left =~ /^starttls:\ \S+\ with\ cipher\ \S+
-                       \ \(\d+\/\d+\ bits\)\ no\ authentication
-                       $/ox;
+        # starttls: <protocol> with cipher <cipher> (<used>/<total> bits)
+        # Logged for both STARTTLS and implicit TLS.  The line does not
+        # name the client, so sessions are counted by protocol and cipher.
+        if (
+            $left =~ /^starttls:\ (\S+)\ with\ cipher\ (\S+)
+                       \ \((\d+)\/\d+\ bits\)\ no\ authentication
+                       $/ox
+        ) {
+            my $key = "$1 $2";
+            $nnrpd_tls_sessions{$key}++;
+            $nnrpd_tls_bits{$key} = $3;
+            return 1;
+        }
     }
 
     ########

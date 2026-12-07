@@ -117,6 +117,20 @@ reader3.example.com                         0.010     0.010     0.000  00:00:05
 
 TOTAL: 7                                    5.093     2.053     0.000  00:34:07
 
+NNRP TLS sessions (%Conn: ratio to connections logged):
+Protocol and cipher                                   Bits  Sessions     %Conn
+TLSv1.3 TLS_AES_256_GCM_SHA384                         256         2     22.2%
+TLSv1.2 ECDHE-ECDSA-AES256-GCM-SHA384                  256         1     11.1%
+TLSv1.3 TLS_AES_128_GCM_SHA256                         128         1     11.1%
+
+TOTAL: 3                                                 -         4     44.4%
+
+NNRP TLS negotiation failures [Top 20]:
+System                                                                    Count
+198.51.100.7                                                                  1
+
+TOTAL: 1                                                                      1
+
 Curious NNRP explorers [Top 20]:
 System                                                                     Conn
 198.51.100.7                                                                  1
