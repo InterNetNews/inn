@@ -32,10 +32,16 @@ main(int argc, char *argv[])
        specified both with and without a leading period; if without, make sure
        that there is a period right before where it matches in the host. */
     p = strstr(host, argv[1]);
-    if (p == host)
-        die("host %s matches the domain exactly", host);
-    if (p == NULL || (argv[1][0] != '.' && p != host && *(p - 1) != '.'))
-        die("host %s didn't match domain %s", host, argv[1]);
+    if (p == host) {
+        warn("host %s matches the domain exactly", host);
+        free_res_info(res);
+        return 1;
+    }
+    if (p == NULL || (argv[1][0] != '.' && p != host && *(p - 1) != '.')) {
+        warn("host %s didn't match domain %s", host, argv[1]);
+        free_res_info(res);
+        return 1;
+    }
 
     /* Peel off the portion of the host before where the provided domain
        matches and return it as the user. */
@@ -43,5 +49,6 @@ main(int argc, char *argv[])
         p--;
     *p = '\0';
     print_user(host);
+    free_res_info(res);
     return 0;
 }
