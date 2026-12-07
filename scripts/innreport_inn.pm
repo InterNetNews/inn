@@ -256,6 +256,8 @@ our %nnrpd_gethostbyaddr;
 our %nnrpd_group;
 our %nnrpd_groups;
 our %nnrpd_hierarchy;
+our %nnrpd_hour_articles;
+our %nnrpd_hour_connect;
 our %nnrpd_no_permission;
 our %nnrpd_post_error;
 our %nnrpd_post_ok;
@@ -1852,6 +1854,10 @@ sub collect($$$$$$) {
             # All connections, kept apart from %nnrpd_connect which adjust()
             # modifies; used as the base of the TLS session share.
             $nnrpd_connect_total++;
+            # Connections by hour of day ("02" for 02:00 to 02:59).
+            my ($h) = $hour =~ /^(\d+)/;
+            $nnrpd_hour_connect{$h}++;
+            $nnrpd_hour_articles{$h} ||= 0;
             return 1;
         }
         # group (anchored, as "<host> user <name> group <group> <n>" is the
@@ -2006,6 +2012,14 @@ sub collect($$$$$$) {
             }
             $nnrpd_articles{$cust} += $articles;
             $nnrpd_dom_articles{$dom} += $articles;
+            # Articles by hour of day, counted when the session ends.  The
+            # article count of a session is not reset by STARTTLS or AUTHINFO
+            # SASL, so only the final exit line gives its total.
+            if ($left !~ / exit for /o) {
+                my ($h) = $hour =~ /^(\d+)/;
+                $nnrpd_hour_articles{$h} += $articles;
+                $nnrpd_hour_connect{$h} ||= 0;
+            }
             return 1;
         }
         # times
