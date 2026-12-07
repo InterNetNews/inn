@@ -34,7 +34,6 @@ EXCLUDED = (
     "samples/nnrpd_access.pl",
     "samples/nnrpd_auth.pl",
     "scripts/innshellvars.pl",
-    "control/pgpverify.in",
     "support/install-sh",
     "support/ltmain.sh",
     "tests/lib/xmalloc.t",
