@@ -143,6 +143,12 @@ the new one.
 
 =item *
 
+When filtering an active list by newsgroup type, B<getlist> now reports
+the full text of a malformed entry and continues with the next entry.
+Previously it could warn repeatedly about the same entry.
+
+=item *
+
 Support for old insecure OpenSSL and LibreSSL versions has been dropped.
 You will have to use at least S<OpenSSL 1.1.1> or S<LibreSSL 2.8.0>.  Thanks
 to Roman Donchenko for the code simplification and cleaning.
