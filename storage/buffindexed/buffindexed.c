@@ -680,6 +680,7 @@ ovbuffinit_disks(void)
         ovlock(ovbuff,
                (ovbuffmode & OV_WRITE) ? INN_LOCK_WRITE : INN_LOCK_READ);
 
+        memset(&dpx, 0, sizeof(dpx));
         if (pread(ovbuff->fd, &dpx, sizeof(OVBUFFHEAD), 0) < 0) {
             syswarn("buffindexed: cant read from %s", ovbuff->path);
             ovlock(ovbuff, INN_LOCK_UNLOCK);
