@@ -204,6 +204,8 @@ ExitWithStats(int x, bool readconf)
     double usertime;
     double systime;
 
+    /* A failed write during shutdown must not reenter ExitWithStats. */
+    xsignal(SIGPIPE, SIG_IGN);
     line_free(&NNTPline);
     fflush(stdout);
     STATfinish = TMRnow_double();
@@ -273,10 +275,11 @@ ExitWithStats(int x, bool readconf)
     }
 #endif /* HAVE_ZLIB */
 
+    /* Standard input is the client socket in both daemon and inetd mode.
+       Shut it down before hook cleanup can flush output or wait for threads.
+       This also disconnects any duplicates of the socket. */
+    shutdown(STDIN_FILENO, SHUT_RDWR);
     if (DaemonMode) {
-        shutdown(STDIN_FILENO, 2);
-        shutdown(STDOUT_FILENO, 2);
-        shutdown(STDERR_FILENO, 2);
         close(STDIN_FILENO);
         close(STDOUT_FILENO);
         close(STDERR_FILENO);

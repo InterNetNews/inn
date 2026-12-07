@@ -40,6 +40,17 @@ each article processed by an overview channel.
 
 =item *
 
+B<nnrpd> now closes the client connection before finalizing its embedded
+Python interpreter.  Buffered Python output on the client socket is
+discarded.  Python waits for non-daemon threads started by reader hooks
+and runs registered exit handlers.  A hook with a long-lived non-daemon
+thread can keep the reader process running after the client disconnects.
+Hooks that start such threads should arrange for them to finish, for
+example in their close callback.  B<nnrpd> logs hook import errors to
+syslog.
+
+=item *
+
 When filtering an active list by newsgroup type, B<getlist> now reports
 the full text of a malformed entry and continues with the next entry.
 Previously it could warn repeatedly about the same entry.
