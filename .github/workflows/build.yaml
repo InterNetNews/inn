@@ -67,40 +67,58 @@ jobs:
   fil-c:
     name: Fil-C
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
+    permissions:
+      contents: read
     env:
       AUTHOR_TESTING: 1
       C_TAP_VERBOSE: 1
-      CC: /opt/fil/bin/filcc
-      PKG_CONFIG_LIBDIR: /opt/fil/lib/pkgconfig
-
     steps:
       - uses: actions/checkout@v7
-      - name: Install test dependencies
-        run: sudo ci/install
-      - name: Install Fil-C
-        working-directory: ${{ runner.temp }}
-        env:
-          VERSION: '0.687'
-          SHA256: 2dc295715dc3347c1cc1b41f7a937b13a076e651e71db42f3adf00d5fb075bfe
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+        with:
+          extra_nix_config: |
+            extra-substituters = https://filc.cachix.org
+            extra-trusted-public-keys = filc.cachix.org-1:8rA7kXyu1HaJuMTsAKfA9fU/+r8YtLv5KiZ5hfDNZMk=
+      - name: Restore Berkeley DB and Cyrus SASL cache
+        id: reader-deps
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/filnix-reader-deps.nar
+          key: filnix-reader-deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('ci/fil-c/flake.*') }}
+      - name: Import cached dependencies
+        if: steps.reader-deps.outputs.cache-hit == 'true'
+        run: nix-store --import < "$RUNNER_TEMP/filnix-reader-deps.nar"
+      - name: Build and export dependencies
+        if: steps.reader-deps.outputs.cache-hit != 'true'
+        shell: bash
         run: |
-          dist="optfil-$VERSION-linux-x86_64"
-          curl -fLO --retry 3 "https://github.com/pizlonator/fil-c/releases/download/v$VERSION/$dist.tar.xz"
-          echo "$SHA256  $dist.tar.xz" | sha256sum -c -
-          tar -xf "$dist.tar.xz"
-          cd "$dist"
-          sudo ./setup.sh --unattended
-      - name: Configure
+          nix build --no-update-lock-file --out-link "$RUNNER_TEMP/reader-dep" \
+            './ci/fil-c#db^bin,dev,out' './ci/fil-c#cyrus_sasl^bin,dev,out'
+          nix-store --query --requisites "$RUNNER_TEMP"/reader-dep* \
+            | xargs nix-store --export > "$RUNNER_TEMP/filnix-reader-deps.nar"
+      - name: Save compiled dependencies
+        if: steps.reader-deps.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/filnix-reader-deps.nar
+          key: ${{ steps.reader-deps.outputs.cache-primary-key }}
+      - name: Prepare test environment
         run: |
+          sudo ci/install
           ./autogen
-          ./configure --without-sqlite3 --with-zlib --with-openssl \
-            --with-krb5=/opt/fil
-      - name: Build
-        run: make -j"$(nproc)"
-      - name: Test
-        run: |
           sudo install -d -m 700 -o "$(id -un)" /var/filc/panics
-          make -j"$(nproc)" test
+      - name: Build with Filnix
+        run: |
+          nix develop ./ci/fil-c --no-update-lock-file \
+            --profile "$RUNNER_TEMP/filnix-shell" --command bash -euc '
+            ./configure --enable-keywords --with-bdb --with-sasl \
+              --with-sqlite3 --with-openssl --with-zlib --with-krb5 \
+              --with-perl --with-python --with-sendmail=/usr/sbin/sendmail
+            make -j"$(nproc)"
+          '
+      - name: Run the INN suite
+        run: nix develop "$RUNNER_TEMP/filnix-shell" --command make -j"$(nproc)" test
       - name: Check for Fil-C panics
         if: ${{ !cancelled() }}
         run: |
