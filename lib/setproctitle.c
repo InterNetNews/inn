@@ -2,9 +2,9 @@
 **  Replacement for a missing setproctitle.
 **
 **  Provides the same functionality as the BSD function setproctitle on hosts
-**  where modifying argv will produce those results, or on HP-UX (which has
-**  its own peculiar way of doing this).  This may be ineffective on some
-**  platforms.
+**  where modifying argv will produce those results.  HP-UX and Fil-C have
+**  their own process-title interfaces.  This may be ineffective on some
+**  other platforms.
 **
 **  Before calling setproctitle, it is *required* that setproctitle_init be
 **  called, passing it argc and argv as arguments.  setproctitle_init will be
@@ -22,28 +22,8 @@
 #    include <sys/param.h>
 #    include <sys/pstat.h>
 
-void
-setproctitle(const char *format, ...)
-{
-    va_list args;
-    char title[BUFSIZ];
-    union pstun un;
-    ssize_t delta = 0;
-
-    if (message_program_name != NULL) {
-        delta = snprintf(title, sizeof(title), "%s: ", message_program_name);
-        if (delta < 0)
-            delta = 0;
-        else if ((size_t) delta >= sizeof(title))
-            delta = sizeof(title);
-    }
-    va_start(args, format);
-    vsnprintf(title + delta, sizeof(title) - delta, format, args);
-    va_end(args);
-    un.pst_command = title;
-    pstat(PSTAT_SETCMD, un, strlen(title), 0, 0);
-}
-
+#elif HAVE_ZSETPROCTITLE
+#    include <stdfil.h>
 #else
 
 #    include "portable/uio.h"
@@ -84,23 +64,33 @@ setproctitle_init(int argc, char *argv[])
     title = xrealloc(title, title_size);
 }
 
+#endif
+
 void
 setproctitle(const char *format, ...)
 {
     const char *name = message_program_name;
     va_list args;
+    int length;
+#if HAVE_PSTAT || HAVE_ZSETPROCTITLE
+    char title[BUFSIZ];
+    const size_t title_size = sizeof(title);
+    const char *prefix = "";
+#else
+    /* A leading dash keeps ps from prepending the program name twice on
+       systems that supply it automatically. */
+    const char *prefix = "- ";
     size_t used;
     const char *source;
-    int i, length;
+    int i;
 
     if (title_argc == 0) {
         warn("setproctitle called without setproctitle_init");
         return;
     }
+#endif
 
-    /* A leading dash keeps ps from prepending the program name twice on
-       systems that supply it automatically. */
-    length = snprintf(title, title_size, "- %s%s", name ? name : "",
+    length = snprintf(title, title_size, "%s%s%s", prefix, name ? name : "",
                       name ? ": " : "");
     if (length < 0)
         return;
@@ -112,6 +102,16 @@ setproctitle(const char *format, ...)
             return;
     }
 
+#if HAVE_PSTAT
+    {
+        union pstun un;
+
+        un.pst_command = title;
+        pstat(PSTAT_SETCMD, un, strlen(title), 0, 0);
+    }
+#elif HAVE_ZSETPROCTITLE
+    zsetproctitle(title);
+#else
     /* Pad a shorter replacement so ps does not show the old title's tail.
        Even adjacent arguments may be separate objects.  Write each through
        its own pointer, including the last argument's terminating nul. */
@@ -123,6 +123,5 @@ setproctitle(const char *format, ...)
         memcpy(title_args[i].iov_base, source, title_args[i].iov_len);
         source += title_args[i].iov_len;
     }
+#endif
 }
-
-#endif /* !HAVE_PSTAT */
