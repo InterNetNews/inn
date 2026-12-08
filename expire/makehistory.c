@@ -80,7 +80,6 @@ typedef struct _ARTOVERFIELD {
 
 static bool NukeBadArts;
 static char *ActivePath = NULL;
-static char *HistoryPath = NULL;
 static struct history *History;
 static FILE *Overchan;
 static bool DoOverview;
@@ -900,9 +899,9 @@ main(int argc, char **argv)
     double load[1];
     int i;
     bool val;
-    char *HistoryDir;
+    char *default_history = NULL;
+    char *history_file = NULL;
     char *RebuiltflagPath;
-    char *p;
     char *buff;
     size_t npairs = 0;
     FILE *F;
@@ -915,7 +914,6 @@ main(int argc, char **argv)
     /* Set defaults. */
     if (!innconf_read(NULL))
         exit(1);
-    HistoryPath = concatpath(innconf->pathhistory, INN_PATH_HISTORY);
     ActivePath = concatpath(innconf->pathdb, INN_PATH_ACTIVE);
     TmpDir = innconf->pathtmp;
     RebuiltflagPath = concatpath(innconf->pathrun, INN_PATH_REBUILDOVERVIEW);
@@ -941,7 +939,7 @@ main(int argc, char **argv)
             Fork = true;
             break;
         case 'f':
-            HistoryPath = optarg;
+            history_file = optarg;
             break;
         case 'I':
             Cutofflow = true;
@@ -981,16 +979,28 @@ main(int argc, char **argv)
     }
 
     if (!NoHistory) {
-        if ((p = strrchr(HistoryPath, '/')) == NULL) {
-            /* Find the default history database directory. */
-            HistoryDir = innconf->pathhistory;
-        } else {
-            *p = '\0';
-            HistoryDir = xstrdup(HistoryPath);
-            *p = '/';
+        const char *dir = innconf->pathhistory;
+        char *slash;
+
+        if (history_file == NULL) {
+            default_history = concatpath(dir, INN_PATH_HISTORY);
+            history_file = default_history;
         }
-        if (chdir(HistoryDir) < 0)
-            sysdie("cannot chdir to %s", HistoryDir);
+        slash = strrchr(history_file, '/');
+        if (*history_file == '\0' || (slash != NULL && slash[1] == '\0'))
+            die("history path '%s' has no filename", history_file);
+        if (slash != NULL) {
+            *slash = '\0';
+            dir = slash == history_file ? "/" : history_file;
+        }
+        if (chdir(dir) < 0)
+            sysdie("cannot chdir to %s", dir);
+        if (slash != NULL) {
+            *slash = '/';
+            /* A relative directory has already been applied by chdir. */
+            if (*history_file != '/')
+                history_file = slash + 1;
+        }
     }
 
     /* Change to the runasuser user and runasgroup group if necessary. */
@@ -1042,8 +1052,9 @@ main(int argc, char **argv)
         if (History == NULL)
             sysdie("cannot create history handle");
         HISctl(History, HISCTLS_NPAIRS, &npairs);
-        if (!HISctl(History, HISCTLS_PATH, HistoryPath))
-            sysdie("cannot open %s", HistoryPath);
+        if (!HISctl(History, HISCTLS_PATH, history_file))
+            sysdie("cannot open %s", history_file);
+        free(default_history);
     }
 
     /*

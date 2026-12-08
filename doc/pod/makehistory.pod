@@ -147,9 +147,10 @@ buffindexed, the B<overchan> program is invoked to write overview.
 
 =item B<-f> I<filename>
 
-Rather than writing directly to the default F<history> or F<history.sqlite>
-databases in I<pathhistory>, instead write to I<filename>, also in
-I<pathhistory>.
+Use I<filename> in place of the default history name.  A bare filename is
+relative to I<pathhistory>.  If I<filename> includes a directory, a relative
+path is resolved from the directory in which B<makehistory> was invoked.
+The C<hissqlite> backend appends F<.sqlite> to the name.
 
 =item B<-I>
 
