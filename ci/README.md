@@ -102,7 +102,7 @@ execution counts and individual branch outcomes, download and extract the
 
 The x86-64 Linux build regenerates the Makefile dependencies with Perl,
 Python, and the available optional libraries enabled. It reports changes
-in prerequisites and checks that every object built in `tests` and
-`contrib` has a generated dependency on its C source, including test
-copies compiled with special flags. Use
+in prerequisites and checks built `.o` and `.lo` targets in each directory
+with generated dependencies. This includes programs and tests compiled with
+special flags. The check skips libtool's private `.libs` directories. Use
 `CHECK_DEPENDS=true ci/test` to run the same check in a disposable checkout.
