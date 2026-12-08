@@ -12,6 +12,7 @@ control/pgpverify-syslog
 control/pgpverify-tempfile
 control/sendme
 docs/pod
+expire/fastrm-short
 expire/tombstone
 expire/tombstone-e2e
 expire/tombstone-hisexpire
