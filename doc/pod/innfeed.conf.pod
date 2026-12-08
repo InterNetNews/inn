@@ -376,16 +376,18 @@ is valid.  Currently this is only needed by the DIGEST-MD5 SASL mechanism.
 
 =item I<deliver-rcpt-to>
 
-A printf(3)-style format string for creating the envelope recipient address.
-The pattern MUST include a single string specifier which will be replaced
-with the newsgroup (e.g. C<bb+%s>).  The default is C<+%s>.
+A template for creating the envelope recipient address.  It may be fixed text
+or contain one C<%s> conversion, which is replaced with the newsgroup (for
+example, C<bb+%s>).  A numeric precision may limit the length of the
+newsgroup, as in C<bb+%.40s>, and C<%%> produces a literal percent sign.
+Other conversions and modifiers are not accepted.  The default is C<+%s>.
 
 =item I<deliver-to-header>
 
-An optional printf(3)-style format string for creating a To header field
-to be prepended to the article.  The pattern MUST include a single string
-specifier which will be replaced with the newsgroup (e.g. C<post+%s@domain>).
-If not specified, the To header field will not be prepended.
+An optional template for creating a To header field to be prepended to the
+article.  It uses the same syntax as I<deliver-rcpt-to>; for example,
+C<post+%s@domain> replaces C<%s> with the newsgroup.  If not specified, the
+To header field will not be prepended.
 
 =back
 
