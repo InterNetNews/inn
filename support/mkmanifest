@@ -293,6 +293,7 @@ tests/expire/tombstone.t
 tests/innd/artparse.t
 tests/innd/chan.t
 tests/innd/peer-limit.t
+tests/innd/program-feed.t
 tests/innd/xbatch.t
 tests/lib/artnumber.t
 tests/lib/asprintf.t

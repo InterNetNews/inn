@@ -493,16 +493,39 @@ SITEwritefromflags(SITE *sp, ARTDATA *Data)
 
 
 /*
+**  Format a validated program feed command.  The template is nonliteral by
+**  design, but newsfeeds parsing limits it to at most one string conversion.
+*/
+static int
+SITEformatcommand(char *buffer, size_t size, const char *format,
+                  const char *token)
+{
+    int status;
+
+#if __GNUC__ > 4 || defined(__llvm__) || defined(__clang__)
+#    pragma GCC diagnostic push
+#    pragma GCC diagnostic ignored "-Wformat-nonliteral"
+#endif
+    status = snprintf(buffer, size, format, token);
+#if __GNUC__ > 4 || defined(__llvm__) || defined(__clang__)
+#    pragma GCC diagnostic pop
+#endif
+    return status;
+}
+
+
+/*
 **  Send one article to a site.
 */
 void
 SITEsend(SITE *sp, ARTDATA *Data)
 {
     int i;
+    int status;
     char *p;
-    char *temp;
     char buff[BUFSIZ];
     char *argv[MAX_BUILTIN_ARGV];
+    size_t used;
 
     switch (sp->Type) {
     default:
@@ -521,34 +544,36 @@ SITEsend(SITE *sp, ARTDATA *Data)
     case FTprogram:
         /* Set up the argument vector. */
         if (sp->FNLwantsnames) {
-            i = strlen(sp->Param) + sp->FNLnames.left;
-            if (i + (sizeof(TOKEN) * 2) + 3 >= sizeof buff) {
-                syslog(L_ERROR, "%s toolong need %lu for %s", sp->Name,
-                       (unsigned long) (i + (sizeof(TOKEN) * 2) + 3),
-                       sp->Name);
-                break;
-            }
             p = strchr(sp->Param, '*');
             *p = '\0';
-            xasprintf(&temp, "%s%.*s%s", sp->Param, (int) sp->FNLnames.left,
-                      sp->FNLnames.data, &p[1]);
+            status = SITEformatcommand(buff, sizeof(buff), sp->Param,
+                                       Data->TokenText);
             *p = '*';
-#if __GNUC__ > 4 || defined(__llvm__) || defined(__clang__)
-#    pragma GCC diagnostic ignored "-Wformat-nonliteral"
-#endif
-            snprintf(buff, sizeof(buff), temp, Data->TokenText);
-#if __GNUC__ > 4 || defined(__llvm__) || defined(__clang__)
-#    pragma GCC diagnostic warning "-Wformat-nonliteral"
-#endif
-            free(temp);
+            if (status < 0 || (size_t) status >= sizeof(buff)) {
+                syslog(L_ERROR, "%s program command too long", sp->Name);
+                break;
+            }
+            used = (size_t) status;
+            if (sp->FNLnames.left >= sizeof(buff) - used) {
+                syslog(L_ERROR, "%s program command too long", sp->Name);
+                break;
+            }
+            if (sp->FNLnames.left > 0)
+                memcpy(&buff[used], sp->FNLnames.data, sp->FNLnames.left);
+            used += sp->FNLnames.left;
+            status = SITEformatcommand(&buff[used], sizeof(buff) - used, &p[1],
+                                       Data->TokenText);
+            if (status < 0 || (size_t) status >= sizeof(buff) - used) {
+                syslog(L_ERROR, "%s program command too long", sp->Name);
+                break;
+            }
         } else {
-#if __GNUC__ > 4 || defined(__llvm__) || defined(__clang__)
-#    pragma GCC diagnostic ignored "-Wformat-nonliteral"
-#endif
-            snprintf(buff, sizeof(buff), sp->Param, Data->TokenText);
-#if __GNUC__ > 4 || defined(__llvm__) || defined(__clang__)
-#    pragma GCC diagnostic warning "-Wformat-nonliteral"
-#endif
+            status = SITEformatcommand(buff, sizeof(buff), sp->Param,
+                                       Data->TokenText);
+            if (status < 0 || (size_t) status >= sizeof(buff)) {
+                syslog(L_ERROR, "%s program command too long", sp->Name);
+                break;
+            }
         }
 
         if (NeedShell(buff, (const char **) argv,
