@@ -933,6 +933,21 @@ dnl these warnings when the linker supports it.
 INN_PROG_LD_FLAG([-Wl,-no_warn_duplicate_libraries],
     [LDFLAGS="${LDFLAGS} -Wl,-no_warn_duplicate_libraries"], [])
 
+dnl Some profiling startup objects, such as FreeBSD's gcrt1.o, cannot
+dnl be linked into a PIE. Keep PIE wherever the normal profiled link works.
+PROF_LDFLAGS=
+AC_MSG_CHECKING([for additional linker flags for profiling])
+inn_save_LDFLAGS=$LDFLAGS
+LDFLAGS="$LDFLAGS -pg"
+AC_LINK_IFELSE([AC_LANG_PROGRAM([], [])], [AC_MSG_RESULT([none needed])],
+    [LDFLAGS="$LDFLAGS -Wl,-no-pie"
+     AC_LINK_IFELSE([AC_LANG_PROGRAM([], [])],
+         [PROF_LDFLAGS=-Wl,-no-pie
+          AC_MSG_RESULT([$PROF_LDFLAGS])],
+         [AC_MSG_RESULT([profiling unavailable])])])
+LDFLAGS=$inn_save_LDFLAGS
+AC_SUBST([PROF_LDFLAGS])
+
 dnl Clean up our LIBS, just for grins.
 LIBS=`AS_ECHO(["$LIBS"]) | sed 's/^  *//' | sed 's/   */ /g' | sed 's/  *$//'`
 

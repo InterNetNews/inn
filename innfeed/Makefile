@@ -89,10 +89,10 @@ $(LIBHIST):	; (cd ../history ; $(MAKE))
 profiled: innfeedp
 
 innfeedp: $(SOURCES)
-	rm -f $(OBJECTS)
+	rm -f $(OBJECTS) connection.o
 	$(MAKEPROFILING) innfeed
 	mv innfeed innfeedp
-	rm -f $(OBJECTS)
+	rm -f $(OBJECTS) connection.o
 
 
 ##  Dependencies.  Default list, below, is probably good enough.
