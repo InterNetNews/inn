@@ -51,7 +51,7 @@ bootstrap:
 
 clean clobber distclean maintclean:
 	rm -f *.o *.lo libinn.la libinn.a
-	rm -f profiled perl$(PROFSUFFIX).o libinn$(PROFSUFFIX).a
+	rm -f profiled libinn$(PROFSUFFIX).a
 	rm -f libinn_pure_*.a .pure
 	rm -rf .libs
 
@@ -76,17 +76,21 @@ perl.o perl.lo: perl.c
 	(cd ../include && $(MAKE))
 
 ##  Profiling.  The rules are a bit brute-force, but good enough.
-profiled: libinn$(PROFSUFFIX).a perl$(PROFSUFFIX).o
+profiled: libinn$(PROFSUFFIX).a canlock$(PROFSUFFIX).o perl$(PROFSUFFIX).o
 	date >$@
 
-libinn$(PROFSUFFIX).a perl$(PROFSUFFIX).o: $(OBJECTS) perl.o
+libinn$(PROFSUFFIX).a: $(OBJECTS)
 	rm -f $(OBJECTS) $(LOBJECTS)
 	$(MAKEPROFILING) libinn.a
-	$(MAKEPROFILING) perl.o
 	mv libinn.a libinn$(PROFSUFFIX).a
-	mv perl.o perl$(PROFSUFFIX).o
 	$(RANLIB) libinn$(PROFSUFFIX).a
 	rm -f $(OBJECTS) $(LOBJECTS)
+
+canlock$(PROFSUFFIX).o: canlock.o
+	$(CC) $(CFLAGS) $(CANLOCK_CPPFLAGS) $(PROF) -c -o $@ canlock.c
+
+perl$(PROFSUFFIX).o: perl.o
+	$(CC) $(CFLAGS) $(PERL_CPPFLAGS) $(PROF) -c -o $@ perl.c
 
 ##  Dependencies.  Default list, below, is probably good enough.
 

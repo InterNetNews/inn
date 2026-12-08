@@ -59,7 +59,7 @@ maintclean: distclean
 	rm -f $(MAN)
 
 profiled:
-	$(MAKEPROFILING) all
+	$(PROFILE_PROGRAMS)
 
 ##  Compilation rules.
 

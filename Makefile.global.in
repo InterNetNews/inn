@@ -39,11 +39,18 @@ GCFLAGS		= $(COPT) -I$(top)/include @CPPFLAGS@
 LDFLAGS		= @LDFLAGS@
 LIBS		= @LIBS@
 
+# Profiled libraries are plain archives, including in shared-only builds.
 PROF		= -pg
+PROF_LDFLAGS	= @PROF_LDFLAGS@
 PROFSUFFIX	= _p
 MAKEPROFILING	= $(MAKE) COPT="$(COPT) $(PROF)" \
-			  LDFLAGS="$(LDFLAGS) $(PROF)" \
-			  LIBSUFFIX=$(PROFSUFFIX)
+			  LDFLAGS="$(LDFLAGS) $(PROF) $(PROF_LDFLAGS)" \
+			  LIBSUFFIX=$(PROFSUFFIX) EXTLIB=a LIBCC="$(CC)"
+
+# Programs profiled in place use the same object names in both modes.
+# Recompile on entry and discard the objects even if the submake fails.
+PROFILE_PROGRAMS = trap 'rm -f $(SOURCES:.c=.o)' 0; \
+                   rm -f $(SOURCES:.c=.o) && $(MAKEPROFILING) all
 
 ##  Used to support non-recursive make.  This variable is set to the necessary
 ##  options to the compiler to create an object file in a subdirectory.  It

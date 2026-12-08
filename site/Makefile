@@ -169,6 +169,7 @@ bootstrap:
 
 ##  Remove files that are unchanged from the release version.
 clean:
+	rm -f profiled
 	@-for I in $(ALL) ; do \
 	    cmp -s $$I ../samples/$$I && echo rm -f $$I && rm -f $$I ; \
 	done
