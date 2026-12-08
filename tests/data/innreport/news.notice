@@ -30,6 +30,8 @@ Dec  6 02:46:02 news nnrpd[101]: reader2.example.org overstats count 1 hit 40 mi
 Dec  6 02:46:02 news nnrpd[101]: reader2.example.org exit articles 3 groups 1
 Dec  6 02:46:02 news nnrpd[101]: reader2.example.org times user 0.010 system 0.010 idle 0.000 elapsed 62.000
 Dec  6 03:05:00 news nnrpd[102]: reader4.example.net (192.0.2.50) connect - port 119
+Dec  6 03:05:00 news nnrpd[102]: reader4.example.net auth: program error: ident: client host does not accept ident connections: Connection refused
+Dec  6 03:05:00 news nnrpd[102]: reader4.example.net auth: program error: ident: cannot connect to ident server: No route to host
 Dec  6 03:05:01 news nnrpd[102]: reader4.example.net group alt.test 0
 Dec  6 03:05:01 news nnrpd[102]: reader4.example.net group comp.os.linux.misc 0
 Dec  6 03:35:00 news nnrpd[102]: reader4.example.net times user 5.000 system 2.000 idle 0.000 elapsed 1800.000
