@@ -48,36 +48,77 @@ else
     printcount "ok" "# skip"
 fi
 
-# Make sure df -i works, or we have to just skip this test.  Also accept a
-# return value of 2^31 - 1 or 2^32 - 1 from inndf regardless of what df says,
-# since this is what Reiser and some other file systems return in some
-# versions of Linux.
-if df -i . >/dev/null 2>&1; then
-    if [ -z "${UNAME_SYSTEM##IRIX[[:alnum:]]*}" ]; then
-        real=$(df -i . | sed 1d | tr -d '\r\n' | awk '{ print $8 }')
-    elif [ "${UNAME_SYSTEM}" = "Darwin" ] \
-        || [ "${UNAME_SYSTEM}" = "DragonFly" ] \
-        || [ "${UNAME_SYSTEM}" = "FreeBSD" ] \
-        || [ "${UNAME_SYSTEM}" = "NetBSD" ] \
-        || [ "${UNAME_SYSTEM}" = "OpenBSD" ]; then
-        real=$(df -i . | sed 1d | tr -d '\r\n' | awk '{ print $7 }')
-    else
-        real=$(df -i . | sed 1d | tr -d '\r\n' | awk '{ print $4 }')
-    fi
-    try=$($inndf -i .)
-    if [ "$try" = 2147483647 ] || [ "$try" = 4294967295 ]; then
+# Find the free-inode column by its heading.  BusyBox calls it Available
+# in its inode table.  A long filesystem name may wrap onto its own line.
+free_inodes() {
+    printf '%s\n' "$1" | LC_ALL=C awk -v option="$2" '
+        NR == 1 {
+            # System V df labels its first column "Mount Dir".
+            if ($1 == "Mount" && $2 == "Dir" && $5 == "avail")
+                col = 4
+            for (i = 1; i <= NF; i++)
+                if (tolower($i) ~ /^(ifree|iavail)$/ ||
+                    ($2 == "Inodes" && $i == "Available"))
+                    col = i
+            next
+        }
+        { sub(/\r$/, ""); row = row " " $0 }
+        END {
+            $0 = row
+            if (option == "-F" && NF >= 3) print $NF
+            else if (col) print $col
+        }'
+}
+
+# Sample df on both sides of inndf because other processes can change the
+# count between measurements.  Return failure if the first df call fails
+# so the caller can try another df.
+check_free_inodes() {
+    df_before=$(LC_ALL=C "$@" . 2>/dev/null) || return 1
+    before=$(free_inodes "$df_before" "$2")
+    try=$("$inndf" -i .)
+    status=$?
+    df_after=$(LC_ALL=C "$@" .)
+    df_status=$?
+    after=$(free_inodes "$df_after" "$2")
+    if [ "$status" -eq 0 ] && [ "$df_status" -eq 0 ] \
+        && LC_ALL=C awk -v n="$try" -v a="$before" -v b="$after" '
+        # inndf caps large counts and reports the cap for filesystems
+        # without inodes.  df may report those as "-", "-1", or zero.
+        function sample(v) {
+            if (v == "-" || v == "-1") return n == cap ? cap : -1
+            if (v !~ /^[0-9]+$/) return -1
+            v += 0
+            if (v > cap || (v == 0 && n == cap)) return cap
+            return v
+        }
+        BEGIN {
+            cap = 2147483647
+            if (n !~ /^[0-9]+$/ || n + 0 > cap) exit 1
+            n += 0
+            a = sample(a)
+            b = sample(b)
+            if (a < 0 || b < 0) exit 1
+            if (n == cap) exit !(a == cap || b == cap)
+            lo = a < b ? a : b
+            hi = a > b ? a : b
+            exit !(n >= lo - 5000 && n <= hi + 5000)
+        }
+    '; then
         printcount "ok"
     else
-        diff=$(expr "$real" - "$try")
-        if [ "$diff" -gt 5000 ] || [ "$diff" -lt -5000 ]; then
-            printcount "not ok"
-        else
-            printcount "ok"
-        fi
+        printcount "not ok" "# df before=$before, inndf=$try (exit $status), df after=$after (exit $df_status)"
     fi
-else
-    printcount "ok" "# skip"
-fi
+    return 0
+}
+
+# Native AIX df needs %n to include free inodes as its last field.
+# The XPG4 df on illumos lacks -i, but GNU df may also be installed.
+case $UNAME_SYSTEM in
+AIX) check_free_inodes df -F '%n' || check_free_inodes df -i ;;
+SunOS) check_free_inodes df -i || check_free_inodes /usr/gnu/bin/df -i ;;
+*) check_free_inodes df -i ;;
+esac || printcount "ok" "# skip df cannot report free inodes"
 
 # Create a message spool so that we can use makehistory to generate an
 # overview database.
