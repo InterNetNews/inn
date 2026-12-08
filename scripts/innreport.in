@@ -438,8 +438,21 @@ if (length($CLASS) == 0) {
     &$configure(\%MODULE_SETTINGS) if defined &$configure;
 }
 
+# A module may define collect_session() to receive, after the arguments of
+# collect(), an identifier of the session that logged the line: the host
+# that wrote the log line and the process ID, or undef if either is missing.
+# Modules with only collect() keep working.
 my $collectFunc;
+my $collectSession;
 {
+    no strict 'refs';
+    my $f = $CLASS . '::collect_session';
+    if (defined &$f) {
+        $collectFunc = \&$f;
+        $collectSession = 1;
+    }
+}
+unless (defined $collectFunc) {
     my $s = '*{$' . $CLASS . '::{"collect"}}{"CODE"}';
     $collectFunc = eval $s;
     confess "eval($s) raises $@" if ($@ || !defined($s));
@@ -473,7 +486,7 @@ while (!eof()) {
 
   UNRECOGNIZED:
     {
-        my ($res, $day, $hour, $prog, $left);
+        my ($res, $day, $hour, $loghost, $prog, $left);
       DECODE:
         {
             # Convert a high-precision timestamp like
@@ -503,17 +516,17 @@ while (!eof()) {
                 $_ =~ s/^\S+/$newdate/;
             }
 
-            ($day, $hour, $prog, $left)
-              = $_ =~ m/^(\S+\s+\S+) (\S+) \S+ (\S+): \[ID \d+ \S+\] (.*)$/o;
+            ($day, $hour, $loghost, $prog, $left)
+              = $_ =~ m/^(\S+\s+\S+) (\S+) (\S+) (\S+): \[ID \d+ \S+\] (.*)$/o;
             if ($day) { last DECODE; }
 
             # Dec 14 03:01:14 localhost innd: SERVER servermode paused
-            ($day, $hour, $prog, $left)
-              = $_ =~ m/^(\S+\s+\S+) (\S+) \S+ (\S+): (.*)$/o;
+            ($day, $hour, $loghost, $prog, $left)
+              = $_ =~ m/^(\S+\s+\S+) (\S+) (\S+) (\S+): (.*)$/o;
             if ($day) { last DECODE; }
 
-            ($day, $hour, $prog, $left)
-              = $_ =~ m/^(\S+\s+\S+) (\S+) \d+ \S+ (\S+): (.*)$/o;
+            ($day, $hour, $loghost, $prog, $left)
+              = $_ =~ m/^(\S+\s+\S+) (\S+) \d+ (\S+) (\S+): (.*)$/o;
             if ($day) { last DECODE; }
 
             # Dec 31 03:01:30.796 + localhost <foo@bar.baz> 1821 inpaths!
@@ -590,12 +603,24 @@ while (!eof()) {
           unless defined $prog_size{$prog};    # Stupid warning :(
         $prog_size{$prog} += $size;
 
+        # A process ID is only unique on the host that wrote the log line.
+        my $session;
+        $session = "$loghost\[$pid\]" if (defined $loghost && defined $pid);
+
         # The "heart" of the tool.
-        next LINE
-          if &$collectFunc(
-              $day, $hour, $prog, $res, $left, $CASE_SENSITIVE,
-              $pid,
-          );
+        if ($collectSession) {
+            next LINE
+              if &$collectFunc(
+                  $day, $hour, $prog, $res, $left, $CASE_SENSITIVE,
+                  $session,
+              );
+        } else {
+            next LINE
+              if &$collectFunc(
+                  $day, $hour, $prog, $res, $left,
+                  $CASE_SENSITIVE,
+              );
+        }
 
     }    # UNRECOGNIZED
     $unrecognize[$unrecognize_max] = $_
