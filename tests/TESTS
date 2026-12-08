@@ -87,6 +87,7 @@ perl/minimum-version
 storage/archive
 storage/caf
 storage/cancel-tombstone
+storage/makedbz
 storage/makehistory
 storage/sm
 util/convdate
