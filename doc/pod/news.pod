@@ -310,6 +310,11 @@ users, and users failing to authenticate with an external program no
 longer are.  Articles read before STARTTLS or AUTHINFO SASL are no
 longer counted twice in the NNRP readership and domain statistics.
 
+A denied B<nnrpd> connection no longer removes from the NNRP readership
+and domain statistics the articles read on other connections of the same
+client, and a connection logging several C<bad_auth> records now counts
+as one denied connection.
+
 =back
 
 =head1 Changes in 2.7.5 (not yet released)
