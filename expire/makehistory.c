@@ -6,6 +6,7 @@
 
 #include <assert.h>
 #include <errno.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <syslog.h>
 #include <time.h>
@@ -906,6 +907,7 @@ main(int argc, char **argv)
     size_t npairs = 0;
     FILE *F;
 
+    umask(NEWSUMASK);
     /* First thing, set up logging and our identity. */
     openlog("makehistory", L_OPENLOG_FLAGS | LOG_PID, LOG_INN_PROG);
     message_program_name = "makehistory";

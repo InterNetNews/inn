@@ -115,6 +115,7 @@ main(int argc, char **argv)
     bool checkConfig = false;
     bool val;
 
+    umask(NEWSUMASK);
     timeToString(now, dateString, sizeof(dateString));
 
     message_program_name = strrchr(argv[0], '/');

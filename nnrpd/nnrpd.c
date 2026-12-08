@@ -18,6 +18,7 @@
 #if HAVE_GETSPNAM
 #    include <shadow.h>
 #endif
+#include <sys/stat.h>
 #include <sys/wait.h>
 
 /* Needed on AIX 4.1 to get fd_set and friends. */
@@ -1006,6 +1007,7 @@ main(int argc, char *argv[])
 
     int respawn = 0;
 
+    umask(NEWSUMASK);
     setproctitle_init(argc, argv);
 
     /* Parse arguments.  Must xstrdup() optarg if used because setproctitle
