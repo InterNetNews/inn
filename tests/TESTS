@@ -23,6 +23,7 @@ lib/conffile
 lib/confparse
 lib/date
 lib/daemon
+lib/dbz
 lib/dispatch
 lib/fdflag
 lib/getaddrinfo
