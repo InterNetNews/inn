@@ -8,7 +8,8 @@
 ##  directives is more reliable than more ad hoc methods.  It takes an
 ##  optional --libtool flag, followed by the compiler flags and a list of
 ##  source files.  With --libtool, generate dependencies for both .o and .lo.
-##  Use --rule TARGET SOURCE FLAGS for an object with a custom compile rule.
+##  Use --rule TARGETS SOURCE FLAGS for a custom compile rule.  Pass multiple
+##  targets as a single space-separated argument.
 ##
 ##  The Makefile is updated in place, and everything after "DO NOT DELETE
 ##  THIS LINE" is removed and replaced by the dependencies.
@@ -25,7 +26,7 @@ sed '1,/DO NOT DELETE THIS LINE/!d' <Makefile >.makefile.tmp
 while [ "$#" -gt 0 ]; do
     if [ "$1" = --rule ]; then
         if [ "$#" -lt 4 ]; then
-            echo 'makedepend: --rule requires TARGET SOURCE FLAGS' >&2
+            echo 'makedepend: --rule requires TARGETS SOURCE FLAGS' >&2
             rm -f .makefile.tmp
             exit 1
         fi
