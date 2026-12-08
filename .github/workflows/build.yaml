@@ -264,6 +264,8 @@ jobs:
   build:
     name: ${{ matrix.check }}
     runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -344,6 +346,8 @@ jobs:
   coverage:
     name: GCC coverage (-O0)
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     env:
       AUTHOR_TESTING: 1
       C_TAP_VERBOSE: 1
