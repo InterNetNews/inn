@@ -22,6 +22,7 @@
 #include "../hisinterface.h"
 #include "hissqlite.h"
 #include "inn/messages.h"
+#include "inn/sqlite-helper.h"
 
 #ifdef HAVE_SQLITE3
 
@@ -231,25 +232,24 @@ hissqlite_check_version(struct hissqlite *h)
 }
 
 /*
-**  Is the database in WAL journal mode?  A direct reader requires it; a
-**  non-WAL reader would take SHARED locks that conflict with the writer's
-**  commits.
+**  Check that WAL mode works beside the history before the writer switches
+**  to it.  The direct readers need WAL mode.  Where SQLite cannot use it,
+**  the pragma either keeps the old journal mode without an error or reports
+**  WAL mode although the database can then not be opened again; the probe
+**  on a scratch database catches both.
 */
 static bool
-hissqlite_is_wal(struct hissqlite *h)
+hissqlite_wal_probe(struct hissqlite *h)
 {
-    sqlite3_stmt *stmt;
-    bool wal = false;
+    char reason[1024];
+    bool ok;
 
-    if (sqlite3_prepare_v2(h->db, "pragma journal_mode", -1, &stmt, NULL)
-        == SQLITE_OK) {
-        if (sqlite3_step(stmt) == SQLITE_ROW) {
-            const char *mode = (const char *) sqlite3_column_text(stmt, 0);
-            wal = (mode != NULL && strcmp(mode, "wal") == 0);
-        }
-        sqlite3_finalize(stmt);
-    }
-    return wal;
+    ok = sqlite_helper_wal_probe(h->db, reason, sizeof(reason));
+    if (!ok && h->history != NULL)
+        his_seterror(h->history,
+                     concat("hissqlite: cannot use WAL mode for ", h->path,
+                            " (", reason, ")", (char *) NULL));
+    return ok;
 }
 
 /*
@@ -328,7 +328,9 @@ hissqlite_doopen(struct hissqlite *h)
             hissqlite_seterror(h, "open read-only");
             goto fail;
         }
-        if (!hissqlite_is_wal(h)) {
+        /* A non-WAL reader would take SHARED locks that conflict with the
+           writer's commits. */
+        if (!sqlite_helper_in_wal(h->db)) {
             hissqlite_seterror(h, "history is not in WAL mode; direct reader"
                                   " unavailable (NFS history needs a server)");
             goto fail;
@@ -391,6 +393,14 @@ hissqlite_doopen(struct hissqlite *h)
         sqlite_helper_term(&hissqlite_init_helper, (sqlite3_stmt **) &init);
     }
 
+    /* The main section switches the database to WAL mode, which the direct
+       readers need.  Refuse to open the history unless the check shows that
+       WAL mode works beside it.  A new database already has its schema at
+       this point, so a later open without HIS_CREAT still finds a usable
+       history. */
+    if (!sqlite_helper_in_wal(h->db) && !hissqlite_wal_probe(h))
+        goto fail;
+
     /* Prepare writer statements; the unnamed init section applies the WAL /
        synchronous / busy_timeout pragmas.  PERSISTENT: these are long-lived.
      */
@@ -404,8 +414,15 @@ hissqlite_doopen(struct hissqlite *h)
         sqlite_helper_term(&hissqlite_main_helper, (sqlite3_stmt **) &h->main);
         goto fail;
     }
-    /* Track WAL growth so HISsync can keep it bounded (the .sql init section
-       has already put us in WAL mode). */
+    if (!sqlite_helper_in_wal(h->db)) {
+        if (h->history != NULL)
+            his_seterror(h->history,
+                         concat("hissqlite: ", h->path, " is not in WAL mode",
+                                (char *) NULL));
+        sqlite_helper_term(&hissqlite_main_helper, (sqlite3_stmt **) &h->main);
+        goto fail;
+    }
+    /* Track WAL growth so HISsync can keep it bounded. */
     sqlite3_wal_hook(h->db, hissqlite_wal_hook, h);
 
     /* Writer cache + mmap from inn.conf, applied after the .sql WAL pragmas.

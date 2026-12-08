@@ -119,6 +119,22 @@ network filesystems such as NFS if duties are split across multiple machines.
 Keep I<pathhistory> on local storage or only use a single instance to run
 B<innd> and other programs like B<nnrpd>.
 
+Before opening a history database not yet in WAL mode for writing, hissqlite
+checks that WAL mode works with a scratch database beside it, named
+F<history.sqlite-probe-I<pid>> for the default history, or the hidden
+F<.pI<hex>> with the process ID in hexadecimal where that name would be too
+long for SQLite or the filesystem.  It removes the scratch database
+afterwards; a check that is killed before it finishes can leave it behind.
+Where WAL mode cannot be used, for instance on a network filesystem whose
+client cannot map SQLite's shared-memory file, or the check itself fails, as
+on a full disk, opening the history fails, so B<innd> exits with the reason
+in its log, at startup or when it opens the history again.  This check does
+not detect a I<pathhistory> shared between hosts, and it cannot repair a
+history already left in WAL mode on such a filesystem.  Symbolic links to
+the database file are not supported; set I<pathhistory> to keep it on
+another filesystem.  A I<pathhistory> that is itself a symbolic link to a
+directory, or lies below one, is fine.
+
 =head1 MIGRATION
 
 To convert an existing C<hisv6> history into a hissqlite database without
