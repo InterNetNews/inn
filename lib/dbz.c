@@ -1210,7 +1210,7 @@ getconf(FILE *df, dbzconfig *cp)
 
     /* second line, the usages */
     for (i = 0; i < NUSEDS; i++)
-        if (!fscanf(df, "%ld", &cp->used[i])) {
+        if (fscanf(df, "%ld", &cp->used[i]) != 1) {
             warn("dbz: bad usage value in .dir history file");
             return false;
         }
@@ -1219,7 +1219,7 @@ getconf(FILE *df, dbzconfig *cp)
 #ifdef DO_TAGGED_HASH
     /* third line, the text usages */
     for (i = 0; i < NUSEDS; i++)
-        if (!fscanf(df, "%ld", &cp->vused[i])) {
+        if (fscanf(df, "%ld", &cp->vused[i]) != 1) {
             warn("dbz: bad text usage value in .dir history file");
             return false;
         }
