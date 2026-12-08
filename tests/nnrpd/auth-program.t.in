@@ -26,7 +26,12 @@ close($header) or die "close config.h: $!";
 
 chdir $dir or die "chdir $dir: $!";
 symlink "$root/tests/data/etc", 'etc' or die "symlink etc: $!";
-for my $name (qw(bin bin/auth bin/auth/generic db ov-tmp sasl spool tmp)) {
+for my $name (
+    qw(
+        bin bin/auth bin/auth/generic bin/auth/passwd db ov-tmp sasl spool
+        tmp
+    )
+) {
     mkdir $name or die "mkdir $name: $!";
 }
 copy('etc/inn-tdx.conf', 'inn.conf') or die "copy inn.conf: $!";
@@ -36,6 +41,11 @@ close($innconf) or die "close inn.conf: $!";
 write_file('bin/auth/generic/fail', "#!/bin/sh\nexit 1\n");
 chmod 0755, 'bin/auth/generic/fail'
   or die "chmod bin/auth/generic/fail: $!";
+write_file(
+    'bin/auth/passwd/reject', "#!/bin/sh\n: >reject-ran\nexit 1\n",
+);
+chmod 0755, 'bin/auth/passwd/reject'
+  or die "chmod bin/auth/passwd/reject: $!";
 $ENV{INNCONF} = 'inn.conf';
 $ENV{INN_TESTSUITE} = 1;
 # Keep SASL's INN.conf separate from inn.conf on case-insensitive filesystems.
@@ -79,7 +89,7 @@ sub access_config {
       . "access local {\n users: \"*\"\n read: \"*\"\n}\n";
 }
 
-print "1..15\n";
+print "1..17\n";
 
 # The auth group excludes loopback. A valid method reaches the host check,
 # while a missing program is a syntax error when parsing the group.
@@ -195,6 +205,41 @@ check_reader(
     },
 );
 
+check_reader(
+    'failed password preserves host access',
+    access_config("default: reader\n auth: reject"), 0,
+    sub {
+        my ($client) = @_;
+        expect_reply($client, qr/^20[01] /);
+        print {$client} "GROUP example.test\r\n";
+        expect_reply($client, qr/^211 /);
+        send_password($client, 'wrong');
+        expect_reply($client, qr/^481 /);
+        -e 'reject-ran' or die "reject authenticator did not run\n";
+        print {$client} "GROUP example.test\r\n";
+        expect_reply($client, qr/^211 /);
+        print {$client} "QUIT\r\n";
+        expect_reply($client, qr/^205 /);
+    },
+);
+
+check_reader(
+    'failed password preserves authentication requirement',
+    access_config('auth: reject'), 0,
+    sub {
+        my ($client) = @_;
+        expect_reply($client, qr/^20[01] /);
+        print {$client} "GROUP example.test\r\n";
+        expect_reply($client, qr/^480 Authentication required for command$/);
+        send_password($client, 'wrong');
+        expect_reply($client, qr/^481 /);
+        print {$client} "GROUP example.test\r\n";
+        expect_reply($client, qr/^480 Authentication required for command$/);
+        print {$client} "QUIT\r\n";
+        expect_reply($client, qr/^205 /);
+    },
+);
+
 # These platforms expose updated titles through ps while nnrpd is running.
 if ($^O eq 'linux' || ($^O eq 'freebsd' && $built{HAVE_SETPROCTITLE})) {
     check_reader(
@@ -292,6 +337,7 @@ for my $method (
         ['accepts correct password', 'test-password', qr/^281 /],
     ) {
         my ($label, $password, $expected) = @{$case};
+        my $preserve_access = $name eq 'SASL' && $password eq 'wrong';
         if ($skip) {
             skip_test("$name $label", $skip);
             next;
@@ -303,11 +349,17 @@ for my $method (
         }
         check_reader(
             "$name $label",
-            access_config($setting),
+            access_config(
+                $preserve_access ? "default: reader\n $setting" : $setting,
+            ),
             0,
             sub {
                 my ($client) = @_;
                 expect_reply($client, qr/^20[01] /);
+                if ($preserve_access) {
+                    print {$client} "GROUP example.test\r\n";
+                    expect_reply($client, qr/^211 /);
+                }
                 if ($name eq 'SASL') {
                     my $token = MIME::Base64::encode_base64(
                         "\0reader\@ci.invalid\0$password", '',);
@@ -316,6 +368,15 @@ for my $method (
                     send_password($client, $password);
                 }
                 expect_reply($client, $expected);
+                if ($password eq 'wrong') {
+                    print {$client} "GROUP example.test\r\n";
+                    expect_reply(
+                        $client,
+                        $preserve_access
+                        ? qr/^211 /
+                        : qr/^480 Authentication required for command$/,
+                    );
+                }
                 print {$client} "QUIT\r\n";
                 expect_reply($client, qr/^205 /);
             },
