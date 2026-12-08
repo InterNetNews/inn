@@ -57,6 +57,7 @@ static const struct test_date test_dates[] = {
                                                 1085724692UL},
     {"Fri, 28 May 04 11:01:32 +0100",           1085738492UL},
     {"Fri, 28 May 104 11:01:32 +0100",          1085738492UL},
+    {"26 May 2004 15:27:15 E (military)",   1085585235UL},
     {"28 May 99 11:01:32 D",                    927889292UL }
 };
 /* clang-format on */
@@ -75,7 +76,8 @@ static const struct test_date test_dates_lax[] = {
     {"Tue, 23 Feb 1993 13:40:33 EET",           730467633UL },
     {"21 Apr 1998 15:42:04",                    893198524UL },
     {"Sat, 22 May 2004 23:41:27 -0700 EST",     1085287287UL},
-    {"21 Apr 1998 15:42:04 and other bits",     893173324UL }
+    {"21 Apr 1998 15:42:04 and other bits",     893173324UL },
+    {"21 Apr 1998 15:42:04 GM",                 893173324UL }
 };
 
 static void
