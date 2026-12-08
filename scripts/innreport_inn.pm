@@ -2001,7 +2001,8 @@ sub collect($$$$$$) {
           if $left =~ /^\S+\ auth:\ program\ error:\ ckpasswd:
                        \ invalid\ password\ for\ user\ .+$/ox;
         # Messages logged by the authenticators and resolvers shipped with
-        # INN on each failed login or unmatched host
+        # INN on each failed login or unmatched host, and by ident for each
+        # client host that runs no ident server (the connection is refused)
         return 1
           if $left =~ /^\S+\ auth:\ program\ error:\ (?:
                          auth_krb5:\ (?:bad\ password\ for|unknown\ user)\ \S
@@ -2009,6 +2010,8 @@ sub collect($$$$$$) {
                        | (?:auth_krb5|ckpasswd):\ null\ username$
                        | radius:\ (?:empty\ username$|user\ .+\ password
                          \ doesn't\ match$)
+                       | ident:\ client\ host\ does\ not\ accept\ ident
+                         \ connections:\ \S
                        | domain:\ host\ \S+\ didn't\ match\ domain\ )/ox;
         # Other messages of external authenticators and resolvers may report
         # operational errors: list them as unknown entries.  This includes the
