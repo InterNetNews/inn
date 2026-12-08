@@ -1181,6 +1181,7 @@ PERMvectortoaccess(ACCESSGROUP *acc, const char *name,
 
     /* No need to free str here; it is used by acc, and will be
      * free'd when the access block is free'd. */
+    free(file->buf);
     free(file);
     return;
 }
