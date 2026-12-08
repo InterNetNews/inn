@@ -196,9 +196,9 @@ bootstrap profiled:
 	    cd $$D && $(MAKE) $@ || exit 1 ; cd .. ; \
 	done
 
-##  The test suite also has dependencies to generate.
+##  The test suite and contrib utilities also have dependencies to generate.
 depend:
-	@for D in $(ALLDIRS) tests ; do \
+	@for D in $(ALLDIRS) contrib tests ; do \
 	    echo '' ; \
 	    cd $$D && $(MAKE) $@ || exit 1 ; cd .. ; \
 	done
