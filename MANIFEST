@@ -568,6 +568,8 @@ innfeed/misc.h                        Header file for misc.c
 innfeed/procbatch.in                  Script to process dropped articles
 innfeed/tape.c                        Implementation of the Tape class
 innfeed/tape.h                        Public interface to the Tape class
+innfeed/template.c                    Address template handling for imapfeed
+innfeed/template.h                    Interface to imapfeed address templates
 innfeed/testListener.pl               Script to hand articles to innfeed
 lib                                   INN library routines (Directory)
 lib/Makefile                          Makefile for library
@@ -1016,6 +1018,8 @@ tests/innd/program-feed-t.c           Tests for program feed commands in innd
 tests/innd/tinyleaf-long.t            Tests for tinyleaf on overlong lines
 tests/innd/xbatch-io.h                File operation overrides for the XBATCH test
 tests/innd/xbatch-t.c                 Tests for XBATCH spool files and replies
+tests/innfeed                         Test suite for innfeed (Directory)
+tests/innfeed/template-t.c            Tests for imapfeed address templates
 tests/lib                             Test suite for libinn (Directory)
 tests/lib/artnumber-t.c               Tests for lib/artnumber.c
 tests/lib/asprintf-t.c                Tests for lib/asprintf.c
