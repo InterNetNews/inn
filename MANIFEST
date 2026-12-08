@@ -986,6 +986,7 @@ tests/innd/artparse-t.c               Tests for ARTparse in innd
 tests/innd/chan-t.c                   Tests for CHAN functions in innd
 tests/innd/fakeinnd.c                 Provide symbols defined by innd/innd.c
 tests/innd/peer-limit-t.c             Tests for incoming peer connection limits
+tests/innd/program-feed-t.c           Tests for program feed commands in innd
 tests/innd/xbatch-io.h                File operation overrides for the XBATCH test
 tests/innd/xbatch-t.c                 Tests for XBATCH spool files and replies
 tests/lib                             Test suite for libinn (Directory)
