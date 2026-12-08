@@ -309,6 +309,7 @@ CMDauthinfo(int ac, char *av[])
             return;
         default:
             /* Lower level (-1) has already issued a reply. */
+            free(logrec);
             return;
         }
     } else if (strcasecmp(av[1], "SASL") == 0) {
