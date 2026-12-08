@@ -356,8 +356,13 @@ B<innreport> can distinguish connections from the same client.  A denied
 connection then no longer removes articles read on other connections
 from the NNRP readership and domain statistics.  If the log includes the
 C<connect> record, repeated C<bad_auth> denials on that connection count
-as one denied connection.  Without a process ID, each denial record
-counts as a separate denied connection.
+as one denied connection.
+
+Without a process ID, each denial record counts as a separate denied
+connection.  As before, if the log includes connection starts for a
+client and its denials account for all those connections, B<innreport>
+omits the client and its articles from the readership and domain
+statistics.
 
 =item *
 

@@ -65,7 +65,7 @@ run_innreport() {
     ' "$innreport" -f "$config" -notdaily "$1"
 }
 
-echo 1..17
+echo 1..21
 
 # Generate a session large enough to exercise the walker bitmap instead of
 # storing a thousand group lines in the fixture.
@@ -335,6 +335,93 @@ if run_innreport "$log" >"$output" 2>&1 && awk '
     printcount "ok" "- diagnostic ending in no_permission is not a denial"
 else
     printcount "not ok" "- diagnostic ending in no_permission is not a denial"
+    cat "$output"
+fi
+
+# A client fails to authenticate, then logs in and reads five articles in the
+# same session; another client of the same domain reads three.  The denied
+# session is pruned with its articles.  Without process IDs, the articles
+# cannot be told apart by session: a client with a denial line is pruned with
+# all its articles once its denial lines are as many as its connections.
+# Both logs give the same totals.
+cat >"$log" <<'EOF'
+Dec  6 03:00:00 news innd: SERVER cancelled +id
+Dec  6 03:00:01 news nnrpd[11]: retry.example.org (192.0.2.11) connect - port 119
+Dec  6 03:00:02 news nnrpd[11]: retry.example.org bad_auth
+Dec  6 03:00:03 news nnrpd[11]: retry.example.org user alice
+Dec  6 03:00:04 news nnrpd[12]: reader.example.org (192.0.2.12) connect - port 119
+Dec  6 03:01:00 news nnrpd[11]: retry.example.org group alt.test 5
+Dec  6 03:01:00 news nnrpd[12]: reader.example.org group alt.test 3
+Dec  6 03:01:01 news nnrpd[11]: retry.example.org exit articles 5 groups 1
+Dec  6 03:01:01 news nnrpd[11]: retry.example.org times user 0.001 system 0.001 idle 0.0 elapsed 60.0
+Dec  6 03:01:02 news nnrpd[12]: reader.example.org exit articles 3 groups 1
+Dec  6 03:01:02 news nnrpd[12]: reader.example.org times user 0.001 system 0.001 idle 0.0 elapsed 58.0
+EOF
+for pids in with without; do
+    if [ "$pids" = without ]; then
+        sed 's/nnrpd\[[0-9]*]/nnrpd/' "$log" >"$log.nopid"
+        mv "$log.nopid" "$log"
+    fi
+    if run_innreport "$log" >"$output" 2>&1 && awk '
+        /^NNRP readership statistics / { section = 1; next }
+        /^$/ { section = 0 }
+        section && $1 == "reader.example.org" && $2 == 1 && $3 == 3 {
+            reader = 1
+        }
+        section && $1 == "retry.example.org" { retry = 1 }
+        $1 == "*.example.org" && $2 == 1 && $3 == 3 { domain = 1 }
+        END { exit !(reader && domain && !retry) }
+    ' "$output"; then
+        printcount "ok" "- denied then authenticated session, $pids PIDs"
+    else
+        printcount "not ok" "- denied then authenticated session, $pids PIDs"
+        cat "$output"
+    fi
+done
+
+# Without process IDs, a client whose session began before the log has no
+# connection to subtract its denial from: it keeps its articles, and its
+# domain is kept.
+cat >"$log" <<'EOF'
+Dec  6 03:00:00 news innd: SERVER cancelled +id
+Dec  6 03:00:02 news nnrpd: retry.example.org bad_auth
+Dec  6 03:01:00 news nnrpd: retry.example.org group alt.test 5
+Dec  6 03:01:01 news nnrpd: retry.example.org exit articles 5 groups 1
+Dec  6 03:01:01 news nnrpd: retry.example.org times user 0.001 system 0.001 idle 0.0 elapsed 60.0
+EOF
+if run_innreport "$log" >"$output" 2>&1 && awk '
+    $1 == "retry.example.org" && $2 == 0 && $3 == 5 { reader = 1 }
+    $1 == "*.example.org" && $2 == 0 && $3 == 5 { domain = 1 }
+    END { exit !(reader && domain) }
+' "$output"; then
+    printcount "ok" "- denied session without PIDs before the log start"
+else
+    printcount "not ok" "- denied session without PIDs before the log start"
+    cat "$output"
+fi
+
+# A log combined from two news servers, only one of which logs process IDs.
+# The client is denied in a session on news-a, and reads in a session on
+# news-b that began before the log.  The denial has a session identifier, so
+# the articles of news-b, without one, are not taken as denied: the client
+# and its domain are kept with no connection and five articles.
+cat >"$log" <<'EOF'
+Dec  6 03:00:00 news-a innd: SERVER cancelled +id
+Dec  6 03:00:01 news-a nnrpd[11]: reader.example.org (192.0.2.11) connect - port 119
+Dec  6 03:00:02 news-a nnrpd[11]: reader.example.org bad_auth
+Dec  6 03:00:03 news-a nnrpd[11]: reader.example.org times user 0.001 system 0.001 idle 0.0 elapsed 2.0
+Dec  6 03:01:00 news-b nnrpd: reader.example.org group alt.test 5
+Dec  6 03:01:01 news-b nnrpd: reader.example.org exit articles 5 groups 1
+Dec  6 03:01:01 news-b nnrpd: reader.example.org times user 0.001 system 0.001 idle 0.0 elapsed 60.0
+EOF
+if run_innreport "$log" >"$output" 2>&1 && awk '
+    $1 == "reader.example.org" && $2 == 0 && $3 == 5 { reader = 1 }
+    $1 == "*.example.org" && $2 == 0 && $3 == 5 { domain = 1 }
+    END { exit !(reader && domain) }
+' "$output"; then
+    printcount "ok" "- denial with a PID and articles without one"
+else
+    printcount "not ok" "- denial with a PID and articles without one"
     cat "$output"
 fi
 
