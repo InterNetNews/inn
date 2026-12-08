@@ -31,6 +31,7 @@ make warnings
 (cd tests && make warnings benchmarks)
 (cd tests && make warnings && make)
 make check-manifest
+make test
 
 # Test --disable-shared.
 make distclean
