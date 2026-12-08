@@ -119,7 +119,9 @@ ovsqlite/ovsqlite-server.lo: ovsqlite/sql-init.h
 ##  Dependencies.  Default list, below, is probably good enough.
 
 depend:	Makefile $(SOURCES) $(EXTRA_SOURCES)
-	$(MAKEDEPEND) --libtool '$(CFLAGS)' $(SOURCES) $(EXTRA_SOURCES)
+	$(MAKEDEPEND) --libtool '$(CFLAGS)' $(SOURCES) $(EXTRA_SOURCES) \
+	    --rule 'buffindexed/buffindexed_d.o buffindexed/buffindexed_d.lo' \
+	        buffindexed/buffindexed.c '$(BUFFINDEXED_DEBUG_CFLAGS)'
 
 # DO NOT DELETE THIS LINE -- make depend depends on it.
 expire.o expire.lo: expire.c ../include/portable/system.h ../include/config.h \
@@ -444,3 +446,19 @@ tradindexed/tdx-util.o tradindexed/tdx-util.lo: tradindexed/tdx-util.c ../includ
   ../include/inn/overview.h ../include/inn/paths.h ../include/inn/vector.h \
   ../include/inn/wire.h ovinterface.h tradindexed/tdx-private.h \
   tradindexed/tdx-structure.h
+buffindexed/buffindexed_d.o buffindexed/buffindexed_d.lo: \
+  buffindexed/buffindexed.c ../include/portable/system.h \
+  ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/portable/mmap.h ../include/inn/fdflag.h \
+  ../include/inn/portable-socket.h ../include/inn/system.h \
+  ../include/inn/portable-getaddrinfo.h \
+  ../include/inn/portable-getnameinfo.h ../include/inn/portable-stdbool.h \
+  ../include/inn/hashtab.h ../include/inn/macros.h \
+  ../include/inn/innconf.h ../include/inn/libinn.h ../include/inn/concat.h \
+  ../include/inn/xmalloc.h ../include/inn/xwrite.h \
+  ../include/inn/messages.h ../include/inn/ov.h ../include/inn/history.h \
+  ../include/inn/storage.h ../include/inn/options.h ../include/inn/paths.h \
+  ovinterface.h buffindexed/shmem.h buffindexed/buffindexed.h
