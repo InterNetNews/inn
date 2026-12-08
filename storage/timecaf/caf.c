@@ -663,7 +663,8 @@ CAFFindFreeBlocks(CAFBITMAP *bm, int fd, unsigned int n)
                         /* nothing set in this byte, skip this byte and move
                          * on. */
                         blkno = (ind + 1) * BYTEWIDTH;
-                        curblk = blkno * bm->BlockSize + bmb->StartDataBlock;
+                        curblk = (off_t) blkno * bm->BlockSize
+                                 + bmb->StartDataBlock;
                         continue;
                     }
 
@@ -1046,6 +1047,7 @@ CAFStartWriteFd(int fd, ARTNUM *artp, size_t size)
     CAFTOCENT tocent;
     off_t offset, startoffset;
     unsigned int numblks = 0;
+    size_t blocks;
     CAFBITMAP *freebm;
     ARTNUM art;
 
@@ -1109,12 +1111,22 @@ CAFStartWriteFd(int fd, ARTNUM *artp, size_t size)
     startoffset = 0;
     freebm = NULL;
 
-    if (size != 0 && (freebm = CAFReadFreeBM(fd, &head)) != NULL) {
-        numblks = (size + head.BlockSize - 1) / head.BlockSize;
-        startoffset = CAFFindFreeBlocks(freebm, fd, numblks);
-        if (startoffset == 0) {
-            CAFDisposeBitmap(freebm);
-            freebm = NULL;
+    if (size != 0) {
+        blocks = size / head.BlockSize;
+        if (size % head.BlockSize != 0)
+            blocks++;
+        if (blocks > UINT_MAX) {
+            CAFError(CAF_ERR_ARTWONTFIT);
+            close(fd);
+            return -1;
+        }
+        numblks = (unsigned int) blocks;
+        if ((freebm = CAFReadFreeBM(fd, &head)) != NULL) {
+            startoffset = CAFFindFreeBlocks(freebm, fd, numblks);
+            if (startoffset == 0) {
+                CAFDisposeBitmap(freebm);
+                freebm = NULL;
+            }
         }
     }
 
@@ -1164,6 +1176,7 @@ CAFFinishArtWrite(int fd)
     CAFTOCENT tocentry;
     off_t curblk;
     CAFHEADER *headp;
+    size_t allocation;
     unsigned int i;
 
     /* blah, really should handle multiple pending OpenArtWrites. */
@@ -1196,9 +1209,14 @@ CAFFinishArtWrite(int fd)
 
     /* if needed, update free bitmap. */
     if (CAF_free_bitmap_write != NULL) {
+        if (CAF_numblks_write > SIZE_MAX / headp->BlockSize) {
+            warn("CAF: article allocation size overflow");
+            abort();
+        }
+        allocation = (size_t) CAF_numblks_write * headp->BlockSize;
         /* Paranoia: check to make sure we didn't write more than we said we
          * would. */
-        if (tocentry.Size > CAF_numblks_write * headp->BlockSize) {
+        if (tocentry.Size > allocation) {
             /*
             ** for now core dump (might as well, if we've done this the CAF
             ** file is probably thoroughly hosed anyway.)
@@ -1219,7 +1237,7 @@ CAFFinishArtWrite(int fd)
         }
         CAFDisposeBitmap(CAF_free_bitmap_write);
         /* and update the Free value in the header. */
-        headp->Free -= CAF_numblks_write * headp->BlockSize;
+        headp->Free -= allocation;
     }
 
     if (CAF_artnum_write > headp->High || CAF_free_bitmap_write) {
