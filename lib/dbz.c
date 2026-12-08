@@ -551,6 +551,15 @@ dbzsize(off_t contents)
 bool
 dbzagain(const char *name, const char *oldname)
 {
+    return dbzagain_prepare(name, oldname, NULL);
+}
+
+/* A caller replacing old output files must wait until we have read the
+   sizing information.  Different pathnames may name the same index. */
+bool
+dbzagain_prepare(const char *name, const char *oldname,
+                 void (*prepare)(const char *))
+{
     char *fn;
     dbzconfig c;
     bool result;
@@ -626,6 +635,9 @@ dbzagain(const char *name, const char *oldname)
     newsize = dbzsize(top);
     if (!newtable || newsize > c.tsize) /* don't shrink new table */
         c.tsize = newsize;
+
+    if (prepare != NULL)
+        prepare(name);
 
     /* write it out */
     fn = concat(name, dir, (char *) 0);
