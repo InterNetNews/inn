@@ -1,6 +1,5 @@
-##  There are no installation rules or other top-level rules for this
-##  directory as it's not properly part of INN.  Installation should be
-##  done by the user by hand for those files that they're interested in.
+##  These utilities are built separately.  Users install the ones they need
+##  by hand.
 
 include ../Makefile.global
 
@@ -64,3 +63,52 @@ ovsqlite-undump: ovsqlite-undump.in $(FIXSCRIPT) ; $(FIX) ovsqlite-undump.in
 stathist:        stathist.in        $(FIXSCRIPT) ; $(FIX) -i stathist.in
 thdexpire:       thdexpire.in       $(FIXSCRIPT) ; $(FIX) thdexpire.in
 tunefeed:        tunefeed.in        $(FIXSCRIPT) ; $(FIX) -i tunefeed.in
+
+SOURCES = auth_pass.c expirectl.c mlockfile.c newsresp.c pullart.c \
+          reset-cnfs.c respool.c
+
+depend: Makefile $(SOURCES)
+	$(MAKEDEPEND) '$(CFLAGS)' $(SOURCES)
+
+# DO NOT DELETE THIS LINE -- make depend depends on it.
+auth_pass.o: auth_pass.c ../include/portable/system.h ../include/config.h \
+  ../include/inn/macros.h ../include/inn/portable-macros.h \
+  ../include/inn/options.h ../include/inn/system.h \
+  ../include/portable/stdbool.h ../include/portable/macros.h \
+  ../include/portable/stdbool.h ../include/portable/socket.h \
+  ../include/portable/getaddrinfo.h ../include/portable/getnameinfo.h
+expirectl.o: expirectl.c ../include/portable/system.h ../include/config.h \
+  ../include/inn/macros.h ../include/inn/portable-macros.h \
+  ../include/inn/options.h ../include/inn/system.h \
+  ../include/portable/stdbool.h ../include/portable/macros.h \
+  ../include/portable/stdbool.h
+mlockfile.o: mlockfile.c ../include/portable/system.h ../include/config.h \
+  ../include/inn/macros.h ../include/inn/portable-macros.h \
+  ../include/inn/options.h ../include/inn/system.h \
+  ../include/portable/stdbool.h ../include/portable/macros.h \
+  ../include/portable/stdbool.h
+newsresp.o: newsresp.c ../include/portable/system.h ../include/config.h \
+  ../include/inn/macros.h ../include/inn/portable-macros.h \
+  ../include/inn/options.h ../include/inn/system.h \
+  ../include/portable/stdbool.h ../include/portable/macros.h \
+  ../include/portable/stdbool.h ../include/portable/socket.h \
+  ../include/portable/getaddrinfo.h ../include/portable/getnameinfo.h
+pullart.o: pullart.c ../include/portable/system.h ../include/config.h \
+  ../include/inn/macros.h ../include/inn/portable-macros.h \
+  ../include/inn/options.h ../include/inn/system.h \
+  ../include/portable/stdbool.h ../include/portable/macros.h \
+  ../include/portable/stdbool.h
+reset-cnfs.o: reset-cnfs.c ../include/portable/system.h \
+  ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h
+respool.o: respool.c ../include/portable/system.h ../include/config.h \
+  ../include/inn/macros.h ../include/inn/portable-macros.h \
+  ../include/inn/options.h ../include/inn/system.h \
+  ../include/portable/stdbool.h ../include/portable/macros.h \
+  ../include/portable/stdbool.h ../include/inn/innconf.h \
+  ../include/inn/macros.h ../include/inn/portable-stdbool.h \
+  ../include/inn/libinn.h ../include/inn/concat.h ../include/inn/xmalloc.h \
+  ../include/inn/system.h ../include/inn/xwrite.h ../include/inn/paths.h \
+  ../include/inn/qio.h ../include/inn/storage.h ../include/inn/options.h
