@@ -5,6 +5,7 @@
 #include "portable/system.h"
 
 #include <errno.h>
+#include <sys/stat.h>
 #include <syslog.h>
 
 #include "inn/dbz.h"
@@ -237,6 +238,7 @@ main(int argc, char **argv)
     int i;
     char *p;
 
+    umask(NEWSUMASK);
     /* First thing, set up logging and our identity. */
     openlog("makedbz", L_OPENLOG_FLAGS | LOG_PID, LOG_INN_PROG);
     message_program_name = "makedbz";

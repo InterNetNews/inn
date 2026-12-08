@@ -37,6 +37,7 @@
 #include "portable/system.h"
 
 #include <errno.h>
+#include <sys/stat.h>
 #include <time.h>
 
 /* Following portability code lifted from inndf.c */
@@ -98,6 +99,7 @@ main(int ac, char **av)
     int modified = 0;
     int verbose = 0;
 
+    umask(NEWSUMASK);
     /*
      * options
      */

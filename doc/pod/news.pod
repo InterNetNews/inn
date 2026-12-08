@@ -57,6 +57,13 @@ before upgrading.
 
 =item *
 
+B<innfeed>, B<nnrpd>, B<ovsqlite-server>, B<makehistory>, B<makedbz>,
+B<expireover>, B<expirectl>, B<sm>, B<tdx-util> and B<tinyleaf> now apply
+INN's configured umask when invoked directly, rather than relying on a parent
+script to set it.
+
+=item *
+
 The buffindexed overview method now releases its shared memory and semaphores
 when it cannot open the group index.  Repeated failures with different
 overview buffers could previously exhaust the system's semaphore limit.

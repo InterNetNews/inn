@@ -9,6 +9,7 @@
 
 #include "portable/system.h"
 
+#include <sys/stat.h>
 #include <sys/uio.h>
 
 #include "inn/buffer.h"
@@ -301,6 +302,7 @@ main(int argc, char *argv[])
     struct options options = {false, false, false, false, false, false};
     bool store = false;
 
+    umask(NEWSUMASK);
     /* Suppress notice messages like tradspool rebuilding its map. */
     message_handlers_notice(0);
 
