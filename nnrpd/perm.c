@@ -1649,7 +1649,7 @@ PERMgetaccess(bool initialconnection)
     }
 }
 
-void
+bool
 PERMlogin(char *uname, char *pass, int *code, char *errorstr)
 {
     int i = 0;
@@ -1662,11 +1662,6 @@ PERMlogin(char *uname, char *pass, int *code, char *errorstr)
             ConfigBitsize = (PERMMAX - (PERMMAX % 8)) / 8 + 1;
         ConfigBit = xcalloc(ConfigBitsize, 1);
     }
-    /* The check in CMDauthinfo uses the value of PERMneedauth to know if
-     * authentication succeeded or not.  By default, authentication doesn't
-     * succeed. */
-    PERMneedauth = true;
-
     if (auth_realms != NULL) {
         for (i = 0; auth_realms[i]; i++)
             ;
@@ -1695,7 +1690,9 @@ PERMlogin(char *uname, char *pass, int *code, char *errorstr)
         PERMauthorized = true;
         PERMcanauthenticate = false;
         success_auth = auth_realms[i];
+        return true;
     }
+    return false;
 }
 
 static int

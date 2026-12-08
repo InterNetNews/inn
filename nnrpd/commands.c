@@ -390,11 +390,8 @@ CMDauthinfo(int ac, char *av[])
         errorstr[0] = '\0';
         code = NNTP_FAIL_AUTHINFO_BAD;
 
-        PERMlogin(User, Password, &code, errorstr);
-        PERMgetpermissions();
-
-        /* If authentication is successful. */
-        if (!PERMneedauth) {
+        if (PERMlogin(User, Password, &code, errorstr)) {
+            PERMgetpermissions();
             syslog(L_NOTICE, "%s user %s", Client.host, PERMuser);
             if (LLOGenable) {
                 fprintf(locallog, "%s user (%s):%s\n", Client.host, Username,
