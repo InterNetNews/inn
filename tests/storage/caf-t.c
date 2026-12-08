@@ -79,7 +79,7 @@ main(void)
     int error, fd, status;
     char bit = 1;
 
-    plan(23);
+    plan(25);
     unlink(path);
     memset(&entry, 0, sizeof(entry));
 
@@ -134,6 +134,22 @@ main(void)
     if (fd >= 0) {
         close(fd);
         free(toc);
+    }
+
+    if (SIZE_MAX / head.BlockSize <= UINT_MAX) {
+        skip_block(2, "size_t cannot exceed the CAF block count");
+    } else {
+        fd = open(path, O_RDWR);
+        if (fd < 0)
+            sysbail("cannot open %s", path);
+        art = head.Low;
+        status = CAFStartWriteFd(fd, &art, SIZE_MAX);
+        error = caf_error;
+        is_int(-1, status, "reject an unrepresentable article block count");
+        is_int(CAF_ERR_ARTWONTFIT, error,
+               "an excessive article size does not wrap its block count");
+        if (status >= 0)
+            close(status);
     }
 
     head = test_header();
