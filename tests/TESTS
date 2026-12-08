@@ -6,6 +6,7 @@ clients/getlist
 control/pgpverify-header
 control/pgpverify-tempfile
 docs/pod
+expire/fastrm-short
 expire/tombstone
 expire/tombstone-e2e
 expire/tombstone-hisexpire
