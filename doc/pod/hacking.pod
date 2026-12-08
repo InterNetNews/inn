@@ -233,9 +233,11 @@ n # skip>.)  Add any rules necessary to build the test to
 F<tests/Makefile> (note that for simplicity it doesn't recurse into
 subdirectories) and make sure it creates an executable ending in F<.t>.
 Then add the name of the test to F<tests/TESTS>, without the F<.t> ending.
-For a test written in C, also add its source to the C<SOURCES> variable in
-F<tests/Makefile> and run C<make depend> there, so that the test is rebuilt
-when one of the headers it includes changes.
+For a test compiled by the default C rule, also add its source to C<SOURCES>
+in F<tests/Makefile>.  For a custom compilation rule, give the C<depend>
+target the object name, source, and compiler flags used by that rule.  Run
+C<make depend> in F<tests/> so that the test is rebuilt when one of its
+headers changes.
 
 For C tests, you probably want to use the functions in
 F<tests/tap/basic.c> (prototypes in F<tests/tap/basic.h>) to handle

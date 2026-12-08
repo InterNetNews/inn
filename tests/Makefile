@@ -138,9 +138,10 @@ innd/artparse.t: innd/artparse-t.o innd/fakeinnd.o tap/basic.o $(INNOBJS)
 # even when the system realloc would have grown the allocation in place.
 CHAN_TEST_OBJS = $(INNOBJS:../innd/chan.o=innd/chan-test.o)
 
+CHAN_TEST_CFLAGS = $(GCFLAGS) $(SYSTEMD_CFLAGS) -Dx_realloc=chan_test_realloc
+
 innd/chan-test.o: ../innd/chan.c ../innd/chan.o
-	$(CC) $(GCFLAGS) $(SYSTEMD_CFLAGS) -Dx_realloc=chan_test_realloc \
-	    -c -o $@ ../innd/chan.c
+	$(CC) $(CHAN_TEST_CFLAGS) -c -o $@ ../innd/chan.c
 
 innd/chan.t: innd/chan-t.o innd/fakeinnd.o tap/basic.o $(CHAN_TEST_OBJS)
 	$(LINK) innd/chan-t.o innd/fakeinnd.o tap/basic.o $(CHAN_TEST_OBJS) \
@@ -157,19 +158,29 @@ innd/program-feed.t: innd/program-feed-t.o innd/fakeinnd.o tap/basic.o \
 
 XBATCH_TEST_OBJS = $(INNOBJS:../innd/nc.o=innd/nc-xbatch-test.o)
 
+XBATCH_TEST_CFLAGS = $(GCFLAGS) $(SYSTEMD_CFLAGS) -DXBATCH_TEST_IO \
+                     -include innd/xbatch-io.h
+
 innd/nc-xbatch-test.o: ../innd/nc.c ../innd/nc.o innd/xbatch-io.h
-	$(CC) $(GCFLAGS) $(SYSTEMD_CFLAGS) -DXBATCH_TEST_IO \
-	    -include innd/xbatch-io.h -c -o $@ ../innd/nc.c
+	$(CC) $(XBATCH_TEST_CFLAGS) -c -o $@ ../innd/nc.c
 
 innd/xbatch.t: innd/xbatch-t.o innd/fakeinnd.o tap/basic.o $(XBATCH_TEST_OBJS)
 	$(LINK) innd/xbatch-t.o innd/fakeinnd.o tap/basic.o $(XBATCH_TEST_OBJS) \
 	    $(INNDLIBS)
 
+# Test copies of the portable replacements in lib.
+LIBTEST_OBJECTS = lib/asprintf.o lib/daemon.o lib/getaddrinfo.o \
+                  lib/getnameinfo.o lib/inet_aton.o lib/inet_ntoa.o \
+                  lib/inet_ntop.o lib/mkstemp.o lib/pread.o lib/pwrite.o \
+                  lib/reallocarray.o lib/setenv.o lib/snprintf.o \
+                  lib/strlcat.o lib/strlcpy.o lib/xwrite.o
+LIBTEST_CFLAGS = $(CFLAGS) -DTESTING
+
+$(LIBTEST_OBJECTS):
+	$(CC) $(LIBTEST_CFLAGS) -c -o $@ ../$(@:.o=.c)
+
 lib/artnumber.t: lib/artnumber-t.o tap/basic.o $(LIBINN)
 	$(LINK) lib/artnumber-t.o tap/basic.o $(LIBINN)
-
-lib/asprintf.o: ../lib/asprintf.c
-	$(CC) $(CFLAGS) -DTESTING -c -o $@ ../lib/asprintf.c
 
 lib/asprintf.t: lib/asprintf.o lib/asprintf-t.o tap/basic.o $(LIBINN)
 	$(LINK) lib/asprintf.o lib/asprintf-t.o tap/basic.o $(LIBINN) $(LIBS)
@@ -199,9 +210,6 @@ lib/confparse.t: lib/confparse-t.o tap/basic.o tap/float.o tap/messages.o tap/st
 	$(LINK) $(LIBM_LDFLAGS) lib/confparse-t.o tap/basic.o tap/float.o \
 	    tap/messages.o tap/string.o $(LIBINN)
 
-lib/daemon.o: ../lib/daemon.c
-	$(CC) $(CFLAGS) -DTESTING -c -o $@ ../lib/daemon.c
-
 lib/daemon.t: lib/daemon.o lib/daemon-t.o tap/basic.o $(LIBINN)
 	$(LINK) lib/daemon.o lib/daemon-t.o tap/basic.o $(LIBINN) $(LIBS)
 
@@ -214,15 +222,9 @@ lib/dispatch.t: lib/dispatch-t.o tap/basic.o $(LIBINN)
 lib/fdflag.t: lib/fdflag-t.o tap/basic.o $(LIBINN)
 	$(LINK) lib/fdflag-t.o tap/basic.o $(LIBINN) $(LIBS)
 
-lib/getaddrinfo.o: ../lib/getaddrinfo.c
-	$(CC) $(CFLAGS) -DTESTING -c -o $@ ../lib/getaddrinfo.c
-
 lib/getaddrinfo.t: lib/getaddrinfo.o lib/getaddrinfo-t.o tap/basic.o $(LIBINN)
 	$(LINK) lib/getaddrinfo.o lib/getaddrinfo-t.o tap/basic.o \
 	    $(LIBINN) $(LIBS)
-
-lib/getnameinfo.o: ../lib/getnameinfo.c
-	$(CC) $(CFLAGS) -DTESTING -c -o $@ ../lib/getnameinfo.c
 
 lib/getnameinfo.t: lib/getnameinfo.o lib/getnameinfo-t.o tap/basic.o $(LIBINN)
 	$(LINK) lib/getnameinfo.o lib/getnameinfo-t.o tap/basic.o \
@@ -249,20 +251,11 @@ lib/hissqlite-convert.t: lib/hissqlite-convert-t.o tap/basic.o $(STORAGEDEPS)
 lib/history-bench: lib/history-bench.o $(STORAGEDEPS)
 	$(LINKDEPS) lib/history-bench.o $(STORAGELIBS) $(LIBS)
 
-lib/inet_aton.o: ../lib/inet_aton.c
-	$(CC) $(CFLAGS) -DTESTING -c -o $@ ../lib/inet_aton.c
-
 lib/inet_aton.t: lib/inet_aton.o lib/inet_aton-t.o tap/basic.o $(LIBINN)
 	$(LINK) lib/inet_aton.o lib/inet_aton-t.o tap/basic.o $(LIBINN)
 
-lib/inet_ntoa.o: ../lib/inet_ntoa.c
-	$(CC) $(CFLAGS) -DTESTING -c -o $@ ../lib/inet_ntoa.c
-
 lib/inet_ntoa.t: lib/inet_ntoa.o lib/inet_ntoa-t.o tap/basic.o $(LIBINN)
 	$(LINK) lib/inet_ntoa.o lib/inet_ntoa-t.o tap/basic.o $(LIBINN)
-
-lib/inet_ntop.o: ../lib/inet_ntop.c
-	$(CC) $(CFLAGS) -DTESTING -c -o $@ ../lib/inet_ntop.c
 
 lib/inet_ntop.t: lib/inet_ntop.o lib/inet_ntop-t.o tap/basic.o $(LIBINN)
 	$(LINK) lib/inet_ntop.o lib/inet_ntop-t.o tap/basic.o $(LIBINN)
@@ -284,9 +277,6 @@ lib/messages.t: lib/messages-t.o tap/basic.o tap/process.o tap/string.o $(LIBINN
 	$(LINK) lib/messages-t.o tap/basic.o tap/process.o tap/string.o \
 	    $(LIBINN)
 
-lib/mkstemp.o: ../lib/mkstemp.c
-	$(CC) $(CFLAGS) -DTESTING -c -o $@ ../lib/mkstemp.c
-
 lib/mkstemp.t: lib/mkstemp.o lib/mkstemp-t.o tap/basic.o $(LIBINN)
 	$(LINK) lib/mkstemp.o lib/mkstemp-t.o tap/basic.o $(LIBINN)
 
@@ -304,14 +294,8 @@ lib/network/server.t: lib/network/server-t.o tap/basic.o tap/messages.o tap/stri
 	$(LINK) lib/network/server-t.o tap/basic.o tap/messages.o \
 	    tap/string.o $(LIBINN) $(LIBS)
 
-lib/pread.o: ../lib/pread.c
-	$(CC) $(CFLAGS) -DTESTING -c -o $@ ../lib/pread.c
-
 lib/pread.t: lib/pread.o lib/pread-t.o tap/basic.o $(LIBINN)
 	$(LINK) lib/pread.o lib/pread-t.o tap/basic.o $(LIBINN)
-
-lib/pwrite.o: ../lib/pwrite.c
-	$(CC) $(CFLAGS) -DTESTING -c -o $@ ../lib/pwrite.c
 
 lib/pwrite.t: lib/pwrite.o lib/pwrite-t.o tap/basic.o $(LIBINN)
 	$(LINK) lib/pwrite.o lib/pwrite-t.o tap/basic.o $(LIBINN)
@@ -322,17 +306,11 @@ lib/qio.t: lib/qio-t.o tap/basic.o $(LIBINN)
 lib/readin.t: lib/readin-t.o tap/basic.o $(LIBINN)
 	$(LINK) lib/readin-t.o tap/basic.o $(LIBINN)
 
-lib/reallocarray.o: ../lib/reallocarray.c
-	$(CC) $(CFLAGS) -DTESTING -c -o $@ ../lib/reallocarray.c
-
 lib/reallocarray.t: lib/reallocarray.o lib/reallocarray-t.o tap/basic.o $(LIBINN)
 	$(LINK) lib/reallocarray.o lib/reallocarray-t.o tap/basic.o $(LIBINN)
 
 lib/reservedfd.t: lib/reservedfd-t.o tap/basic.o $(LIBINN)
 	$(LINK) lib/reservedfd-t.o tap/basic.o $(LIBINN) $(LIBS)
-
-lib/setenv.o: ../lib/setenv.c
-	$(CC) $(CFLAGS) -DTESTING -c -o $@ ../lib/setenv.c
 
 lib/setenv.t: lib/setenv.o lib/setenv-t.o tap/basic.o $(LIBINN)
 	$(LINK) lib/setenv.o lib/setenv-t.o tap/basic.o $(LIBINN)
@@ -340,20 +318,11 @@ lib/setenv.t: lib/setenv.o lib/setenv-t.o tap/basic.o $(LIBINN)
 lib/setproctitle.t: lib/setproctitle-t.o tap/basic.o $(LIBINN)
 	$(LINK) lib/setproctitle-t.o tap/basic.o $(LIBINN)
 
-lib/snprintf.o: ../lib/snprintf.c
-	$(CC) $(CFLAGS) -DTESTING -c -o $@ ../lib/snprintf.c
-
 lib/snprintf.t: lib/snprintf.o lib/snprintf-t.o tap/basic.o $(LIBINN)
 	$(LINK) lib/snprintf.o lib/snprintf-t.o tap/basic.o $(LIBINN)
 
-lib/strlcat.o: ../lib/strlcat.c
-	$(CC) $(CFLAGS) -DTESTING -c -o $@ ../lib/strlcat.c
-
 lib/strlcat.t: lib/strlcat.o lib/strlcat-t.o tap/basic.o $(LIBINN)
 	$(LINK) lib/strlcat.o lib/strlcat-t.o tap/basic.o $(LIBINN)
-
-lib/strlcpy.o: ../lib/strlcpy.c
-	$(CC) $(CFLAGS) -DTESTING -c -o $@ ../lib/strlcpy.c
 
 lib/strlcpy.t: lib/strlcpy.o lib/strlcpy-t.o tap/basic.o $(LIBINN)
 	$(LINK) lib/strlcpy.o lib/strlcpy-t.o tap/basic.o $(LIBINN)
@@ -374,9 +343,6 @@ lib/xmalloc.o: lib/xmalloc.c ../lib/xmalloc.c
 
 lib/xmalloc: lib/xmalloc.o $(LIBINN)
 	$(LINK) lib/xmalloc.o $(LIBINN)
-
-lib/xwrite.o: ../lib/xwrite.c
-	$(CC) $(CFLAGS) -DTESTING -c -o $@ ../lib/xwrite.c
 
 lib/xwrite.t: lib/xwrite-t.o lib/xwrite.o lib/fakewrite.o tap/basic.o $(LIBINN)
 	$(LINK) lib/xwrite-t.o lib/xwrite.o lib/fakewrite.o tap/basic.o \
@@ -404,8 +370,10 @@ nnrpd/tlscompress.t: nnrpd/tlscompress-t.o ../nnrpd/line.o ../nnrpd/zlib.o \
 overview/api.t: overview/api-t.o tap/basic.o $(STORAGEDEPS)
 	$(LINKDEPS) overview/api-t.o tap/basic.o $(STORAGELIBS) $(LIBS)
 
+BUFFINDEXED_TEST_CFLAGS = $(CFLAGS) -DOVTYPE=buffindexed
+
 overview/buffindexed-t.o: overview/overview-t.c
-	$(CC) $(CFLAGS) -DOVTYPE=buffindexed -c -o $@ overview/overview-t.c
+	$(CC) $(BUFFINDEXED_TEST_CFLAGS) -c -o $@ overview/overview-t.c
 
 overview/buffindexed.t: overview/buffindexed-t.o tap/basic.o $(STORAGEDEPS)
 	$(LINKDEPS) overview/buffindexed-t.o tap/basic.o $(STORAGELIBS) $(LIBS)
@@ -427,8 +395,10 @@ overview/ovsqlite-write.t: overview/ovsqlite-write-t.o tap/basic.o $(STORAGEDEPS
 overview/tdx-group.t: overview/tdx-group-t.o tap/basic.o $(STORAGEDEPS)
 	$(LINKDEPS) overview/tdx-group-t.o tap/basic.o $(STORAGELIBS) $(LIBS)
 
+TRADINDEXED_TEST_CFLAGS = $(CFLAGS) -DOVTYPE=tradindexed
+
 overview/tradindexed-t.o: overview/overview-t.c
-	$(CC) $(CFLAGS) -DOVTYPE=tradindexed -c -o $@ overview/overview-t.c
+	$(CC) $(TRADINDEXED_TEST_CFLAGS) -c -o $@ overview/overview-t.c
 
 overview/tradindexed.t: overview/tradindexed-t.o tap/basic.o $(STORAGEDEPS)
 	$(LINKDEPS) overview/tradindexed-t.o tap/basic.o $(STORAGELIBS) $(LIBS)
@@ -455,10 +425,8 @@ innfeed/template.t: innfeed/template-t.o ../innfeed/template.o tap/basic.o \
 util/innbind.t: util/innbind-t.o tap/basic.o $(LIBINN)
 	$(LINK) util/innbind-t.o tap/basic.o $(LIBINN) $(LIBS)
 
-##  Dependencies.  Default list, below, is probably good enough.
-##  SOURCES lists the sources compiled by the default rule.  The objects
-##  built from another source or with other flags by a rule of their own
-##  (such as lib/asprintf.o and overview/buffindexed-t.o) are not covered.
+##  Sources compiled by the default rule.  The depend target also scans the
+##  test copies built with their own compiler flags and object names.
 
 SOURCES	= authprogs/ident-t.c clients/getlist-active.c \
 	  expire/tombstone-hisexpire-t.c expire/tombstone-t.c \
@@ -488,7 +456,17 @@ SOURCES	= authprogs/ident-t.c clients/getlist-active.c \
 	  tap/process.c tap/string.c util/innbind-t.c
 
 depend: Makefile $(SOURCES)
-	$(MAKEDEPEND) '$(CFLAGS)' $(SOURCES)
+	set -- '$(CFLAGS)' $(SOURCES); \
+	for obj in $(LIBTEST_OBJECTS); do \
+	    set -- "$$@" --rule "$$obj" "../$${obj%.o}.c" '$(LIBTEST_CFLAGS)'; \
+	done; \
+	$(MAKEDEPEND) "$$@" \
+	    --rule innd/chan-test.o ../innd/chan.c '$(CHAN_TEST_CFLAGS)' \
+	    --rule innd/nc-xbatch-test.o ../innd/nc.c '$(XBATCH_TEST_CFLAGS)' \
+	    --rule overview/buffindexed-t.o overview/overview-t.c \
+	        '$(BUFFINDEXED_TEST_CFLAGS)' \
+	    --rule overview/tradindexed-t.o overview/overview-t.c \
+	        '$(TRADINDEXED_TEST_CFLAGS)'
 
 # DO NOT DELETE THIS LINE -- make depend depends on it.
 authprogs/ident-t.o: authprogs/ident-t.c ../include/portable/system.h \
@@ -1212,3 +1190,152 @@ util/innbind-t.o: util/innbind-t.c ../include/portable/system.h \
   ../include/portable/socket.h ../include/portable/getaddrinfo.h \
   ../include/portable/getnameinfo.h ../include/inn/messages.h tap/basic.h \
   tap/macros.h
+lib/asprintf.o: ../lib/asprintf.c ../include/config.h \
+  ../include/inn/macros.h ../include/inn/portable-macros.h \
+  ../include/inn/options.h ../include/inn/system.h \
+  ../include/portable/stdbool.h ../include/portable/system.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h
+lib/daemon.o: ../lib/daemon.c ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/system.h ../include/portable/macros.h \
+  ../include/portable/stdbool.h
+lib/getaddrinfo.o: ../lib/getaddrinfo.c ../include/config.h \
+  ../include/inn/macros.h ../include/inn/portable-macros.h \
+  ../include/inn/options.h ../include/inn/system.h \
+  ../include/portable/stdbool.h ../include/portable/system.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/portable/socket.h ../include/portable/getaddrinfo.h \
+  ../include/portable/getnameinfo.h
+lib/getnameinfo.o: ../lib/getnameinfo.c ../include/config.h \
+  ../include/inn/macros.h ../include/inn/portable-macros.h \
+  ../include/inn/options.h ../include/inn/system.h \
+  ../include/portable/stdbool.h ../include/portable/system.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/portable/socket.h ../include/portable/getaddrinfo.h \
+  ../include/portable/getnameinfo.h
+lib/inet_aton.o: ../lib/inet_aton.c ../include/config.h \
+  ../include/inn/macros.h ../include/inn/portable-macros.h \
+  ../include/inn/options.h ../include/inn/system.h \
+  ../include/portable/stdbool.h ../include/portable/system.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/portable/socket.h ../include/portable/getaddrinfo.h \
+  ../include/portable/getnameinfo.h
+lib/inet_ntoa.o: ../lib/inet_ntoa.c ../include/config.h \
+  ../include/inn/macros.h ../include/inn/portable-macros.h \
+  ../include/inn/options.h ../include/inn/system.h \
+  ../include/portable/stdbool.h ../include/portable/system.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/portable/socket.h ../include/portable/getaddrinfo.h \
+  ../include/portable/getnameinfo.h
+lib/inet_ntop.o: ../lib/inet_ntop.c ../include/config.h \
+  ../include/inn/macros.h ../include/inn/portable-macros.h \
+  ../include/inn/options.h ../include/inn/system.h \
+  ../include/portable/stdbool.h ../include/portable/system.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/portable/socket.h ../include/portable/getaddrinfo.h \
+  ../include/portable/getnameinfo.h
+lib/mkstemp.o: ../lib/mkstemp.c ../include/config.h \
+  ../include/inn/macros.h ../include/inn/portable-macros.h \
+  ../include/inn/options.h ../include/inn/system.h \
+  ../include/portable/stdbool.h ../include/portable/system.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h
+lib/pread.o: ../lib/pread.c ../include/portable/system.h \
+  ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h
+lib/pwrite.o: ../lib/pwrite.c ../include/portable/system.h \
+  ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h
+lib/reallocarray.o: ../lib/reallocarray.c ../include/config.h \
+  ../include/inn/macros.h ../include/inn/portable-macros.h \
+  ../include/inn/options.h ../include/inn/system.h \
+  ../include/portable/stdbool.h ../include/portable/system.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h
+lib/setenv.o: ../lib/setenv.c ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/system.h ../include/portable/macros.h \
+  ../include/portable/stdbool.h
+lib/snprintf.o: ../lib/snprintf.c ../include/config.h \
+  ../include/inn/macros.h ../include/inn/portable-macros.h \
+  ../include/inn/options.h ../include/inn/system.h \
+  ../include/portable/stdbool.h
+lib/strlcat.o: ../lib/strlcat.c ../include/portable/system.h \
+  ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h
+lib/strlcpy.o: ../lib/strlcpy.c ../include/portable/system.h \
+  ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h
+lib/xwrite.o: ../lib/xwrite.c ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/system.h ../include/portable/macros.h \
+  ../include/portable/stdbool.h ../include/portable/uio.h \
+  ../include/inn/xwrite.h
+innd/chan-test.o: ../innd/chan.c ../include/portable/system.h \
+  ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/inn/fdflag.h ../include/inn/portable-socket.h \
+  ../include/inn/system.h ../include/inn/portable-getaddrinfo.h \
+  ../include/inn/portable-getnameinfo.h ../include/inn/portable-stdbool.h \
+  ../include/inn/innconf.h ../include/inn/macros.h \
+  ../include/inn/network.h ../innd/innd.h ../include/portable/sd-daemon.h \
+  ../include/portable/socket.h ../include/inn/buffer.h \
+  ../include/inn/history.h ../include/inn/libinn.h ../include/inn/concat.h \
+  ../include/inn/xmalloc.h ../include/inn/xwrite.h \
+  ../include/inn/messages.h ../include/inn/nntp.h ../include/inn/paths.h \
+  ../include/inn/storage.h ../include/inn/options.h ../include/inn/timer.h \
+  ../include/inn/vector.h
+innd/nc-xbatch-test.o: ../innd/nc.c innd/xbatch-io.h \
+  ../include/portable/system.h ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/inn/innconf.h ../include/inn/macros.h \
+  ../include/inn/portable-stdbool.h ../include/inn/qio.h \
+  ../include/inn/version.h ../innd/innd.h ../include/portable/sd-daemon.h \
+  ../include/portable/socket.h ../include/portable/getaddrinfo.h \
+  ../include/portable/getnameinfo.h ../include/inn/buffer.h \
+  ../include/inn/history.h ../include/inn/libinn.h ../include/inn/concat.h \
+  ../include/inn/xmalloc.h ../include/inn/system.h ../include/inn/xwrite.h \
+  ../include/inn/messages.h ../include/inn/nntp.h ../include/inn/paths.h \
+  ../include/inn/storage.h ../include/inn/options.h ../include/inn/timer.h \
+  ../include/inn/vector.h
+overview/buffindexed-t.o: overview/overview-t.c \
+  ../include/portable/system.h ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/inn/hashtab.h ../include/inn/macros.h \
+  ../include/inn/portable-stdbool.h ../include/inn/innconf.h \
+  ../include/inn/libinn.h ../include/inn/concat.h ../include/inn/xmalloc.h \
+  ../include/inn/system.h ../include/inn/xwrite.h \
+  ../include/inn/messages.h ../include/inn/ov.h ../include/inn/history.h \
+  ../include/inn/storage.h ../include/inn/options.h \
+  ../include/inn/vector.h tap/basic.h tap/macros.h \
+  ../include/../storage/buffindexed/buffindexed.h \
+  ../include/../storage/tradindexed/tradindexed.h
+overview/tradindexed-t.o: overview/overview-t.c \
+  ../include/portable/system.h ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/inn/hashtab.h ../include/inn/macros.h \
+  ../include/inn/portable-stdbool.h ../include/inn/innconf.h \
+  ../include/inn/libinn.h ../include/inn/concat.h ../include/inn/xmalloc.h \
+  ../include/inn/system.h ../include/inn/xwrite.h \
+  ../include/inn/messages.h ../include/inn/ov.h ../include/inn/history.h \
+  ../include/inn/storage.h ../include/inn/options.h \
+  ../include/inn/vector.h tap/basic.h tap/macros.h \
+  ../include/../storage/buffindexed/buffindexed.h \
+  ../include/../storage/tradindexed/tradindexed.h
