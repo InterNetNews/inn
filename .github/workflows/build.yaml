@@ -24,6 +24,29 @@ jobs:
         if: ${{ !cancelled() }}
         run: git diff --exit-code
 
+  clang-warnings:
+    name: Clang warnings
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install build dependencies
+        run: sudo ci/install
+      - name: Build with Clang warnings
+        run: |
+          ./autogen
+          ./configure CC=clang --enable-reduced-depends \
+            --with-bdb --with-canlock --with-krb5 --with-openssl \
+            --with-perl --with-python --with-sasl --with-sqlite3 --with-zlib
+          make warnings
+          make -C contrib warnings
+          make -C frontends warnings optional
+          make -C tests warnings benchmarks
+          make -C tests warnings
+          make -C tests
+          make check-manifest
+
   sanitizers:
     name: Clang sanitizers
     runs-on: ubuntu-latest
