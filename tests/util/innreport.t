@@ -65,7 +65,7 @@ run_innreport() {
     ' "$innreport" -f "$config" -notdaily "$1"
 }
 
-echo 1..10
+echo 1..14
 
 # Generate a session large enough to exercise the walker bitmap instead of
 # storing a thousand group lines in the fixture.
@@ -153,6 +153,77 @@ if run_innreport "$log" >"$output" 2>&1 && awk '
     printcount "ok" "- domain activity survives pruning another client"
 else
     printcount "not ok" "- domain activity survives pruning another client"
+    cat "$output"
+fi
+
+# Only denied sessions are pruned from the readership of a host.  Two
+# bad_auth lines in one session count as one denied connection and must not
+# remove the articles another session of the same host read.
+cat >"$log" <<'EOF'
+Dec  6 03:00:00 news innd: SERVER cancelled +id
+Dec  6 03:00:01 news nnrpd[11]: reader.example.org (192.0.2.2) connect - port 119
+Dec  6 03:01:00 news nnrpd[11]: reader.example.org group alt.test 3
+Dec  6 03:01:01 news nnrpd[11]: reader.example.org exit articles 3 groups 1
+Dec  6 03:01:02 news nnrpd[11]: reader.example.org times user 0.001 system 0.001 idle 0.0 elapsed 63.0
+Dec  6 03:01:03 news nnrpd[12]: reader.example.org (192.0.2.2) connect - port 119
+Dec  6 03:01:04 news nnrpd[12]: reader.example.org bad_auth
+Dec  6 03:01:05 news nnrpd[12]: reader.example.org bad_auth
+EOF
+if run_innreport "$log" >"$output" 2>&1; then
+    printcount "ok" "- report with a denied session of a reading host"
+else
+    printcount "not ok" "- report with a denied session of a reading host"
+    cat "$output"
+fi
+if awk '
+    $1 == "reader.example.org" && $2 == 1 && $3 == 3 { reader = 1 }
+    $1 == "*.example.org" && $2 == 1 && $3 == 3 { domain = 1 }
+    END { exit !(reader && domain) }
+' "$output"; then
+    printcount "ok" "- repeated bad_auth denies one session"
+else
+    printcount "not ok" "- repeated bad_auth denies one session"
+    cat "$output"
+fi
+
+# The same with the reading session started before the log: the only
+# connection start of the host in the log is denied, but the articles of the
+# other session are still reported.  Pruning denied clients of the same
+# domain must not remove them from the domain totals.  adjust() removes the
+# domain only when it prunes a client after the domain's connection count
+# has reached zero, and Perl's hash order decides which client comes last;
+# with 19 denied clients, an error shows in about 95% of the runs.
+cat >"$log" <<'EOF'
+Dec  6 03:00:00 news innd: SERVER cancelled +id
+Dec  6 03:01:00 news nnrpd[11]: reader.example.org group alt.test 3
+Dec  6 03:01:01 news nnrpd[11]: reader.example.org exit articles 3 groups 1
+Dec  6 03:01:02 news nnrpd[11]: reader.example.org times user 0.001 system 0.001 idle 0.0 elapsed 63.0
+Dec  6 03:01:03 news nnrpd[12]: reader.example.org (192.0.2.2) connect - port 119
+Dec  6 03:01:04 news nnrpd[12]: reader.example.org no_permission
+Dec  6 03:01:04 news nnrpd[12]: reader.example.org times user 0.001 system 0.001 idle 0.0 elapsed 1.0
+EOF
+i=1
+while [ $i -le 19 ]; do
+    prefix="Dec  6 03:01:05 news nnrpd[$((100 + i))]: denied$i.example.org"
+    echo "$prefix (192.0.2.$((100 + i))) connect - port 119"
+    echo "$prefix no_permission"
+    echo "$prefix times user 0.001 system 0.001 idle 0.0 elapsed 1.0"
+    i=$((i + 1))
+done >>"$log"
+if run_innreport "$log" >"$output" 2>&1; then
+    printcount "ok" "- report with a denied session after the log start"
+else
+    printcount "not ok" "- report with a denied session after the log start"
+    cat "$output"
+fi
+if awk '
+    $1 == "reader.example.org" && $2 == 0 && $3 == 3 { reader = 1 }
+    $1 == "*.example.org" && $2 == 0 && $3 == 3 { domain = 1 }
+    END { exit !(reader && domain) }
+' "$output"; then
+    printcount "ok" "- denied session keeps an earlier session's articles"
+else
+    printcount "not ok" "- denied session keeps an earlier session's articles"
     cat "$output"
 fi
 
