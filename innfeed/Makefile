@@ -7,15 +7,15 @@ ALL	      = innfeed procbatch imapfeed
 
 SOURCES	      = article.c buffer.c config_l.c config_y.c connection.c endpoint.c \
 		host.c imap_connection.c innlistener.c main.c misc.c \
-		tape.c
+		tape.c template.c
 
 INCLUDES      = article.h buffer.h configfile.h config_y.h connection.h \
-		endpoint.h host.h innfeed.h innlistener.h misc.h tape.h
+		endpoint.h host.h innfeed.h innlistener.h misc.h tape.h template.h
 
 # The objects linked into innfeed.  All SOURCES except connection.o or
 # imap_connection.o.
 OBJECTS	      = article.o buffer.o config_l.o config_y.o endpoint.o host.o \
-		innlistener.o main.o misc.o tape.o
+		innlistener.o main.o misc.o tape.o template.o
 
 all: $(ALL)
 
@@ -188,7 +188,8 @@ imap_connection.o: imap_connection.c ../include/portable/system.h \
   ../include/inn/portable-stdbool.h ../include/inn/xmalloc.h \
   ../include/inn/system.h ../include/inn/xwrite.h \
   ../include/inn/messages.h article.h misc.h buffer.h configfile.h \
-  connection.h endpoint.h host.h innfeed.h ../include/inn/timer.h
+  connection.h endpoint.h host.h innfeed.h ../include/inn/timer.h \
+  template.h
 innlistener.o: innlistener.c ../include/portable/system.h \
   ../include/config.h ../include/inn/macros.h \
   ../include/inn/portable-macros.h ../include/inn/options.h \
@@ -212,7 +213,7 @@ main.o: main.c ../include/portable/system.h ../include/config.h \
   ../include/inn/xwrite.h ../include/inn/messages.h \
   ../include/inn/storage.h ../include/inn/options.h \
   ../include/inn/version.h article.h misc.h buffer.h configfile.h \
-  connection.h endpoint.h host.h innlistener.h tape.h
+  connection.h endpoint.h host.h innlistener.h tape.h template.h
 misc.o: misc.c ../include/portable/system.h ../include/config.h \
   ../include/inn/macros.h ../include/inn/portable-macros.h \
   ../include/inn/options.h ../include/inn/system.h \
@@ -233,3 +234,8 @@ tape.o: tape.c ../include/portable/system.h ../include/config.h \
   ../include/inn/concat.h ../include/inn/xmalloc.h ../include/inn/system.h \
   ../include/inn/xwrite.h ../include/inn/messages.h article.h misc.h \
   configfile.h endpoint.h host.h tape.h
+template.o: template.c ../include/portable/system.h ../include/config.h \
+  ../include/inn/macros.h ../include/inn/portable-macros.h \
+  ../include/inn/options.h ../include/inn/system.h \
+  ../include/portable/stdbool.h ../include/portable/macros.h \
+  ../include/portable/stdbool.h template.h

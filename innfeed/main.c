@@ -44,6 +44,7 @@
 #include "innlistener.h"
 #include "misc.h"
 #include "tape.h"
+#include "template.h"
 
 
 /* exports */
@@ -808,11 +809,15 @@ mainConfigLoadCbk(void *data)
     }
 
     if (getString(topScope, "deliver-rcpt-to", &p, NO_INHERIT)) {
+        if (!addressTemplateValid(p))
+            logAndExit(1, "ME config: invalid deliver-rcpt-to template");
         deliver_rcpt_to = p;
         /* don't need to free */
     }
 
     if (getString(topScope, "deliver-to-header", &p, NO_INHERIT)) {
+        if (!addressTemplateValid(p))
+            logAndExit(1, "ME config: invalid deliver-to-header template");
         deliver_to_header = p;
         /* don't need to free */
     }

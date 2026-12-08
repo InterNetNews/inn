@@ -18,7 +18,7 @@ LIBM_LDFLAGS    = '-lm'
 
 TESTS	= authprogs/ident.t expire/tombstone.t expire/tombstone-hisexpire.t \
 	innd/artparse.t innd/chan.t innd/peer-limit.t innd/program-feed.t \
-	innd/xbatch.t lib/artnumber.t \
+	innd/xbatch.t innfeed/template.t lib/artnumber.t \
 	lib/asprintf.t lib/bloom.t lib/bloom-hiswalk.t lib/buffer.t \
 	lib/canlock.t lib/concat.t lib/conffile.t \
 	lib/confparse.t lib/daemon.t lib/date.t lib/dbz.t \
@@ -421,6 +421,13 @@ storage/cancel-tombstone.t: storage/cancel-tombstone-t.o tap/basic.o \
 	    $(STORAGEDEPS)
 	$(LINKDEPS) storage/cancel-tombstone-t.o tap/basic.o \
 	    $(STORAGELIBS) $(LIBS)
+
+innfeed/template-t.o: ../innfeed/template.h
+
+innfeed/template.t: innfeed/template-t.o ../innfeed/template.o tap/basic.o \
+	    $(LIBINN)
+	$(LINK) innfeed/template-t.o ../innfeed/template.o tap/basic.o \
+	    $(LIBINN) $(LIBS)
 
 util/innbind.t: util/innbind-t.o tap/basic.o $(LIBINN)
 	$(LINK) util/innbind-t.o tap/basic.o $(LIBINN) $(LIBS)

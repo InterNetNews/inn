@@ -45,6 +45,7 @@
 #include "endpoint.h"
 #include "host.h"
 #include "innfeed.h"
+#include "template.h"
 
 #ifdef HAVE_SASL
 #    include <sasl/sasl.h>
@@ -3733,7 +3734,7 @@ addrcpt(char *newrcpt, int newrcptlen, char **out, int *outalloc)
     int size = strlen(*out);
     int fsize = size;
     int newsize = size + 9 + strlen(deliver_rcpt_to) + newrcptlen + 3;
-    int rc;
+    size_t rendered;
     char c;
 
     /* see if we need to grow the string */
@@ -3747,19 +3748,12 @@ addrcpt(char *newrcpt, int newrcptlen, char **out, int *outalloc)
 
     c = newrcpt[newrcptlen];
     newrcpt[newrcptlen] = '\0';
-#if __GNUC__ > 4 || defined(__llvm__) || defined(__clang__)
-#    pragma GCC diagnostic ignored "-Wformat-nonliteral"
-#endif
-    rc = snprintf((*out) + size, newsize - size, deliver_rcpt_to, newrcpt);
-#if __GNUC__ > 4 || defined(__llvm__) || defined(__clang__)
-#    pragma GCC diagnostic warning "-Wformat-nonliteral"
-#endif
-    if (rc < 0) {
-        /* Do nothing. */
-    } else if (rc >= newsize - size) {
+    rendered = addressTemplateFormat((*out) + size, newsize - size,
+                                     deliver_rcpt_to, newrcpt);
+    if (rendered >= (size_t) (newsize - size)) {
         size = newsize;
     } else {
-        size += rc;
+        size += rendered;
     }
     newrcpt[newrcptlen] = c;
 
@@ -3824,6 +3818,7 @@ addto(char *newrcpt, int newrcptlen, const char *sep, char **out,
     int newsize =
         size + strlen(sep) + 1 + strlen(deliver_to_header) + newrcptlen + 1;
     int rc;
+    size_t rendered;
     char c;
 
     /* see if we need to grow the string */
@@ -3843,19 +3838,12 @@ addto(char *newrcpt, int newrcptlen, const char *sep, char **out,
 
     c = newrcpt[newrcptlen];
     newrcpt[newrcptlen] = '\0';
-#if __GNUC__ > 4 || defined(__llvm__) || defined(__clang__)
-#    pragma GCC diagnostic ignored "-Wformat-nonliteral"
-#endif
-    rc = snprintf((*out) + size, newsize - size, deliver_to_header, newrcpt);
-#if __GNUC__ > 4 || defined(__llvm__) || defined(__clang__)
-#    pragma GCC diagnostic warning "-Wformat-nonliteral"
-#endif
-    if (rc < 0) {
-        /* Do nothing. */
-    } else if (rc >= newsize - size) {
+    rendered = addressTemplateFormat((*out) + size, newsize - size,
+                                     deliver_to_header, newrcpt);
+    if (rendered >= (size_t) (newsize - size)) {
         size = newsize;
     } else {
-        size += rc;
+        size += rendered;
     }
     newrcpt[newrcptlen] = c;
 

@@ -20,6 +20,13 @@ B<nnrpd> will reject the configuration when a reader connects.
 
 =item *
 
+Check the I<deliver-rcpt-to> and I<deliver-to-header> templates in
+F<innfeed.conf>.  B<innfeed> and B<imapfeed> now reject unsafe conversion
+specifiers when starting or reloading.  Fixed templates, C<%%>, and at most
+one C<%s> conversion with an optional numeric precision are accepted.
+
+=item *
+
 B<pgpverify> 1.32 is now maintained by the
 L<INN project|https://github.com/InterNetNews/inn>.  It creates a private
 directory under I<pathtmp> for each verification when run with INN's
@@ -76,6 +83,13 @@ the default keytab when verifying credentials.  It previously tried to use
 the user's principal as the verification service, which prevented a normal
 host key from being used.  Verification remains optional unless
 C<verify_ap_req_nofail> is enabled in F<krb5.conf>.
+
+=item *
+
+B<innfeed> and B<imapfeed> now validate I<deliver-rcpt-to> and
+I<deliver-to-header> templates before using them.  They render the supported
+string conversion directly instead of passing configuration text to
+B<printf>, while preserving fixed templates and numeric string precision.
 
 =item *
 
