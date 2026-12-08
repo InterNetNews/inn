@@ -605,7 +605,7 @@ while (!eof()) {
 
         # A process ID is only unique on the host that wrote the log line.
         my $session;
-        $session = "$loghost\[$pid\]" if (defined $loghost && defined $pid);
+        $session = "$loghost\[$pid]" if (defined $loghost && defined $pid);
 
         # The "heart" of the tool.
         if ($collectSession) {
