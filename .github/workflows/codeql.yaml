@@ -1,0 +1,74 @@
+##  CodeQL analysis of the C sources, the Python scripts and the workflows.
+##
+##  GitHub reports the findings as code scanning alerts.  The list of alerts
+##  on a branch is in the Security tab of the repository and is restricted to
+##  people with write access.  An alert that a pull request introduces is
+##  also shown on that pull request.
+##
+##  The C sources are analyzed from a traced build with the optional
+##  libraries, embedded Perl and Python, and keyword generation enabled, so
+##  that code compiled only in those configurations is covered.  Perl and
+##  shell scripts are not analyzed because CodeQL has no support for them.
+
+name: codeql
+
+"on":
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: '47 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: codeql-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  analyze:
+    name: CodeQL (${{ matrix.language }})
+    if: github.repository == 'InterNetNews/inn' || github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: actions
+            build-mode: none
+          - language: c-cpp
+            build-mode: manual
+          - language: python
+            build-mode: none
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install build dependencies
+        if: matrix.build-mode == 'manual'
+        run: sudo ci/install
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+          queries: security-extended
+      - name: Build INN
+        if: matrix.build-mode == 'manual'
+        run: |
+          ./autogen
+          ./configure --enable-keywords \
+            --with-bdb --with-canlock --with-krb5 --with-openssl \
+            --with-perl --with-python --with-sasl --with-sqlite3 --with-zlib
+          make -j"$(nproc)"
+          make -C frontends -j"$(nproc)" optional WARNINGS=
+          make -C contrib -j"$(nproc)"
+      - name: Analyze
+        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          category: /language:${{ matrix.language }}
