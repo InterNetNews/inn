@@ -106,8 +106,9 @@ On the BSDs, invoke it as `gmake`, including for bootstrap.
 - Register a new compiled test in the same five files as `innd/chan`.
   1. List the `tests/innd/chan-t.c` source in `MANIFEST`.
   2. Register `innd/chan` in `tests/TESTS` without the `.t` suffix.
-  3. In `tests/Makefile`, add `innd/chan.t` to `TESTS` and give it a
-     build rule.
+  3. In `tests/Makefile`, add `innd/chan.t` to `TESTS`, give it a build
+     rule, add `innd/chan-t.c` to `SOURCES`, and regenerate the dependency
+     block with `make depend`.
   4. Ignore the built `/tests/innd/chan.t` in `.gitignore`.
   5. Exclude `tests/innd/chan.t` in `support/mkmanifest`.
 - Register hand-written test scripts in [tests/TESTS](tests/TESTS) with
