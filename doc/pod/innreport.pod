@@ -48,6 +48,10 @@ A single connection can contribute more than one record.
 In the activity by hour, a connection counts in the hour it starts, and the
 articles read during it count in the hour the session ends.
 
+The readership and domain tables include final article counts from sessions
+whose connections started before the report period.  A client or domain can
+therefore show articles read with a reported connection count of zero.
+
 Group walkers are clients with group lines for at least 1000 distinct
 newsgroups logged during the report period by default.  To change the
 threshold, set I<nnrpd_walker_groups> in F<innreport.conf>.  B<nnrpd>
