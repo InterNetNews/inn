@@ -31,6 +31,27 @@ write_dir(const char *tsize)
     return fclose(f) == 0;
 }
 
+/* Rewrite the .dir file with only its first line. */
+static bool
+write_truncated_dir(void)
+{
+    const char *end;
+    FILE *f;
+
+    end = strchr(orig, '\n');
+    if (end == NULL)
+        return false;
+    f = fopen(DIRFILE, "w");
+    if (f == NULL)
+        return false;
+    if (fwrite(orig, 1, (size_t) (end - orig + 1), f)
+        != (size_t) (end - orig + 1)) {
+        fclose(f);
+        return false;
+    }
+    return fclose(f) == 0;
+}
+
 /* Remove the test database files (RemoveDBZ is not in libinn). */
 static void
 remove_db(void)
@@ -60,9 +81,10 @@ main(void)
     char tsize[64] = "";
     size_t n;
     FILE *f;
+    bool status;
     dbzoptions opt;
 
-    plan(7);
+    plan(8);
     message_handlers_warn(0);
 
     /* Both tables from disk, as hisv6 does when opened without HIS_MMAP.  With
@@ -90,6 +112,12 @@ main(void)
     ok(!open_with("-3"), "reject a negative table size");
     snprintf(big, sizeof(big), "%ld", LONG_MAX);
     ok(!open_with(big), "reject an overflowing table size");
+    if (!write_truncated_dir())
+        sysbail("cannot truncate %s", DIRFILE);
+    status = dbzinit(NAME);
+    ok(!status, "reject missing usage records");
+    if (status)
+        dbzclose();
     ok(open_with(tsize), "accept the original table size");
 
     remove_db();
