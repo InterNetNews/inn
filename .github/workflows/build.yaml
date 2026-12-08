@@ -247,8 +247,22 @@ jobs:
         include:
           - check: build
             runner: ubuntu-latest
+            configuration: shared
+          - check: build (static)
+            runner: ubuntu-latest
+            configuration: static
+          - check: build (minimal)
+            runner: ubuntu-latest
+            configuration: minimal
           - check: build (arm64)
             runner: ubuntu-24.04-arm
+            configuration: shared
+          - check: build (arm64, static)
+            runner: ubuntu-24.04-arm
+            configuration: static
+          - check: build (arm64, minimal)
+            runner: ubuntu-24.04-arm
+            configuration: minimal
 
     env:
       AUTHOR_TESTING: 1
@@ -259,7 +273,7 @@ jobs:
       - name: Install test dependencies
         run: sudo ci/install
       - name: Build and test
-        run: ci/test
+        run: ci/test "${{ matrix.configuration }}"
 
   macos:
     name: macOS
