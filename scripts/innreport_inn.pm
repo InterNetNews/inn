@@ -46,12 +46,14 @@ my %nnrpd_client_articles;
 
 # Denied nnrpd sessions, for adjust().  A session is denied once it logs
 # no_permission or bad_auth, however many such lines it logs.  The sessions
-# in progress are keyed by the process ID of nnrpd: %nnrpd_pid_connect marks
-# those whose connect line is in the log and %nnrpd_pid_denied those denied.
+# in progress are keyed by the session identifier innreport passes to
+# collect_session(), the host that wrote the log line and the process ID of
+# nnrpd: %nnrpd_session_connect marks those whose connect line is in the log
+# and %nnrpd_session_denied those denied.
 # %nnrpd_denied counts the denied sessions of each client whose connect line
 # is in the log, and %nnrpd_denied_articles the articles they read.
-my %nnrpd_pid_connect;
-my %nnrpd_pid_denied;
+my %nnrpd_session_connect;
+my %nnrpd_session_denied;
 my %nnrpd_denied;
 my %nnrpd_denied_articles;
 
@@ -421,9 +423,16 @@ sub _postfilter_ng_field($$) {
     return $fields->{$name};
 }
 
-# collect: Used to collect the data.
+# collect_session: Called by innreport instead of collect(), with the session
+# identifier of the log line, or undef, as an additional argument.
+sub collect_session($$$$$$$) {
+    return &collect(@_);
+}
+
+# collect: Used to collect the data.  The optional last argument is the
+# session identifier of the log line.
 sub collect($$$$$$;$) {
-    my ($day, $hour, $prog, $res, $left, $CASE_SENSITIVE, $pid) = @_;
+    my ($day, $hour, $prog, $res, $left, $CASE_SENSITIVE, $session) = @_;
 
     return 1 if $left =~ /Reading config from (\S+)$/o;
 
@@ -1901,9 +1910,9 @@ sub collect($$$$$$;$) {
             # modifies; used as the base of the TLS session share.
             $nnrpd_connect_total++;
             # A new session, which may reuse the process ID of an earlier one.
-            if (defined $pid) {
-                $nnrpd_pid_connect{$pid} = 1;
-                delete($nnrpd_pid_denied{$pid});
+            if (defined $session) {
+                $nnrpd_session_connect{$session} = 1;
+                delete($nnrpd_session_denied{$session});
             }
             # Connections by hour of day ("02" for 02:00 to 02:59).
             my ($h) = $hour =~ /^(\d+)/;
@@ -1969,14 +1978,16 @@ sub collect($$$$$$;$) {
             $nnrpd_post_rej{$cust}++;
             return 1;
         }
-        # no_permission
-        if ($left =~ /(\S+) no_(permission|access)$/o) {
+        # no_permission, anchored so that a diagnostic ending in these words,
+        # such as an invalid password for a user of that name, is not taken
+        # as a denial
+        if ($left =~ /^(\S+) no_(permission|access)$/o) {
             my $cust = $1;
             $cust = lc $cust unless $CASE_SENSITIVE;
             my $dom = &host2dom($cust);
             $nnrpd_no_permission{$cust}++;
             $nnrpd_dom_no_permission{$dom}++;
-            &nnrpd_deny($cust, $pid);
+            &nnrpd_deny($cust, $session);
             return 1;
         }
         # bad_auth
@@ -1987,7 +1998,7 @@ sub collect($$$$$$;$) {
             $nnrpd_dom_no_permission{$dom}++;
             $nnrpd_no_permission{$cust}++;
             $nnrpd_auth_failure{$cust}++;
-            &nnrpd_deny($cust, $pid);
+            &nnrpd_deny($cust, $session);
             return 1;
         }
         # bad_auth <user> (<log record>), failed AUTHINFO GENERIC (a username
@@ -2082,7 +2093,7 @@ sub collect($$$$$$;$) {
                 $nnrpd_dom_articles{$dom} += $articles;
                 $nnrpd_client_articles{$cust} += $articles;
                 $nnrpd_denied_articles{$cust} += $articles
-                  if (defined $pid && $nnrpd_pid_denied{$pid});
+                  if (defined $session && $nnrpd_session_denied{$session});
                 # Articles by hour of day, counted when the session ends.
                 my ($h) = $hour =~ /^(\d+)/;
                 $nnrpd_hour_articles{$h} += $articles;
@@ -2105,9 +2116,9 @@ sub collect($$$$$$;$) {
             $nnrpd_resource_elapsed{$cust} += $elapsed;
             $nnrpd_dom_times{$dom} += $elapsed;
             # The last line of a session.
-            if (defined $pid) {
-                delete($nnrpd_pid_connect{$pid});
-                delete($nnrpd_pid_denied{$pid});
+            if (defined $session) {
+                delete($nnrpd_session_connect{$session});
+                delete($nnrpd_session_denied{$session});
             }
             return 1;
         }
@@ -2802,7 +2813,7 @@ sub adjust($$) {
 
                 $c--;
             } elsif ($nnrpd_connect{$serv} < 0) {
-                # Possible only for denial lines without a process ID.
+                # Possible only for denial lines without a session identifier.
                 $nnrpd_connect{$serv} = 0;
             }
         }
@@ -3161,18 +3172,19 @@ sub configure($) {
 }
 
 # nnrpd_deny: Record a denial line of a client in the nnrpd session with the
-# given process ID.  Each session is counted once, and only if its connect
-# line is in the log.  Without a process ID, each line counts as a session.
+# given session identifier.  Each session is counted once, and only if its
+# connect line is in the log.  Without a session identifier, each line counts
+# as a session.
 sub nnrpd_deny($$) {
-    my ($cust, $pid) = @_;
+    my ($cust, $session) = @_;
 
-    unless (defined $pid) {
+    unless (defined $session) {
         $nnrpd_denied{$cust}++;
         return;
     }
-    return if $nnrpd_pid_denied{$pid};
-    $nnrpd_pid_denied{$pid} = 1;
-    $nnrpd_denied{$cust}++ if $nnrpd_pid_connect{$pid};
+    return if $nnrpd_session_denied{$session};
+    $nnrpd_session_denied{$session} = 1;
+    $nnrpd_denied{$cust}++ if $nnrpd_session_connect{$session};
 }
 
 # walker_group: Record that a client selected a group, given by its number,

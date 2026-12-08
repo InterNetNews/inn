@@ -65,7 +65,7 @@ run_innreport() {
     ' "$innreport" -f "$config" -notdaily "$1"
 }
 
-echo 1..14
+echo 1..17
 
 # Generate a session large enough to exercise the walker bitmap instead of
 # storing a thousand group lines in the fixture.
@@ -289,4 +289,87 @@ else
     printcount "not ok" "- single-label host without a connection start"
     cat "$output"
 fi
+
+# A process ID is local to the news server that wrote the log.  The end of a
+# session on one server must not clear the state of a session with the same
+# process ID on another server, which is then denied.
+cat >"$log" <<'EOF'
+Dec  6 03:00:00 news1 innd: SERVER cancelled +id
+Dec  6 03:00:01 news1 nnrpd[77]: reader.example.org (192.0.2.2) connect - port 119
+Dec  6 03:00:02 news2 nnrpd[77]: reader.example.org (192.0.2.2) connect - port 119
+Dec  6 03:01:00 news1 nnrpd[77]: reader.example.org group alt.test 3
+Dec  6 03:01:01 news1 nnrpd[77]: reader.example.org exit articles 3 groups 1
+Dec  6 03:01:02 news1 nnrpd[77]: reader.example.org times user 0.001 system 0.001 idle 0.0 elapsed 61.0
+Dec  6 03:01:03 news2 nnrpd[77]: reader.example.org no_permission
+Dec  6 03:01:03 news2 nnrpd[77]: reader.example.org times user 0.001 system 0.001 idle 0.0 elapsed 61.0
+EOF
+if run_innreport "$log" >"$output" 2>&1 && awk '
+    $1 == "reader.example.org" && $2 == 1 && $3 == 3 { reader = 1 }
+    END { exit !reader }
+' "$output"; then
+    printcount "ok" "- same process ID on two news servers"
+else
+    printcount "not ok" "- same process ID on two news servers"
+    cat "$output"
+fi
+
+# A diagnostic ending in "no_permission", here a failed login for a user of
+# that name, is not a denial.  The bad_auth line that follows it must still
+# deny the session.
+cat >"$log" <<'EOF'
+Dec  6 03:00:00 news innd: SERVER cancelled +id
+Dec  6 03:00:01 news nnrpd[11]: reader.example.org (192.0.2.2) connect - port 119
+Dec  6 03:01:00 news nnrpd[11]: reader.example.org group alt.test 3
+Dec  6 03:01:01 news nnrpd[11]: reader.example.org exit articles 3 groups 1
+Dec  6 03:01:02 news nnrpd[11]: reader.example.org times user 0.001 system 0.001 idle 0.0 elapsed 61.0
+Dec  6 03:01:03 news nnrpd[12]: reader.example.org (192.0.2.2) connect - port 119
+Dec  6 03:01:04 news nnrpd[12]: reader.example.org auth: program error: ckpasswd: invalid password for user no_permission
+Dec  6 03:01:04 news nnrpd[12]: reader.example.org bad_auth
+Dec  6 03:01:05 news nnrpd[12]: reader.example.org times user 0.001 system 0.001 idle 0.0 elapsed 2.0
+EOF
+if run_innreport "$log" >"$output" 2>&1 && awk '
+    $1 == "reader.example.org" && $2 == 1 && $3 == 3 { reader = 1 }
+    $1 == "user" { user = 1 }
+    END { exit !(reader && !user) }
+' "$output"; then
+    printcount "ok" "- diagnostic ending in no_permission is not a denial"
+else
+    printcount "not ok" "- diagnostic ending in no_permission is not a denial"
+    cat "$output"
+fi
+
+# A parser module without collect_session() is called with the six arguments
+# of collect().  Copy the module without that function, failing if collect()
+# receives any other number of arguments.
+lib="innreport.lib"
+rm -rf "$lib"
+mkdir "$lib"
+cp "$scripts/innreport-display.conf" "$lib/"
+"$perl" -ne '
+    $skip = 1 if /^# collect_session:/;
+    if ($skip) { $skip = 0 if /^}/; next }
+    print;
+    print "    die \"collect got \" . \@_ . \" arguments\\n\" if \@_ != 6;\n"
+      if /^sub collect\(/;
+' "$scripts/innreport_inn.pm" >"$lib/innreport_inn.pm"
+sed 's|^\( *libpath *\)"[^"]*";|\1"'"$lib"'";|' "$data/innreport.conf" \
+    >"$lib/innreport.conf"
+if ! grep '^sub collect_session' "$lib/innreport_inn.pm" >/dev/null \
+    && grep 'collect got' "$lib/innreport_inn.pm" >/dev/null \
+    && grep "libpath *\"$lib\"" "$lib/innreport.conf" >/dev/null \
+    && "$perl" -e '
+        $INN::Config::version = "INN test suite";
+        $INN::Config::pathhttp = ".";
+        my $script = shift;
+        do $script;
+        die $@ if $@;
+    ' "$innreport" -f "$lib/innreport.conf" -notdaily "$data/news.notice" \
+        >"$output" 2>&1 \
+    && grep '^NNRP readership statistics' "$output" >/dev/null; then
+    printcount "ok" "- module with six-argument collect"
+else
+    printcount "not ok" "- module with six-argument collect"
+    cat "$output"
+fi
+rm -rf "$lib"
 rm -f "$output" "$log"
