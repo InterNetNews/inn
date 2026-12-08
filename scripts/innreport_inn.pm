@@ -236,6 +236,7 @@ our %innxmit_uw_ng_s;
 our %innxmit_uw_site;
 our %nnrpd_articles;
 our %nnrpd_auth;
+our %nnrpd_auth_failure;
 our %nnrpd_bytes;
 our %nnrpd_connect;
 our %nnrpd_curious;
@@ -1871,7 +1872,7 @@ sub collect($$$$$$) {
             return 1;
         }
         # post/ihave failed
-        if ($left =~ /(\S+) (post|ihave) failed .*$/o) {
+        if ($left =~ /^(\S+) (post|ihave) failed .*$/o) {
             my $cust = $1;
             $cust = lc $cust unless $CASE_SENSITIVE;
             my $dom = &host2dom($cust);
@@ -1880,9 +1881,9 @@ sub collect($$$$$$) {
             return 1;
         }
         # post ok
-        return 1 if $left =~ /\S+ post ok/o;
+        return 1 if $left =~ /^\S+ post ok/o;
         # ihave ok
-        return 1 if $left =~ /\S+ ihave ok/o;
+        return 1 if $left =~ /^\S+ ihave ok/o;
         # posts
         if ($left =~ /(\S+) posts received (\d+) rejected (\d+)$/o) {
             my ($cust, $received, $rejected) = ($1, $2, $3);
@@ -1895,7 +1896,7 @@ sub collect($$$$$$) {
             return 1;
         }
         # noperm post without permission
-        if ($left =~ /(\S+) noperm post without permission/o) {
+        if ($left =~ /^(\S+) noperm post without permission/o) {
             my $cust = $1;
             $cust = lc $cust unless $CASE_SENSITIVE;
             my $dom = &host2dom($cust);
@@ -1913,18 +1914,25 @@ sub collect($$$$$$) {
             return 1;
         }
         # bad_auth
-        if ($left =~ /(\S+) bad_auth$/o) {
+        if ($left =~ /^(\S+) bad_auth$/o) {
             my $cust = $1;
             $cust = lc $cust unless $CASE_SENSITIVE;
             my $dom = &host2dom($cust);
             $nnrpd_dom_no_permission{$dom}++;
             $nnrpd_no_permission{$cust}++;
+            $nnrpd_auth_failure{$cust}++;
             return 1;
         }
-        # bad_auth <user> (<log record>), failed AUTHINFO (a username is a
-        # bytes string); not counted as a no permission client because the
-        # client may retry in the same session
-        return 1 if $left =~ /^\S+ bad_auth .+ \(.*\)$/o;
+        # bad_auth <user> (<log record>), failed AUTHINFO GENERIC (a username
+        # is a bytes string); not counted as a no permission client because
+        # the client may retry in the same session.  The user name is not
+        # kept: authentication failures are only reported by client.
+        if ($left =~ /^(\S+) bad_auth .+ \(.*\)$/o) {
+            my $cust = $1;
+            $cust = lc $cust unless $CASE_SENSITIVE;
+            $nnrpd_auth_failure{$cust}++;
+            return 1;
+        }
         # auth <user> (<log record> -> <auth string>), successful AUTHINFO
         # GENERIC, counted like an AUTHINFO USER login.  The log record is
         # the command as the client sent it, starting with AUTHINFO GENERIC

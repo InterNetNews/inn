@@ -100,10 +100,11 @@ NNRP auth users [Top 20]:
 User                                                                       Conn
 Alice (staff)@realm.example                                                   1
 alice                                                                         1
+bad_auth                                                                      1
 connect                                                                       1
 victim.example.com group alt.test 7                                           1
 
-TOTAL: 4                                                                      4
+TOTAL: 5                                                                      5
 
 NNRP total resource statistics [Top 20]:
 System                                   User(ms) System(ms)  Idle(ms)  Elapsed
@@ -116,6 +117,13 @@ reader3.example.com                         0.010     0.010     0.000  00:00:05
 198.51.100.99                               0.001     0.001     0.000  00:00:02
 
 TOTAL: 7                                    5.093     2.053     0.000  00:34:07
+
+NNRP authentication failures [Top 20]:
+System                                                                    Count
+203.0.113.40                                                                  7
+198.51.100.99                                                                 1
+
+TOTAL: 2                                                                      8
 
 NNRP TLS sessions (%Conn: ratio to connections logged):
 Protocol and cipher                                   Bits  Sessions     %Conn
@@ -144,9 +152,8 @@ TOTAL: 5                                                                      5
 NNRP no permission clients [Top 20]:
 System                                                                     Conn
 203.0.113.40                                                                  7
-user                                                                          1
 
-TOTAL: 2                                                                      8
+TOTAL: 1                                                                      7
 
 Newsgroup request counts (by hierarchy) [Top 100]:
 Hierarchy                                                          Count    Pct
