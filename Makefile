@@ -190,8 +190,15 @@ maintclean:
 	rm -rf $(TARDIR)
 
 ##  Other generic targets.
-bootstrap depend profiled:
+bootstrap profiled:
 	@for D in $(ALLDIRS) ; do \
+	    echo '' ; \
+	    cd $$D && $(MAKE) $@ || exit 1 ; cd .. ; \
+	done
+
+##  The test suite also has dependencies to generate.
+depend:
+	@for D in $(ALLDIRS) tests ; do \
 	    echo '' ; \
 	    cd $$D && $(MAKE) $@ || exit 1 ; cd .. ; \
 	done

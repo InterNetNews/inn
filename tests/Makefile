@@ -130,9 +130,6 @@ expire/tombstone-hisexpire.t: expire/tombstone-hisexpire-t.o tap/basic.o \
 	$(LINKDEPS) expire/tombstone-hisexpire-t.o tap/basic.o \
 	    $(STORAGELIBS) $(LIBS)
 
-innd/artparse-t.o innd/chan-t.o innd/fakeinnd.o innd/peer-limit-t.o \
-    innd/program-feed-t.o innd/xbatch-t.o: ../innd/innd.h
-
 innd/artparse.t: innd/artparse-t.o innd/fakeinnd.o tap/basic.o $(INNOBJS)
 	$(LINK) innd/artparse-t.o innd/fakeinnd.o tap/basic.o $(INNOBJS) \
 	    $(INNDLIBS)
@@ -159,8 +156,6 @@ innd/program-feed.t: innd/program-feed-t.o innd/fakeinnd.o tap/basic.o \
 	    $(INNDLIBS)
 
 XBATCH_TEST_OBJS = $(INNOBJS:../innd/nc.o=innd/nc-xbatch-test.o)
-
-innd/xbatch-t.o: innd/xbatch-io.h
 
 innd/nc-xbatch-test.o: ../innd/nc.c ../innd/nc.o innd/xbatch-io.h
 	$(CC) $(GCFLAGS) $(SYSTEMD_CFLAGS) -DXBATCH_TEST_IO \
@@ -400,9 +395,6 @@ nnrpd/auth-test: nnrpd/auth-test.in $(FIXSCRIPT)
 nnrpd/tls.t: nnrpd/tls.t.in $(FIXSCRIPT)
 	$(FIX) -i nnrpd/tls.t.in
 
-nnrpd/tlscompress-t.o: ../nnrpd/nnrpd.h ../nnrpd/tls.h ../include/config.h \
-	    ../include/portable/system.h tap/basic.h
-
 nnrpd/tlscompress.t: nnrpd/tlscompress-t.o ../nnrpd/line.o ../nnrpd/zlib.o \
 	    tap/basic.o $(LIBINN)
 	$(LINK) nnrpd/tlscompress-t.o ../nnrpd/line.o ../nnrpd/zlib.o \
@@ -455,8 +447,6 @@ storage/cancel-tombstone.t: storage/cancel-tombstone-t.o tap/basic.o \
 	$(LINKDEPS) storage/cancel-tombstone-t.o tap/basic.o \
 	    $(STORAGELIBS) $(LIBS)
 
-innfeed/template-t.o: ../innfeed/template.h
-
 innfeed/template.t: innfeed/template-t.o ../innfeed/template.o tap/basic.o \
 	    $(LIBINN)
 	$(LINK) innfeed/template-t.o ../innfeed/template.o tap/basic.o \
@@ -464,3 +454,761 @@ innfeed/template.t: innfeed/template-t.o ../innfeed/template.o tap/basic.o \
 
 util/innbind.t: util/innbind-t.o tap/basic.o $(LIBINN)
 	$(LINK) util/innbind-t.o tap/basic.o $(LIBINN) $(LIBS)
+
+##  Dependencies.  Default list, below, is probably good enough.
+##  SOURCES lists the sources compiled by the default rule.  The objects
+##  built from another source or with other flags by a rule of their own
+##  (such as lib/asprintf.o and overview/buffindexed-t.o) are not covered.
+
+SOURCES	= authprogs/ident-t.c clients/getlist-active.c \
+	  expire/tombstone-hisexpire-t.c expire/tombstone-t.c \
+	  innd/artparse-t.c innd/chan-t.c innd/fakeinnd.c innd/peer-limit-t.c \
+	  innd/program-feed-t.c innd/xbatch-t.c innfeed/template-t.c \
+	  lib/artnumber-t.c lib/asprintf-t.c lib/bloom-hiswalk-t.c \
+	  lib/bloom-t.c lib/buffer-t.c lib/canlock-t.c lib/concat-t.c \
+	  lib/conffile-t.c lib/confparse-t.c lib/daemon-t.c lib/date-t.c \
+	  lib/dbz-t.c lib/dispatch-t.c lib/fakewrite.c lib/fdflag-t.c \
+	  lib/getaddrinfo-t.c lib/getnameinfo-t.c lib/hash-t.c \
+	  lib/hashtab-t.c lib/headers-t.c lib/hex-t.c \
+	  lib/hissqlite-convert-t.c lib/hissqlite-t.c lib/history-bench.c \
+	  lib/inet_aton-t.c lib/inet_ntoa-t.c lib/inet_ntop-t.c \
+	  lib/innconf-t.c lib/list-t.c lib/md5-t.c lib/messageid-t.c \
+	  lib/messages-t.c lib/mkstemp-t.c lib/network/addr-ipv4-t.c \
+	  lib/network/addr-ipv6-t.c lib/network/client-t.c \
+	  lib/network/server-t.c lib/pread-t.c lib/pwrite-t.c lib/qio-t.c \
+	  lib/readin-t.c lib/reallocarray-t.c lib/reservedfd-t.c \
+	  lib/setenv-t.c lib/setproctitle-t.c lib/snprintf-t.c \
+	  lib/strlcat-t.c lib/strlcpy-t.c lib/tst-t.c lib/uwildmat-t.c \
+	  lib/vector-t.c lib/wire-t.c lib/xmalloc.c lib/xwrite-t.c \
+	  nnrpd/auth-ext-t.c nnrpd/tlscompress-t.c overview/api-t.c \
+	  overview/ovdb-compress-t.c overview/ovsqlite-read-t.c \
+	  overview/ovsqlite-t.c overview/ovsqlite-write-t.c \
+	  overview/tdx-group-t.c overview/xref-t.c runtests.c storage/caf-t.c \
+	  storage/cancel-tombstone-t.c tap/basic.c tap/float.c tap/messages.c \
+	  tap/process.c tap/string.c util/innbind-t.c
+
+depend: Makefile $(SOURCES)
+	$(MAKEDEPEND) '$(CFLAGS)' $(SOURCES)
+
+# DO NOT DELETE THIS LINE -- make depend depends on it.
+authprogs/ident-t.o: authprogs/ident-t.c ../include/portable/system.h \
+  ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/portable/socket.h ../include/portable/getaddrinfo.h \
+  ../include/portable/getnameinfo.h ../include/inn/messages.h \
+  ../include/inn/network.h ../include/inn/portable-socket.h \
+  ../include/inn/portable-stdbool.h tap/basic.h tap/macros.h
+clients/getlist-active.o: clients/getlist-active.c \
+  clients/../../frontends/getlist.c ../include/portable/system.h \
+  ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/inn/buffer.h ../include/inn/portable-stdbool.h \
+  ../include/inn/innconf.h ../include/inn/macros.h ../include/inn/libinn.h \
+  ../include/inn/concat.h ../include/inn/xmalloc.h ../include/inn/system.h \
+  ../include/inn/xwrite.h ../include/inn/messages.h ../include/inn/nntp.h \
+  ../include/inn/paths.h ../include/inn/qio.h ../include/inn/vector.h
+expire/tombstone-hisexpire-t.o: expire/tombstone-hisexpire-t.c \
+  ../include/portable/system.h ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/inn/hashtab.h ../include/inn/macros.h \
+  ../include/inn/portable-stdbool.h ../include/inn/history.h \
+  ../include/inn/libinn.h ../include/inn/concat.h ../include/inn/xmalloc.h \
+  ../include/inn/system.h ../include/inn/xwrite.h \
+  ../include/inn/messages.h ../include/inn/storage.h \
+  ../include/inn/options.h ../include/inn/tombstone.h tap/basic.h \
+  tap/macros.h
+expire/tombstone-t.o: expire/tombstone-t.c ../include/portable/system.h \
+  ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/inn/hashtab.h ../include/inn/macros.h \
+  ../include/inn/portable-stdbool.h ../include/inn/libinn.h \
+  ../include/inn/concat.h ../include/inn/xmalloc.h ../include/inn/system.h \
+  ../include/inn/xwrite.h ../include/inn/messages.h \
+  ../include/inn/storage.h ../include/inn/options.h \
+  ../include/inn/tombstone.h tap/basic.h tap/macros.h
+innd/artparse-t.o: innd/artparse-t.c ../include/portable/system.h \
+  ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/inn/buffer.h ../include/inn/portable-stdbool.h \
+  ../include/inn/innconf.h ../include/inn/macros.h ../include/inn/libinn.h \
+  ../include/inn/concat.h ../include/inn/xmalloc.h ../include/inn/system.h \
+  ../include/inn/xwrite.h ../include/inn/messages.h \
+  ../include/inn/vector.h ../include/inn/wire.h tap/basic.h tap/macros.h \
+  innd/../../innd/innd.h ../include/portable/sd-daemon.h \
+  ../include/portable/socket.h ../include/portable/getaddrinfo.h \
+  ../include/portable/getnameinfo.h ../include/inn/history.h \
+  ../include/inn/nntp.h ../include/inn/paths.h ../include/inn/storage.h \
+  ../include/inn/options.h ../include/inn/timer.h
+innd/chan-t.o: innd/chan-t.c ../include/portable/system.h \
+  ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/inn/buffer.h ../include/inn/portable-stdbool.h \
+  ../include/inn/innconf.h ../include/inn/macros.h ../include/inn/libinn.h \
+  ../include/inn/concat.h ../include/inn/xmalloc.h ../include/inn/system.h \
+  ../include/inn/xwrite.h tap/basic.h tap/macros.h innd/../../innd/innd.h \
+  ../include/portable/sd-daemon.h ../include/portable/socket.h \
+  ../include/portable/getaddrinfo.h ../include/portable/getnameinfo.h \
+  ../include/inn/history.h ../include/inn/messages.h ../include/inn/nntp.h \
+  ../include/inn/paths.h ../include/inn/storage.h ../include/inn/options.h \
+  ../include/inn/timer.h ../include/inn/vector.h
+innd/fakeinnd.o: innd/fakeinnd.c ../include/portable/system.h \
+  ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  innd/../../innd/innd.h ../include/portable/sd-daemon.h \
+  ../include/portable/socket.h ../include/portable/getaddrinfo.h \
+  ../include/portable/getnameinfo.h ../include/inn/buffer.h \
+  ../include/inn/portable-stdbool.h ../include/inn/history.h \
+  ../include/inn/libinn.h ../include/inn/concat.h ../include/inn/macros.h \
+  ../include/inn/xmalloc.h ../include/inn/system.h ../include/inn/xwrite.h \
+  ../include/inn/messages.h ../include/inn/nntp.h ../include/inn/paths.h \
+  ../include/inn/storage.h ../include/inn/options.h ../include/inn/timer.h \
+  ../include/inn/vector.h
+innd/peer-limit-t.o: innd/peer-limit-t.c ../include/portable/system.h \
+  ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/portable/socket.h ../include/portable/getaddrinfo.h \
+  ../include/portable/getnameinfo.h innd/../../innd/innd.h \
+  ../include/portable/sd-daemon.h ../include/inn/buffer.h \
+  ../include/inn/portable-stdbool.h ../include/inn/history.h \
+  ../include/inn/libinn.h ../include/inn/concat.h ../include/inn/macros.h \
+  ../include/inn/xmalloc.h ../include/inn/system.h ../include/inn/xwrite.h \
+  ../include/inn/messages.h ../include/inn/nntp.h ../include/inn/paths.h \
+  ../include/inn/storage.h ../include/inn/options.h ../include/inn/timer.h \
+  ../include/inn/vector.h ../include/inn/innconf.h tap/basic.h \
+  tap/macros.h
+innd/program-feed-t.o: innd/program-feed-t.c ../include/portable/system.h \
+  ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/inn/buffer.h ../include/inn/portable-stdbool.h \
+  ../include/inn/libinn.h ../include/inn/concat.h ../include/inn/macros.h \
+  ../include/inn/xmalloc.h ../include/inn/system.h ../include/inn/xwrite.h \
+  tap/basic.h tap/macros.h innd/../../innd/innd.h \
+  ../include/portable/sd-daemon.h ../include/portable/socket.h \
+  ../include/portable/getaddrinfo.h ../include/portable/getnameinfo.h \
+  ../include/inn/history.h ../include/inn/messages.h ../include/inn/nntp.h \
+  ../include/inn/paths.h ../include/inn/storage.h ../include/inn/options.h \
+  ../include/inn/timer.h ../include/inn/vector.h
+innd/xbatch-t.o: innd/xbatch-t.c ../include/portable/system.h \
+  ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/inn/innconf.h ../include/inn/macros.h \
+  ../include/inn/portable-stdbool.h tap/basic.h tap/macros.h \
+  innd/../../innd/innd.h ../include/portable/sd-daemon.h \
+  ../include/portable/socket.h ../include/portable/getaddrinfo.h \
+  ../include/portable/getnameinfo.h ../include/inn/buffer.h \
+  ../include/inn/history.h ../include/inn/libinn.h ../include/inn/concat.h \
+  ../include/inn/xmalloc.h ../include/inn/system.h ../include/inn/xwrite.h \
+  ../include/inn/messages.h ../include/inn/nntp.h ../include/inn/paths.h \
+  ../include/inn/storage.h ../include/inn/options.h ../include/inn/timer.h \
+  ../include/inn/vector.h innd/xbatch-io.h
+innfeed/template-t.o: innfeed/template-t.c ../include/portable/system.h \
+  ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  innfeed/../../innfeed/template.h tap/basic.h tap/macros.h tap/string.h
+lib/artnumber-t.o: lib/artnumber-t.c ../include/portable/system.h \
+  ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/inn/libinn.h ../include/inn/concat.h ../include/inn/macros.h \
+  ../include/inn/portable-stdbool.h ../include/inn/xmalloc.h \
+  ../include/inn/system.h ../include/inn/xwrite.h tap/basic.h tap/macros.h
+lib/asprintf-t.o: lib/asprintf-t.c ../include/config.h \
+  ../include/inn/macros.h ../include/inn/portable-macros.h \
+  ../include/inn/options.h ../include/inn/system.h \
+  ../include/portable/stdbool.h ../include/portable/system.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h tap/basic.h \
+  tap/macros.h
+lib/bloom-hiswalk-t.o: lib/bloom-hiswalk-t.c ../include/portable/system.h \
+  ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/inn/bloom.h ../include/inn/libinn.h ../include/inn/concat.h \
+  ../include/inn/macros.h ../include/inn/portable-stdbool.h \
+  ../include/inn/xmalloc.h ../include/inn/system.h ../include/inn/xwrite.h \
+  ../include/inn/history.h ../include/inn/messages.h \
+  ../include/inn/storage.h ../include/inn/options.h tap/basic.h \
+  tap/macros.h
+lib/bloom-t.o: lib/bloom-t.c ../include/portable/system.h \
+  ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/inn/bloom.h ../include/inn/libinn.h ../include/inn/concat.h \
+  ../include/inn/macros.h ../include/inn/portable-stdbool.h \
+  ../include/inn/xmalloc.h ../include/inn/system.h ../include/inn/xwrite.h \
+  tap/basic.h tap/macros.h
+lib/buffer-t.o: lib/buffer-t.c ../include/config.h \
+  ../include/inn/macros.h ../include/inn/portable-macros.h \
+  ../include/inn/options.h ../include/inn/system.h \
+  ../include/portable/stdbool.h ../include/portable/system.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/inn/buffer.h ../include/inn/portable-stdbool.h \
+  ../include/inn/xwrite.h tap/basic.h tap/macros.h
+lib/canlock-t.o: lib/canlock-t.c ../include/portable/system.h \
+  ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/inn/libinn.h ../include/inn/concat.h ../include/inn/macros.h \
+  ../include/inn/portable-stdbool.h ../include/inn/xmalloc.h \
+  ../include/inn/system.h ../include/inn/xwrite.h ../include/inn/secrets.h \
+  ../include/inn/vector.h tap/basic.h tap/macros.h
+lib/concat-t.o: lib/concat-t.c ../include/inn/libinn.h \
+  ../include/inn/concat.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/portable-stdbool.h \
+  ../include/inn/system.h ../include/inn/xmalloc.h ../include/inn/xwrite.h \
+  tap/basic.h tap/macros.h
+lib/conffile-t.o: lib/conffile-t.c ../include/portable/system.h \
+  ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/conffile.h ../include/portable/macros.h \
+  ../include/inn/libinn.h ../include/inn/concat.h ../include/inn/macros.h \
+  ../include/inn/portable-stdbool.h ../include/inn/xmalloc.h \
+  ../include/inn/system.h ../include/inn/xwrite.h \
+  ../include/inn/messages.h tap/basic.h tap/macros.h
+lib/confparse-t.o: lib/confparse-t.c ../include/portable/system.h \
+  ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/inn/confparse.h ../include/inn/macros.h \
+  ../include/inn/portable-stdbool.h ../include/inn/libinn.h \
+  ../include/inn/concat.h ../include/inn/xmalloc.h ../include/inn/system.h \
+  ../include/inn/xwrite.h ../include/inn/messages.h \
+  ../include/inn/vector.h tap/basic.h tap/macros.h tap/float.h \
+  tap/messages.h
+lib/daemon-t.o: lib/daemon-t.c ../include/config.h \
+  ../include/inn/macros.h ../include/inn/portable-macros.h \
+  ../include/inn/options.h ../include/inn/system.h \
+  ../include/portable/stdbool.h ../include/portable/system.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h tap/basic.h \
+  tap/macros.h
+lib/date-t.o: lib/date-t.c ../include/portable/system.h \
+  ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/inn/libinn.h ../include/inn/concat.h ../include/inn/macros.h \
+  ../include/inn/portable-stdbool.h ../include/inn/xmalloc.h \
+  ../include/inn/system.h ../include/inn/xwrite.h tap/basic.h tap/macros.h \
+  tap/string.h
+lib/dbz-t.o: lib/dbz-t.c ../include/portable/system.h ../include/config.h \
+  ../include/inn/macros.h ../include/inn/portable-macros.h \
+  ../include/inn/options.h ../include/inn/system.h \
+  ../include/portable/stdbool.h ../include/portable/macros.h \
+  ../include/portable/stdbool.h ../include/inn/dbz.h \
+  ../include/inn/libinn.h ../include/inn/concat.h ../include/inn/macros.h \
+  ../include/inn/portable-stdbool.h ../include/inn/xmalloc.h \
+  ../include/inn/system.h ../include/inn/xwrite.h \
+  ../include/inn/messages.h tap/basic.h tap/macros.h
+lib/dispatch-t.o: lib/dispatch-t.c ../include/portable/system.h \
+  ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/inn/dispatch.h ../include/inn/vector.h tap/basic.h \
+  tap/macros.h
+lib/fakewrite.o: lib/fakewrite.c ../include/config.h \
+  ../include/inn/macros.h ../include/inn/portable-macros.h \
+  ../include/inn/options.h ../include/inn/system.h \
+  ../include/portable/stdbool.h ../include/portable/system.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/portable/uio.h ../include/inn/macros.h lib/fakewrite.h
+lib/fdflag-t.o: lib/fdflag-t.c ../include/config.h \
+  ../include/inn/macros.h ../include/inn/portable-macros.h \
+  ../include/inn/options.h ../include/inn/system.h \
+  ../include/portable/stdbool.h ../include/portable/system.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/portable/socket.h ../include/portable/getaddrinfo.h \
+  ../include/portable/getnameinfo.h ../include/inn/fdflag.h \
+  ../include/inn/portable-socket.h ../include/inn/portable-stdbool.h \
+  tap/basic.h tap/macros.h
+lib/getaddrinfo-t.o: lib/getaddrinfo-t.c ../include/config.h \
+  ../include/inn/macros.h ../include/inn/portable-macros.h \
+  ../include/inn/options.h ../include/inn/system.h \
+  ../include/portable/stdbool.h ../include/portable/system.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/portable/socket.h ../include/portable/getaddrinfo.h \
+  ../include/portable/getnameinfo.h tap/basic.h tap/macros.h
+lib/getnameinfo-t.o: lib/getnameinfo-t.c ../include/config.h \
+  ../include/inn/macros.h ../include/inn/portable-macros.h \
+  ../include/inn/options.h ../include/inn/system.h \
+  ../include/portable/stdbool.h ../include/portable/system.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/portable/socket.h ../include/portable/getaddrinfo.h \
+  ../include/portable/getnameinfo.h ../include/inn/xmalloc.h \
+  ../include/inn/system.h tap/basic.h tap/macros.h
+lib/hash-t.o: lib/hash-t.c ../include/portable/system.h \
+  ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/inn/libinn.h ../include/inn/concat.h ../include/inn/macros.h \
+  ../include/inn/portable-stdbool.h ../include/inn/xmalloc.h \
+  ../include/inn/system.h ../include/inn/xwrite.h tap/basic.h tap/macros.h
+lib/hashtab-t.o: lib/hashtab-t.c ../include/portable/system.h \
+  ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/inn/hashtab.h ../include/inn/macros.h \
+  ../include/inn/portable-stdbool.h ../include/inn/libinn.h \
+  ../include/inn/concat.h ../include/inn/xmalloc.h ../include/inn/system.h \
+  ../include/inn/xwrite.h ../include/inn/messages.h tap/basic.h \
+  tap/macros.h
+lib/headers-t.o: lib/headers-t.c ../include/portable/system.h \
+  ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/inn/libinn.h ../include/inn/concat.h ../include/inn/macros.h \
+  ../include/inn/portable-stdbool.h ../include/inn/xmalloc.h \
+  ../include/inn/system.h ../include/inn/xwrite.h tap/basic.h tap/macros.h
+lib/hex-t.o: lib/hex-t.c ../include/portable/system.h ../include/config.h \
+  ../include/inn/macros.h ../include/inn/portable-macros.h \
+  ../include/inn/options.h ../include/inn/system.h \
+  ../include/portable/stdbool.h ../include/portable/macros.h \
+  ../include/portable/stdbool.h ../include/inn/utility.h \
+  ../include/inn/macros.h tap/basic.h tap/macros.h
+lib/hissqlite-convert-t.o: lib/hissqlite-convert-t.c \
+  ../include/portable/system.h ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/inn/history.h ../include/inn/libinn.h ../include/inn/concat.h \
+  ../include/inn/macros.h ../include/inn/portable-stdbool.h \
+  ../include/inn/xmalloc.h ../include/inn/system.h ../include/inn/xwrite.h \
+  ../include/inn/innconf.h ../include/inn/messages.h \
+  ../include/inn/storage.h ../include/inn/options.h tap/basic.h \
+  tap/macros.h
+lib/hissqlite-t.o: lib/hissqlite-t.c ../include/portable/system.h \
+  ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/inn/history.h ../include/inn/libinn.h ../include/inn/concat.h \
+  ../include/inn/macros.h ../include/inn/portable-stdbool.h \
+  ../include/inn/xmalloc.h ../include/inn/system.h ../include/inn/xwrite.h \
+  ../include/inn/messages.h ../include/inn/storage.h \
+  ../include/inn/options.h tap/basic.h tap/macros.h
+lib/history-bench.o: lib/history-bench.c ../include/portable/system.h \
+  ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/inn/history.h ../include/inn/libinn.h ../include/inn/concat.h \
+  ../include/inn/macros.h ../include/inn/portable-stdbool.h \
+  ../include/inn/xmalloc.h ../include/inn/system.h ../include/inn/xwrite.h \
+  ../include/inn/innconf.h ../include/inn/messages.h \
+  ../include/inn/options.h ../include/inn/storage.h
+lib/inet_aton-t.o: lib/inet_aton-t.c ../include/config.h \
+  ../include/inn/macros.h ../include/inn/portable-macros.h \
+  ../include/inn/options.h ../include/inn/system.h \
+  ../include/portable/stdbool.h ../include/portable/system.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/portable/socket.h ../include/portable/getaddrinfo.h \
+  ../include/portable/getnameinfo.h tap/basic.h tap/macros.h
+lib/inet_ntoa-t.o: lib/inet_ntoa-t.c ../include/config.h \
+  ../include/inn/macros.h ../include/inn/portable-macros.h \
+  ../include/inn/options.h ../include/inn/system.h \
+  ../include/portable/stdbool.h ../include/portable/system.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/portable/socket.h ../include/portable/getaddrinfo.h \
+  ../include/portable/getnameinfo.h tap/basic.h tap/macros.h
+lib/inet_ntop-t.o: lib/inet_ntop-t.c ../include/config.h \
+  ../include/inn/macros.h ../include/inn/portable-macros.h \
+  ../include/inn/options.h ../include/inn/system.h \
+  ../include/portable/stdbool.h ../include/portable/system.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/portable/socket.h ../include/portable/getaddrinfo.h \
+  ../include/portable/getnameinfo.h tap/basic.h tap/macros.h
+lib/innconf-t.o: lib/innconf-t.c ../include/portable/system.h \
+  ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/inn/innconf.h ../include/inn/macros.h \
+  ../include/inn/portable-stdbool.h ../include/inn/messages.h tap/basic.h \
+  tap/macros.h tap/messages.h
+lib/list-t.o: lib/list-t.c ../include/portable/system.h \
+  ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/inn/libinn.h ../include/inn/concat.h ../include/inn/macros.h \
+  ../include/inn/portable-stdbool.h ../include/inn/xmalloc.h \
+  ../include/inn/system.h ../include/inn/xwrite.h ../include/inn/list.h \
+  ../include/inn/messages.h tap/basic.h tap/macros.h
+lib/md5-t.o: lib/md5-t.c ../include/portable/system.h ../include/config.h \
+  ../include/inn/macros.h ../include/inn/portable-macros.h \
+  ../include/inn/options.h ../include/inn/system.h \
+  ../include/portable/stdbool.h ../include/portable/macros.h \
+  ../include/portable/stdbool.h ../include/inn/libinn.h \
+  ../include/inn/concat.h ../include/inn/macros.h \
+  ../include/inn/portable-stdbool.h ../include/inn/xmalloc.h \
+  ../include/inn/system.h ../include/inn/xwrite.h ../include/inn/md5.h \
+  tap/basic.h tap/macros.h
+lib/messageid-t.o: lib/messageid-t.c ../include/inn/libinn.h \
+  ../include/inn/concat.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/portable-stdbool.h \
+  ../include/inn/system.h ../include/inn/xmalloc.h ../include/inn/xwrite.h \
+  tap/basic.h tap/macros.h
+lib/messages-t.o: lib/messages-t.c ../include/config.h \
+  ../include/inn/macros.h ../include/inn/portable-macros.h \
+  ../include/inn/options.h ../include/inn/system.h \
+  ../include/portable/stdbool.h ../include/portable/system.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/inn/macros.h ../include/inn/messages.h \
+  ../include/inn/xmalloc.h ../include/inn/system.h tap/basic.h \
+  tap/macros.h tap/process.h
+lib/mkstemp-t.o: lib/mkstemp-t.c ../include/config.h \
+  ../include/inn/macros.h ../include/inn/portable-macros.h \
+  ../include/inn/options.h ../include/inn/system.h \
+  ../include/portable/stdbool.h ../include/portable/system.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h tap/basic.h \
+  tap/macros.h
+lib/network/addr-ipv4-t.o: lib/network/addr-ipv4-t.c ../include/config.h \
+  ../include/inn/macros.h ../include/inn/portable-macros.h \
+  ../include/inn/options.h ../include/inn/system.h \
+  ../include/portable/stdbool.h ../include/portable/system.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/portable/socket.h ../include/portable/getaddrinfo.h \
+  ../include/portable/getnameinfo.h ../include/inn/network.h \
+  ../include/inn/portable-socket.h ../include/inn/portable-stdbool.h \
+  tap/basic.h tap/macros.h
+lib/network/addr-ipv6-t.o: lib/network/addr-ipv6-t.c ../include/config.h \
+  ../include/inn/macros.h ../include/inn/portable-macros.h \
+  ../include/inn/options.h ../include/inn/system.h \
+  ../include/portable/stdbool.h ../include/portable/system.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/portable/socket.h ../include/portable/getaddrinfo.h \
+  ../include/portable/getnameinfo.h ../include/inn/network.h \
+  ../include/inn/portable-socket.h ../include/inn/portable-stdbool.h \
+  tap/basic.h tap/macros.h
+lib/network/client-t.o: lib/network/client-t.c ../include/config.h \
+  ../include/inn/macros.h ../include/inn/portable-macros.h \
+  ../include/inn/options.h ../include/inn/system.h \
+  ../include/portable/stdbool.h ../include/portable/system.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/portable/socket.h ../include/portable/getaddrinfo.h \
+  ../include/portable/getnameinfo.h ../include/inn/macros.h \
+  ../include/inn/messages.h ../include/inn/network.h \
+  ../include/inn/portable-socket.h ../include/inn/portable-stdbool.h \
+  tap/basic.h tap/macros.h
+lib/network/server-t.o: lib/network/server-t.c ../include/config.h \
+  ../include/inn/macros.h ../include/inn/portable-macros.h \
+  ../include/inn/options.h ../include/inn/system.h \
+  ../include/portable/stdbool.h ../include/portable/system.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/portable/socket.h ../include/portable/getaddrinfo.h \
+  ../include/portable/getnameinfo.h ../include/inn/fdflag.h \
+  ../include/inn/portable-socket.h ../include/inn/portable-stdbool.h \
+  ../include/inn/macros.h ../include/inn/messages.h \
+  ../include/inn/network.h tap/basic.h tap/macros.h
+lib/pread-t.o: lib/pread-t.c ../include/portable/system.h \
+  ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/inn/libinn.h ../include/inn/concat.h ../include/inn/macros.h \
+  ../include/inn/portable-stdbool.h ../include/inn/xmalloc.h \
+  ../include/inn/system.h ../include/inn/xwrite.h \
+  ../include/inn/messages.h tap/basic.h tap/macros.h
+lib/pwrite-t.o: lib/pwrite-t.c ../include/portable/system.h \
+  ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/inn/messages.h tap/basic.h tap/macros.h
+lib/qio-t.o: lib/qio-t.c ../include/portable/system.h ../include/config.h \
+  ../include/inn/macros.h ../include/inn/portable-macros.h \
+  ../include/inn/options.h ../include/inn/system.h \
+  ../include/portable/stdbool.h ../include/portable/macros.h \
+  ../include/portable/stdbool.h ../include/inn/libinn.h \
+  ../include/inn/concat.h ../include/inn/macros.h \
+  ../include/inn/portable-stdbool.h ../include/inn/xmalloc.h \
+  ../include/inn/system.h ../include/inn/xwrite.h ../include/inn/qio.h \
+  tap/basic.h tap/macros.h
+lib/readin-t.o: lib/readin-t.c ../include/portable/system.h \
+  ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/inn/libinn.h ../include/inn/concat.h ../include/inn/macros.h \
+  ../include/inn/portable-stdbool.h ../include/inn/xmalloc.h \
+  ../include/inn/system.h ../include/inn/xwrite.h tap/basic.h tap/macros.h
+lib/reallocarray-t.o: lib/reallocarray-t.c ../include/config.h \
+  ../include/inn/macros.h ../include/inn/portable-macros.h \
+  ../include/inn/options.h ../include/inn/system.h \
+  ../include/portable/stdbool.h ../include/portable/system.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h tap/basic.h \
+  tap/macros.h
+lib/reservedfd-t.o: lib/reservedfd-t.c ../include/portable/system.h \
+  ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/inn/libinn.h ../include/inn/concat.h ../include/inn/macros.h \
+  ../include/inn/portable-stdbool.h ../include/inn/xmalloc.h \
+  ../include/inn/system.h ../include/inn/xwrite.h tap/basic.h tap/macros.h
+lib/setenv-t.o: lib/setenv-t.c ../include/config.h \
+  ../include/inn/macros.h ../include/inn/portable-macros.h \
+  ../include/inn/options.h ../include/inn/system.h \
+  ../include/portable/stdbool.h ../include/portable/system.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h tap/basic.h \
+  tap/macros.h
+lib/setproctitle-t.o: lib/setproctitle-t.c ../include/portable/system.h \
+  ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/portable/setproctitle.h ../include/inn/messages.h tap/basic.h \
+  tap/macros.h
+lib/snprintf-t.o: lib/snprintf-t.c ../include/portable/system.h \
+  ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h tap/basic.h \
+  tap/macros.h
+lib/strlcat-t.o: lib/strlcat-t.c ../include/portable/system.h \
+  ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h tap/basic.h \
+  tap/macros.h
+lib/strlcpy-t.o: lib/strlcpy-t.c ../include/portable/system.h \
+  ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h tap/basic.h \
+  tap/macros.h
+lib/tst-t.o: lib/tst-t.c ../include/portable/system.h ../include/config.h \
+  ../include/inn/macros.h ../include/inn/portable-macros.h \
+  ../include/inn/options.h ../include/inn/system.h \
+  ../include/portable/stdbool.h ../include/portable/macros.h \
+  ../include/portable/stdbool.h ../include/inn/libinn.h \
+  ../include/inn/concat.h ../include/inn/macros.h \
+  ../include/inn/portable-stdbool.h ../include/inn/xmalloc.h \
+  ../include/inn/system.h ../include/inn/xwrite.h \
+  ../include/inn/messages.h ../include/inn/tst.h tap/basic.h tap/macros.h
+lib/uwildmat-t.o: lib/uwildmat-t.c ../include/portable/system.h \
+  ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/inn/libinn.h ../include/inn/concat.h ../include/inn/macros.h \
+  ../include/inn/portable-stdbool.h ../include/inn/xmalloc.h \
+  ../include/inn/system.h ../include/inn/xwrite.h tap/basic.h tap/macros.h
+lib/vector-t.o: lib/vector-t.c ../include/config.h \
+  ../include/inn/macros.h ../include/inn/portable-macros.h \
+  ../include/inn/options.h ../include/inn/system.h \
+  ../include/portable/stdbool.h ../include/portable/system.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/inn/vector.h ../include/inn/xmalloc.h ../include/inn/system.h \
+  tap/basic.h tap/macros.h tap/string.h
+lib/wire-t.o: lib/wire-t.c ../include/portable/system.h \
+  ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/inn/libinn.h ../include/inn/concat.h ../include/inn/macros.h \
+  ../include/inn/portable-stdbool.h ../include/inn/xmalloc.h \
+  ../include/inn/system.h ../include/inn/xwrite.h \
+  ../include/inn/messages.h ../include/inn/wire.h tap/basic.h tap/macros.h
+lib/xmalloc.o: lib/xmalloc.c ../include/portable/system.h \
+  ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/inn/xmalloc.h ../include/inn/system.h lib/../../lib/xmalloc.c \
+  ../include/inn/messages.h
+lib/xwrite-t.o: lib/xwrite-t.c ../include/config.h \
+  ../include/inn/macros.h ../include/inn/portable-macros.h \
+  ../include/inn/options.h ../include/inn/system.h \
+  ../include/portable/stdbool.h ../include/portable/system.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/portable/uio.h ../include/inn/xwrite.h lib/fakewrite.h \
+  tap/basic.h tap/macros.h
+nnrpd/auth-ext-t.o: nnrpd/auth-ext-t.c ../include/portable/system.h \
+  ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/inn/messages.h tap/basic.h tap/macros.h tap/messages.h \
+  tap/string.h nnrpd/../../nnrpd/nnrpd.h ../include/portable/socket.h \
+  ../include/portable/getaddrinfo.h ../include/portable/getnameinfo.h \
+  ../include/inn/libinn.h ../include/inn/concat.h ../include/inn/macros.h \
+  ../include/inn/portable-stdbool.h ../include/inn/xmalloc.h \
+  ../include/inn/system.h ../include/inn/xwrite.h ../include/inn/nntp.h \
+  ../include/inn/paths.h ../include/inn/qio.h ../include/inn/storage.h \
+  ../include/inn/options.h ../include/inn/timer.h ../include/inn/vector.h
+nnrpd/tlscompress-t.o: nnrpd/tlscompress-t.c ../include/portable/system.h \
+  ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h tap/basic.h \
+  tap/macros.h nnrpd/../../nnrpd/nnrpd.h ../include/portable/socket.h \
+  ../include/portable/getaddrinfo.h ../include/portable/getnameinfo.h \
+  ../include/inn/libinn.h ../include/inn/concat.h ../include/inn/macros.h \
+  ../include/inn/portable-stdbool.h ../include/inn/xmalloc.h \
+  ../include/inn/system.h ../include/inn/xwrite.h ../include/inn/nntp.h \
+  ../include/inn/paths.h ../include/inn/qio.h ../include/inn/storage.h \
+  ../include/inn/options.h ../include/inn/timer.h ../include/inn/vector.h \
+  nnrpd/../../nnrpd/tls.h
+overview/api-t.o: overview/api-t.c ../include/portable/system.h \
+  ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/inn/hashtab.h ../include/inn/macros.h \
+  ../include/inn/portable-stdbool.h ../include/inn/innconf.h \
+  ../include/inn/libinn.h ../include/inn/concat.h ../include/inn/xmalloc.h \
+  ../include/inn/system.h ../include/inn/xwrite.h \
+  ../include/inn/messages.h ../include/inn/overview.h \
+  ../include/inn/storage.h ../include/inn/options.h \
+  ../include/inn/vector.h tap/basic.h tap/macros.h
+overview/ovdb-compress-t.o: overview/ovdb-compress-t.c \
+  ../include/portable/system.h ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/inn/innconf.h ../include/inn/macros.h \
+  ../include/inn/portable-stdbool.h ../include/inn/libinn.h \
+  ../include/inn/concat.h ../include/inn/xmalloc.h ../include/inn/system.h \
+  ../include/inn/xwrite.h ../include/inn/messages.h \
+  ../include/inn/overview.h ../include/inn/storage.h \
+  ../include/inn/options.h tap/basic.h tap/macros.h
+overview/ovsqlite-read-t.o: overview/ovsqlite-read-t.c \
+  ../include/portable/system.h ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/inn/hashtab.h ../include/inn/macros.h \
+  ../include/inn/portable-stdbool.h ../include/inn/innconf.h \
+  ../include/inn/libinn.h ../include/inn/concat.h ../include/inn/xmalloc.h \
+  ../include/inn/system.h ../include/inn/xwrite.h \
+  ../include/inn/messages.h ../include/inn/ov.h ../include/inn/history.h \
+  ../include/inn/storage.h ../include/inn/options.h \
+  ../include/inn/vector.h tap/basic.h tap/macros.h
+overview/ovsqlite-t.o: overview/ovsqlite-t.c ../include/portable/system.h \
+  ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/inn/innconf.h ../include/inn/macros.h \
+  ../include/inn/portable-stdbool.h ../include/inn/libinn.h \
+  ../include/inn/concat.h ../include/inn/xmalloc.h ../include/inn/system.h \
+  ../include/inn/xwrite.h ../include/inn/messages.h ../include/inn/ov.h \
+  ../include/inn/history.h ../include/inn/storage.h \
+  ../include/inn/options.h tap/basic.h tap/macros.h
+overview/ovsqlite-write-t.o: overview/ovsqlite-write-t.c \
+  ../include/portable/system.h ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/inn/innconf.h ../include/inn/macros.h \
+  ../include/inn/portable-stdbool.h ../include/inn/libinn.h \
+  ../include/inn/concat.h ../include/inn/xmalloc.h ../include/inn/system.h \
+  ../include/inn/xwrite.h ../include/inn/messages.h ../include/inn/ov.h \
+  ../include/inn/history.h ../include/inn/storage.h \
+  ../include/inn/options.h tap/basic.h tap/macros.h
+overview/tdx-group-t.o: overview/tdx-group-t.c \
+  ../include/portable/system.h ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h tap/basic.h \
+  tap/macros.h overview/../../storage/tradindexed/tdx-private.h \
+  ../include/inn/libinn.h ../include/inn/concat.h ../include/inn/macros.h \
+  ../include/inn/portable-stdbool.h ../include/inn/xmalloc.h \
+  ../include/inn/system.h ../include/inn/xwrite.h ../include/inn/storage.h \
+  ../include/inn/options.h \
+  overview/../../storage/tradindexed/tdx-structure.h
+overview/xref-t.o: overview/xref-t.c ../include/portable/system.h \
+  ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/inn/innconf.h ../include/inn/macros.h \
+  ../include/inn/portable-stdbool.h ../include/inn/libinn.h \
+  ../include/inn/concat.h ../include/inn/xmalloc.h ../include/inn/system.h \
+  ../include/inn/xwrite.h ../include/inn/messages.h \
+  ../include/inn/overview.h ../include/inn/storage.h \
+  ../include/inn/options.h ../include/inn/vector.h ../include/inn/wire.h \
+  tap/basic.h tap/macros.h
+runtests.o: runtests.c
+storage/caf-t.o: storage/caf-t.c ../include/portable/system.h \
+  ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/inn/libinn.h ../include/inn/concat.h ../include/inn/macros.h \
+  ../include/inn/portable-stdbool.h ../include/inn/xmalloc.h \
+  ../include/inn/system.h ../include/inn/xwrite.h tap/basic.h tap/macros.h \
+  storage/../../storage/timecaf/caf.h
+storage/cancel-tombstone-t.o: storage/cancel-tombstone-t.c \
+  ../include/portable/system.h ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/inn/innconf.h ../include/inn/macros.h \
+  ../include/inn/portable-stdbool.h ../include/inn/libinn.h \
+  ../include/inn/concat.h ../include/inn/xmalloc.h ../include/inn/system.h \
+  ../include/inn/xwrite.h ../include/inn/messages.h \
+  ../include/inn/storage.h ../include/inn/options.h tap/basic.h \
+  tap/macros.h
+tap/basic.o: tap/basic.c tap/basic.h tap/macros.h ../include/inn/libinn.h \
+  ../include/inn/concat.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/portable-stdbool.h \
+  ../include/inn/system.h ../include/inn/xmalloc.h ../include/inn/xwrite.h
+tap/float.o: tap/float.c tap/basic.h tap/macros.h tap/float.h
+tap/messages.o: tap/messages.c ../include/config.h \
+  ../include/inn/macros.h ../include/inn/portable-macros.h \
+  ../include/inn/options.h ../include/inn/system.h \
+  ../include/portable/stdbool.h ../include/portable/system.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/inn/messages.h tap/macros.h tap/messages.h tap/string.h
+tap/process.o: tap/process.c ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/system.h ../include/portable/macros.h \
+  ../include/portable/stdbool.h tap/basic.h tap/macros.h tap/process.h \
+  tap/string.h
+tap/string.o: tap/string.c ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/system.h ../include/portable/macros.h \
+  ../include/portable/stdbool.h tap/basic.h tap/macros.h tap/string.h
+util/innbind-t.o: util/innbind-t.c ../include/portable/system.h \
+  ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/portable/socket.h ../include/portable/getaddrinfo.h \
+  ../include/portable/getnameinfo.h ../include/inn/messages.h tap/basic.h \
+  tap/macros.h
