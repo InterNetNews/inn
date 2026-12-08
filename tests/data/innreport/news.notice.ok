@@ -1,7 +1,8 @@
 Daily Usenet report from Dec  6 02:30:29 to Dec  6 03:57:00
 
 Unknown entries from news log file:
-First 3 / 3 lines (100.0%)
+First 4 / 4 lines (100.0%)
+Dec  6 03:05:00 news nnrpd[102]: reader4.example.net auth: program error: ident: cannot connect to ident server: No route to host
 Dec  6 03:10:20 news nnrpd[104]: 203.0.113.40 auth: program error: auth_krb5: Kerberos authentication for mallory failed: Cannot contact any KDC for realm
 Dec  6 03:10:21 news nnrpd[104]: 203.0.113.40 auth: program error: ckpasswd: line too long in /etc/news/passwd
 Dec  6 03:10:22 news nnrpd[104]: 203.0.113.40 auth: program error: ckpasswd: pam_acct_mgmt failed: Authentication service cannot retrieve authentication info
@@ -9,11 +10,11 @@ Dec  6 03:10:22 news nnrpd[104]: 203.0.113.40 auth: program error: ckpasswd: pam
 
 Log entries by program:
 Program name                                     Lines  %Lines      Size  %Size
-nnrpd                                             1073   98.4%   81.5 KB  97.9%
+nnrpd                                             1075   98.4%   81.8 KB  97.9%
 innd                                                12    1.1%    1.4 KB   1.7%
 inn                                                  5    0.5%    0.4 KB   0.5%
 
-TOTAL: 3                                          1090  100.0%   83.3 KB 100.0%
+TOTAL: 3                                          1092  100.0%   83.6 KB 100.0%
 
 History cache:
 Reason                                                         Count     %Count
