@@ -13,6 +13,7 @@ expire/tombstone-hisexpire
 innd/artparse
 innd/chan
 innd/peer-limit
+innd/tinyleaf-long
 lib/artnumber
 lib/asprintf
 lib/bloom
