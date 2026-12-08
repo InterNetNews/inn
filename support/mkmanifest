@@ -304,6 +304,7 @@ tests/lib/conffile.t
 tests/lib/confparse.t
 tests/lib/daemon.t
 tests/lib/date.t
+tests/lib/dbz.t
 tests/lib/dispatch.t
 tests/lib/fdflag.t
 tests/lib/getaddrinfo.t
