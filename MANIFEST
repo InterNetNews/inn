@@ -1013,6 +1013,8 @@ tests/innd/chan-t.c                   Tests for CHAN functions in innd
 tests/innd/fakeinnd.c                 Provide symbols defined by innd/innd.c
 tests/innd/peer-limit-t.c             Tests for incoming peer connection limits
 tests/innd/tinyleaf-long.t            Tests for tinyleaf on overlong lines
+tests/innd/xbatch-io.h                File operation overrides for the XBATCH test
+tests/innd/xbatch-t.c                 Tests for XBATCH spool files and replies
 tests/lib                             Test suite for libinn (Directory)
 tests/lib/artnumber-t.c               Tests for lib/artnumber.c
 tests/lib/asprintf-t.c                Tests for lib/asprintf.c

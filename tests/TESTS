@@ -14,6 +14,7 @@ innd/artparse
 innd/chan
 innd/peer-limit
 innd/tinyleaf-long
+innd/xbatch
 lib/artnumber
 lib/asprintf
 lib/bloom
