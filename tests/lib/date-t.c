@@ -169,7 +169,7 @@ main(void)
     char LosAngeles[] = "TZ=America/Los_Angeles";
     char StJohns[] = "TZ=America/St_Johns";
 
-    test_init(44 + ARRAY_SIZE(test_times) * 3 + 3 + ARRAY_SIZE(test_dates) * 2
+    test_init(46 + ARRAY_SIZE(test_times) * 3 + 3 + ARRAY_SIZE(test_dates) * 2
               + ARRAY_SIZE(test_dates_lax) * 2);
 
     now = time(NULL);
@@ -282,7 +282,17 @@ main(void)
     result = parsedate_nntp("001029", "015959", true);
     ok(44, result == 972809999UL || result == 972813599UL);
 
-    n = 45;
+    now = (time_t) INTMAX_MAX;
+    if (gmtime(&now) == NULL)
+        ok(45, !makedate(now, false, buff, sizeof(buff)));
+    else
+        skip(45, "gmtime accepts the largest time_t value");
+    if (localtime(&now) == NULL)
+        ok(46, !makedate(now, true, buff, sizeof(buff)));
+    else
+        skip(46, "localtime accepts the largest time_t value");
+
+    n = 47;
     for (i = 0; i < ARRAY_SIZE(test_times); i++)
         check_nntp(&n, test_times[i]);
     check_nntp(&n, time(NULL));
