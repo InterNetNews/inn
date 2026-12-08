@@ -30,12 +30,18 @@ def rule_lines(rules):
     return [f"{target}: {prereq}\n" for target, prereq in sorted(rules)]
 
 
-def built_test_rules(test_dir):
-    """Yield object/source pairs for tests built from a matching .c file."""
-    for obj in test_dir.rglob("*.o"):
-        if obj.with_suffix(".c").is_file():
-            target = obj.relative_to(test_dir)
-            yield str(target), str(target.with_suffix(".c"))
+def missing_object_rules(directory, rules):
+    """Report built objects missing a generated dependency on their source."""
+    targets = {target for target, prereq in rules if prereq.endswith(".c")}
+    for obj in sorted(directory.rglob("*.o")):
+        target = str(obj.relative_to(directory))
+        source = obj.with_suffix(".c")
+        if source.is_file():
+            name = str(source.relative_to(directory))
+            if (target, name) not in rules:
+                yield f"add {name} to SOURCES and run make depend"
+        elif target not in targets:
+            yield f"add a dependency rule for {target} and run make depend"
 
 
 def main():
@@ -53,8 +59,8 @@ def main():
                 )
             )
         if path == Path("tests/Makefile"):
-            for _, source in sorted(set(built_test_rules(path.parent)) - new):
-                print(f"{path}: add {source} to SOURCES and run make depend")
+            for message in missing_object_rules(path.parent, new):
+                print(f"{path}: {message}")
                 ok = False
     return 0 if ok else 1
 
