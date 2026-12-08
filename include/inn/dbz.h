@@ -69,6 +69,8 @@ extern bool dbzclose(void);
 /* new stuff for dbz */
 extern bool dbzfresh(const char *name, off_t size);
 extern bool dbzagain(const char *name, const char *oldname);
+extern bool dbzagain_prepare(const char *name, const char *oldname,
+                             void (*prepare)(const char *));
 extern bool dbzexists(const HASH key);
 extern bool dbzfetch(const HASH key, off_t *value);
 extern DBZSTORE_RESULT dbzstore(const HASH key, off_t data);

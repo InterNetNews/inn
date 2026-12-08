@@ -23,16 +23,20 @@ on an SQLite database.
 
 =item B<-f> I<filename>
 
-If the B<-f> flag is used, then the database files are named
-F<I<filename>.dir>, F<I<filename>.index>, and F<I<filename>.hash>.  If the
-B<-f> flag is not used, then a temporary link to the name F<history.n> is made
-and the database files are written as F<history.n.index>, F<history.n.hash>
-and F<history.n.dir>.
+Read the history text from I<filename> and write the index files alongside
+it.  A bare filename is relative to I<pathhistory>.  A relative filename
+that includes a directory is resolved from the directory in which
+B<makedbz> was invoked.
+
+With no B<-f> flag, or when I<filename> is exactly the configured
+I<pathhistory>/F<history> pathname, B<makedbz> creates the indexes under
+the name F<history.n> unless B<-o> is given.  An explicit B<-f history>
+rebuilds the indexes in place.
 
 =item B<-i>
 
 To ignore the old database when determining the size of the new one to create,
-use the B<-i> flag.  Using the B<-o> or B<-s> flags implies the B<-i> flag.
+use the B<-i> flag.  The B<-s> flag implies B<-i>.
 
 When the old database is ignored, and a size is not specified with B<-s>,
 B<makedbz> will count the number of lines of the current text F<history>
@@ -47,10 +51,9 @@ size (see B<-s>).
 
 =item B<-o>
 
-If the B<-o> flag is used, then the temporary link to F<history.n>
-(or the name specified by the B<-f> flag) is not made and any existing
-F<history> files are overwritten.  If the old database exists, B<makedbz>
-will use it to determine the size of the new database (see B<-i>).
+Rebuild the indexes for the configured history file in place.  By default,
+B<makedbz> uses the old index to size the new one.  Use B<-i> or B<-s> to
+rebuild without consulting the old index.
 
 =item B<-s> I<size>
 
