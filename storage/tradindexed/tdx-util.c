@@ -161,12 +161,17 @@ dump_overview(const char *group, ARTNUM low, ARTNUM high, bool overchan)
             fwrite(article.overview, article.overlen - 2, 1, stdout);
             printf("\tArticle: %lu\tToken: %s", article.number,
                    TokenToText(article.token));
-            makedate(article.arrived, true, datestring, sizeof(datestring));
-            printf("\tArrived: %s", datestring);
+            if (makedate(article.arrived, true, datestring,
+                         sizeof(datestring)))
+                printf("\tArrived: %s", datestring);
+            else
+                printf("\tArrived: (invalid date)");
             if (article.expires != 0) {
-                makedate(article.expires, true, datestring,
-                         sizeof(datestring));
-                printf("\tExpires: %s", datestring);
+                if (makedate(article.expires, true, datestring,
+                             sizeof(datestring)))
+                    printf("\tExpires: %s", datestring);
+                else
+                    printf("\tExpires: (invalid date)");
             }
         }
         printf("\n");
