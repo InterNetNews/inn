@@ -328,7 +328,11 @@ longer counted twice in the NNRP readership and domain statistics.
 A denied B<nnrpd> connection no longer removes from the NNRP readership
 and domain statistics the articles read on other connections of the same
 client, and a connection logging several C<bad_auth> records now counts
-as one denied connection.
+as one denied connection.  This needs the process ID of B<nnrpd> in the
+log.  A client with a denial record that lacks it is handled as before:
+if it has connections in the log, it is removed with all its articles
+once its denials use up those connections, each denial record without a
+process ID counting as one denied connection.
 
 =back
 
