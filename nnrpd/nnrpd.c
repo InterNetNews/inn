@@ -809,28 +809,40 @@ write_buffer(const char *buff, ssize_t len)
 static void __attribute__((__format__(printf, 1, 0)))
 VPrintf(const char *fmt, va_list args, int dotrace)
 {
-    char buff[2048], *p;
+    char buff[2048], *output, *p;
+    va_list args_copy;
+    int status;
     ssize_t len;
 
-    len = vsnprintf(buff, sizeof(buff), fmt, args);
-    if (len < 0)
+    va_copy(args_copy, args);
+    status = vsnprintf(buff, sizeof(buff), fmt, args_copy);
+    va_end(args_copy);
+    output = buff;
+    if (status < 0) {
+        buff[0] = '\0';
         len = 0;
-    else if ((size_t) len >= sizeof(buff))
-        len = sizeof(buff) - 1;
-    write_buffer(buff, len);
+    } else if ((size_t) status >= sizeof(buff)) {
+        xvasprintf(&output, fmt, args);
+        len = status;
+    } else {
+        len = status;
+    }
+    write_buffer(output, len);
 
     if (dotrace && Tracing) {
         int oerrno = errno;
 
-        /* Copy output, but strip trailing CR-LF.  Note we're assuming here
-         * that no output line can ever be longer than 2045 characters. */
-        p = buff + strlen(buff) - 1;
-        while (p >= buff && (*p == '\n' || *p == '\r'))
-            *p-- = '\0';
-        syslog(L_TRACE, "%s > %s", Client.host, buff);
+        /* Strip trailing CR-LF from the output copied to the trace. */
+        p = output + len;
+        while (p > output && (p[-1] == '\n' || p[-1] == '\r'))
+            p--;
+        *p = '\0';
+        syslog(L_TRACE, "%s > %s", Client.host, output);
 
         errno = oerrno;
     }
+    if (output != buff)
+        free(output);
 }
 
 

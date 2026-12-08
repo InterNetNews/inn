@@ -211,6 +211,15 @@ each article processed by an overview channel.
 
 =item *
 
+B<nnrpd> now preserves long formatted data lines, such as responses to LIST
+NEWSGROUPS and XGTITLE, instead of truncating them and possibly omitting their
+line ending.  Long HDR, XHDR and XPAT fields requested by Message-ID are also
+preserved.  Malformed stored Path and Xref header fields no longer cause
+out-of-bounds accesses during virtual-host rewriting, and an empty cancel
+control message posted by a reader is now rejected.
+
+=item *
+
 Fixed a memory leak in B<archive> when B<-c> processed a crossposted article
 for more than one matching newsgroup.  It leaked one path for each matching
 newsgroup except the last.
