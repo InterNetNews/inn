@@ -460,6 +460,7 @@ main(int argc, char *argv[])
     ARTNUM artlow = 0;
     ARTNUM arthigh = 0;
 
+    umask(NEWSUMASK);
     message_program_name = "tdx-util";
 
     if (!innconf_read(NULL))

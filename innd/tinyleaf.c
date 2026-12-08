@@ -30,6 +30,7 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 
 #include "inn/dispatch.h"
@@ -225,6 +226,7 @@ main(int argc, char *argv[])
     struct cvector *command;
     enum nntp_status status;
 
+    umask(NEWSUMASK);
     message_program_name = "tinyfeed";
     message_handlers_notice(1, message_log_syslog_info);
     message_handlers_warn(1, message_log_syslog_warning);

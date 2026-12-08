@@ -118,6 +118,13 @@ steady-state operation; see hissqlite(5)).
 
 =item *
 
+B<innfeed>, B<nnrpd>, B<ovsqlite-server>, B<makehistory>, B<makedbz>,
+B<expireover>, B<expirectl>, B<sm>, B<tdx-util> and B<tinyleaf> now apply
+INN's configured umask when invoked directly, rather than relying on a parent
+script to set it.
+
+=item *
+
 A new I<pathhistory> parameter has been added to F<inn.conf> for the directory
 that holds the history database files (the history(5) text file and its
 I<dbz> indices with the C<hisv6> history method, or F<history.sqlite> and

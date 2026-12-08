@@ -2341,6 +2341,7 @@ main(int argc, char **argv)
 {
     bool debug = false;
 
+    umask(NEWSUMASK);
     setproctitle_init(argc, argv);
     message_program_name = "ovsqlite-server";
     for (;;) {
