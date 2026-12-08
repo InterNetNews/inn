@@ -940,6 +940,9 @@ ARTparseheader(CHANNEL *cp)
                 ARTparsebody(cp);
                 return;
             }
+            /* The loop increment would otherwise skip validation of the
+               first byte of this header line. */
+            i--;
         } else {
             data->CRwithoutLF++;
         }

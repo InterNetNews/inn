@@ -50,6 +50,36 @@ static const struct {
     {"../data/articles/bad-nul-header", "437 Nul character in header"}
 };
 
+/* Wire-format articles with unusual header and body bytes. */
+static const struct {
+    const char *article;
+    size_t length;
+    const char *error;
+    int cr_without_lf;
+    int lf_without_cr;
+    int dot_stuffed;
+    int header_lines;
+} unusual_articles[] = {
+#define TEST_ARTICLE(article, error, cr, lf, dots, lines) \
+    {article, sizeof(article) - 1, error, cr, lf, dots, lines}
+    TEST_ARTICLE("Test: one\nrest\r\n\r\nbody\r\n.\r\n", "", 0, 1, 0, 1),
+    TEST_ARTICLE("Test: one\rrest\r\n\r\nbody\r\n.\r\n", "", 1, 0, 0, 1),
+    TEST_ARTICLE("Test: value\r\n\r\nbody\nrest\r\n.\r\n", "", 0, 1, 0, 1),
+    TEST_ARTICLE("Test: value\r\n\r\nbody\rrest\r\n.\r\n", "", 1, 0, 0, 1),
+    TEST_ARTICLE("Test: one\r\n\nrest: x\r\n\r\nbody\r\n.\r\n", "", 0, 1, 0,
+                 2),
+    TEST_ARTICLE("Test: one\r\n\rrest: x\r\n\r\nbody\r\n.\r\n", "", 1, 0, 0,
+                 2),
+    TEST_ARTICLE("Test: one\r\n\nXref: h g:1\r\n\r\nbody\r\n.\r\n", "", 0, 1,
+                 0, 2),
+    TEST_ARTICLE("Test: one\r\n\0Xref: h g:1\r\n\r\nbody\r\n.\r\n",
+                 "437 Nul character in header", 0, 0, 0, 2),
+    TEST_ARTICLE(
+        "Test: one\r\n continuation\r\n..Dot: value\r\n\r\nbody\r\n.\r\n", "",
+        0, 0, 1, 3),
+#undef TEST_ARTICLE
+};
+
 /* Create enough of an innconf struct to be able to run ARTparse.  Set
    logipaddr to false so that we don't have to initialize enough in the
    channel to get RChostname working. */
@@ -191,13 +221,74 @@ ok_article(int n, const char *path, const char *error, bool slow, bool shift)
     free(cp);
 }
 
+/* Run a wire-format article with unusual header or body bytes through
+   ARTparse.  Produce nine test results. */
+static void
+ok_unusual_article(int n, const char *wire, size_t len, const char *error,
+                   int cr_without_lf, int lf_without_cr, int dot_stuffed,
+                   int header_lines, bool slow, bool shift)
+{
+    CHANNEL *cp;
+    char *body;
+    size_t i, offset;
+    bool okay = true;
+
+    cp = fake_channel();
+    offset = shift ? random_offset() : 0;
+    cp->Start = offset;
+    cp->Next = offset;
+    buffer_resize(&cp->In, len + offset);
+    memset(cp->In.data, '\0', offset);
+    cp->In.used = offset;
+    ARTprepare(cp);
+    if (slow) {
+        for (i = 0; i < len; i++) {
+            cp->In.data[i + offset] = wire[i];
+            cp->In.used++;
+            message_handlers_warn(0);
+            ARTparse(cp);
+            message_handlers_warn(1, message_log_stderr);
+            if (i < len - 1 && cp->State != CSeatarticle)
+                if (cp->State != CSgetheader && cp->State != CSgetbody) {
+                    okay = false;
+                    warn("Bad state %u at %ld", cp->State, (long) i);
+                    break;
+                }
+        }
+    } else {
+        memcpy(cp->In.data + offset, wire, len);
+        cp->In.used = offset + len;
+        message_handlers_warn(0);
+        ARTparse(cp);
+        message_handlers_warn(1, message_log_stderr);
+    }
+    ok(n++, okay);
+    ok_int(n++, CSgotarticle, cp->State);
+    ok_int(n++, len, cp->Next - cp->Start);
+    body = wire_findbody(wire, len);
+    if (body != NULL)
+        ok_int(n++, body - wire, cp->Data.Body - offset);
+    else
+        ok_int(n++, cp->Start, cp->Data.Body);
+    ok_string(n++, error, cp->Error);
+    ok_int(n++, cr_without_lf, cp->Data.CRwithoutLF);
+    ok_int(n++, lf_without_cr, cp->Data.LFwithoutCR);
+    ok_int(n++, dot_stuffed, cp->Data.DotStuffedLines);
+    ok_int(n++, header_lines, cp->Data.HeaderLines);
+    free(cp->In.data);
+    free(cp->Data.Path.Data);
+    free(cp->Data.Path.List);
+    free(cp);
+}
+
 int
 main(void)
 {
     size_t i;
     int n = 1;
 
-    test_init(ARRAY_SIZE(articles) * 5 * 4);
+    test_init(ARRAY_SIZE(articles) * 5 * 4
+              + ARRAY_SIZE(unusual_articles) * 9 * 4);
     initialize();
     message_handlers_notice(0);
 
@@ -210,6 +301,32 @@ main(void)
         n += 5;
         ok_article(n, articles[i].path, articles[i].error, true, true);
         n += 5;
+    }
+    for (i = 0; i < ARRAY_SIZE(unusual_articles); i++) {
+        ok_unusual_article(
+            n, unusual_articles[i].article, unusual_articles[i].length,
+            unusual_articles[i].error, unusual_articles[i].cr_without_lf,
+            unusual_articles[i].lf_without_cr, unusual_articles[i].dot_stuffed,
+            unusual_articles[i].header_lines, false, false);
+        n += 9;
+        ok_unusual_article(
+            n, unusual_articles[i].article, unusual_articles[i].length,
+            unusual_articles[i].error, unusual_articles[i].cr_without_lf,
+            unusual_articles[i].lf_without_cr, unusual_articles[i].dot_stuffed,
+            unusual_articles[i].header_lines, true, false);
+        n += 9;
+        ok_unusual_article(
+            n, unusual_articles[i].article, unusual_articles[i].length,
+            unusual_articles[i].error, unusual_articles[i].cr_without_lf,
+            unusual_articles[i].lf_without_cr, unusual_articles[i].dot_stuffed,
+            unusual_articles[i].header_lines, false, true);
+        n += 9;
+        ok_unusual_article(
+            n, unusual_articles[i].article, unusual_articles[i].length,
+            unusual_articles[i].error, unusual_articles[i].cr_without_lf,
+            unusual_articles[i].lf_without_cr, unusual_articles[i].dot_stuffed,
+            unusual_articles[i].header_lines, true, true);
+        n += 9;
     }
     return 0;
 }
