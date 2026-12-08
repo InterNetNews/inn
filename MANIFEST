@@ -8,6 +8,7 @@ File Name                             Description
 .github/lsan.supp                     LeakSanitizer suppression for setenv test
 .github/workflows                     GitHub Actions workflows (Directory)
 .github/workflows/build.yaml          Default GitHub Actions testing workflow
+.github/workflows/codeql.yaml         CodeQL analysis GitHub Actions workflow
 .github/workflows/snapshots.yaml      Nightly snapshots GitHub Actions workflow
 .perlcriticrc                         Configuration for perlcritic
 .perltidyrc                           Configuration for perltidy
