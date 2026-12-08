@@ -142,8 +142,8 @@ struct rule {
 **  time and in that circumstance we can assume that timezone/altzone are
 **  correct.  (We can't for arbitrary times in the past.)
 */
-static long
-local_tz_offset(time_t date, bool current UNUSED)
+static bool
+local_tz_offset(time_t date, bool current UNUSED, long *result)
 {
     struct tm *tm;
 #if !HAVE_STRUCT_TM_TM_GMTOFF
@@ -152,20 +152,26 @@ local_tz_offset(time_t date, bool current UNUSED)
 #endif
 
     tm = localtime(&date);
+    if (tm == NULL)
+        return false;
 
 #if !HAVE_STRUCT_TM_TM_GMTOFF && HAVE_DECL_ALTZONE
-    if (current)
-        return (tm->tm_isdst > 0) ? -altzone : -timezone;
+    if (current) {
+        *result = (tm->tm_isdst > 0) ? -altzone : -timezone;
+        return true;
+    }
 #endif
 
 #if HAVE_STRUCT_TM_TM_GMTOFF
-    return tm->tm_gmtoff;
+    *result = tm->tm_gmtoff;
 #else
     /* We don't have any easy returnable value, so we call both localtime
        and gmtime and calculate the difference.  Assume that local time is
        never more than 24 hours away from UTC and ignore seconds. */
     local = *tm;
     tm = gmtime(&date);
+    if (tm == NULL)
+        return false;
     gmt = *tm;
     offset = local.tm_yday - gmt.tm_yday;
     if (offset < -1) {
@@ -180,8 +186,9 @@ local_tz_offset(time_t date, bool current UNUSED)
     offset += local.tm_hour - gmt.tm_hour;
     offset *= 60;
     offset += local.tm_min - gmt.tm_min;
-    return offset * 60;
+    *result = offset * 60;
 #endif /* !HAVE_TM_GMTOFF */
+    return true;
 }
 
 
@@ -189,9 +196,10 @@ local_tz_offset(time_t date, bool current UNUSED)
 **  Given a time_t, a flag saying whether to use local time, a buffer, and
 **  the length of the buffer, write the contents of a valid RFC 5322 / RFC
 **  5536 Date header field into the buffer (provided it's long enough).
-**  Returns true on success, false if the buffer is too long.  Use snprintf
-**  rather than strftime to be absolutely certain that locales don't result
-**  in the wrong output.  If the time is -1, obtain and use the current time.
+**  Returns true on success, false if the buffer is too short or the time
+**  cannot be converted.  Use snprintf rather than strftime to be absolutely
+**  certain that locales don't result in the wrong output.  If the time is -1,
+**  obtain and use the current time.
 */
 bool
 makedate(time_t date, bool local, char *buff, size_t buflen)
@@ -226,14 +234,19 @@ makedate(time_t date, bool local, char *buff, size_t buflen)
        isn't an even number of hours, and there are half-hour timezones. */
     if (local) {
         tmp_tm = localtime(&realdate);
+        if (tmp_tm == NULL)
+            return false;
         tm = *tmp_tm;
-        tz_offset = local_tz_offset(realdate, date == (time_t) -1);
+        if (!local_tz_offset(realdate, date == (time_t) -1, &tz_offset))
+            return false;
         tz_sign = (tz_offset < 0) ? -1 : 1;
         tz_offset *= tz_sign;
         tz_hour_offset = tz_offset / 3600;
         tz_min_offset = (tz_offset % 3600) / 60;
     } else {
         tmp_tm = gmtime(&realdate);
+        if (tmp_tm == NULL)
+            return false;
         tm = *tmp_tm;
         /* Use "-0000" to indicate that the time was generated on a system
            that may be in a local time zone other than Universal Time and
@@ -402,6 +415,8 @@ parsedate_nntp(const char *date, const char *hour, bool local)
     } else {
         now = time(NULL);
         current = local ? localtime(&now) : gmtime(&now);
+        if (current == NULL)
+            return (time_t) -1;
         century = current->tm_year / 100;
         if (tm.tm_year > current->tm_year % 100)
             century--;
