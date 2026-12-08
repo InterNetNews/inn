@@ -342,6 +342,8 @@ F<innreport.conf>), connections by address family, and, when
 I<nnrpdoverstats> is set in F<inn.conf> or F<readers.conf>, the counts of
 overview records found and skipped and the share found.  A dash appears
 for the TLS ratio when no connections were logged during the period.
+Readership and domain statistics include final article counts even when
+no connection starts were logged for that client or domain.
 
 Successful and failed C<AUTHINFO GENERIC> lines are now recognized,
 users of a successful C<AUTHINFO GENERIC> are listed among NNRP auth

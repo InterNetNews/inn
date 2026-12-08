@@ -65,7 +65,7 @@ run_innreport() {
     ' "$innreport" -f "$config" -notdaily "$1"
 }
 
-echo 4
+echo 1..10
 
 # Generate a session large enough to exercise the walker bitmap instead of
 # storing a thousand group lines in the fixture.
@@ -100,17 +100,26 @@ else
 fi
 
 # A log can start in the middle of a reader session.  Its TLS negotiation
-# still belongs to the report, even without a connect line; the TLS ratio
-# then has no connections to divide by.
+# and article count still belong to the report, even without a connect line.
 cat >"$log" <<'EOF'
 Dec  6 03:00:00 news innd: SERVER cancelled +id
 Dec  6 03:00:01 news nnrpd[120]: starttls: TLSv1.3 with cipher TLS_AES_128_GCM_SHA256 (128/128 bits) no authentication
+Dec  6 03:00:02 news nnrpd[120]: reader.example.org exit articles 3 groups 1
 EOF
 if run_innreport "$log" >"$output" 2>&1; then
     printcount "ok" "- report without connection starts"
 else
     printcount "not ok" "- report without connection starts"
     cat "$output"
+fi
+if awk '
+    $1 == "reader.example.org" && $2 == 0 && $3 == 3 { reader = 1 }
+    $1 == "*.example.org" && $2 == 0 && $3 == 3 { domain = 1 }
+    END { exit !(reader && domain) }
+' "$output"; then
+    printcount "ok" "- readership without a connection start"
+else
+    printcount "not ok" "- readership without a connection start"
 fi
 if awk '
     /^NNRP TLS sessions / { tls = 1 }
@@ -126,5 +135,87 @@ if awk '
     printcount "ok" "- TLS ratio without connection starts"
 else
     printcount "not ok" "- TLS ratio without connection starts"
+fi
+
+# Pruning a separate denied client must not discard this reader's activity
+# from the domain totals.
+cat >>"$log" <<'EOF'
+Dec  6 03:00:02 news nnrpd[120]: reader.example.org artstats get 3 time 2 size 4096
+Dec  6 03:00:02 news nnrpd[120]: reader.example.org times user 0.001 system 0.001 idle 0.000 elapsed 60.000
+Dec  6 03:00:03 news nnrpd[121]: denied.example.org (192.0.2.121) connect - port 119
+Dec  6 03:00:03 news nnrpd[121]: denied.example.org no_permission
+EOF
+if run_innreport "$log" >"$output" 2>&1 && awk '
+    $1 == "*.example.org" && $2 == 0 && $3 == 3 &&
+        $4 == 4.0 && $5 == "KB" && $9 == "00:01:00" { domain = 1 }
+    END { exit !domain }
+' "$output"; then
+    printcount "ok" "- domain activity survives pruning another client"
+else
+    printcount "not ok" "- domain activity survives pruning another client"
+    cat "$output"
+fi
+
+# The log record of a failed AUTHINFO GENERIC login contains the command
+# arguments, which may hold words such as "post ok" or "post failed" and
+# a host name.  They must not be mistaken for the start of a post, ihave or
+# noperm message: each record is an authentication failure of the host that
+# logged it, and the host name in the arguments gets no rejected post.
+cat >"$log" <<'EOF'
+Dec  6 03:00:00 news nnrpd[130]: reader.example.org (192.0.2.130) connect - port 119
+Dec  6 03:00:01 news nnrpd[130]: reader.example.org bad_auth
+Dec  6 03:00:02 news nnrpd[130]: reader.example.org bad_auth <none> (AUTHINFO GENERIC check post ok)
+Dec  6 03:00:03 news nnrpd[130]: reader.example.org bad_auth <none> (AUTHINFO GENERIC x other.example.net post failed y)
+Dec  6 03:00:04 news nnrpd[130]: reader.example.org bad_auth <none> (AUTHINFO GENERIC x other.example.net ihave failed y)
+Dec  6 03:00:04 news nnrpd[130]: reader.example.org bad_auth <none> (AUTHINFO GENERIC x other.example.net noperm post without permission)
+Dec  6 03:00:05 news nnrpd[130]: reader.example.org times user 0.001 system 0.001 idle 0.000 elapsed 5.000
+Dec  6 03:00:06 news nnrpd[131]: other.example.net (192.0.2.131) connect - port 119
+Dec  6 03:00:07 news nnrpd[131]: other.example.net exit articles 1 groups 1
+Dec  6 03:00:08 news nnrpd[131]: other.example.net times user 0.001 system 0.001 idle 0.000 elapsed 2.000
+EOF
+if run_innreport "$log" >"$output" 2>&1; then
+    printcount "ok" "- report with generic login arguments"
+else
+    printcount "not ok" "- report with generic login arguments"
+    cat "$output"
+fi
+if awk '
+    /^NNRP authentication failures / { section = 1; next }
+    /^$/ { section = 0 }
+    section && $1 == "reader.example.org" && $2 == 5 { found = 1 }
+    END { exit !found }
+' "$output"; then
+    printcount "ok" "- failed generic logins counted as failures"
+else
+    printcount "not ok" "- failed generic logins counted as failures"
+    cat "$output"
+fi
+if awk '
+    /^NNRP readership statistics / { section = 1; next }
+    /^$/ { section = 0 }
+    section && $1 == "other.example.net" { found = 1; ok = ($7 == 0 && $8 == 0) }
+    END { exit !(found && ok) }
+' "$output"; then
+    printcount "ok" "- host in generic login arguments not credited"
+else
+    printcount "not ok" "- host in generic login arguments not credited"
+    cat "$output"
+fi
+
+# A single-label host name has no domain suffix.  Collecting and adjusting
+# must agree on the name of its domain, whatever pattern matched earlier.
+cat >"$log" <<'EOF'
+Dec  6 03:00:00 news innd: SERVER cancelled +id
+Dec  6 03:00:02 news nnrpd[120]: localhost exit articles 3 groups 1
+EOF
+if run_innreport "$log" >"$output" 2>&1 && awk '
+    $1 == "?" && $2 == 0 && $3 == 3 { domain = 1 }
+    $1 == "localhost" && $2 == 0 && $3 == 3 { reader = 1 }
+    END { exit !(domain && reader) }
+' "$output" && ! grep '^\*localhost' "$output" >/dev/null; then
+    printcount "ok" "- single-label host without a connection start"
+else
+    printcount "not ok" "- single-label host without a connection start"
+    cat "$output"
 fi
 rm -f "$output" "$log"
