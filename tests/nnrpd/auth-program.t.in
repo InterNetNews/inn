@@ -9,8 +9,9 @@ use File::Basename qw(dirname);
 use File::Copy qw(copy);
 use File::Spec;
 use File::Temp qw(tempdir);
-use IO::Socket::INET;
 use POSIX qw(mkfifo);
+use lib dirname(abs_path(__FILE__));
+use ReaderTest qw(expect_reply reader_session write_file);
 
 my $root = abs_path(dirname($0) . '/../..');
 my $dir = tempdir(CLEANUP => 1);
@@ -41,82 +42,18 @@ system("$root/storage/tradindexed/tdx-util", '-c', '-n', 'example.test') == 0
   or die "cannot create test overview";
 alarm 0;
 
-sub write_file {
-    my ($file, $text) = @_;
-    open(my $out, '>', $file) or die "open $file: $!";
-    print {$out} $text or die "write $file: $!";
-    close($out) or die "close $file: $!";
-}
-
 sub skip_test {
     my ($label, $reason) = @_;
     $number++;
     print "ok $number - $label # skip $reason\n";
 }
 
-# Give nnrpd a connected socket as inetd would. A failed dialogue should
-# report its own case and leave the next one with a fresh reader.
 sub check_reader {
     my ($label, $config, $exit_code, $dialogue) = @_;
-    write_file('readers.conf', $config);
-    my $listener = IO::Socket::INET->new(
-        LocalAddr => '127.0.0.1', Listen => 1, Proto => 'tcp',
-    ) or die "listen: $!";
-    my $client = IO::Socket::INET->new(
-        PeerAddr => '127.0.0.1', PeerPort => $listener->sockport,
-        Proto    => 'tcp', Timeout        => 10,
-    ) or die "connect: $!";
-    my $server = $listener->accept or die "accept: $!";
-    my $pid = fork();
-    defined $pid or die "fork: $!";
-    if ($pid == 0) {
-        close $client;
-        close $listener;
-        open(STDIN, '<&', $server) or die "dup stdin: $!";
-        open(STDOUT, '>&', $server) or die "dup stdout: $!";
-        open(STDERR, '>&', $server) or die "dup stderr: $!";
-        close $server;
-        alarm 15;
-        exec "$root/nnrpd/nnrpd", '-n', '-c', './readers.conf';
-        die "exec nnrpd: $!";
-    }
-    close $server;
-    close $listener;
-    $client->autoflush(1);
-    local $SIG{ALRM} = sub { die "timed out waiting for nnrpd\n" };
-    local $SIG{PIPE} = 'IGNORE';
-    eval {
-        alarm 15;
-        $dialogue->($client, $pid);
-    };
-    my $error = $@;
-    alarm 0;
-    close $client;
-    my $status;
-    eval {
-        alarm 5;
-        waitpid($pid, 0) == $pid or die "waitpid: $!";
-        $status = $?;
-    };
-    $error .= $@;
-    alarm 0;
-    if (!defined $status) {
-        kill 'KILL', $pid;
-        waitpid($pid, 0);
-    } elsif ($status != ($exit_code << 8)) {
-        $error .= "nnrpd wait status $status (expected exit $exit_code)\n";
-    }
+    my $error = reader_session($root, $config, $exit_code, $dialogue);
     $number++;
     print($error ? "not ok" : "ok", " $number - $label\n");
     print "# $_\n" for split(/\n/, $error);
-}
-
-sub expect_reply {
-    my ($client, $expected) = @_;
-    my $reply = <$client>;
-    defined $reply or die "expected $expected, received EOF\n";
-    $reply =~ s/\r\n\z// or die "unterminated NNTP reply\n";
-    $reply =~ $expected or die "expected $expected, received '$reply'\n";
 }
 
 sub expect_eof {

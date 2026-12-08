@@ -1,0 +1,120 @@
+#!/usr/bin/perl
+#
+# Exercise virtual-host Path rewriting and header unfolding through HDR.
+
+use strict;
+use warnings;
+use Cwd qw(abs_path getcwd);
+use File::Basename qw(dirname);
+use File::Path qw(mkpath);
+use File::Temp qw(tempdir);
+use lib dirname(abs_path(__FILE__));
+use ReaderTest qw(expect_reply reader_session write_file);
+
+my $root = abs_path(dirname($0) . '/../..');
+my $cwd = getcwd();
+my $dir = tempdir(CLEANUP => 1);
+chdir $dir or die "chdir $dir: $!";
+mkpath([qw(db ov-tmp sasl spool/example/test)]);
+symlink "$root/tests/data/etc", 'etc' or die "symlink etc: $!";
+$ENV{INNCONF} = "$dir/inn.conf";
+$ENV{INN_TESTSUITE} = 1;
+$ENV{SASL_CONF_PATH} = "$dir/sasl";
+write_file('inn.conf', <<"END_CONFIG");
+domain:         news.example.com
+mta:            "/usr/sbin/sendmail -oi -oem %s"
+hismethod:      hisv6
+enableoverview: true
+ovmethod:       tradindexed
+wireformat:     true
+nnrpdloadlimit: 0
+pathnews:       "$dir"
+patharticles:   "$dir/spool"
+pathoverview:   "$dir/ov-tmp"
+END_CONFIG
+
+my $readers = <<'END_READERS';
+auth local {
+    hosts: 127.0.0.1
+    default: reader
+}
+access local {
+    users: reader
+    read: "*"
+    virtualhost: %s
+    domain: vhost.example
+}
+END_READERS
+
+my $subject = 'relay!vhost.example!other';
+my @cases = (
+    [
+        'match inside Path', 'Path', 'relay!vhost.example!x',
+        'vhost.example!x',
+    ],
+    [
+        'match in Subject only', 'Path', 'relay!origin',
+        'vhost.example!!relay!origin',
+    ],
+    [
+        'trailing folded tab', 'Path', "relay!vhost.example!origin\r\n\t",
+        'vhost.example!origin ',
+    ],
+    [
+        'folded Subject without a virtual host', 'Subject', 'relay!origin',
+        "$subject ",
+    ],
+    [
+        'bare CR before the host', 'Path',
+        "relay\rother!vhost.example!origin", 'vhost.example!!relay',
+    ],
+);
+
+# Subject contains the virtual host for the Path search cases. Its trailing
+# folded tab also exercises unfolding in an ordinary header.
+write_file(
+    'db/active',
+    sprintf("example.test %010d 0000000001 y\n", scalar @cases),
+);
+write_file('spool/tradspool.map', '');
+for my $i (1 .. @cases) {
+    write_file(
+        "spool/example/test/$i",
+        join(
+            "\r\n",
+            "Path: $cases[$i - 1][2]", "Subject: $subject\r\n\t",
+            'From: reader@example.com', 'Newsgroups: example.test',
+            'Date: Sat, 06 Mar 2004 21:39:44 -0800',
+            "Message-ID: <path-$i\@example.com>",
+            "Xref: news.example.com example.test:$i", '', 'Body.', '',
+        ),
+    );
+}
+alarm 30;
+system("$root/storage/tradindexed/tdx-util", '-c', '-n', 'example.test') == 0
+  or die "cannot create test overview";
+system("$root/expire/makehistory", '-s', '10') == 0
+  or die "cannot index test articles";
+alarm 0;
+
+print '1..', scalar(@cases), "\n";
+for my $i (1 .. @cases) {
+    my ($label, $header, undef, $want) = @{ $cases[$i - 1] };
+    my $config = sprintf($readers, $header eq 'Path' ? 'true' : 'false');
+    my $error = reader_session(
+        $root, $config, 0,
+        sub {
+            my ($client) = @_;
+            expect_reply($client, qr/^20[01] /);
+            print {$client} "HDR $header <path-$i\@example.com>\r\n";
+            expect_reply($client, qr/^225 /);
+            expect_reply($client, qr/^0 \Q$want\E$/);
+            expect_reply($client, qr/^\.$/);
+            print {$client} "QUIT\r\n";
+            expect_reply($client, qr/^205 /);
+        },
+    );
+    print($error ? "not ok" : "ok", " $i - $label\n");
+    print "# $_\n" for split(/\n/, $error);
+}
+chdir $cwd or die "chdir $cwd: $!";

@@ -72,8 +72,10 @@ lib/xmalloc
 lib/xwrite
 nnrpd/auth-ext
 nnrpd/auth-program
+nnrpd/path-host
 nnrpd/tls
 nnrpd/tlscompress
+nnrpd/virtual-path
 overview/api
 overview/buffindexed
 overview/ovdb-compress
