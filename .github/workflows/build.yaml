@@ -294,9 +294,23 @@ jobs:
         include:
           - check: build
             runner: ubuntu-latest
+            configuration: shared
             kerberos_tests: true
+          - check: build (static)
+            runner: ubuntu-latest
+            configuration: static
+          - check: build (minimal)
+            runner: ubuntu-latest
+            configuration: minimal
           - check: build (arm64)
             runner: ubuntu-24.04-arm
+            configuration: shared
+          - check: build (arm64, static)
+            runner: ubuntu-24.04-arm
+            configuration: static
+          - check: build (arm64, minimal)
+            runner: ubuntu-24.04-arm
+            configuration: minimal
 
     env:
       AUTHOR_TESTING: 1
@@ -311,7 +325,7 @@ jobs:
         run: sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y krb5-admin-server krb5-kdc
       - name: Build and test
         run: |
-          ci/test
+          ci/test "${{ matrix.configuration }}"
           git diff --exit-code
       - name: Test dropping root privileges
         if: matrix.check == 'build'
