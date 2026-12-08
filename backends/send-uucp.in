@@ -259,7 +259,11 @@ sub ctlinnd {
 
     my $st = system("$INN::Config::newsbin/ctlinnd", '-s', $cmd, @args);
     logdie('Cannot run ctlinnd: ' . $!) if $st == -1;
-    logdie('ctlinnd returned status ' . ($st & 255)) if $st > 0;
+    if ($st > 0) {
+        my $result
+          = ($st & 127) ? 'signal ' . ($st & 127) : 'status ' . ($st >> 8);
+        logdie("ctlinnd returned $result");
+    }
 }
 
 __END__
