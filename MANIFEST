@@ -1050,11 +1050,14 @@ tests/lib/xmalloc.c                   Helper program for xmalloc tests
 tests/lib/xmalloc.t                   Tests for lib/xmalloc.c
 tests/lib/xwrite-t.c                  Tests for lib/xwrite.c
 tests/nnrpd                           Test suite for nnrpd (Directory)
+tests/nnrpd/ReaderTest.pm             Reader session test helpers
 tests/nnrpd/auth-ext-t.c              Tests for auth_external in nnrpd
 tests/nnrpd/auth-program.t.in         Reader authentication and process-title tests
 tests/nnrpd/auth-test.in              Helper program for external auth tests
+tests/nnrpd/path-host-t.c             Test bounded virtual-host Path matching
 tests/nnrpd/tls.t.in                  Reader TLS connection tests
 tests/nnrpd/tlscompress-t.c           Tests for nnrpd input with TLS compression
+tests/nnrpd/virtual-path.t.in         Virtual-host Path header tests
 tests/overview                        Test suite for overview (Directory)
 tests/overview/api-t.c                Basic tests for overview API
 tests/overview/ovdb-compress-t.c      Tests for compressed ovdb records

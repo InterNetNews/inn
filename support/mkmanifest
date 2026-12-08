@@ -354,8 +354,10 @@ tests/lib/xwrite.t
 tests/nnrpd/auth-ext.t
 tests/nnrpd/auth-program.t
 tests/nnrpd/auth-test
+tests/nnrpd/path-host.t
 tests/nnrpd/tls.t
 tests/nnrpd/tlscompress.t
+tests/nnrpd/virtual-path.t
 tests/overview/api.t
 tests/overview/buffindexed.t
 tests/overview/ovdb-compress.t
