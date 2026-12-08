@@ -58,7 +58,7 @@ def main():
                     rule_lines(old), rule_lines(new), str(path), str(path), n=0
                 )
             )
-        if path == Path("tests/Makefile"):
+        if path in (Path("tests/Makefile"), Path("contrib/Makefile")):
             for message in missing_object_rules(path.parent, new):
                 print(f"{path}: {message}")
                 ok = False
