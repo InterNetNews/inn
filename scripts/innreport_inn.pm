@@ -2657,6 +2657,17 @@ sub collect($$$$$$) {
 sub adjust($$) {
     my ($first_date, $last_date) = @_;
 
+    # Keep domains with article activity from sessions that started before
+    # this report, even if all their recorded connections are pruned.
+    my %exit_only;
+    my %domains_with_exits;
+    foreach my $serv (keys(%nnrpd_articles)) {
+        next if exists $nnrpd_connect{$serv};
+        my $dom = &host2dom($serv);
+        $exit_only{$serv} = 1;
+        $domains_with_exits{$dom} = 1;
+    }
+
     if (%nnrpd_connect) {
         my @keys = keys(%nnrpd_connect);
         my $c = @keys;
@@ -2694,7 +2705,9 @@ sub adjust($$) {
                 or exists($nnrpd_curious{$serv}))
             {
                 if (exists($nnrpd_dom_connect{$dom})) {
-                    if ($nnrpd_dom_connect{$dom} <= 0) {
+                    if ($nnrpd_dom_connect{$dom} <= 0
+                        && !$domains_with_exits{$dom})
+                    {
                         delete($nnrpd_dom_connect{$dom});
                         delete($nnrpd_dom_articles{$dom})
                           if (exists($nnrpd_dom_articles{$dom}));
@@ -2756,6 +2769,12 @@ sub adjust($$) {
             }
         }
         undef(%nnrpd_connect) unless ($c);
+    }
+
+    # Show the article counts without adding connection starts.
+    $nnrpd_connect{$_} = 0 foreach keys(%exit_only);
+    foreach my $dom (keys(%domains_with_exits)) {
+        $nnrpd_dom_connect{$dom} = 0 if ($nnrpd_dom_connect{$dom} || 0) <= 0;
     }
 
     # Flag the clients that selected many distinct groups: usually a program
@@ -3145,13 +3164,12 @@ sub host2dom($) {
 
     # Keep up to the last 3 components of the hostname.
     # (Some country code top-level domains have 2 components, like ".co.uk".)
-    $host =~ m/((?:\.[^\.]+){1,3})$/;
-
-    if ($1) {
+    # Do not look at $1 when the match fails: it could be a stale capture
+    # from the caller.
+    if ($host =~ m/((?:\.[^\.]+){1,3})$/) {
         return "*$1";
-    } else {
-        return "?";
     }
+    return "?";
 }
 
 1;
