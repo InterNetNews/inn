@@ -26,13 +26,16 @@ close($header) or die "close config.h: $!";
 
 chdir $dir or die "chdir $dir: $!";
 symlink "$root/tests/data/etc", 'etc' or die "symlink etc: $!";
-for my $name (qw(db ov-tmp sasl spool tmp)) {
+for my $name (qw(bin bin/auth bin/auth/generic db ov-tmp sasl spool tmp)) {
     mkdir $name or die "mkdir $name: $!";
 }
 copy('etc/inn-tdx.conf', 'inn.conf') or die "copy inn.conf: $!";
 open(my $innconf, '>>', 'inn.conf') or die "open inn.conf: $!";
 print {$innconf} qq(nnrpdloadlimit: 0\npathfilter: "$dir"\n);
 close($innconf) or die "close inn.conf: $!";
+write_file('bin/auth/generic/fail', "#!/bin/sh\nexit 1\n");
+chmod 0755, 'bin/auth/generic/fail'
+  or die "chmod bin/auth/generic/fail: $!";
 $ENV{INNCONF} = 'inn.conf';
 $ENV{INN_TESTSUITE} = 1;
 # Keep SASL's INN.conf separate from inn.conf on case-insensitive filesystems.
@@ -76,7 +79,7 @@ sub access_config {
       . "access local {\n users: \"*\"\n read: \"*\"\n}\n";
 }
 
-print "1..11\n";
+print "1..15\n";
 
 # The auth group excludes loopback. A valid method reaches the host check,
 # while a missing program is a syntax error when parsing the group.
@@ -94,6 +97,103 @@ for my $case (
         1, sub { expect_reply($_[0], $expected) },
     );
 }
+
+check_reader(
+    'nested group copies an unnamed authentication method',
+    <<'END_READERS', 0,
+group "shared" {
+    auth: "ckpasswd -f passwd.e2e"
+    auth local {
+        hosts: 127.0.0.1
+        default: reader
+    }
+}
+access local {
+    users: reader
+    read: "*"
+}
+END_READERS
+    sub {
+        my ($client) = @_;
+        expect_reply($client, qr/^20[01] /);
+        print {$client} "GROUP example.test\r\n";
+        expect_reply($client, qr/^211 /);
+        print {$client} "QUIT\r\n";
+        expect_reply($client, qr/^205 /);
+    },
+);
+
+my $hook_access = 'authentication uses hook-supplied access';
+if ($built{DO_PERL}) {
+    copy("$root/samples/filter_nnrpd.pl", 'filter_nnrpd.pl')
+      or die "copy Perl posting filter: $!";
+    write_file(
+        'access-only.pl',
+        <<'END_HOOK',
+sub access {
+    my %r = ('read' => '*', 'post' => '*');
+    return %r;
+}
+1;
+END_HOOK
+    );
+    check_reader(
+        $hook_access,
+        qq(auth local {\n hosts: "127.0.0.1, ::1, localhost"\n)
+          . qq( perl_auth: "$dir/etc/reader-auth.pl"\n)
+          . qq( perl_access: "$dir/access-only.pl"\n}\n),
+        0,
+        sub {
+            my ($client) = @_;
+            expect_reply($client, qr/^20[01] /);
+            send_password($client, 'test-password');
+            expect_reply($client, qr/^281 /);
+            print {$client} "GROUP example.test\r\n";
+            expect_reply($client, qr/^211 /);
+            print {$client} "QUIT\r\n";
+            expect_reply($client, qr/^205 /);
+        },
+    );
+} else {
+    skip_test($hook_access, 'built without embedded Perl');
+}
+
+check_reader(
+    'rejected generic command preserves host access',
+    access_config('default: reader'), 0,
+    sub {
+        my ($client) = @_;
+        expect_reply($client, qr/^20[01] /);
+        print {$client} "GROUP example.test\r\n";
+        expect_reply($client, qr/^211 /);
+        print {$client} "AUTHINFO GENERIC no-such-authenticator\r\n";
+        expect_reply(
+            $client,
+            qr/^(?:502 Authentication will fail|503 No such authenticator)/,
+        );
+        print {$client} "GROUP example.test\r\n";
+        expect_reply($client, qr/^211 /);
+        print {$client} "QUIT\r\n";
+        expect_reply($client, qr/^205 /);
+    },
+);
+
+check_reader(
+    'failed generic helper preserves host access',
+    access_config("default: reader\n auth: \"ckpasswd -f passwd.e2e\""), 0,
+    sub {
+        my ($client) = @_;
+        expect_reply($client, qr/^20[01] /);
+        print {$client} "GROUP example.test\r\n";
+        expect_reply($client, qr/^211 /);
+        print {$client} "AUTHINFO GENERIC fail\r\n";
+        expect_reply($client, qr/^481 Authentication failed/);
+        print {$client} "GROUP example.test\r\n";
+        expect_reply($client, qr/^211 /);
+        print {$client} "QUIT\r\n";
+        expect_reply($client, qr/^205 /);
+    },
+);
 
 # These platforms expose updated titles through ps while nnrpd is running.
 if ($^O eq 'linux' || ($^O eq 'freebsd' && $built{HAVE_SETPROCTITLE})) {
