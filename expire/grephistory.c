@@ -73,7 +73,8 @@ int
 main(int ac, char *av[])
 {
     int i;
-    const char *History;
+    const char *History = NULL;
+    char *default_history = NULL;
     char *key;
     char What;
     struct history *history;
@@ -88,8 +89,6 @@ main(int ac, char *av[])
     /* Set defaults. */
     if (!innconf_read(NULL))
         exit(1);
-
-    History = concatpath(innconf->pathhistory, INN_PATH_HISTORY);
 
     What = '?';
 
@@ -120,7 +119,12 @@ main(int ac, char *av[])
     ac -= optind;
     av += optind;
 
+    if (History == NULL) {
+        default_history = concatpath(innconf->pathhistory, INN_PATH_HISTORY);
+        History = default_history;
+    }
     history = HISopen(History, innconf->hismethod, HIS_RDONLY);
+    free(default_history);
     if (history == NULL)
         die("cannot open history");
 
