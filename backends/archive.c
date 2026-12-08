@@ -347,7 +347,7 @@ process_article(ARTHANDLE *art, const char *token, struct config *config)
         if (first == NULL || config->concat) {
             if (!write_article(art, path->data, config->concat))
                 continue;
-            if (groups->count > 2)
+            if (!config->concat && groups->count > 2)
                 first = xstrdup(path->data);
         } else {
             if (!link_article(first, path->data, art))

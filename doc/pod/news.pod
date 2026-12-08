@@ -211,6 +211,12 @@ each article processed by an overview channel.
 
 =item *
 
+Fixed a memory leak in B<archive> when B<-c> processed a crossposted article
+for more than one matching newsgroup.  It leaked one path for each matching
+newsgroup except the last.
+
+=item *
+
 B<nnrpd> now closes the client connection before finalizing its embedded
 Python interpreter.  Buffered Python output on the client socket is
 discarded.  Python waits for non-daemon threads started by reader hooks
