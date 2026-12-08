@@ -90,6 +90,17 @@ and the PLAIN and sasldb plugins.
 Tests are run automatically via GitHub Actions workflows using these
 scripts and the configuration in the `.github/workflows` directory.
 
+The `codeql` workflow runs GitHub's CodeQL static analysis on pushes to
+`main`, on pull requests, and once a week so that new queries are applied
+to unchanged code. It analyzes the C sources, the Python scripts, and the
+workflows with the `security-extended` query suite. CodeQL does not support
+Perl or shell. The C analysis traces a GCC build with keyword generation,
+embedded Perl and Python, Berkeley DB, Cancel-Lock, Kerberos, OpenSSL, Cyrus
+SASL, SQLite, and zlib enabled, and also builds the optional frontends and
+contrib. The test suite is not built or analyzed. Alerts for a branch are
+listed in the repository's Security tab for people with write access. An
+alert introduced by a pull request is also reported on that pull request.
+
 The GCC coverage job runs alongside the optimized build. It compiles at
 `-O0` and runs the full suite with shared libraries, Perl, and Python
 enabled. The Actions run summary covers authprogs, backends, contrib,
