@@ -35,16 +35,16 @@ TESTS	= authprogs/ident.t expire/tombstone.t expire/tombstone-hisexpire.t \
 	lib/reservedfd.t \
 	lib/setenv.t lib/setproctitle.t lib/snprintf.t lib/strlcat.t \
 	lib/strlcpy.t lib/tst.t lib/uwildmat.t lib/vector.t lib/wire.t \
-	lib/xwrite.t nnrpd/auth-ext.t nnrpd/tlscompress.t overview/api.t \
-	overview/buffindexed.t overview/ovdb-compress.t overview/ovsqlite.t \
-	overview/tdx-group.t overview/tradindexed.t overview/xref.t \
-	storage/caf.t storage/cancel-tombstone.t util/innbind.t
+	lib/xwrite.t nnrpd/auth-ext.t nnrpd/path-host.t nnrpd/tlscompress.t \
+	overview/api.t overview/buffindexed.t overview/ovdb-compress.t \
+	overview/ovsqlite.t overview/tdx-group.t overview/tradindexed.t \
+	overview/xref.t storage/caf.t storage/cancel-tombstone.t util/innbind.t
 
 ##  Extra stuff that needs to be built before tests can be run.
 
 EXTRA	= runtests authprogs/krb5.t clients/getlist-active \
 	  clients/server-list docs/pod.t lib/xmalloc \
-	  nnrpd/auth-program.t nnrpd/auth-test nnrpd/tls.t \
+	  nnrpd/auth-program.t nnrpd/auth-test nnrpd/tls.t nnrpd/virtual-path.t \
 	  overview/ovsqlite-read.t overview/ovsqlite-write.t \
 	  perl/minimum-version.t
 
@@ -358,8 +358,15 @@ nnrpd/auth-program.t: nnrpd/auth-program.t.in $(FIXSCRIPT)
 nnrpd/auth-test: nnrpd/auth-test.in $(FIXSCRIPT)
 	$(FIX) -i nnrpd/auth-test.in
 
+nnrpd/path-host.t: nnrpd/path-host-t.o ../nnrpd/virtual-path.o \
+	    tap/basic.o $(LIBINN)
+	$(LINK) nnrpd/path-host-t.o ../nnrpd/virtual-path.o tap/basic.o $(LIBINN)
+
 nnrpd/tls.t: nnrpd/tls.t.in $(FIXSCRIPT)
 	$(FIX) -i nnrpd/tls.t.in
+
+nnrpd/virtual-path.t: nnrpd/virtual-path.t.in $(FIXSCRIPT)
+	$(FIX) -i nnrpd/virtual-path.t.in
 
 nnrpd/tlscompress.t: nnrpd/tlscompress-t.o ../nnrpd/line.o ../nnrpd/zlib.o \
 	    tap/basic.o $(LIBINN)
@@ -448,8 +455,8 @@ SOURCES	= authprogs/ident-t.c clients/getlist-active.c \
 	  lib/setenv-t.c lib/setproctitle-t.c lib/snprintf-t.c \
 	  lib/strlcat-t.c lib/strlcpy-t.c lib/tst-t.c lib/uwildmat-t.c \
 	  lib/vector-t.c lib/wire-t.c lib/xmalloc.c lib/xwrite-t.c \
-	  nnrpd/auth-ext-t.c nnrpd/tlscompress-t.c overview/api-t.c \
-	  overview/ovdb-compress-t.c overview/ovsqlite-read-t.c \
+	  nnrpd/auth-ext-t.c nnrpd/path-host-t.c nnrpd/tlscompress-t.c \
+	  overview/api-t.c overview/ovdb-compress-t.c overview/ovsqlite-read-t.c \
 	  overview/ovsqlite-t.c overview/ovsqlite-write-t.c \
 	  overview/tdx-group-t.c overview/xref-t.c runtests.c storage/caf-t.c \
 	  storage/cancel-tombstone-t.c tap/basic.c tap/float.c tap/messages.c \
@@ -1046,6 +1053,19 @@ nnrpd/auth-ext-t.o: nnrpd/auth-ext-t.c ../include/portable/system.h \
   ../include/inn/system.h ../include/inn/xwrite.h ../include/inn/nntp.h \
   ../include/inn/paths.h ../include/inn/qio.h ../include/inn/storage.h \
   ../include/inn/options.h ../include/inn/timer.h ../include/inn/vector.h
+nnrpd/path-host-t.o: nnrpd/path-host-t.c ../include/portable/system.h \
+  ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  nnrpd/../../nnrpd/nnrpd.h ../include/portable/socket.h \
+  ../include/portable/getaddrinfo.h ../include/portable/getnameinfo.h \
+  ../include/inn/libinn.h ../include/inn/concat.h ../include/inn/macros.h \
+  ../include/inn/portable-stdbool.h ../include/inn/xmalloc.h \
+  ../include/inn/system.h ../include/inn/xwrite.h ../include/inn/nntp.h \
+  ../include/inn/paths.h ../include/inn/qio.h ../include/inn/storage.h \
+  ../include/inn/options.h ../include/inn/timer.h ../include/inn/vector.h \
+  tap/basic.h tap/macros.h
 nnrpd/tlscompress-t.o: nnrpd/tlscompress-t.c ../include/portable/system.h \
   ../include/config.h ../include/inn/macros.h \
   ../include/inn/portable-macros.h ../include/inn/options.h \
