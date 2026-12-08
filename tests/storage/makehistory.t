@@ -20,6 +20,35 @@ compare() {
     fi
 }
 
+make_history() {
+    INNCONF="$data/$work/inn.conf" INN_TESTSUITE=1 "$makehistory" -s 10 "$@"
+}
+
+# Rebuild a hisv6 database and check the tokens written to its history file.
+rebuild() {
+    target=$1
+    shift
+    if make_history "$@" && test -s "$target"; then
+        awk '{ print $3 }' "$target" | sort >"$work/tokens"
+        compare spool/tokens "$work/tokens"
+    else
+        printcount "not ok" "rebuild $target"
+    fi
+}
+
+# Check the error without depending on the system's wording for errno.
+check_error() {
+    diagnostic=$1
+    shift
+    if ! make_history "$@" 2>"$work/error" \
+        && grep -F "$diagnostic" "$work/error" >/dev/null; then
+        printcount "ok" "$diagnostic"
+    else
+        printcount "not ok" "expected $diagnostic"
+        cat "$work/error" >&2
+    fi
+}
+
 # Find the right directory.
 sm="../../frontends/sm"
 makehistory="../../expire/makehistory"
@@ -46,7 +75,7 @@ export INNCONF
 mkdir -p spool
 
 # Print out the number of tests
-echo 5
+echo 13
 
 # First, store the articles.
 $sm -s <articles/1 >spool/tokens
@@ -55,6 +84,30 @@ $sm -s <articles/3 >>spool/tokens
 $sm -s <articles/4 >>spool/tokens
 sort <spool/tokens >spool/tokens.new
 mv spool/tokens.new spool/tokens
+
+# makehistory changes directory before opening the spool. Give it absolute
+# paths to the fixtures and keep the rebuilt history separate from them.
+data=$(pwd)
+work=$(mktemp -d makehistory.XXXXXXXX) || exit 1
+trap 'rm -rf "$work"' 0
+mkdir "$work/other" || exit 1
+sed -e '/^pathnews:/d' -e '/^patharticles:/d' etc/inn.conf >"$work/inn.conf"
+cat >>"$work/inn.conf" <<EOF
+pathnews: "$data"
+patharticles: "$data/spool"
+pathhistory: "$data/$work"
+EOF
+# A directory in place of the database makes opening it fail even as root.
+mkdir "$work/history" || exit 1
+check_error "cannot open $data/$work/history"
+check_error "can't fopen history $data/$work/other " -f "$data/$work/other"
+rmdir "$work/history" || exit 1
+check_error "history path '$work/other/' has no filename" -f "$work/other/"
+check_error "history path '' has no filename" -f ''
+rebuild "$work/history"
+rebuild "$work/alternate" -f alternate
+rebuild "$work/other/relative" -f "$work/other/relative"
+rebuild "$work/other/absolute" -f "$data/$work/other/absolute"
 
 # Run makehistory on the spool to generate only the overview information and
 # make sure the correct number of lines were generated.
