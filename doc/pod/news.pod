@@ -223,7 +223,8 @@ control message posted by a reader is now rejected.
 B<nnrpd> no longer crashes when F<readers.conf> inherits unnamed
 authentication methods or resolvers, or when a Perl or Python access hook
 supplies access without a static access group.  A failed AUTHINFO GENERIC
-attempt also no longer revokes an existing identity and its permissions.
+or USER/PASS attempt also no longer revokes access already granted by a
+resolver or default identity.
 
 =item *
 

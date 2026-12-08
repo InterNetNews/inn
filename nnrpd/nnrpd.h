@@ -260,7 +260,7 @@ extern bool PERMartok(void);
 extern void PERMgetinitialaccess(char *readersconf);
 extern void PERMgetaccess(bool initialconnection);
 extern void PERMgetpermissions(void);
-extern void PERMlogin(char *uname, char *pass, int *code, char *errorstr);
+extern bool PERMlogin(char *uname, char *pass, int *code, char *errorstr);
 extern bool PERMmatch(char **Pats, char **list);
 extern bool ParseDistlist(char ***argvp, char *list);
 extern void SetDefaultAccess(ACCESSGROUP *);
