@@ -31,21 +31,25 @@ write_dir(const char *tsize)
     return fclose(f) == 0;
 }
 
-/* Rewrite the .dir file with only its first line. */
+/* Rewrite the .dir file with only the requested number of lines. */
 static bool
-write_truncated_dir(void)
+write_truncated_dir(size_t lines)
 {
-    const char *end;
+    const char *end = orig;
     FILE *f;
+    size_t length;
 
-    end = strchr(orig, '\n');
-    if (end == NULL)
-        return false;
+    while (lines-- > 0) {
+        end = strchr(end, '\n');
+        if (end == NULL)
+            return false;
+        end++;
+    }
+    length = (size_t) (end - orig);
     f = fopen(DIRFILE, "w");
     if (f == NULL)
         return false;
-    if (fwrite(orig, 1, (size_t) (end - orig + 1), f)
-        != (size_t) (end - orig + 1)) {
+    if (fwrite(orig, 1, length, f) != length) {
         fclose(f);
         return false;
     }
@@ -84,7 +88,11 @@ main(void)
     bool status;
     dbzoptions opt;
 
+#ifdef DO_TAGGED_HASH
+    plan(9);
+#else
     plan(8);
+#endif
     message_handlers_warn(0);
 
     /* Both tables from disk, as hisv6 does when opened without HIS_MMAP.  With
@@ -112,12 +120,20 @@ main(void)
     ok(!open_with("-3"), "reject a negative table size");
     snprintf(big, sizeof(big), "%ld", LONG_MAX);
     ok(!open_with(big), "reject an overflowing table size");
-    if (!write_truncated_dir())
+    if (!write_truncated_dir(1))
         sysbail("cannot truncate %s", DIRFILE);
     status = dbzinit(NAME);
     ok(!status, "reject missing usage records");
     if (status)
         dbzclose();
+#ifdef DO_TAGGED_HASH
+    if (!write_truncated_dir(2))
+        sysbail("cannot truncate %s", DIRFILE);
+    status = dbzinit(NAME);
+    ok(!status, "reject missing tagged-hash usage records");
+    if (status)
+        dbzclose();
+#endif
     ok(open_with(tsize), "accept the original table size");
 
     remove_db();
