@@ -63,7 +63,12 @@ sub article {
 my @references = map { sprintf('<ref-%04d@example.com>', $_) } 1 .. 150;
 my $folded_references = join("\r\n ", @references);
 my $unfolded_references = join(' ', @references);
+my $long_description = 'x' x 3000;
 write_file('db/active', "example.test 0000000010 0000000001 y\n");
+write_file(
+    'db/newsgroups',
+    "example.test $long_description\nother.test short description\n",
+);
 write_file('spool/tradspool.map', '');
 write_file(
     'spool/example/test/1',
@@ -167,8 +172,26 @@ my @short_fields = (
 my @long_commands = ('HDR References', 'XHDR References', 'XPAT References');
 my @xref_commands = qw(HEAD ARTICLE HDR);
 print '1..',
-  scalar(@short_fields) + @long_commands + @xref_cases * @xref_commands + 8,
+  scalar(@short_fields) + @long_commands + @xref_cases * @xref_commands + 9,
   "\n";
+
+check_reader(
+    'LIST NEWSGROUPS preserves a long line', 0,
+    sub {
+        my ($client) = @_;
+        expect_reply($client, qr/^20[01] /);
+        print {$client} "LIST NEWSGROUPS\r\n";
+        expect_reply($client, qr/^215 /);
+        expect_reply(
+            $client,
+            qr/^example\.test \Q$long_description\E$/,
+        );
+        expect_reply($client, qr/^other\.test short description$/);
+        expect_reply($client, qr/^\.$/);
+        print {$client} "QUIT\r\n";
+        expect_reply($client, qr/^205 /);
+    },
+);
 
 for my $case (@short_fields) {
     my ($field, $value) = @$case;
