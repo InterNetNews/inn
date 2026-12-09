@@ -434,6 +434,24 @@ expandBuffer(Buffer buff, size_t amt)
 }
 
 
+bool
+nntpPrepareBufferEstimate(size_t size, unsigned int average, size_t *estimate)
+{
+    size_t extra;
+
+    ASSERT(estimate != NULL);
+    if (average == 0 || size >= SIZE_MAX - 1)
+        return false;
+
+    extra = size / average;
+    if (extra > SIZE_MAX - size - 2)
+        return false;
+
+    *estimate = size + extra + 1;
+    return true;
+}
+
+
 /* Take a buffer and shift the contents around to add the necessary CR
    before every line feed and a '.' before every '.' at the start of a
    line. */

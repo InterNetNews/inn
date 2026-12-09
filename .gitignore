@@ -218,6 +218,7 @@
 /tests/innd/peer-limit.t
 /tests/innd/program-feed.t
 /tests/innd/xbatch.t
+/tests/innfeed/article.t
 /tests/innfeed/buffer-limits.t
 /tests/innfeed/buffer.t
 /tests/innfeed/endpoint.t

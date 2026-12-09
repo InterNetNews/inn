@@ -18,6 +18,7 @@ innd/peer-limit
 innd/program-feed
 innd/tinyleaf-long
 innd/xbatch
+innfeed/article
 innfeed/buffer
 innfeed/buffer-limits
 innfeed/endpoint
