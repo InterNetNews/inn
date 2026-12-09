@@ -2743,10 +2743,18 @@ sub adjust($$) {
             # After the check for curious readers, as the number of
             # connections is modified.
             # Subtract the denied sessions, not the denial lines: "bad_auth"
-            # can occur more than once per session.
+            # can occur more than once per session.  The denied sessions can
+            # outnumber the connections of the client, as when denial lines
+            # have no session identifier; subtract from its domain at most
+            # the connections of the client, or the domain would lose those
+            # of its other clients and could be dropped with their figures.
+            # The client's own count still loses all its denied sessions.
             if ($nnrpd_denied{$serv}) {
+                my $denied = $nnrpd_denied{$serv};
+                $denied = $nnrpd_connect{$serv}
+                  if ($denied > $nnrpd_connect{$serv});
                 $nnrpd_connect{$serv} -= $nnrpd_denied{$serv};
-                $nnrpd_dom_connect{$dom} -= $nnrpd_denied{$serv}
+                $nnrpd_dom_connect{$dom} -= $denied
                   if (exists($nnrpd_dom_connect{$dom}));
             }
 

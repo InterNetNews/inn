@@ -65,7 +65,7 @@ run_innreport() {
     ' "$innreport" -f "$config" -notdaily "$1"
 }
 
-echo 1..21
+echo 1..23
 
 # Generate a session large enough to exercise the walker bitmap instead of
 # storing a thousand group lines in the fixture.
@@ -424,6 +424,46 @@ else
     printcount "not ok" "- denial with a PID and articles without one"
     cat "$output"
 fi
+
+# Two clients of a domain: y reads ten articles in one session and is denied
+# in another; x is denied three times in its only session.  Only x is pruned.
+# Without process IDs, the three denial lines of x count as three denied
+# connections, more than x has: the domain keeps y's connection and articles.
+# With process IDs, the report is the same; that run is a control.
+cat >"$log" <<'EOF'
+Dec  6 03:00:00 news innd: SERVER cancelled +id
+Dec  6 03:00:01 news nnrpd[21]: y.example.org (192.0.2.21) connect - port 119
+Dec  6 03:00:02 news nnrpd[21]: y.example.org group alt.test 10
+Dec  6 03:00:03 news nnrpd[21]: y.example.org exit articles 10 groups 1
+Dec  6 03:00:04 news nnrpd[21]: y.example.org times user 0.001 system 0.001 idle 0.0 elapsed 3.0
+Dec  6 03:00:05 news nnrpd[22]: y.example.org (192.0.2.21) connect - port 119
+Dec  6 03:00:06 news nnrpd[22]: y.example.org bad_auth
+Dec  6 03:00:07 news nnrpd[22]: y.example.org times user 0.001 system 0.001 idle 0.0 elapsed 2.0
+Dec  6 03:00:08 news nnrpd[31]: x.example.org (192.0.2.31) connect - port 119
+Dec  6 03:00:09 news nnrpd[31]: x.example.org bad_auth
+Dec  6 03:00:10 news nnrpd[31]: x.example.org bad_auth
+Dec  6 03:00:11 news nnrpd[31]: x.example.org bad_auth
+Dec  6 03:00:12 news nnrpd[31]: x.example.org times user 0.001 system 0.001 idle 0.0 elapsed 4.0
+EOF
+for pids in with without; do
+    if [ "$pids" = without ]; then
+        sed 's/nnrpd\[[0-9]*]/nnrpd/' "$log" >"$log.nopid"
+        mv "$log.nopid" "$log"
+    fi
+    if run_innreport "$log" >"$output" 2>&1 && awk '
+        /^NNRP readership statistics / { section = 1; next }
+        /^$/ { section = 0 }
+        section && $1 == "y.example.org" && $2 == 1 && $3 == 10 { y = 1 }
+        section && $1 == "x.example.org" { x = 1 }
+        $1 == "*.example.org" && $2 == 1 && $3 == 10 { domain = 1 }
+        END { exit !(y && domain && !x) }
+    ' "$output"; then
+        printcount "ok" "- client denied more often than connected, $pids PIDs"
+    else
+        printcount "not ok" "- client denied more often than connected, $pids PIDs"
+        cat "$output"
+    fi
+done
 
 # A parser module without collect_session() is called with the six arguments
 # of collect().  Copy the module without that function, failing if collect()
