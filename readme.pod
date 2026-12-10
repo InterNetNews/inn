@@ -142,7 +142,7 @@ S<Perl 5.8.0> or later is required to build INN, run several subsystems,
 and use the embedded Perl filtering and authentication hook support (which is
 highly recommended; some excellent spam filters have been written for INN).
 Depending on what language you want to write your filters and authentication
-hooks in, you may also want to install S<Python 2.3.0> or later, or S<Python
+hooks in, you may also want to install S<Python 2.5.0> or later, or S<Python
 3.3.0> or later.
 
 For support for authenticated control messages, you will need either PGP
