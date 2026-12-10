@@ -13,6 +13,15 @@ false.  See auth_krb5(8) for the keytab requirements.
 
 =item *
 
+If INN is built with embedded Python 2 support, upgrade to S<Python 2.5.0>
+or later before building this release.  The minimum Python 3 version remains
+S<3.3.0>.  Python filters for B<innd> that start non-daemon threads must
+arrange for them to finish, for example in C<filter_close>.  B<innd> now
+waits for those threads while finalizing Python and can otherwise remain
+alive indefinitely during shutdown.
+
+=item *
+
 Check named authentication methods inside the auth groups in
 F<readers.conf>.  Each such method must specify C<program:>.  Add the
 missing program or remove the unused method before upgrading, or
@@ -83,6 +92,26 @@ the default keytab when verifying credentials.  It previously tried to use
 the user's principal as the verification service, which prevented a normal
 host key from being used.  Verification remains optional unless
 C<verify_ap_req_nofail> is enabled in F<krb5.conf>.
+
+=item *
+
+Several argument handling errors in the embedded Perl and Python hooks have
+been fixed.  C<INN::addhist> now passes each supplied argument in the order
+expected by the history API.  C<INN.hashstring> bounds line removal by the
+supplied string and correctly trims trailing whitespace; callers using its
+undocumented line-count argument may therefore obtain different digests.
+Python filters for B<innd> now reject invalid truthy results with a fixed
+reason instead of terminating the server, and B<nnrpd> reports an internal
+error before closing a connection when a hook returns a string that cannot
+be encoded as UTF-8.  Embedded Python 2 support now requires S<Python 2.5.0>
+or later; the minimum Python 3 version remains S<3.3.0>.  B<innd> now
+releases references owned by the embedded interpreter and finalizes Python
+during shutdown.
+
+=item *
+
+The B<ident> authenticator now connects to the correct port when its B<-p>
+option is given a service name instead of a number.
 
 =item *
 
