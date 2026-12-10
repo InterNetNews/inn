@@ -14,6 +14,11 @@ Older versions are no longer accepted at configure time.
 
 =item *
 
+Upgrade to S<Perl 5.8.0> or later before building this release.  Earlier
+versions are no longer accepted at configure time.
+
+=item *
+
 If you use B<auth_krb5>, check that the host key in the default keytab is
 current before upgrading.  A stale host key readable by B<auth_krb5> can
 now cause valid logins to fail, even when C<verify_ap_req_nofail> is
