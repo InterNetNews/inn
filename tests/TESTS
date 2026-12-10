@@ -100,3 +100,4 @@ util/convdate
 util/innbind
 util/inndf
 util/innupgrade
+util/news2mail
