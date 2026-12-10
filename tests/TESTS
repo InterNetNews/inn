@@ -16,6 +16,7 @@ innd/hooks
 innd/peer-limit
 innd/program-feed
 innd/xbatch
+innfeed/article
 innfeed/buffer
 innfeed/buffer-limits
 innfeed/endpoint

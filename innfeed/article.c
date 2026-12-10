@@ -666,10 +666,11 @@ fillContents(Article article)
                                 article->mapInfo);
 
             buffer = bufferBase(article->contents);
-            if ((p = strchr(buffer, '\n')) == NULL) {
+            if ((p = memchr(buffer, '\n', articlesize)) == NULL) {
                 article->articleOk = false;
                 delBuffer(article->contents);
                 article->contents = NULL;
+                artUnmap(article);
                 warn("ME munged article %s", article->fname);
             } else {
                 if (p > buffer && p[-1] == '\r') {
@@ -685,8 +686,8 @@ fillContents(Article article)
 
     if (article->contents == NULL && article->articleOk) {
         /* an estimate to give some room for nntpPrepareBuffer to use. */
-        newBufferSize *= (size_t) (1.0 + (1.0 / avgCharsPerLine));
-        newBufferSize++;
+        (void) nntpPrepareBufferEstimate(newBufferSize, avgCharsPerLine,
+                                         &newBufferSize);
 
         /* if we're going over the limit try to free up some older article's
            contents. */
@@ -739,8 +740,12 @@ fillContents(Article article)
         if (article->contents != NULL) {
             bufferSetDataSize(article->contents, articlesize);
 
-            if ((p = strchr(buffer, '\n')) == NULL) {
+            if ((p = memchr(buffer, '\n', articlesize)) == NULL) {
                 article->articleOk = false;
+                bytesInUse -= articlesize;
+                byteTotal -= articlesize;
+                delBuffer(article->contents);
+                article->contents = NULL;
                 warn("ME munged article %s", article->fname);
             } else if (p > buffer && p[-1] == '\r') {
                 article->inWireFormat = true;

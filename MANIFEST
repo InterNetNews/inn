@@ -996,6 +996,7 @@ tests/innd/program-feed-t.c           Tests for program feed commands in innd
 tests/innd/xbatch-io.h                File operation overrides for the XBATCH test
 tests/innd/xbatch-t.c                 Tests for XBATCH spool files and replies
 tests/innfeed                         Test suite for innfeed (Directory)
+tests/innfeed/article-t.c             Tests for reading innfeed articles
 tests/innfeed/buffer-limits-t.c       Tests for size checks in innfeed Buffers
 tests/innfeed/buffer-t.c              Tests for the innfeed Buffer class
 tests/innfeed/endpoint-t.c            Tests for innfeed endpoint reads
