@@ -1146,3 +1146,4 @@ tests/util/innbind-t.c                Tests for backends/innbind
 tests/util/inndf.t                    Tests for backends/inndf
 tests/util/innreport.t                Tests for scripts/innreport
 tests/util/innupgrade.t               Tests for scripts/innupgrade
+tests/util/news2mail.t                Tests for backends/news2mail
