@@ -39,13 +39,42 @@ main(void)
     static const char expected[] = "..first\r\n..second\r\n.\r\n";
     static const char newline_input[] = "a\n.b\n";
     static const char newline_expected[] = "a\r\n..b\r\n.\r\n";
+    char article[751];
     char borrowed[] = {'a', 'b', '\n', 'X', 'X', 'X', 'X'};
     char original[sizeof(borrowed)];
     Buffer dest, empty;
     Buffer *array, *source_array;
-    size_t size;
+    unsigned int i;
+    size_t estimate, size;
 
-    plan(24);
+    plan(34);
+
+    estimate = 0;
+    ok(nntpPrepareBufferEstimate(750, 75, &estimate),
+       "estimate NNTP preparation capacity");
+    is_int(761, estimate, "include average preparation overhead");
+
+    memset(article, 'a', sizeof(article) - 1);
+    article[sizeof(article) - 1] = '\0';
+    for (i = 74; i < sizeof(article) - 1; i += 75)
+        article[i] = '\n';
+    ok(nntpPrepareBufferEstimate(strlen(article), 58, &estimate),
+       "estimate capacity using learned preparation overhead");
+    is_int(763, estimate, "estimate the prepared article size");
+    dest = newBuffer(estimate);
+    set_data(dest, article);
+    ok(nntpPrepareBuffer(dest), "prepare within the estimated capacity");
+    is_int(estimate, bufferSize(dest), "avoid growing the estimated buffer");
+    delBuffer(dest);
+
+    estimate = 42;
+    ok(!nntpPrepareBufferEstimate(750, 0, &estimate),
+       "reject a zero preparation average");
+    is_int(42, estimate, "preserve the estimate after a zero average");
+
+    ok(!nntpPrepareBufferEstimate(SIZE_MAX / 2 + 1, 1, &estimate),
+       "reject an overflowing preparation estimate");
+    is_int(42, estimate, "preserve the estimate after overflow");
 
     /* An empty buffer is a valid NNTP payload and becomes just ".\r\n". */
     empty = newBuffer(0);
