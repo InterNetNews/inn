@@ -108,3 +108,4 @@ util/innbind
 util/inndf
 util/innreport
 util/innupgrade
+util/news2mail
