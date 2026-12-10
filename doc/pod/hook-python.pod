@@ -5,7 +5,7 @@ filtering.  It is patterned after the Perl and (now obsolete) TCL hooks
 previously added by Bob Heiney and Christophe Wolfhugel.
 
 For this filter to work successfully, you will need to have at least
-S<Python 2.3.0> (in the 2.x series) or S<Python 3.3.0> (in the 3.x
+S<Python 2.5.0> (in the 2.x series) or S<Python 3.3.0> (in the 3.x
 series) installed.  You can obtain it from L<http://www.python.org/>.
 
 The B<innd> Python interface and the original Python filtering documentation
