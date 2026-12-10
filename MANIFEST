@@ -1019,6 +1019,7 @@ tests/innd                            Test suite for innd (Directory)
 tests/innd/artparse-t.c               Tests for ARTparse in innd
 tests/innd/chan-t.c                   Tests for CHAN functions in innd
 tests/innd/fakeinnd.c                 Provide symbols defined by innd/innd.c
+tests/innd/hooks-t.c                  Tests for embedded innd hooks
 tests/innd/peer-limit-t.c             Tests for incoming peer connection limits
 tests/innd/program-feed-t.c           Tests for program feed commands in innd
 tests/innd/tinyleaf-long.t            Tests for tinyleaf on overlong lines
