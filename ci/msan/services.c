@@ -8,6 +8,7 @@
 #include <sanitizer/msan_interface.h>
 #include <string.h>
 
+struct servent *__real_getservent(void);
 struct servent *__real_getservbyname(const char *, const char *);
 struct servent *__real_getservbyport(int, const char *);
 
@@ -22,6 +23,12 @@ service_result(struct servent *service)
         __msan_unpoison_string(service->s_proto);
     }
     return service;
+}
+
+struct servent *
+__wrap_getservent(void)
+{
+    return service_result(__real_getservent());
 }
 
 struct servent *

@@ -17,7 +17,8 @@ LIBM_LDFLAGS    = '-lm'
 ##  added to EXTRA.
 
 TESTS	= authprogs/ident.t expire/tombstone.t expire/tombstone-hisexpire.t \
-	innd/artparse.t innd/chan.t innd/peer-limit.t innd/program-feed.t \
+	innd/artparse.t innd/chan.t innd/hooks.t innd/peer-limit.t \
+	innd/program-feed.t \
 	innd/xbatch.t innfeed/buffer-limits.t innfeed/buffer.t \
 	innfeed/template.t lib/artnumber.t \
 	lib/asprintf.t lib/bloom.t lib/bloom-hiswalk.t lib/buffer.t \
@@ -150,6 +151,17 @@ innd/chan-test.o: ../innd/chan.c ../innd/chan.o
 
 innd/chan.t: innd/chan-t.o innd/fakeinnd.o tap/basic.o $(CHAN_TEST_OBJS)
 	$(LINK) innd/chan-t.o innd/fakeinnd.o tap/basic.o $(CHAN_TEST_OBJS) \
+	    $(INNDLIBS)
+
+HOOK_TEST_OBJS = $(INNOBJS:../innd/perl.o=innd/perl-hook-test.o)
+
+HOOK_TEST_CFLAGS = $(CFLAGS) -DCCaddhist=test_CCaddhist
+
+innd/perl-hook-test.o: ../innd/perl.c ../innd/perl.o
+	$(CC) $(HOOK_TEST_CFLAGS) -c -o $@ ../innd/perl.c
+
+innd/hooks.t: innd/hooks-t.o innd/fakeinnd.o tap/basic.o $(HOOK_TEST_OBJS)
+	$(LINK) innd/hooks-t.o innd/fakeinnd.o tap/basic.o $(HOOK_TEST_OBJS) \
 	    $(INNDLIBS)
 
 innd/peer-limit.t: innd/peer-limit-t.o innd/fakeinnd.o tap/basic.o $(INNOBJS)
@@ -474,8 +486,9 @@ util/innbind.t: util/innbind-t.o tap/basic.o $(LIBINN)
 
 SOURCES	= authprogs/ident-t.c clients/getlist-active.c \
 	  expire/tombstone-hisexpire-t.c expire/tombstone-t.c \
-	  innd/artparse-t.c innd/chan-t.c innd/fakeinnd.c innd/peer-limit-t.c \
-	  innd/program-feed-t.c innd/xbatch-t.c innfeed/buffer-limits-t.c \
+	  innd/artparse-t.c innd/chan-t.c innd/fakeinnd.c innd/hooks-t.c \
+	  innd/peer-limit-t.c innd/program-feed-t.c innd/xbatch-t.c \
+	  innfeed/buffer-limits-t.c \
 	  innfeed/buffer-t.c innfeed/template-t.c \
 	  lib/artnumber-t.c lib/asprintf-t.c lib/bloom-hiswalk-t.c \
 	  lib/bloom-t.c lib/buffer-t.c lib/canlock-t.c lib/concat-t.c \
@@ -511,6 +524,8 @@ depend: Makefile $(SOURCES)
 	done; \
 	$(MAKEDEPEND) "$$@" \
 	    --rule innd/chan-test.o ../innd/chan.c '$(CHAN_TEST_CFLAGS)' \
+	    --rule innd/perl-hook-test.o ../innd/perl.c \
+	        '$(HOOK_TEST_CFLAGS)' \
 	    --rule storage/archive-test.o ../backends/archive.c \
 	        '$(ARCHIVE_TEST_CFLAGS)' \
 	    --rule innd/nc-xbatch-test.o ../innd/nc.c '$(XBATCH_TEST_CFLAGS)' \
@@ -528,7 +543,8 @@ authprogs/ident-t.o: authprogs/ident-t.c ../include/portable/system.h \
   ../include/portable/socket.h ../include/portable/getaddrinfo.h \
   ../include/portable/getnameinfo.h ../include/inn/messages.h \
   ../include/inn/network.h ../include/inn/portable-socket.h \
-  ../include/inn/portable-stdbool.h tap/basic.h tap/macros.h
+  ../include/inn/portable-stdbool.h ../include/inn/xwrite.h tap/basic.h \
+  tap/macros.h
 clients/getlist-active.o: clients/getlist-active.c \
   clients/../../frontends/getlist.c ../include/portable/system.h \
   ../include/config.h ../include/inn/macros.h \
@@ -606,6 +622,21 @@ innd/fakeinnd.o: innd/fakeinnd.c ../include/portable/system.h \
   ../include/inn/messages.h ../include/inn/nntp.h ../include/inn/paths.h \
   ../include/inn/storage.h ../include/inn/options.h ../include/inn/timer.h \
   ../include/inn/vector.h
+innd/hooks-t.o: innd/hooks-t.c ../include/portable/system.h \
+  ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  innd/../../innd/innd.h ../include/portable/sd-daemon.h \
+  ../include/portable/socket.h ../include/portable/getaddrinfo.h \
+  ../include/portable/getnameinfo.h ../include/inn/buffer.h \
+  ../include/inn/portable-stdbool.h ../include/inn/history.h \
+  ../include/inn/libinn.h ../include/inn/concat.h ../include/inn/macros.h \
+  ../include/inn/xmalloc.h ../include/inn/system.h ../include/inn/xwrite.h \
+  ../include/inn/messages.h ../include/inn/nntp.h ../include/inn/paths.h \
+  ../include/inn/storage.h ../include/inn/options.h ../include/inn/timer.h \
+  ../include/inn/vector.h ../include/inn/innconf.h ../include/innperl.h \
+  ../include/config.h tap/basic.h tap/macros.h
 innd/peer-limit-t.o: innd/peer-limit-t.c ../include/portable/system.h \
   ../include/config.h ../include/inn/macros.h \
   ../include/inn/portable-macros.h ../include/inn/options.h \
@@ -1421,6 +1452,21 @@ innd/chan-test.o: ../innd/chan.c ../include/portable/system.h \
   ../include/inn/messages.h ../include/inn/nntp.h ../include/inn/paths.h \
   ../include/inn/storage.h ../include/inn/options.h ../include/inn/timer.h \
   ../include/inn/vector.h
+innd/perl-hook-test.o: ../innd/perl.c ../include/portable/system.h \
+  ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/inn/wire.h ../include/inn/macros.h \
+  ../include/inn/portable-stdbool.h ../innd/innd.h \
+  ../include/portable/sd-daemon.h ../include/portable/socket.h \
+  ../include/portable/getaddrinfo.h ../include/portable/getnameinfo.h \
+  ../include/inn/buffer.h ../include/inn/history.h ../include/inn/libinn.h \
+  ../include/inn/concat.h ../include/inn/xmalloc.h ../include/inn/system.h \
+  ../include/inn/xwrite.h ../include/inn/messages.h ../include/inn/nntp.h \
+  ../include/inn/paths.h ../include/inn/storage.h ../include/inn/options.h \
+  ../include/inn/timer.h ../include/inn/vector.h ../include/ppport.h \
+  ../include/innperl.h ../include/config.h
 storage/archive-test.o: ../backends/archive.c \
   ../include/portable/system.h ../include/config.h ../include/inn/macros.h \
   ../include/inn/portable-macros.h ../include/inn/options.h \
