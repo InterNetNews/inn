@@ -64,6 +64,10 @@ statistics or reports for use after reloading.
 =item filter_close(I<self>)
 
 This will run when a C<ctlinnd shutdown 'reason'> command is received.
+Use this method to signal any non-daemon threads started by the filter to
+finish.  After this method returns, Python waits for non-daemon threads and
+runs handlers registered with C<atexit>.  A thread that keeps running can
+keep B<innd> alive indefinitely during shutdown.
 
 =item filter_art(I<self>, I<art>)
 
