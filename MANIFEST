@@ -894,6 +894,7 @@ tests/clients/getlist-active.c        Test helper for the getlist active filter
 tests/clients/getlist.t               Tests for frontends/getlist
 tests/clients/server-list.in          Dummy server for getlist testing
 tests/control                         Test suite for control (Directory)
+tests/control/controlchan-pgpverify.t Test controlchan verifier execution
 tests/control/pgpverify-header.t      Test duplicate signed-header detection in pgpverify
 tests/control/pgpverify-tempfile.t    Test pgpverify temporary files and diagnostics
 tests/data                            Data for the test suite (Directory)

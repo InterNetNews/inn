@@ -3,6 +3,7 @@ authprogs/krb5
 authprogs/domain
 authprogs/ident
 clients/getlist
+control/controlchan-pgpverify
 control/pgpverify-header
 control/pgpverify-tempfile
 docs/pod

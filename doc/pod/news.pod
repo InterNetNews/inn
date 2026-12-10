@@ -133,6 +133,12 @@ B<printf>, while preserving fixed templates and numeric string precision.
 
 =item *
 
+B<controlchan> now runs B<sm> and B<pgpverify> without a shell when checking
+signed control messages.  Storage tokens and article filenames are passed
+literally, and installation paths containing spaces now work.
+
+=item *
+
 The buffindexed overview method now releases its shared memory and semaphores
 when it cannot open the group index.  Repeated failures with different
 overview buffers could previously exhaust the system's semaphore limit.
