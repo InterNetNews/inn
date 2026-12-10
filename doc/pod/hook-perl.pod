@@ -17,8 +17,8 @@ holding area, or even modify the headers of locally submitted posts).
 The Perl authentication hooks allow you to replace or supplement the
 readers.conf mechanism used by nnrpd.
 
-For Perl filtering support, you need to have Perl S<version 5.004> or newer.
-Earlier versions of Perl will fail with a link error at compilation time.
+For Perl filtering support, you need to have Perl S<version 5.8.0> or newer.
+Earlier versions of Perl are not supported.
 L<https://www.perl.org/get.html> should have the latest Perl version.
 
 To enable Perl support, you have to specify B<--with-perl> when you run
