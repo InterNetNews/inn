@@ -183,6 +183,12 @@ B<printf>, while preserving fixed templates and numeric string precision.
 
 =item *
 
+B<controlchan> now runs B<sm> and B<pgpverify> without a shell when checking
+signed control messages.  Storage tokens and article filenames are passed
+literally, and installation paths containing spaces now work.
+
+=item *
+
 A new I<pathhistory> parameter has been added to F<inn.conf> for the directory
 that holds the history database files (the history(5) text file and its
 I<dbz> indices with the C<hisv6> history method, or F<history.sqlite> and
