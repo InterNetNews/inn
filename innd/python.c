@@ -679,12 +679,38 @@ PyInit_INN(void)
 void
 PYclose(void)
 {
+    const size_t hdrcount = ARRAY_END(ARTheaders) - ARTheaders;
     PyObject *result;
+    size_t i;
+
+    if (!Py_IsInitialized())
+        return;
 
     if (close_method != NULL) {
         result = PyObject_CallFunction(close_method, NULL);
         Py_XDECREF(result);
     }
+
+    Py_CLEAR(close_method);
+    Py_CLEAR(pre_reload_method);
+    Py_CLEAR(mode_method);
+    Py_CLEAR(art_method);
+    Py_CLEAR(msgid_method);
+    Py_CLEAR(PYFilterObject);
+    Py_CLEAR(PYFilterModule);
+    Py_CLEAR(PYheaders);
+    if (PYheadkey != NULL) {
+        for (i = 0; i < hdrcount; i++)
+            Py_CLEAR(PYheadkey[i]);
+    }
+    Py_CLEAR(PYlineskey);
+    Py_CLEAR(PYbodykey);
+    free(PYheaditem);
+    PYheaditem = NULL;
+    free(PYheadkey);
+    PYheadkey = NULL;
+    PythonFilterActive = false;
+    Py_Finalize();
 }
 
 
