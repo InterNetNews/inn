@@ -89,7 +89,7 @@ sub access_config {
       . "access local {\n users: \"*\"\n read: \"*\"\n}\n";
 }
 
-print "1..17\n";
+print "1..20\n";
 
 # The auth group excludes loopback. A valid method reaches the host check,
 # while a missing program is a syntax error when parsing the group.
@@ -386,6 +386,11 @@ for my $method (
 
 my $import = 'Python hook import failure ends the session';
 my $shutdown = 'Python hook thread finishes after the client receives EOF';
+my @bad_string = (
+    'Python access rejects a string that cannot be encoded',
+    'Python authentication rejects a string that cannot be encoded',
+    'Python dynamic access rejects a string that cannot be encoded',
+);
 if ($built{DO_PYTHON}) {
     check_reader(
         $import, access_config('python_auth: missing_reader_hook'), 1,
@@ -423,8 +428,83 @@ if ($built{DO_PYTHON}) {
             close($signal) or die "close FIFO: $!";
         },
     );
+
+    write_file(
+        'bad_string.py',
+        <<'END_HOOK',
+from nnrpd import *
+class Hook:
+    def access(self, attributes):
+        return {"read": "*", "post": u"\udcff"}
+    def authenticate(self, attributes):
+        return (481, u"\udcff")
+    def dynamic(self, attributes):
+        return u"\udcff"
+set_auth_hook(Hook())
+END_HOOK
+    );
+    check_reader(
+        $bad_string[0],
+        <<'END_READERS', 1,
+auth local {
+    hosts: 127.0.0.1
+    default: reader
+    python_access: bad_string
+}
+access local {
+    users: "*"
+    read: "*"
+}
+END_READERS
+        sub {
+            my ($client) = @_;
+            expect_reply(
+                $client,
+                qr/^400 Internal error \(2\)\.  Goodbye!$/,
+            );
+            expect_eof($client);
+        },
+    );
+    check_reader(
+        $bad_string[1], access_config('python_auth: bad_string'), 1,
+        sub {
+            my ($client) = @_;
+            expect_reply($client, qr/^20[01] /);
+            send_password($client, 'test-password');
+            expect_reply(
+                $client,
+                qr/^400 Internal error \(2\)\.  Goodbye!$/,
+            );
+            expect_eof($client);
+        },
+    );
+    check_reader(
+        $bad_string[2],
+        <<'END_READERS', 1,
+auth local {
+    hosts: 127.0.0.1
+    default: reader
+    python_dynamic: bad_string
+}
+access local {
+    users: reader
+    read: "*"
+}
+END_READERS
+        sub {
+            my ($client) = @_;
+            expect_reply($client, qr/^20[01] /);
+            print {$client} "GROUP example.test\r\n";
+            expect_reply(
+                $client,
+                qr/^400 Internal error \(2\)\.  Goodbye!$/,
+            );
+            expect_eof($client);
+        },
+    );
 } else {
     skip_test($import, 'built without embedded Python');
     skip_test($shutdown, 'built without embedded Python');
+    skip_test($_, 'built without embedded Python') for @bad_string;
 }
 chdir $cwd or die "chdir $cwd: $!";

@@ -135,7 +135,8 @@ jobs:
           ./autogen
           clang -fsanitize=memory -c ci/msan/services.c -o "$RUNNER_TEMP/services.o"
           ./configure \
-            LDFLAGS="-pie -Wl,--wrap=getservbyname,--wrap=getservbyport $RUNNER_TEMP/services.o" \
+            LDFLAGS="-pie -Wl,--wrap=getservent,--wrap=getservbyname \
+              -Wl,--wrap=getservbyport $RUNNER_TEMP/services.o" \
             LIBS="-L$RUNNER_TEMP/msan-xcrypt/lib -lcrypt -L$RUNNER_TEMP/msan-bdb/lib -ldb" \
             --disable-hardening-flags ac_cv_func_strlcpy=no ac_cv_func_strlcat=no \
             --disable-shared --enable-keywords \

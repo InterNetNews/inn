@@ -61,9 +61,9 @@ This configuration uses PIE and disables fortification so calls such as
 gethostname reach the corresponding MemorySanitizer interceptors.  It builds
 INN's strlcpy and strlcat replacements with instrumentation.  The linker
 wrappers in `ci/msan/services.c` describe the fields glibc fills in for
-getservbyname and getservbyport.  All enabled tests run, and a report from
-any test process fails the job.  The log groups repeated summaries and the
-artifact retains the full reports.
+getservent, getservbyname and getservbyport.  All enabled tests run, and a
+report from any test process fails the job.  The log groups repeated
+summaries and the artifact retains the full reports.
 
 The Fil-C job builds on x86-64 Linux with Berkeley DB, Cyrus SASL, embedded
 Perl and Python, SQLite, OpenSSL, zlib, Kerberos, PAM, libxcrypt, and keyword

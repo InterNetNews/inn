@@ -11,6 +11,7 @@ expire/tombstone-e2e
 expire/tombstone-hisexpire
 innd/artparse
 innd/chan
+innd/hooks
 innd/peer-limit
 innd/program-feed
 innd/xbatch
