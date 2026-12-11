@@ -33,6 +33,8 @@
 
 #ifdef HAVE_INET6
 
+static bool ipv4Only;
+
 /* The resolver answer: an IPv4 address first, then an IPv6 address. */
 static int
 fake_getaddrinfo(const char *node UNUSED, const char *service UNUSED,
@@ -56,12 +58,16 @@ fake_getaddrinfo(const char *node UNUSED, const char *service UNUSED,
     v4->ai_socktype = SOCK_STREAM;
     v4->ai_addrlen = sizeof(*sin);
     v4->ai_addr = (struct sockaddr *) sin;
-    v6 = xcalloc(1, sizeof(*v6));
-    v6->ai_family = AF_INET6;
-    v6->ai_socktype = SOCK_STREAM;
-    v6->ai_addrlen = sizeof(*sin6);
-    v6->ai_addr = (struct sockaddr *) sin6;
-    v4->ai_next = v6;
+    if (ipv4Only) {
+        free(sin6);
+    } else {
+        v6 = xcalloc(1, sizeof(*v6));
+        v6->ai_family = AF_INET6;
+        v6->ai_socktype = SOCK_STREAM;
+        v6->ai_addrlen = sizeof(*sin6);
+        v6->ai_addr = (struct sockaddr *) sin6;
+        v4->ai_next = v6;
+    }
     *res = v4;
     return 0;
 }
@@ -85,7 +91,9 @@ fake_freeaddrinfo(struct addrinfo *ai)
 static uintptr_t watched;
 static size_t watchedSize;
 static unsigned int baseFrees;
+static unsigned int duplicateFrees;
 static unsigned int interiorFrees;
+static uintptr_t lastBase;
 
 static void
 track_free(void *ptr)
@@ -94,7 +102,12 @@ track_free(void *ptr)
 
     if (watched != 0 && p == watched) {
         baseFrees++;
+        lastBase = watched;
         watched = 0;
+    } else if (lastBase != 0 && p == lastBase) {
+        duplicateFrees++;
+        if (watched == 0)
+            return;
     } else if (watched != 0 && p > watched && p - watched < watchedSize) {
         interiorFrees++;
         return;
@@ -158,11 +171,12 @@ int
 main(void)
 {
     struct host_param_s params;
+    struct sockaddr *addr;
     Host host;
     unsigned int savedBaseFrees;
     unsigned int savedInteriorFrees;
 
-    plan(10);
+    plan(14);
     message_handlers_warn(1, message_log_stderr);
 
     memset(&params, 0, sizeof(params));
@@ -183,6 +197,24 @@ main(void)
     is_int(1, baseFrees, "refresh frees the old address storage");
     ok(host->ipAddrs[0] != NULL && host->ipAddrs[0]->sa_family == AF_INET,
        "refresh restores the IPv4 address");
+    is_int(0, duplicateFrees, "refresh frees its address storage once");
+
+    /* Refresh after all addresses were removed from an IPv4-only answer. */
+    ipv4Only = true;
+    host->nextIpLookup = 0;
+    addr = hostIpAddr(host);
+    watched = (uintptr_t) addr;
+    watchedSize = sizeof(struct sockaddr_storage);
+    hostDeleteIpv4Addr(host);
+    ok(host->ipAddrs[0] == NULL, "IPv4-only list can be emptied");
+    savedBaseFrees = baseFrees;
+    host->nextIpLookup = 0;
+    addr = hostIpAddr(host);
+    ok(addr != NULL && addr->sa_family == AF_INET,
+       "empty address list can be refreshed");
+    is_int(savedBaseFrees + 1, baseFrees,
+           "refresh frees storage for an empty address list");
+    ipv4Only = false;
 
     /* Disposal of the host after the list was compacted. */
     lookup_and_compact(host);

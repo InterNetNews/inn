@@ -329,12 +329,14 @@ main(void)
     int status;
     char bare[] = "439";
     char crlf[] = "439 <a@test.invalid>\r\n";
+    char empty[] = "439 <a@test.invalid>\n\r\n";
     char lf[] = "439 <a@test.invalid>\n";
     char refused[] = "439 <a@test.invalid>";
     static char storage[64];
     Buffer *bufs;
+    unsigned int savedWarnings;
 
-    plan(7);
+    plan(10);
 
     /* d_printf looks up the local host name once; avoid DNS for that. */
     innconf = xcalloc(1, sizeof(*innconf));
@@ -383,14 +385,31 @@ main(void)
     ok(notWanted == 2 && noCrWarnings == 0,
        "CRLF response is trimmed without a warning");
 
+    notWanted = 0;
+    noCrWarnings = 0;
     cxn = feeding_connection();
     pending_check(cxn);
     delBuffer(cxn->respBuffer);
     cxn->respBuffer = newBufferByCharP(lf, sizeof(lf) - 1, sizeof(lf) - 1);
     bufs = makeBufferArray(bufferTakeRef(cxn->respBuffer), NULL);
     responseIsRead(NULL, IoDone, bufs, cxn);
-    ok(notWanted == 3 && noCrWarnings == 1,
+    ok(notWanted == 1 && noCrWarnings == 1,
        "LF response is retained and logs one warning");
+
+    /* An LF-CR terminator leaves an empty line before the next response. */
+    notWanted = 0;
+    noCrWarnings = 0;
+    cxn = feeding_connection();
+    pending_check(cxn);
+    delBuffer(cxn->respBuffer);
+    cxn->respBuffer =
+        newBufferByCharP(empty, sizeof(empty) - 1, sizeof(empty) - 1);
+    bufs = makeBufferArray(bufferTakeRef(cxn->respBuffer), NULL);
+    responseIsRead(NULL, IoDone, bufs, cxn);
+    is_int(1, notWanted, "LF-CR response refuses one pending article");
+    savedWarnings = noCrWarnings;
+    is_int(1, savedWarnings, "LF-CR terminator logs one missing-CR warning");
+    is_int(cxnSleepingS, cxn->state, "following empty line puts it to sleep");
 
     /* A response buffer starting with a bare LF.  The byte before the
        buffer is a CR that must be neither used nor overwritten. */
