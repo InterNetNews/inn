@@ -163,7 +163,7 @@ main(int argc, char *argv[])
 
     /* skip the operating system */
     if (!(iter = strchr(endstr + 1, ':')))
-        exit(1);
+        die("malformed response from ident server");
 
     /* everything else is username */
     iter++;
