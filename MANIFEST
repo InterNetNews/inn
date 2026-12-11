@@ -1003,6 +1003,7 @@ tests/innd/hooks-t.c                  Tests for embedded innd hooks
 tests/innd/maxartsize-t.c             Tests for oversized articles in innd
 tests/innd/peer-limit-t.c             Tests for incoming peer connection limits
 tests/innd/program-feed-t.c           Tests for program feed commands in innd
+tests/innd/takethis-fail-t.c          Tests for innd storage and history failures
 tests/innd/xbatch-io.h                File operation overrides for the XBATCH test
 tests/innd/xbatch-t.c                 Tests for XBATCH spool files and replies
 tests/innfeed                         Test suite for innfeed (Directory)
