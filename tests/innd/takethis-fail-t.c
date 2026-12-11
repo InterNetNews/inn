@@ -1,0 +1,574 @@
+/*
+**  Test suite for articles innd cannot store or write to history.
+**
+**  Articles are sent through a socket pair to the real NNTP channel reader
+**  and posted with ARTpost.  A storage failure comes from the storage API
+**  being read only, as before SMsetup and SMinit.  A history failure comes
+**  from the history text file descriptor being replaced with a read-only one,
+**  so the write fails with EBADF.  In both cases, the article is wanted
+**  later, so its Message-ID must not be remembered.  IHAVE must answer 436
+**  and keep the connection open.  TAKETHIS must answer 400 and close the
+**  connection, without processing a second TAKETHIS sent in the same write.
+**  The reply and the article log line of a history failure must report the
+**  error of the failed write, so syslog is replaced by a function that can
+**  change errno, as some systems' syslog does.  This covers the syslog call
+**  in ARTpost; the warning of the history library is captured, so its log
+**  handlers do not run.  A duplicate sent with TAKETHIS must still be
+**  refused with 439, keeping the connection open.
+*/
+
+/* glibc's fortified syslog.h defines syslog inline, which would conflict with
+   the replacement below. */
+#undef _FORTIFY_SOURCE
+
+#include "portable/system.h"
+
+#include "portable/socket.h"
+#include <errno.h>
+#include <fcntl.h>
+#include <poll.h>
+#include <sys/stat.h>
+#ifdef HAVE_SYS_TIME_H
+#    include <sys/time.h>
+#endif
+
+#include "inn/buffer.h"
+#include "inn/fdflag.h"
+#include "inn/history.h"
+#include "inn/innconf.h"
+#include "inn/libinn.h"
+#include "inn/messages.h"
+#include "inn/storage.h"
+#include "tap/basic.h"
+#include "tap/messages.h"
+
+#include "../../innd/innd.h"
+#include "innperl.h"
+
+/* Size of the channel table.  Every descriptor of this test is below it. */
+#define MAXFD    64
+
+/* Most reads process() makes before it gives up on a channel that stays
+   readable. */
+#define MAXREADS 1000
+
+#ifndef O_ACCMODE
+#    define O_ACCMODE (O_RDONLY | O_WRONLY | O_RDWR)
+#endif
+
+static char tmpdir[] = "takethis-fail-XXXXXX";
+static char *histpath;
+
+/* Whether syslog changes errno, set while history writes fail and the
+   channel closes. */
+static bool syslog_changes_errno = false;
+
+/* Replace syslog in the innd objects linked into this test, discarding the
+   message.  Built with _FORTIFY_SOURCE on glibc, they call __syslog_chk
+   instead.  Calls from a shared libinn may still reach the system syslog. */
+void
+syslog(int priority UNUSED, const char *format UNUSED, ...)
+{
+    if (syslog_changes_errno)
+        errno = EINVAL;
+}
+
+#ifdef __GLIBC__
+void __syslog_chk(int, int, const char *, ...);
+
+void
+__syslog_chk(int priority UNUSED, int flag UNUSED, const char *format UNUSED,
+             ...)
+{
+    if (syslog_changes_errno)
+        errno = EINVAL;
+}
+#endif
+
+/* Remove the temporary history and configuration on success or bail. */
+static void
+cleanup(int success UNUSED, int primary)
+{
+    static const char *const suffixes[] = {"", ".dir", ".index", ".hash",
+                                           ".pag"};
+    static const char *const files[] = {"active", "newsfeeds", "storage.conf"};
+    char *path;
+    size_t i;
+
+    if (!primary)
+        return;
+    if (History != NULL) {
+        HISclose(History);
+        History = NULL;
+    }
+    if (histpath != NULL) {
+        for (i = 0; i < ARRAY_SIZE(suffixes); i++) {
+            path = concat(histpath, suffixes[i], (char *) 0);
+            unlink(path);
+            free(path);
+        }
+        free(histpath);
+        histpath = NULL;
+    }
+    for (i = 0; i < ARRAY_SIZE(files); i++) {
+        path = concatpath(tmpdir, files[i]);
+        unlink(path);
+        free(path);
+    }
+    rmdir(tmpdir);
+}
+
+/* Write a file with the given contents into the temporary directory. */
+static void
+write_file(const char *name, const char *contents)
+{
+    char *path;
+    FILE *f;
+
+    path = concatpath(tmpdir, name);
+    f = fopen(path, "w");
+    if (f == NULL)
+        sysbail("cannot create %s", path);
+    if (fputs(contents, f) == EOF || fclose(f) != 0)
+        sysbail("cannot write %s", path);
+    free(path);
+}
+
+/* Create an NNTP channel that needs no authentication and allows streaming,
+   ready to read commands as after the greeting has been written. */
+static CHANNEL *
+new_channel(int fds[2])
+{
+    CHANNEL *cp;
+
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, fds) < 0)
+        sysbail("cannot create socket pair");
+    if (!fdflag_nonblocking(fds[1], true))
+        sysbail("cannot set socket nonblocking");
+    cp = NCcreate(fds[0], false, true);
+    if (cp == NULL)
+        bail("cannot create NNTP channel");
+    cp->Streaming = true;
+    RCHANadd(cp);
+    return cp;
+}
+
+/* Close the channel if innd has not closed it, and the peer side. */
+static void
+end_channel(CHANNEL *cp, int fd)
+{
+    if (cp->Type != CTfree)
+        CHANclose(cp, CHANname(cp));
+    close(fd);
+}
+
+/* Let the channel read and process everything sent so far.  As in the innd
+   main loop, the reader is only called while the channel is in the read
+   set, so input left after the channel stops reading stays unprocessed. */
+static void
+process(CHANNEL *cp)
+{
+    struct pollfd pfd;
+    int reads = 0;
+
+    pfd.fd = cp->fd;
+    pfd.events = POLLIN;
+    while (cp->Type != CTfree && CHANreading(cp) && poll(&pfd, 1, 0) > 0
+           && (pfd.revents & POLLIN)) {
+        if (++reads > MAXREADS)
+            bail("channel still readable after %d reads", MAXREADS);
+        (*cp->Reader)(cp);
+    }
+}
+
+/* Send data to the channel in a single write and process it. */
+static void
+send_string(CHANNEL *cp, int fd, const char *data)
+{
+    size_t length = strlen(data);
+
+    if (write(fd, data, length) != (ssize_t) length)
+        sysbail("cannot write to channel");
+    process(cp);
+}
+
+/* Write the output queued for the channel and finish it, as the innd main
+   loop does once the channel can be written to.  After a goodbye, this
+   closes the channel. */
+static void
+flush_output(CHANNEL *cp)
+{
+    struct buffer *bp = &cp->Out;
+    ssize_t n;
+
+    if (cp->Type == CTfree || bp->left == 0)
+        return;
+    while (bp->left > 0) {
+        n = write(cp->fd, bp->data + bp->used, bp->left);
+        if (n <= 0)
+            sysbail("cannot write channel output");
+        bp->used += n;
+        bp->left -= n;
+    }
+    WCHANremove(cp);
+    (*cp->WriteDone)(cp);
+}
+
+/* Return the replies of the channel not read yet. */
+static char *
+read_replies(int fd)
+{
+    static char buff[1024];
+    ssize_t n;
+
+    n = read(fd, buff, sizeof(buff) - 1);
+    if (n < 0)
+        n = 0;
+    buff[n] = '\0';
+    return buff;
+}
+
+/* Return the article log written from offset start on. */
+static char *
+read_log(long start)
+{
+    char *text;
+    long end;
+
+    fflush(Log);
+    end = ftell(Log);
+    if (end < 0)
+        sysbail("cannot get log position");
+    text = xcalloc(end - start + 1, 1);
+    if (fseek(Log, start, SEEK_SET) < 0)
+        sysbail("cannot seek in log");
+    if (fread(text, 1, end - start, Log) != (size_t) (end - start))
+        sysbail("cannot read log");
+    if (fseek(Log, 0, SEEK_END) < 0)
+        sysbail("cannot seek in log");
+    return text;
+}
+
+static long
+log_position(void)
+{
+    long pos;
+
+    fflush(Log);
+    pos = ftell(Log);
+    if (pos < 0)
+        sysbail("cannot get log position");
+    return pos;
+}
+
+/* Build a command for a test article followed by the article. */
+static char *
+make_article(const char *command, const char *msgid)
+{
+    char *text;
+
+    xasprintf(&text,
+              "%s %s\r\n"
+              "Path: peer.example.invalid!not-for-mail\r\n"
+              "From: test@example.invalid\r\n"
+              "Newsgroups: example.test\r\n"
+              "Date: Mon, 01 Jan 2024 00:00:00 +0000\r\n"
+              "Subject: test\r\n"
+              "Message-ID: %s\r\n"
+              "\r\n"
+              "body\r\n"
+              ".\r\n",
+              command, msgid, msgid);
+    return text;
+}
+
+/* Whether the peer sees the connection closed.  With input left unread on
+   the channel's side, its close may also show as a reset. */
+static bool
+peer_closed(int fd)
+{
+    char c;
+    ssize_t n;
+
+    n = read(fd, &c, 1);
+    return n == 0 || (n < 0 && errno == ECONNRESET);
+}
+
+/* Send IHAVE with an article that cannot be stored or written to history.
+   The reply must be 436 with text and the channel must stay in command state
+   and reading, with the article still wanted (checked with CHECK). */
+static void
+check_ihave(int n, CHANNEL *cp, int fd, const char *msgid, const char *text)
+{
+    char *article, *expected, *log;
+    long logpos;
+    bool found;
+
+    article = make_article("IHAVE", msgid);
+    logpos = log_position();
+    send_string(cp, fd, article);
+    xasprintf(&expected, "335 Send it\r\n436 %s\r\n", text);
+    ok_string(n, expected, read_replies(fd));
+    free(expected);
+    ok_int(n + 1, CSgetcmd, cp->State);
+    ok(n + 2, cp->Type != CTfree && CHANreading(cp));
+    ok(n + 3, !HIScheck(History, msgid));
+    xasprintf(&expected, " peer.example.invalid %s 436 %s\n", msgid, text);
+    log = read_log(logpos);
+    found = strstr(log, expected) != NULL;
+    ok(n + 4, found);
+    if (!found)
+        diag("article log: %s", log);
+    free(log);
+    free(expected);
+    free(article);
+}
+
+/* Check that the channel still accepts commands and wants msgid. */
+static void
+check_wanted(int n, CHANNEL *cp, int fd, const char *msgid)
+{
+    char *command, *expected;
+
+    xasprintf(&command, "CHECK %s\r\n", msgid);
+    xasprintf(&expected, "238 %s Send it\r\n", msgid);
+    send_string(cp, fd, command);
+    ok_string(n, expected, read_replies(fd));
+    free(expected);
+    free(command);
+}
+
+/* Send two TAKETHIS commands with their articles in a single write, the
+   first of which cannot be stored or written to history.  The channel must
+   queue 400 with text, stop reading, and close once the reply is written,
+   so that the peer sees the connection closed.  The second article must get
+   no reply, not be posted and not be logged. */
+static void
+check_takethis(int n, CHANNEL *cp, int fd, const char *first,
+               const char *second, const char *text)
+{
+    char *data, *one, *two, *expected, *log;
+    long logpos;
+    bool found;
+
+    one = make_article("TAKETHIS", first);
+    two = make_article("TAKETHIS", second);
+    data = concat(one, two, (char *) 0);
+    logpos = log_position();
+    send_string(cp, fd, data);
+    ok_int(n, CSwritegoodbye, cp->State);
+    ok(n + 1, cp->Type != CTfree && !CHANreading(cp));
+    flush_output(cp);
+    xasprintf(&expected, "400 %s\r\n", text);
+    ok_string(n + 2, expected, read_replies(fd));
+    free(expected);
+    ok(n + 3, cp->Type == CTfree);
+    ok(n + 4, peer_closed(fd));
+    ok(n + 5, !HIScheck(History, first));
+    ok(n + 6, !HIScheck(History, second));
+    xasprintf(&expected, " peer.example.invalid %s 400 %s\n", first, text);
+    log = read_log(logpos);
+    found = strstr(log, expected) != NULL;
+    ok(n + 7, found);
+    if (!found)
+        diag("article log: %s", log);
+    found = strstr(log, second) == NULL;
+    ok(n + 8, found);
+    if (!found)
+        diag("article log: %s", log);
+    free(log);
+    free(expected);
+    free(data);
+    free(two);
+    free(one);
+}
+
+/* Replace the descriptor through which hisv6 writes the history text file
+   with a read-only descriptor for the same file, so that the next history
+   write fails with EBADF.  hisv6 also reads the file through a read-only
+   descriptor of its own, so the writer is the only descriptor for that file
+   open for writing.  A broken pipe would give EPIPE, but hisv6 then seeks
+   back to the line start, which can fail on a pipe with ESPIPE; a seek on
+   the read-only file succeeds and leaves errno alone.  Store a copy of the
+   original descriptor in saved. */
+static void
+break_history(int *saved)
+{
+    struct stat histst, st;
+    int fd, flags, found, readonly;
+
+    if (stat(histpath, &histst) < 0)
+        sysbail("cannot stat %s", histpath);
+    found = -1;
+    for (fd = 0; fd < MAXFD; fd++) {
+        if (fstat(fd, &st) < 0 || st.st_dev != histst.st_dev
+            || st.st_ino != histst.st_ino)
+            continue;
+        flags = fcntl(fd, F_GETFL);
+        if (flags < 0 || (flags & O_ACCMODE) == O_RDONLY)
+            continue;
+        if (found >= 0)
+            bail("history %s open for writing more than once", histpath);
+        found = fd;
+    }
+    if (found < 0)
+        bail("history %s not open for writing", histpath);
+    readonly = open(histpath, O_RDONLY);
+    if (readonly < 0)
+        sysbail("cannot open %s", histpath);
+    *saved = dup(found);
+    if (*saved < 0)
+        sysbail("cannot duplicate history descriptor");
+    if (dup2(readonly, found) < 0)
+        sysbail("cannot replace history descriptor");
+    close(readonly);
+}
+
+/* Close history while its writer is still the read-only descriptor, so that
+   the line left in the stdio buffer by the failed write cannot reach the
+   file, then reopen history.  The close fails on that flush, so its result
+   is ignored. */
+static void
+restore_history(int saved)
+{
+    HISclose(History);
+    close(saved);
+    History = HISopen(histpath, "hisv6", HIS_RDWR);
+    if (History == NULL)
+        bail("cannot reopen history %s", histpath);
+}
+
+int
+main(void)
+{
+#if DO_PERL
+    char empty_filter[] = "/dev/null";
+#endif
+    bool value = true;
+    char *article, *text;
+    int fds[2];
+    int saved;
+    CHANNEL *cp;
+
+    test_init(35);
+    test_cleanup_register(cleanup);
+    alarm(30);
+
+    /* Before innconf_read, which points TMPDIR to pathtmp. */
+    Log = tmpfile();
+    if (Log == NULL)
+        sysbail("cannot create temporary log");
+
+    if (access("../data/etc/inn.conf", F_OK) < 0)
+        if (access("data/etc/inn.conf", F_OK) == 0)
+            if (chdir("innd") != 0)
+                sysbail("cannot cd to innd");
+    if (!innconf_read("../data/etc/inn.conf"))
+        bail("cannot read inn.conf");
+    innconf->logipaddr = false;
+    innconf->artcutoff = 0;
+    innconf->enableoverview = false;
+    message_handlers_notice(0);
+    CHANsetup(MAXFD);
+    gettimeofday(&Now, NULL);
+    WIPsetup();
+    buffer_set(&Path, "example.com!others", strlen("example.com!others") + 1);
+    Path.used += strlen("example.com!");
+    ARTsetup();
+#if DO_PERL
+    /* The message-ID filter hook needs a Perl interpreter, as in innd. */
+    PERLsetup(NULL, empty_filter, "filter_art");
+#endif
+
+    /* One newsgroup to post to, and storage.conf for the history cases. */
+    if (mkdtemp(tmpdir) == NULL)
+        sysbail("cannot create temporary directory");
+    free(innconf->pathetc);
+    innconf->pathetc = xstrdup(tmpdir);
+    free(innconf->pathdb);
+    innconf->pathdb = xstrdup(tmpdir);
+    write_file("active", "control 0000000000 0000000001 n\n"
+                         "control.cancel 0000000000 0000000001 n\n"
+                         "example.test 0000000000 0000000001 y\n"
+                         "junk 0000000000 0000000001 n\n");
+    write_file("newsfeeds", "ME:*::\n");
+    write_file("storage.conf", "method trash {\n"
+                               "    newsgroups: *\n"
+                               "    class: 0\n"
+                               "}\n");
+    NGparsefile();
+
+    histpath = concatpath(tmpdir, "history");
+    History = HISopen(histpath, "hisv6", HIS_CREAT | HIS_RDWR);
+    if (History == NULL)
+        bail("cannot create history %s", histpath);
+
+    /* Each failure counts one I/O error, far fewer than would throttle. */
+    ErrorCount = IO_ERROR_COUNT;
+
+    /* The storage API is read only until SMsetup and SMinit are called, so
+       SMstore fails. */
+    cp = new_channel(fds);
+    check_ihave(1, cp, fds[1], "<ihave-store@example.invalid>",
+                "Can't store article");
+    check_wanted(6, cp, fds[1], "<ihave-store@example.invalid>");
+    end_channel(cp, fds[1]);
+
+    cp = new_channel(fds);
+    check_takethis(7, cp, fds[1], "<take-store-1@example.invalid>",
+                   "<take-store-2@example.invalid>", "Can't store article");
+    end_channel(cp, fds[1]);
+
+    /* Store articles in the trash, and make history writes fail, capturing
+       the warnings of the failed writes.  syslog changes errno meanwhile, so
+       the reply must use the errno saved before syslog. */
+    if (!SMsetup(SM_RDWR, &value) || !SMinit())
+        bail("cannot set up storage");
+    xasprintf(&text, "Can't write history, %s", strerror(EBADF));
+
+    cp = new_channel(fds);
+    errors_capture();
+    break_history(&saved);
+    syslog_changes_errno = true;
+    check_ihave(16, cp, fds[1], "<ihave-history@example.invalid>", text);
+    syslog_changes_errno = false;
+    restore_history(saved);
+    errors_uncapture();
+    message_handlers_notice(0);
+    check_wanted(21, cp, fds[1], "<ihave-history@example.invalid>");
+    end_channel(cp, fds[1]);
+
+    cp = new_channel(fds);
+    errors_capture();
+    break_history(&saved);
+    syslog_changes_errno = true;
+    check_takethis(22, cp, fds[1], "<take-history-1@example.invalid>",
+                   "<take-history-2@example.invalid>", text);
+    syslog_changes_errno = false;
+    restore_history(saved);
+    errors_uncapture();
+    message_handlers_notice(0);
+    end_channel(cp, fds[1]);
+
+    /* With history working again, the article offered again is accepted. */
+    cp = new_channel(fds);
+    article = make_article("TAKETHIS", "<take-history-1@example.invalid>");
+    send_string(cp, fds[1], article);
+    ok_string(31, "239 <take-history-1@example.invalid>\r\n",
+              read_replies(fds[1]));
+    ok(32, HIScheck(History, "<take-history-1@example.invalid>"));
+
+    /* Offered once more, it is a duplicate, refused without closing. */
+    send_string(cp, fds[1], article);
+    ok_string(33, "439 <take-history-1@example.invalid>\r\n",
+              read_replies(fds[1]));
+    ok_int(34, CSgetcmd, cp->State);
+    ok(35, cp->Type != CTfree && CHANreading(cp));
+    end_channel(cp, fds[1]);
+
+    free(article);
+    free(text);
+    ICDclose();
+    free(errors);
+    return 0;
+}

@@ -19,6 +19,7 @@ innd/hooks
 innd/maxartsize
 innd/peer-limit
 innd/program-feed
+innd/takethis-fail
 innd/tinyleaf-long
 innd/xbatch
 innfeed/article

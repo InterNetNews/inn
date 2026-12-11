@@ -19,7 +19,8 @@ LIBM_LDFLAGS    = '-lm'
 TESTS	= authprogs/ident.t authprogs/ident-response.t \
 	expire/tombstone.t expire/tombstone-hisexpire.t \
 	innd/artparse.t innd/chan.t innd/discard.t innd/maxartsize.t \
-	innd/hooks.t innd/peer-limit.t innd/program-feed.t innd/xbatch.t \
+	innd/hooks.t innd/peer-limit.t innd/program-feed.t \
+	innd/takethis-fail.t innd/xbatch.t \
 	innfeed/article.t innfeed/buffer-limits.t innfeed/buffer.t \
 	innfeed/endpoint.t innfeed/hostaddr.t innfeed/response.t \
 	innfeed/template.t lib/artnumber.t \
@@ -200,6 +201,11 @@ innd/program-feed.t: innd/program-feed-t.o innd/fakeinnd.o tap/basic.o \
 	    $(INNOBJS)
 	$(LINK) innd/program-feed-t.o innd/fakeinnd.o tap/basic.o $(INNOBJS) \
 	    $(INNDLIBS)
+
+innd/takethis-fail.t: innd/takethis-fail-t.o innd/fakeinnd.o tap/basic.o \
+		tap/messages.o tap/string.o $(INNOBJS)
+	$(LINK) innd/takethis-fail-t.o innd/fakeinnd.o tap/basic.o \
+		tap/messages.o tap/string.o $(INNOBJS) $(INNDLIBS)
 
 XBATCH_TEST_OBJS = $(INNOBJS:../innd/nc.o=innd/nc-xbatch-test.o)
 
@@ -569,9 +575,10 @@ SOURCES	= authprogs/ident-read.c authprogs/ident-response-t.c \
 	  expire/tombstone-hisexpire-t.c expire/tombstone-t.c \
 	  innd/artparse-t.c innd/chan-t.c innd/discard-t.c innd/fakeinnd.c \
 	  innd/hooks-t.c innd/maxartsize-t.c innd/peer-limit-t.c \
-	  innd/program-feed-t.c innd/xbatch-t.c innfeed/article-t.c \
-	  innfeed/buffer-limits-t.c innfeed/buffer-t.c innfeed/endpoint-t.c \
-	  innfeed/hostaddr-t.c innfeed/response-t.c innfeed/template-t.c \
+	  innd/program-feed-t.c innd/takethis-fail-t.c innd/xbatch-t.c \
+	  innfeed/article-t.c innfeed/buffer-limits-t.c innfeed/buffer-t.c \
+	  innfeed/endpoint-t.c innfeed/hostaddr-t.c innfeed/response-t.c \
+	  innfeed/template-t.c \
 	  lib/artnumber-t.c lib/asprintf-t.c lib/bloom-hiswalk-t.c \
 	  lib/bloom-t.c lib/buffer-t.c lib/canlock-t.c lib/concat-t.c \
 	  lib/conffile-t.c lib/confparse-t.c lib/daemon-t.c lib/date-t.c \
@@ -803,6 +810,23 @@ innd/program-feed-t.o: innd/program-feed-t.c ../include/portable/system.h \
   ../include/inn/history.h ../include/inn/messages.h ../include/inn/nntp.h \
   ../include/inn/paths.h ../include/inn/storage.h ../include/inn/options.h \
   ../include/inn/timer.h ../include/inn/vector.h
+innd/takethis-fail-t.o: innd/takethis-fail-t.c \
+  ../include/portable/system.h ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/portable/socket.h ../include/portable/getaddrinfo.h \
+  ../include/portable/getnameinfo.h ../include/inn/buffer.h \
+  ../include/inn/portable-stdbool.h ../include/inn/fdflag.h \
+  ../include/inn/portable-socket.h ../include/inn/history.h \
+  ../include/inn/libinn.h ../include/inn/concat.h ../include/inn/macros.h \
+  ../include/inn/xmalloc.h ../include/inn/system.h ../include/inn/xwrite.h \
+  ../include/inn/innconf.h ../include/inn/messages.h \
+  ../include/inn/storage.h ../include/inn/options.h tap/basic.h \
+  tap/macros.h tap/messages.h innd/../../innd/innd.h \
+  ../include/portable/sd-daemon.h ../include/inn/nntp.h \
+  ../include/inn/paths.h ../include/inn/timer.h ../include/inn/vector.h \
+  ../include/innperl.h ../include/config.h
 innd/xbatch-t.o: innd/xbatch-t.c ../include/portable/system.h \
   ../include/config.h ../include/inn/macros.h \
   ../include/inn/portable-macros.h ../include/inn/options.h \
