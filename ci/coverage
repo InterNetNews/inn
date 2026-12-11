@@ -22,6 +22,10 @@ for component in authprogs backends contrib control expire frontends \
     history innd innfeed lib nnrpd storage; do
     set -- "$component"
     case "$component" in
+    authprogs)
+        # The fragmented response test builds its own copy of ident.c.
+        set -- "$@" tests/authprogs
+        ;;
     backends)
         # The archive path test builds its own copy of archive.c.
         set -- "$@" tests/storage
