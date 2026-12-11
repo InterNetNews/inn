@@ -128,13 +128,17 @@ main(void)
     is_int(0, ICCopen(), "ICCopen succeeds");
     ICCsettimeout(-1);
 
+    /* A stale errno must not make a successful process check fail. */
+    errno = ESRCH;
+
     /* An ordinary command.  The message begins with the name of the socket
        the reply should be sent to, whose length is needed below. */
     args[0] = "example.test";
     args[1] = "y";
     args[2] = "tester";
     args[3] = NULL;
-    is_int(0, ICCcommand(SC_NEWGROUP, args, NULL), "short command is sent");
+    status = ICCcommand(SC_NEWGROUP, args, NULL);
+    is_int(0, status, "live server is found with stale errno");
     count = recv(server, message, MAX_MESSAGE, 0);
     if (count <= (ssize_t) HEADER_SIZE)
         bail("short command not received");

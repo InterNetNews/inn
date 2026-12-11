@@ -195,7 +195,7 @@ ICCserverpid(void)
 static bool
 ICCserveralive(pid_t pid)
 {
-    if (kill(pid, 0) > 0 || errno != ESRCH)
+    if (kill(pid, 0) == 0 || errno != ESRCH)
         return true;
     return false;
 }
