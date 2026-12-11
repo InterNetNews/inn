@@ -77,7 +77,10 @@ environment.
 CI uses both Filnix public binary caches and caches the Berkeley DB and Cyrus
 SASL builds in GitHub Actions. The cache key is derived from their Nix
 derivations, so it changes whenever either build changes rather than whenever
-the Filnix revision changes.
+the Filnix revision changes. Before restoring that cache, the job requires the
+resolved Fil-C toolchain to be available from the public binary caches. It
+disables local builds for this check, so an expired toolchain fails promptly
+instead of consuming the job timeout by compiling Fil-C.
 
 The job runs `make test` with author tests enabled. The xmalloc tests
 inject allocation failures so Fil-C exercises INN's default and custom
