@@ -8,7 +8,10 @@
       fil = filnix.legacyPackages.x86_64-linux.pkgsFilc;
     in
     {
-      packages.x86_64-linux = { inherit (fil) db cyrus_sasl; };
+      packages.x86_64-linux = {
+        inherit (fil) db cyrus_sasl;
+        toolchain = filnix.packages.x86_64-linux.filcc;
+      };
       devShells.x86_64-linux.default = fil.mkShell {
         nativeBuildInputs = with fil.buildPackages; [ pkg-config ];
         buildInputs = with fil; [
