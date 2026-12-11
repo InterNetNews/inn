@@ -213,17 +213,48 @@ jobs:
       C_TAP_VERBOSE: 1
     steps:
       - uses: actions/checkout@v7
+      - name: Resolve the current Filnix revision
+        id: filnix
+        shell: bash
+        run: |
+          result=$(git ls-remote https://github.com/mbrock/filnix.git HEAD)
+          read -r revision reference extra <<< "$result"
+          if [[ ! $revision =~ ^[0-9a-f]{40}$ || $reference != HEAD \
+                || -n ${extra:-} || $result == *$'\n'* ]]; then
+            printf 'Unexpected Filnix HEAD: %q\n' "$result" >&2
+            exit 1
+          fi
+          printf 'Filnix revision: %s\n' "$revision"
+          printf 'revision=%s\n' "$revision" >> "$GITHUB_OUTPUT"
+          printf 'FILNIX_INPUT=github:mbrock/filnix/%s\n' "$revision" \
+            >> "$GITHUB_ENV"
       - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
         with:
           extra_nix_config: |
-            extra-substituters = https://filc.cachix.org
-            extra-trusted-public-keys = filc.cachix.org-1:8rA7kXyu1HaJuMTsAKfA9fU/+r8YtLv5KiZ5hfDNZMk=
+            extra-substituters = https://filc.cachix.org https://cache.filnix.org
+            extra-trusted-public-keys = filc.cachix.org-1:8rA7kXyu1HaJuMTsAKfA9fU/+r8YtLv5KiZ5hfDNZMk= cache.filnix.org-1:kNu33mt/bFhv8y8r/3bby7u6RhqRl0m2lQZwYZnGel4=
+      - name: Identify Fil-C dependency derivations
+        id: reader-deps-key
+        shell: bash
+        run: |
+          nix_args=(
+            --no-write-lock-file
+            --override-input filnix "$FILNIX_INPUT"
+          )
+          db_drv=$(nix eval "${nix_args[@]}" --raw \
+            './ci/fil-c#db.drvPath')
+          sasl_drv=$(nix eval "${nix_args[@]}" --raw \
+            './ci/fil-c#cyrus_sasl.drvPath')
+          printf 'Berkeley DB derivation: %s\n' "$db_drv"
+          printf 'Cyrus SASL derivation: %s\n' "$sasl_drv"
+          key=$(printf '%s\n%s\n' "$db_drv" "$sasl_drv" | sha256sum)
+          printf 'key=%s\n' "${key%% *}" >> "$GITHUB_OUTPUT"
       - name: Restore Berkeley DB and Cyrus SASL cache
         id: reader-deps
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/filnix-reader-deps.nar
-          key: filnix-reader-deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('ci/fil-c/flake.*') }}
+          key: filnix-reader-deps-${{ runner.os }}-${{ runner.arch }}-${{ steps.reader-deps-key.outputs.key }}
       - name: Import cached dependencies
         if: steps.reader-deps.outputs.cache-hit == 'true'
         run: nix-store --import < "$RUNNER_TEMP/filnix-reader-deps.nar"
@@ -231,7 +262,9 @@ jobs:
         if: steps.reader-deps.outputs.cache-hit != 'true'
         shell: bash
         run: |
-          nix build --no-update-lock-file --out-link "$RUNNER_TEMP/reader-dep" \
+          nix build --no-write-lock-file \
+            --override-input filnix "$FILNIX_INPUT" \
+            --out-link "$RUNNER_TEMP/reader-dep" \
             './ci/fil-c#db^bin,dev,out' './ci/fil-c#cyrus_sasl^bin,dev,out'
           nix-store --query --requisites "$RUNNER_TEMP"/reader-dep* \
             | xargs nix-store --export > "$RUNNER_TEMP/filnix-reader-deps.nar"
@@ -248,15 +281,18 @@ jobs:
           sudo install -d -m 700 -o "$(id -un)" /var/filc/panics
       - name: Build with Filnix
         run: |
-          nix develop ./ci/fil-c --no-update-lock-file \
-            --profile "$RUNNER_TEMP/filnix-shell" --command bash -euc '
+          nix develop ./ci/fil-c --no-write-lock-file \
+            --override-input filnix "$FILNIX_INPUT" --command bash -euc '
             ./configure --enable-keywords --with-bdb --with-sasl \
               --with-sqlite3 --with-openssl --with-zlib --with-krb5 \
               --with-perl --with-python --with-sendmail=/usr/sbin/sendmail
             make -j"$(nproc)"
           '
       - name: Run the INN suite
-        run: nix develop "$RUNNER_TEMP/filnix-shell" --command make -j"$(nproc)" test
+        run: |
+          nix develop ./ci/fil-c --no-write-lock-file \
+            --override-input filnix "$FILNIX_INPUT" \
+            --command make -j"$(nproc)" test
       - name: Check for Fil-C panics
         if: ${{ !cancelled() }}
         run: |
