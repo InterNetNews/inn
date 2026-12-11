@@ -31,6 +31,8 @@ ovmethod:       tradindexed
 wireformat:     true
 articlemmap:    true
 nnrpdloadlimit: 0
+localmaxartsize: 4096
+nnrpdposthost: posthost.invalid
 pathnews:       "$dir"
 patharticles:   "$dir/spool"
 pathlog:        "$dir/log"
@@ -152,6 +154,14 @@ sub check_reader {
     print "# $_\n" for split(/\n/, $error);
 }
 
+sub check_config {
+    my ($label, $config, $dialogue) = @_;
+    my $error = reader_session($root, $config, 0, $dialogue);
+    $number++;
+    print($error ? 'not ok' : 'ok', " $number - $label\n");
+    print "# $_\n" for split(/\n/, $error);
+}
+
 sub expect_wire {
     my ($client, $expected) = @_;
     my $reply = '';
@@ -221,7 +231,7 @@ my @short_fields = (
 my @long_commands = ('HDR References', 'XHDR References', 'XPAT References');
 my @xref_commands = qw(HEAD ARTICLE HDR);
 print '1..',
-  scalar(@short_fields) + @long_commands + @xref_cases * @xref_commands + 10,
+  scalar(@short_fields) + @long_commands + @xref_cases * @xref_commands + 15,
   "\n";
 
 check_reader(
@@ -472,6 +482,119 @@ for my $case (@cancel_cases) {
             expect_reply($client, qr/^340 /);
             print {$client} $article, ".\r\n";
             expect_reply($client, qr/^441 Message-ID missing in cancel$/);
+            print {$client} "QUIT\r\n";
+            expect_reply($client, qr/^205 /);
+        },
+    );
+}
+
+check_reader(
+    'an overlong command leaves the session usable', 0,
+    sub {
+        my ($client) = @_;
+        expect_reply($client, qr/^20[01] /);
+        print {$client} "DATE\r\n";
+        expect_reply($client, qr/^111 /);
+        print {$client} 'x' x 20000, "\r\n";
+        expect_reply($client, qr/^50[01] Line too long$/);
+        print {$client} "DATE\r\n";
+        expect_reply($client, qr/^111 /);
+        print {$client} "QUIT\r\n";
+        expect_reply($client, qr/^205 /);
+    },
+);
+
+check_reader(
+    'an empty first POST is rejected without ending the session', 0,
+    sub {
+        my ($client) = @_;
+        expect_reply($client, qr/^20[01] /);
+        print {$client} "POST\r\n";
+        expect_reply($client, qr/^340 /);
+        print {$client} ".\r\n";
+        expect_reply($client, qr/^441 Article has no body -- just headers$/);
+        print {$client} "DATE\r\n";
+        expect_reply($client, qr/^111 /);
+        print {$client} "QUIT\r\n";
+        expect_reply($client, qr/^205 /);
+    },
+);
+
+check_reader(
+    'an empty POST does not reuse an article rejected before parsing', 0,
+    sub {
+        my ($client) = @_;
+        expect_reply($client, qr/^20[01] /);
+        print {$client} "POST\r\n";
+        expect_reply($client, qr/^340 /);
+        print {$client} join(
+            "\r\n", @post_headers[0, 1], 'Control: cancel',
+            @post_headers[2, 3], '', '.x', '.',
+          ),
+          "\r\n";
+        expect_reply(
+            $client,
+            qr/^441 Line 7 without its initial dot doubled \(dot-stuffing\)$/,
+        );
+        print {$client} "POST\r\n";
+        expect_reply($client, qr/^340 /);
+        print {$client} ".\r\n";
+        expect_reply($client, qr/^441 Article has no body -- just headers$/);
+        print {$client} "QUIT\r\n";
+        expect_reply($client, qr/^205 /);
+    },
+);
+
+my $posthost_auth = <<'END_AUTH';
+auth local {
+    hosts: 127.0.0.1
+    default: reader
+}
+END_AUTH
+my @posthost_configs = (
+    [
+        'access groups own their posting hosts',
+        $posthost_auth . <<'END_ACCESS',
+access other {
+    users: other
+    read: "*"
+    post: "*"
+    nnrpdposthost: other.invalid
+}
+access local {
+    users: reader
+    read: "*"
+    post: "*"
+    nnrpdposthost: local.invalid
+}
+END_ACCESS
+    ],
+    [
+        'group blocks own the default posting host',
+        $posthost_auth . <<'END_GROUPS',
+group one {
+    newsgroups: "*"
+}
+group two {
+    newsgroups: "*"
+}
+access local {
+    users: reader
+    read: "*"
+    post: "*"
+}
+END_GROUPS
+    ],
+);
+for my $case (@posthost_configs) {
+    my ($label, $config) = @$case;
+    check_config(
+        $label, $config,
+        sub {
+            my ($client) = @_;
+            expect_reply($client, qr/^20[01] /);
+            print {$client} "GROUP example.test\r\n";
+            expect_reply($client, qr/^211 /);
             print {$client} "QUIT\r\n";
             expect_reply($client, qr/^205 /);
         },
