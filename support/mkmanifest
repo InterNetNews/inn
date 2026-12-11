@@ -337,6 +337,7 @@ tests/lib/inet_aton.t
 tests/lib/inet_ntoa.t
 tests/lib/inet_ntop.t
 tests/lib/innconf.t
+tests/lib/inndcomm-pipe.t
 tests/lib/inndcomm.t
 tests/lib/list.t
 tests/lib/md5.t
