@@ -42,18 +42,6 @@ int sasl_ssf = 0;
 int sasl_maxout = NNTP_MAXLEN_COMMAND;
 #endif
 
-
-#ifndef HAVE_ZLIB
-
-int
-main(void)
-{
-    skip_all("zlib support not configured");
-    return 0;
-}
-
-#else
-
 static ACCESSGROUP access_group;
 
 
@@ -75,6 +63,55 @@ feed(const void *data, size_t len)
     close(fds[1]);
 }
 
+
+/*
+**  An overlong line returns no text, including when output arguments arrive
+**  with nonzero values from a previous call.
+*/
+static void
+test_long_line_outputs(void)
+{
+    const char *p = Client.host;
+    size_t len = 42;
+    size_t stripped = 42;
+    READTYPE result;
+
+    access_group.localmaxartsize = NNTP_MAXLEN_COMMAND * 2;
+    NNTPline.start = xrealloc(NNTPline.start, access_group.localmaxartsize);
+    NNTPline.where = NNTPline.start;
+    NNTPline.remaining = access_group.localmaxartsize;
+    NNTPline.allocated = access_group.localmaxartsize;
+    memset(NNTPline.start, 'x', NNTPline.remaining);
+    feed("\n", 1);
+
+    alarm(10);
+    result = line_read(&NNTPline, 5, &p, &len, &stripped);
+    alarm(0);
+    is_int(RTlong, result, "an overlong line is rejected");
+    is_string("", p, "an overlong line returns empty text");
+    is_int(0, len, "an overlong line returns zero length");
+    is_int(0, stripped, "an overlong line strips no bytes");
+}
+
+
+#ifndef HAVE_ZLIB
+
+int
+main(void)
+{
+    access_group.clienttimeout = 10;
+    PERMaccessconf = &access_group;
+    strlcpy(Client.host, "localhost", sizeof(Client.host));
+    line_init(&NNTPline);
+
+    plan(4);
+    test_long_line_outputs();
+
+    line_free(&NNTPline);
+    return 0;
+}
+
+#else
 
 /*
 **  Compress data with raw DEFLATE, as a client does after COMPRESS DEFLATE.
@@ -183,7 +220,9 @@ main(void)
     strlcpy(Client.host, "localhost", sizeof(Client.host));
     line_init(&NNTPline);
 
-    plan(6);
+    plan(10);
+
+    test_long_line_outputs();
 
     /* No compression layer. */
     compression_layer_on = false;
