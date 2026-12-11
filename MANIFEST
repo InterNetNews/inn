@@ -64,7 +64,6 @@ ci/README.md                          Documentation for the ci directory
 ci/apt-packages                       Debian packages to install for tests
 ci/coverage                           Run tests and generate GCC coverage reports
 ci/fil-c                              Filnix CI environment (Directory)
-ci/fil-c/flake.lock                   Pinned Filnix dependencies
 ci/fil-c/flake.nix                    Fil-C build environment for INN
 ci/install                            Script to set up the test environment
 ci/install-lint                       Install the tools needed for PR lint checks
