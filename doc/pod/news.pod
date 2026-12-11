@@ -207,6 +207,12 @@ beyond the configured article-size limit.
 
 =item *
 
+B<innd> no longer tries to remember an oversized article in history when the
+article ends after the server has been paused or throttled.  History is closed
+by then, so the attempt logged a write error and counted an I/O error.
+
+=item *
+
 A new I<pathhistory> parameter has been added to F<inn.conf> for the directory
 that holds the history database files (the history(5) text file and its
 I<dbz> indices with the C<hisv6> history method, or F<history.sqlite> and
