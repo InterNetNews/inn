@@ -847,8 +847,9 @@ ARTchecksize(CHANNEL *cp)
         ARTerror(cp, "Article of %lu bytes exceeds local limit of %lu bytes",
                  (unsigned long) size, innconf->maxartsize);
 
-        /* Write a local cancel entry so nobody else gives it to us. */
-        if (HDR_FOUND(HDR__MESSAGE_ID)) {
+        /* Write a local cancel entry so nobody else gives it to us.  History
+         * is closed while the server is paused or throttled. */
+        if (Mode == OMrunning && HDR_FOUND(HDR__MESSAGE_ID)) {
             HDR_LASTCHAR_SAVE(HDR__MESSAGE_ID);
             HDR_PARSE_START(HDR__MESSAGE_ID);
             msgid = HDR(HDR__MESSAGE_ID);
