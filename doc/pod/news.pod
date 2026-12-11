@@ -198,6 +198,13 @@ pointer and terminate B<innfeed>.
 
 =item *
 
+B<innfeed> no longer looks at the byte before its response buffer when a peer
+sends a line beginning with a bare LF, and puts the connection to sleep when a
+C<439> response has no Message-ID.  Such a response could previously terminate
+B<innfeed>.
+
+=item *
+
 B<innfeed> and B<imapfeed> now validate I<deliver-rcpt-to> and
 I<deliver-to-header> templates before using them.  They render the supported
 string conversion directly instead of passing configuration text to
