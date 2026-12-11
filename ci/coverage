@@ -27,8 +27,10 @@ for component in authprogs backends contrib control expire frontends \
         set -- "$@" tests/storage
         ;;
     innfeed)
-        # Report the lexer and parser sources, omitting generated C.
-        set -- "$@" --exclude 'innfeed/(config_[ly]|lex\.yy|y\.tab)\.[ch]$'
+        # The address list test builds its own copy of host.c.  Report the
+        # lexer and parser sources too, omitting generated C.
+        set -- "$@" tests/innfeed \
+            --exclude 'innfeed/(config_[ly]|lex\.yy|y\.tab)\.[ch]$'
         ;;
     frontends)
         set -- "$@" tests/clients
