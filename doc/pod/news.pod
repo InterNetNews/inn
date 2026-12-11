@@ -115,11 +115,12 @@ during shutdown.
 
 =item *
 
-The B<ident> authenticator now connects to the correct port when its B<-p>
-option is given a service name instead of a number.  It also bounds response
-parsing, correctly reads responses delivered in pieces, and reports malformed
-C<USERID> responses that omit the operating-system field.  Long malformed
-responses are abbreviated in diagnostics.
+The B<ident> resolver now connects to the correct port when its B<-p> option is
+given a service name instead of a number.  It no longer reads or writes outside
+its buffer when a client's ident server sends an overlong or malformed reply,
+correctly reads responses delivered in pieces, and reports malformed C<USERID>
+responses that omit the operating-system field.  Long malformed responses are
+abbreviated in diagnostics.
 
 =item *
 
