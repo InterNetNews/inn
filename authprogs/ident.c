@@ -15,7 +15,8 @@
 
 #include "libinnauth.h"
 
-#define IDENT_PORT 113
+#define IDENT_PORT           113
+#define IDENT_DIAGNOSTIC_MAX 512
 
 /*
 **  The signal handler for a timeout.  Just exit with a non-zero status.
@@ -24,6 +25,18 @@ __attribute__((__noreturn__)) static void
 timeout(int sig UNUSED)
 {
     exit(1);
+}
+
+
+/* Report a malformed response without overflowing nnrpd's log input. */
+__attribute__((__noreturn__)) static void
+malformed_response(const char *response)
+{
+    const char *ellipsis;
+
+    ellipsis = strlen(response) > IDENT_DIAGNOSTIC_MAX ? "..." : "";
+    die("malformed response \"%.*s%s\" from ident server",
+        IDENT_DIAGNOSTIC_MAX, response, ellipsis);
 }
 
 
@@ -38,6 +51,7 @@ main(int argc, char *argv[])
     int truncate_domain = 0;
     char *iter;
     char *p;
+    char *type_end;
     unsigned int got;
     int identport;
     char *endstr;
@@ -121,8 +135,7 @@ main(int argc, char *argv[])
 
     /* buf now contains the entire ident response. */
     if (!(iter = strchr(buf, ':')))
-        /* malformed response */
-        die("malformed response \"%s\" from ident server", buf);
+        malformed_response(buf);
     iter++;
 
     while (*iter && ISWHITE(*iter))
@@ -131,16 +144,16 @@ main(int argc, char *argv[])
     while (*endstr && *endstr != ':' && !ISWHITE(*endstr))
         endstr++;
     if (!*endstr)
-        /* malformed response */
-        die("malformed response \"%s\" from ident server", buf);
+        malformed_response(buf);
+    type_end = endstr;
     if (*endstr != ':') {
-        *endstr++ = '\0';
         while (*endstr != '\0' && *endstr != ':')
             endstr++;
         if (*endstr == '\0')
-            die("malformed response \"%s\" from ident server", buf);
+            malformed_response(buf);
     }
 
+    *type_end = '\0';
     *endstr = '\0';
 
     if (strcmp(iter, "ERROR") == 0)
