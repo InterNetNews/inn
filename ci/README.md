@@ -67,11 +67,17 @@ summaries and the artifact retains the full reports.
 
 The Fil-C job builds on x86-64 Linux with Berkeley DB, Cyrus SASL, embedded
 Perl and Python, SQLite, OpenSSL, zlib, Kerberos, PAM, libxcrypt, and keyword
-generation. The flake in `ci/fil-c` pins the Filnix package set. On x86-64
-Linux, `nix develop ./ci/fil-c` opens the same build environment. CI uses
-the Filnix binary cache and caches the Berkeley DB and Cyrus SASL builds in
-GitHub Actions. Changing the flake or its lock file gives those builds a
-new cache key.
+generation. Each job resolves the current Filnix HEAD once, logs and validates
+its 40-character revision, and uses that exact revision for every flake
+evaluation. This makes one job reproducible while allowing later jobs to pick
+up a newer Filnix revision. On x86-64 Linux,
+`nix develop ./ci/fil-c --no-write-lock-file` opens the current build
+environment.
+
+CI uses both Filnix public binary caches and caches the Berkeley DB and Cyrus
+SASL builds in GitHub Actions. The cache key is derived from their Nix
+derivations, so it changes whenever either build changes rather than whenever
+the Filnix revision changes.
 
 The job runs `make test` with author tests enabled. The xmalloc tests
 inject allocation failures so Fil-C exercises INN's default and custom
