@@ -19,6 +19,21 @@ struct peer {
     int client;
 };
 
+void *peer_limit_test_realloc(void *, size_t, const char *, int);
+
+/* Give arrays grown by rc.c a nonzero guard.  The old unmatched-peer path
+   reads Skip from one REMOTEHOST past the array, so this makes that bug fail
+   deterministically without depending on allocator contents. */
+void *
+peer_limit_test_realloc(void *p, size_t size, const char *file, int line)
+{
+    unsigned char *guarded;
+
+    guarded = x_realloc(p, size + 1024, file, line);
+    memset(guarded + size, 1, 1024);
+    return guarded;
+}
+
 static void
 configure(const char *file, int hold, int resume_limit)
 {
@@ -220,6 +235,19 @@ test_sample(void)
         disconnect_peer(peers[i]);
 }
 
+/* An unlisted peer accepted by -a has no RCpeerlist entry. */
+static void
+test_any_incoming(void)
+{
+    struct peer peer;
+
+    AnyIncoming = true;
+    peer = connect_peer("198.51.100.1");
+    ok(reply(peer.client, "200 "), "-a admits an unlisted peer");
+    disconnect_peer(peer);
+    AnyIncoming = false;
+}
+
 static void
 command(int fd)
 {
@@ -253,7 +281,7 @@ main(void)
     struct timeval start, end;
     bool expired;
 
-    plan(29);
+    plan(30);
     message_handlers_notice(0);
     alarm(30);
     config = test_file_path("data/etc/inn.conf");
@@ -277,6 +305,7 @@ main(void)
     test_lowered_limit(file);
     configure(file, 1, 1);
     test_sample();
+    test_any_incoming();
 
     peer[FIRST] = connect_peer("192.0.2.1");
     peer[ALIAS] = connect_peer("192.0.2.2");

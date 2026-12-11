@@ -192,8 +192,20 @@ innd/maxartsize.t: innd/maxartsize-t.o innd/fakeinnd.o tap/basic.o \
 	$(LINK) innd/maxartsize-t.o innd/fakeinnd.o tap/basic.o tap/messages.o \
 		tap/string.o $(INNOBJS) $(INNDLIBS)
 
-innd/peer-limit.t: innd/peer-limit-t.o innd/fakeinnd.o tap/basic.o $(INNOBJS)
-	$(LINK) innd/peer-limit-t.o innd/fakeinnd.o tap/basic.o $(INNOBJS) \
+# Give rc.c allocations a nonzero guard so unmatched-peer bounds are
+# deterministic even when the system allocator returns zeroed memory.
+PEER_LIMIT_TEST_OBJS = $(INNOBJS:../innd/rc.o=innd/peer-limit-rc.o)
+
+PEER_LIMIT_TEST_CFLAGS = $(GCFLAGS) $(SYSTEMD_CFLAGS) \
+	-Dx_realloc=peer_limit_test_realloc
+
+innd/peer-limit-rc.o: ../innd/rc.c ../innd/rc.o
+	$(CC) $(PEER_LIMIT_TEST_CFLAGS) -c -o $@ ../innd/rc.c
+
+innd/peer-limit.t: innd/peer-limit-t.o innd/fakeinnd.o tap/basic.o \
+		$(PEER_LIMIT_TEST_OBJS)
+	$(LINK) innd/peer-limit-t.o innd/fakeinnd.o tap/basic.o \
+	    $(PEER_LIMIT_TEST_OBJS) \
 	    $(INNDLIBS)
 
 innd/program-feed.t: innd/program-feed-t.o innd/fakeinnd.o tap/basic.o \
@@ -612,6 +624,8 @@ depend: Makefile $(SOURCES)
 	    --rule authprogs/ident-program.o ../authprogs/ident.c \
 	        '$(IDENT_TEST_CFLAGS)' \
 	    --rule innd/chan-test.o ../innd/chan.c '$(CHAN_TEST_CFLAGS)' \
+	    --rule innd/peer-limit-rc.o ../innd/rc.c \
+	        '$(PEER_LIMIT_TEST_CFLAGS)' \
 	    --rule innd/perl-hook-test.o ../innd/perl.c \
 	        '$(HOOK_TEST_CFLAGS)' \
 	    --rule storage/archive-test.o ../backends/archive.c \
@@ -1705,6 +1719,22 @@ innd/chan-test.o: ../innd/chan.c ../include/portable/system.h \
   ../include/inn/messages.h ../include/inn/nntp.h ../include/inn/paths.h \
   ../include/inn/storage.h ../include/inn/options.h ../include/inn/timer.h \
   ../include/inn/vector.h
+innd/peer-limit-rc.o: ../innd/rc.c ../include/portable/system.h \
+  ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/portable/socket.h ../include/portable/getaddrinfo.h \
+  ../include/portable/getnameinfo.h ../include/inn/fdflag.h \
+  ../include/inn/portable-socket.h ../include/inn/portable-stdbool.h \
+  ../include/inn/innconf.h ../include/inn/macros.h \
+  ../include/inn/network-innbind.h ../include/inn/network.h \
+  ../include/inn/vector.h ../innd/innd.h ../include/portable/sd-daemon.h \
+  ../include/inn/buffer.h ../include/inn/history.h ../include/inn/libinn.h \
+  ../include/inn/concat.h ../include/inn/xmalloc.h ../include/inn/system.h \
+  ../include/inn/xwrite.h ../include/inn/messages.h ../include/inn/nntp.h \
+  ../include/inn/paths.h ../include/inn/storage.h \
+  ../include/inn/options.h ../include/inn/timer.h
 innd/perl-hook-test.o: ../innd/perl.c ../include/portable/system.h \
   ../include/config.h ../include/inn/macros.h \
   ../include/inn/portable-macros.h ../include/inn/options.h \
