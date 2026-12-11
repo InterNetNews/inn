@@ -31,7 +31,8 @@ TESTS	= authprogs/ident.t authprogs/ident-response.t \
 	lib/hashtab.t lib/headers.t lib/hex.t \
 	lib/hissqlite.t lib/hissqlite-convert.t \
 	lib/inet_aton.t \
-	lib/inet_ntoa.t lib/inet_ntop.t lib/innconf.t lib/inndcomm.t \
+	lib/inet_ntoa.t lib/inet_ntop.t lib/innconf.t lib/inndcomm-pipe.t \
+	lib/inndcomm.t \
 	lib/list.t lib/md5.t \
 	lib/messageid.t lib/messages.t lib/mkstemp.t \
 	lib/network/addr-ipv4.t lib/network/addr-ipv6.t \
@@ -373,6 +374,11 @@ lib/innconf.t: lib/innconf-t.o tap/basic.o tap/messages.o tap/string.o $(LIBINN)
 lib/inndcomm.t: lib/inndcomm-t.o tap/basic.o $(LIBINN)
 	$(LINK) lib/inndcomm-t.o tap/basic.o $(LIBINN) $(LIBS)
 
+lib/inndcomm-pipe.t: lib/inndcomm-pipe-t.o tap/basic.o $(LIBINN)
+	$(LINK) lib/inndcomm-pipe-t.o tap/basic.o $(LIBINN) $(LIBS)
+
+lib/inndcomm-pipe-t.o: ../lib/inndcomm.c
+
 lib/list.t: lib/list-t.o tap/basic.o $(LIBINN)
 	$(LINK) lib/list-t.o tap/basic.o $(LIBINN) $(LIBS)
 
@@ -596,7 +602,8 @@ SOURCES	= authprogs/ident-read.c authprogs/ident-response-t.c \
 	  lib/hashtab-t.c lib/headers-t.c lib/hex-t.c \
 	  lib/hissqlite-convert-t.c lib/hissqlite-t.c lib/history-bench.c \
 	  lib/inet_aton-t.c lib/inet_ntoa-t.c lib/inet_ntop-t.c \
-	  lib/innconf-t.c lib/inndcomm-t.c lib/list-t.c lib/md5-t.c \
+	  lib/innconf-t.c lib/inndcomm-pipe-t.c lib/inndcomm-t.c \
+	  lib/list-t.c lib/md5-t.c \
 	  lib/messageid-t.c \
 	  lib/messages-t.c lib/mkstemp-t.c lib/network/addr-ipv4-t.c \
 	  lib/network/addr-ipv6-t.c lib/network/client-t.c \
@@ -1155,6 +1162,17 @@ lib/innconf-t.o: lib/innconf-t.c ../include/portable/system.h \
   ../include/inn/innconf.h ../include/inn/macros.h \
   ../include/inn/portable-stdbool.h ../include/inn/messages.h tap/basic.h \
   tap/macros.h tap/messages.h
+lib/inndcomm-pipe-t.o: lib/inndcomm-pipe-t.c ../include/portable/system.h \
+  ../include/config.h ../include/inn/macros.h \
+  ../include/inn/portable-macros.h ../include/inn/options.h \
+  ../include/inn/system.h ../include/portable/stdbool.h \
+  ../include/portable/macros.h ../include/portable/stdbool.h \
+  ../include/inn/inndcomm.h ../include/inn/system.h \
+  ../include/inn/libinn.h ../include/inn/concat.h ../include/inn/macros.h \
+  ../include/inn/portable-stdbool.h ../include/inn/xmalloc.h \
+  ../include/inn/xwrite.h tap/basic.h tap/macros.h \
+  lib/../../lib/inndcomm.c ../include/portable/socket.h \
+  ../include/inn/innconf.h ../include/inn/paths.h
 lib/inndcomm-t.o: lib/inndcomm-t.c ../include/portable/system.h \
   ../include/config.h ../include/inn/macros.h \
   ../include/inn/portable-macros.h ../include/inn/options.h \
