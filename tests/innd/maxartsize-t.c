@@ -6,7 +6,9 @@
 **  must use the size of the whole article, its Message-ID must be remembered,
 **  the stream must stay in sync, and the input buffer must remain bounded.
 **  The article log line must also preserve the configured peer name when
-**  incoming.conf is reloaded while the article is being received.
+**  incoming.conf is reloaded while the article is being received.  An article
+**  that ends after the server has been paused or throttled is rejected
+**  without a history write, since history is closed by then.
 */
 
 #include "portable/system.h"
@@ -257,6 +259,50 @@ check_peak(int n, const char *what)
     ok(n, peakused < BUFLIMIT && peaksize < BUFLIMIT);
 }
 
+/* Send an oversized article whose terminator arrives after the server has
+   left running mode, which closes history as ctlinnd pause and throttle do.
+   The last write holds the final tail bytes of the body and the terminator.
+   The article must be rejected without an I/O error being counted. */
+static void
+check_stopped(int n, CHANNEL *cp, int fd, OPERATINGMODE mode,
+              const char *msgid, size_t bodysize, size_t tail)
+{
+    char *command, *header, *body, *end, *expected;
+    size_t wire;
+    int errorcount;
+
+    xasprintf(&command, "IHAVE %s\r\n", msgid);
+    header = make_header(msgid, "");
+    body = make_lines(bodysize, "", 'a');
+    xasprintf(&end, "%s.\r\n", body + bodysize - tail);
+    wire = strlen(header) + bodysize + 3;
+    errors_capture();
+    send_string(cp, fd, command);
+    InndHisClose();
+    Mode = mode;
+    errorcount = ErrorCount;
+    send_string(cp, fd, header);
+    send_data(cp, fd, body, bodysize - tail);
+    send_string(cp, fd, end);
+    errors_uncapture();
+    message_handlers_notice(0);
+    xasprintf(&expected,
+              "335 Send it\r\n"
+              "437 Article of %lu bytes exceeds local limit of %d bytes\r\n",
+              (unsigned long) wire, MAXARTSIZE);
+    ok_string(n, expected, read_replies(fd));
+    ok_int(n + 1, errorcount, ErrorCount);
+    Mode = OMrunning;
+    History = HISopen(histpath, "hisv6", HIS_RDWR);
+    if (History == NULL)
+        bail("cannot reopen history %s", histpath);
+    free(expected);
+    free(end);
+    free(body);
+    free(header);
+    free(command);
+}
+
 int
 main(void)
 {
@@ -276,7 +322,7 @@ main(void)
     long logpos;
     struct sockaddr_in *sin;
 
-    test_init(26);
+    test_init(30);
     test_cleanup_register(cleanup);
     alarm(30);
 
@@ -488,6 +534,16 @@ main(void)
     cp->WriteDone(cp);
     ok(26, CHANreading(cp));
     cp->State = CSgetcmd;
+
+    /* The server can be paused or throttled while an oversized article is
+       still arriving.  With a body of exactly maxartsize, only the last
+       write, which also carries the terminator, takes the article over the
+       limit, so it is rejected in the read that completes it.  The longer
+       body crosses the limit earlier and is discarded incrementally. */
+    check_stopped(27, cp, fds[1], OMpaused, "<paused@example.invalid>",
+                  MAXARTSIZE, 960);
+    check_stopped(29, cp, fds[1], OMthrottled, "<throttled@example.invalid>",
+                  2 * MAXARTSIZE, 960);
 
     close(fds[1]);
     CHANclose(cp, CHANname(cp));

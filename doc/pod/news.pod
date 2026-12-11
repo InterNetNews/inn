@@ -146,6 +146,12 @@ beyond the configured article-size limit.
 
 =item *
 
+B<innd> no longer tries to remember an oversized article in history when the
+article ends after the server has been paused or throttled.  History is closed
+by then, so the attempt logged a write error and counted an I/O error.
+
+=item *
+
 The buffindexed overview method now releases its shared memory and semaphores
 when it cannot open the group index.  Repeated failures with different
 overview buffers could previously exhaust the system's semaphore limit.

@@ -1577,7 +1577,10 @@ NCproc(CHANNEL *cp)
              */
             if (*cp->Error != '\0') {
                 if (cp->LargeArtMessageID != NULL) {
-                    if (!HIScheck(History, cp->LargeArtMessageID)
+                    /* History is closed while the server is paused or
+                     * throttled. */
+                    if (Mode == OMrunning
+                        && !HIScheck(History, cp->LargeArtMessageID)
                         && !InndHisRemember(cp->LargeArtMessageID, 0))
                         syslog(L_ERROR, "%s cant write history %s %m", LogName,
                                cp->LargeArtMessageID);
