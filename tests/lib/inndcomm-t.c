@@ -100,7 +100,7 @@ main(void)
     ICC_PROTOCOLTYPE protocol;
     ICC_MSGLENTYPE length;
 
-    plan(19);
+    plan(20);
 
     /* Use a private directory as pathrun.  The library checks that the
        process whose PID is in innd.pid is alive before sending a command, so
@@ -154,6 +154,8 @@ main(void)
     snprintf(expected, sizeof(expected), "%c%c%s%c%s%c%s", SC_NEWGROUP, SC_SEP,
              args[0], SC_SEP, args[1], SC_SEP, args[2]);
     is_string(expected, p + 1, "...and the right arguments");
+    is_int((p + 1 - message) + strlen(expected), count,
+           "...and nothing after them");
 
     /* An argument that does not fit, with other arguments after it and then
        as the last argument. */
