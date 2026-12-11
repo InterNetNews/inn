@@ -31,7 +31,8 @@ for component in authprogs backends contrib control expire frontends \
         set -- "$@" tests/storage
         ;;
     innfeed)
-        # The address list test builds its own copy of host.c.  Report the
+        # The address list and response tests build private copies of host.c
+        # and connection.c.  Report their objects and the
         # lexer and parser sources too, omitting generated C.
         set -- "$@" tests/innfeed \
             --exclude 'innfeed/(config_[ly]|lex\.yy|y\.tab)\.[ch]$'
