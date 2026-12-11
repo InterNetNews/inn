@@ -147,7 +147,7 @@ main(void)
         sysbail("cannot execute %s", ident_test);
     signal(SIGPIPE, SIG_IGN);
 
-    plan(15);
+    plan(17);
 
     /* An ordinary reply. */
     reply = "4242 , 11119 : USERID : UNIX : alice\r\n";
@@ -175,6 +175,15 @@ main(void)
         show(output);
     good = (strstr(output, "USERID FOO") != NULL);
     ok(good, "...with useful malformed response context");
+    if (!good)
+        show(output);
+    is_int(1, status, "...and exit status 1");
+
+    /* A USERID response without the operating-system delimiter. */
+    reply = "4242 , 11119 : USERID : UNIX\r\n";
+    status = run_ident(ident, reply, strlen(reply), output, sizeof(output));
+    good = (strstr(output, "malformed response") != NULL);
+    ok(good, "missing operating-system colon is reported as malformed");
     if (!good)
         show(output);
     is_int(1, status, "...and exit status 1");
