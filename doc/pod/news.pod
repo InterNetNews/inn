@@ -266,6 +266,12 @@ control message posted by a reader is now rejected.
 
 =item *
 
+When reader tracking is enabled, B<nnrpd> now saves posts whose Message-ID
+contains a C</> or would make the tracking file name too long.  The canonical
+32-digit hash of such a Message-ID is used in the file name.
+
+=item *
+
 B<nnrpd> no longer crashes when F<readers.conf> inherits unnamed
 authentication methods or resolvers, or when a Perl or Python access hook
 supplies access without a static access group.  A failed AUTHINFO GENERIC

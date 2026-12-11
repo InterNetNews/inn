@@ -725,6 +725,7 @@ nnrpd/sasl.c                          SASL authentication for nnrpd
 nnrpd/tls.c                           Transport layer security
 nnrpd/tls.h                           Transport layer security data types
 nnrpd/track.c                         Track client behavior
+nnrpd/trackpost.c                     File names for tracked posts
 nnrpd/virtual-path.c                  Find a virtual host in a Path header field
 nnrpd/zlib.c                          Compression support for nnrpd
 perl                                  Perl libraries (Directory)
@@ -978,6 +979,7 @@ tests/data/etc/buffindexed.conf       buffindexed configuration for testing
 tests/data/etc/inn-bfx.conf           Basic inn.conf for testing buffindexed
 tests/data/etc/inn-tdx.conf           Basic inn.conf for testing tradindexed
 tests/data/etc/inn.conf               Basic inn.conf file for testing
+tests/data/etc/nnrpd.track            Reader tracking configuration for testing
 tests/data/etc/ovdb.conf              ovdb configuration for testing
 tests/data/etc/passwd                 DES password data for ckpasswd tests
 tests/data/etc/passwd-bcrypt          bcrypt password data for ckpasswd tests
@@ -1100,6 +1102,7 @@ tests/nnrpd/path-host-t.c             Test bounded virtual-host Path matching
 tests/nnrpd/protocol.t.in             Reader protocol regression tests
 tests/nnrpd/tls.t.in                  Reader TLS connection tests
 tests/nnrpd/tlscompress-t.c           Tests for nnrpd input with TLS compression
+tests/nnrpd/trackpost-t.c             Tests for tracked post file names
 tests/nnrpd/virtual-path.t.in         Virtual-host Path header tests
 tests/overview                        Test suite for overview (Directory)
 tests/overview/api-t.c                Basic tests for overview API
