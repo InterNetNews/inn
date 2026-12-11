@@ -132,6 +132,7 @@ authprogs/ident.t: authprogs/ident-t.o tap/basic.o $(LIBINN)
 authprogs/krb5.t: authprogs/krb5.t.in $(FIXSCRIPT)
 	$(FIX) -i authprogs/krb5.t.in
 
+# glibc's fortified read is an inline that the macro would otherwise rename.
 IDENT_TEST_CFLAGS = $(CFLAGS) -U_FORTIFY_SOURCE -Dread=ident_test_read
 
 authprogs/ident-program.o: ../authprogs/ident.c ../authprogs/ident.o
