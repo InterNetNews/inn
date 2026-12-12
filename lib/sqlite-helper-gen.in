@@ -199,7 +199,8 @@ __BODY__
 my $outdir;
 if (@ARGV && $ARGV[0] eq '--output-dir') {
     shift;
-    $outdir = shift // die "--output-dir requires a directory\n";
+    $outdir = shift;
+    defined($outdir) or die "--output-dir requires a directory\n";
 }
 foreach my $src (@ARGV) {
     my ($dir, $base, $name, %state);
