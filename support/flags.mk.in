@@ -26,19 +26,32 @@
 @BMAKE_FALSE@object_warnings = $(if $(object_type),$(WARNINGS))
 @BMAKE_FALSE@endif
 
+# Perl's embedding flags include compiler options.  Keep them after
+# WARNINGS so that Perl's -fno-strict-aliasing takes precedence.
+perl_objects = innd/perl.$(OBJEXT) innd/inndp-perl.$(OBJEXT) \
+    lib/perl.$(OBJEXT) lib/libinnextra_p_a-perl.$(OBJEXT) \
+    nnrpd/perl.$(OBJEXT) nnrpd/nnrpdp-perl.$(OBJEXT) \
+    $(tests_innd_libhooks_test_a_OBJECTS) $(tests_innd_hooks_t_OBJECTS)
+@BMAKE_TRUE@.for obj in ${perl_objects}
+@BMAKE_TRUE@perl_cflags_${obj} = $(PERL_CPPFLAGS)
+@BMAKE_TRUE@.endfor
+@BMAKE_TRUE@perl_cflags = $(perl_cflags_$@)
+@BMAKE_FALSE@perl_cflags = $(if $(filter $@,$(perl_objects)),$(PERL_CPPFLAGS))
+object_cflags = $(object_warnings) $(perl_cflags)
+
 # Append flags to a command-line CFLAGS at recipe expansion time.
 # Reassigning CFLAGS in bmake exports the literal make reference to
 # configure during a recheck.  In GNU make, save the value only for
 # simple variables so that a recursive CFLAGS can still refer to $@.
 @BMAKE_TRUE@.if !empty(.MAKEOVERRIDES:MCFLAGS) || !empty(.MAKEFLAGS:MCFLAGS=*)
-@BMAKE_TRUE@.MAKEFLAGS: CFLAGS+=$$(object_warnings)
+@BMAKE_TRUE@.MAKEFLAGS: CFLAGS+=$$(object_cflags)
 @BMAKE_TRUE@.endif
 @BMAKE_FALSE@ifneq ($(origin CFLAGS),file)
 @BMAKE_FALSE@ifeq ($(flavor CFLAGS),simple)
 @BMAKE_FALSE@base_cflags := $(CFLAGS)
-@BMAKE_FALSE@override CFLAGS = $(base_cflags) $(object_warnings)
+@BMAKE_FALSE@override CFLAGS = $(base_cflags) $(object_cflags)
 @BMAKE_FALSE@else
-@BMAKE_FALSE@override CFLAGS += $(object_warnings)
+@BMAKE_FALSE@override CFLAGS += $(object_cflags)
 @BMAKE_FALSE@endif
 @BMAKE_FALSE@endif
 
@@ -75,12 +88,6 @@ cppflags_tests/overview/ovsqlite-damage-t.$(OBJEXT) = $(SQLITE3_CPPFLAGS)
 cppflags_tests/overview/ovsqlite-t.$(OBJEXT) = $(SQLITE3_CPPFLAGS)
 cppflags_tests/overview/ovsqlite-write-t.$(OBJEXT) = $(SQLITE3_CPPFLAGS)
 
-cppflags_innd/perl.$(OBJEXT) = $(PERL_CPPFLAGS)
-cppflags_innd/inndp-perl.$(OBJEXT) = $(PERL_CPPFLAGS)
-cppflags_lib/perl.$(OBJEXT) = $(PERL_CPPFLAGS)
-cppflags_lib/libinnextra_p_a-perl.$(OBJEXT) = $(PERL_CPPFLAGS)
-cppflags_nnrpd/perl.$(OBJEXT) = $(PERL_CPPFLAGS)
-cppflags_nnrpd/nnrpdp-perl.$(OBJEXT) = $(PERL_CPPFLAGS)
 cppflags_innd/python.$(OBJEXT) = $(PYTHON_CPPFLAGS)
 cppflags_innd/inndp-python.$(OBJEXT) = $(PYTHON_CPPFLAGS)
 cppflags_nnrpd/python.$(OBJEXT) = $(PYTHON_CPPFLAGS)

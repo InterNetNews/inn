@@ -2,7 +2,7 @@
 ##  A command-line CFLAGS overrides COPT for both compilation and linking.
 configured_cflags = @CFLAGS@
 COPT = $(configured_cflags)
-CFLAGS = $(default_cflags) $(object_warnings)
+CFLAGS = $(default_cflags) $(object_cflags)
 WARNINGS = $(CC_WARNINGS)
 sql_inputs =
 
