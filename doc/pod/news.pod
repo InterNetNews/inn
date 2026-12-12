@@ -440,6 +440,10 @@ peer offers the article again later.  When only the history write failed, the
 article is already stored, so a second copy is stored when the peer offers it
 again, as was already the case for IHAVE.
 
+=item *
+
+Update the bundled GNU Libtool from 2.5.4 to 2.6.2.
+
 =back
 
 =head1 Changes in 2.7.5 (not yet released)
