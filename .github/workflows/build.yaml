@@ -430,6 +430,19 @@ jobs:
           bmake Makefile
           bmake check-refresh
 
+  alpine:
+    name: Alpine Linux (musl)
+    runs-on: ubuntu-latest
+    container: alpine:3.25
+    permissions:
+      contents: read
+    steps:
+      - name: Install Git for checkout
+        run: apk add --no-cache git
+      - uses: actions/checkout@v7
+      - name: Install dependencies, build and test
+        run: ci/portable
+
   macos:
     name: macOS
     runs-on: macos-latest
