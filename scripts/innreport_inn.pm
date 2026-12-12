@@ -52,10 +52,13 @@ my %nnrpd_client_articles;
 # and %nnrpd_session_denied those denied.
 # %nnrpd_denied counts the denied sessions of each client whose connect line
 # is in the log, and %nnrpd_denied_articles the articles they read.
+# %nnrpd_denied_no_session marks the clients with a denial line that has no
+# session identifier, such as a log line without a process ID.
 my %nnrpd_session_connect;
 my %nnrpd_session_denied;
 my %nnrpd_denied;
 my %nnrpd_denied_articles;
+my %nnrpd_denied_no_session;
 
 my %ctlinnd = (
     'a' => 'addhist',
@@ -2696,6 +2699,15 @@ sub collect($$$$$$;$) {
 sub adjust($$) {
     my ($first_date, $last_date) = @_;
 
+    # A denial line without a session identifier cannot be matched to the
+    # session that read articles, so all the articles of its client are taken
+    # as read by denied sessions, as before session identifiers were used.
+    # Such a client is pruned with all its articles once its connections in
+    # the log are used up by denials, and its articles do not keep its domain
+    # in the report unless it has no connect line in the log.
+    $nnrpd_denied_articles{$_} = $nnrpd_articles{$_} || 0
+      foreach keys(%nnrpd_denied_no_session);
+
     # Keep domains with article activity from sessions that started before
     # this report, or from sessions that were not denied, even if all their
     # recorded connections are pruned.
@@ -2814,7 +2826,9 @@ sub adjust($$) {
 
                 $c--;
             } elsif ($nnrpd_connect{$serv} < 0) {
-                # Possible only for denial lines without a session identifier.
+                # Possible only if session identifiers collide, as with two
+                # news servers logging under the same host name, or if log
+                # lines are lost.
                 $nnrpd_connect{$serv} = 0;
             }
         }
@@ -3175,12 +3189,14 @@ sub configure($) {
 # nnrpd_deny: Record a denial line of a client in the nnrpd session with the
 # given session identifier.  Each session is counted once, and only if its
 # connect line is in the log.  Without a session identifier, each line counts
-# as a session.
+# as a session, and adjust() takes all the articles of the client as read by
+# denied sessions.
 sub nnrpd_deny($$) {
     my ($cust, $session) = @_;
 
     unless (defined $session) {
         $nnrpd_denied{$cust}++;
+        $nnrpd_denied_no_session{$cust} = 1;
         return;
     }
     return if $nnrpd_session_denied{$session};
