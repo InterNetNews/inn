@@ -19,9 +19,9 @@ Perl::Critic policies referenced by `.perlcriticrc` and a perltidy version
 that supports the project's warning options.
 
 The Alpine Linux job runs the portability suite against musl in an
-Alpine 3.25 container with Berkeley DB, OpenSSL, SQLite and zlib. It
-installs tzdata for the date conversion tests and procps-ng for the
-reader process title test.
+Alpine 3.25 container with Berkeley DB, OpenSSL, SQLite, zlib and embedded
+Perl and Python. It installs tzdata for the date conversion tests and
+procps-ng for the reader process title test.
 
 The portability jobs run the suite with SQLite enabled. FreeBSD and NetBSD
 also test Cancel-Lock. All three BSDs and macOS exercise the Berkeley DB
