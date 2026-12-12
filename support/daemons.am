@@ -39,27 +39,34 @@ innfeed_imapfeed_LDFLAGS = $(storage_ldflags) $(SASL_LDFLAGS)
 innfeed_imapfeed_LDADD = $(inn_libraries) $(SASL_LIBS)
 innfeed/config_l.o: innfeed/config_y.h
 
-# A release ships the parser.  Seed the cache from up-to-date distributed
-# outputs so building it requires yacc only after a grammar change.
-.inn-gen/innfeed/parser.stamp: $(srcdir)/innfeed/configfile.y
+# Seed the cache from a release unless the inputs or generation rules
+# have changed.  Run both tools in the cache with source-relative names
+# so #line directives work for coverage without recording absolute paths.
+.inn-gen/innfeed/parser.stamp: $(srcdir)/innfeed/configfile.y $(srcdir)/support/daemons.am
 	$(MKDIR_P) "$(@D)"
 	(cd "$(srcdir)/innfeed" && \
 	    if test -f config_y.c && test -f config_y.h \
-	        && test ! configfile.y -nt config_y.c && test ! configfile.y -nt config_y.h; then \
-	        cp config_y.c config_y.h "$(abs_builddir)/$(@D)/"; \
-	    else cd "$(abs_builddir)/$(@D)" && $(YACC) -d "$(abs_srcdir)/innfeed/configfile.y" \
-	        && mv y.tab.h config_y.h && mv y.tab.c config_y.c; fi)
+	        && test ! configfile.y -nt config_y.c && test ! configfile.y -nt config_y.h \
+	        && test ! ../support/daemons.am -nt config_y.c \
+	        && test ! ../support/daemons.am -nt config_y.h; then \
+	        cp -f config_y.c config_y.h "$(abs_builddir)/$(@D)/"; \
+	    else cp -f configfile.y "$(abs_builddir)/$(@D)/" \
+	        && cd "$(abs_builddir)/.inn-gen" && $(YACC) -d innfeed/configfile.y \
+	        && mv -f y.tab.h innfeed/config_y.h && mv -f y.tab.c innfeed/config_y.c; fi)
 	touch "$@"
 innfeed/config_y.c innfeed/config_y.h: .inn-gen/innfeed/parser.stamp
 
-innfeed/config_l.c: $(srcdir)/innfeed/configfile.l
-	$(MKDIR_P) innfeed
-	if test "$(abs_builddir)" != "$(abs_srcdir)" \
-	    && test -f "$(srcdir)/innfeed/config_l.c" \
-	    && test ! "$(srcdir)/innfeed/configfile.l" -nt "$(srcdir)/innfeed/config_l.c"; then \
-	    cp "$(srcdir)/innfeed/config_l.c" "$@.tmp" && mv "$@.tmp" "$@"; \
-	else (cd innfeed && $(LEX) "$(abs_srcdir)/innfeed/configfile.l" \
-	    && mv lex.yy.c config_l.c); fi
+.inn-gen/innfeed/lexer.stamp: $(srcdir)/innfeed/configfile.l $(srcdir)/support/daemons.am
+	$(MKDIR_P) "$(@D)"
+	(cd "$(srcdir)/innfeed" && \
+	    if test -f config_l.c && test ! configfile.l -nt config_l.c \
+	        && test ! ../support/daemons.am -nt config_l.c; then \
+	        cp -f config_l.c "$(abs_builddir)/$(@D)/"; \
+	    else cp -f configfile.l "$(abs_builddir)/$(@D)/" \
+	        && cd "$(abs_builddir)/.inn-gen" && $(LEX) innfeed/configfile.l \
+	        && mv -f lex.yy.c innfeed/config_l.c; fi)
+	touch "$@"
+innfeed/config_l.c: .inn-gen/innfeed/lexer.stamp
 
 # Standalone parser exerciser used while working on the innfeed grammar.
 innfeed_tst_SOURCES = innfeed/config_l.c innfeed/config_y.c
