@@ -51,7 +51,7 @@ main()
             if (errno != EINVAL)
                 return 1;
             fprintf(f, "%d\n", size - 1);
-            exit(0);
+            return 0;
         }
     }
     fprintf(f, "1024\n");
@@ -73,7 +73,7 @@ AC_DEFUN([INN_MACRO_IOV_MAX],
         [AC_RUN_IFELSE([AC_LANG_SOURCE([_INN_MACRO_IOV_MAX_SOURCE])],
             [inn_cv_macro_iov_max=`cat conftestval`],
             [inn_cv_macro_iov_max=error],
-            [16])
+            [inn_cv_macro_iov_max=16])
          AS_IF([test x"$inn_cv_macro_iov_max" = xerror],
             [AC_MSG_WARN([probe failure, assuming 16])
              inn_cv_macro_iov_max=16])])
