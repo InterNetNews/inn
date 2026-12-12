@@ -7,14 +7,23 @@
 @BMAKE_FALSE@export inn_warnings = yes
 @BMAKE_FALSE@endif
 
-# Automake uses CFLAGS when linking as well as when compiling.
+# Automake uses CFLAGS for both compilation and linking.  Honor the
+# historical COPT override only for ordinary and Libtool objects.
+@BMAKE_TRUE@object_type = ${@:E:M${OBJEXT}}${@:E:Mlo}
+@BMAKE_TRUE@cflags_ = $(configured_cflags)
+@BMAKE_TRUE@cflags_$(OBJEXT) = $(COPT)
+@BMAKE_TRUE@cflags_lo = $(COPT)
+@BMAKE_TRUE@default_cflags = $(cflags_$(object_type))
+@BMAKE_FALSE@object_type = $(filter %.$(OBJEXT) %.lo,$@)
+@BMAKE_FALSE@default_cflags = $(if $(object_type),$(COPT),$(configured_cflags))
+
 @BMAKE_TRUE@.if defined(inn_warnings)
 @BMAKE_TRUE@warnings_$(OBJEXT) = $(WARNINGS)
 @BMAKE_TRUE@warnings_lo = $(WARNINGS)
 @BMAKE_TRUE@object_warnings = ${warnings_${@:E}}
 @BMAKE_TRUE@.endif
 @BMAKE_FALSE@ifdef inn_warnings
-@BMAKE_FALSE@object_warnings = $(if $(filter %.$(OBJEXT) %.lo,$@),$(WARNINGS))
+@BMAKE_FALSE@object_warnings = $(if $(object_type),$(WARNINGS))
 @BMAKE_FALSE@endif
 
 # Append flags to a command-line CFLAGS at recipe expansion time.
