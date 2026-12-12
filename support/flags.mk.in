@@ -1,17 +1,36 @@
-# Select warning flags once for the entire invocation.  Parallel goals must
-# share one graph even when a component requests both warnings and optional
-# programs.  Preserve compiler flags passed on the make command line.
+# Select warning mode once for all parallel goals.  Pass it to Automake's
+# recursive check-am, which sees only the names of the test binaries.
 @BMAKE_TRUE@.if make(warnings) || make(*-warnings) || make(frontends-optional)
-@BMAKE_TRUE@warning_cflags := ${CFLAGS} ${WARNINGS}
-@BMAKE_TRUE@.MAKEFLAGS: CFLAGS=${warning_cflags:Q}
+@BMAKE_TRUE@.MAKEFLAGS: inn_warnings=yes
 @BMAKE_TRUE@.endif
-# Automake's recursive check-am invocation sees the names of the test
-# binaries as its goals. Give it the flags selected by the outer make.
-@BMAKE_FALSE@ifneq ($(origin inn_warning_cflags),undefined)
-@BMAKE_FALSE@override CFLAGS := $(value inn_warning_cflags)
-@BMAKE_FALSE@else ifneq ($(filter warnings %-warnings frontends-optional,$(MAKECMDGOALS)),)
-@BMAKE_FALSE@override CFLAGS += $(WARNINGS)
-@BMAKE_FALSE@export inn_warning_cflags := $(CFLAGS)
+@BMAKE_FALSE@ifneq ($(filter warnings %-warnings frontends-optional,$(MAKECMDGOALS)),)
+@BMAKE_FALSE@export inn_warnings = yes
+@BMAKE_FALSE@endif
+
+# Automake uses CFLAGS when linking as well as when compiling.
+@BMAKE_TRUE@.if defined(inn_warnings)
+@BMAKE_TRUE@warnings_$(OBJEXT) = $(WARNINGS)
+@BMAKE_TRUE@warnings_lo = $(WARNINGS)
+@BMAKE_TRUE@object_warnings = ${warnings_${@:E}}
+@BMAKE_TRUE@.endif
+@BMAKE_FALSE@ifdef inn_warnings
+@BMAKE_FALSE@object_warnings = $(if $(filter %.$(OBJEXT) %.lo,$@),$(WARNINGS))
+@BMAKE_FALSE@endif
+
+# Append flags to a command-line CFLAGS at recipe expansion time.
+# Reassigning CFLAGS in bmake exports the literal make reference to
+# configure during a recheck.  In GNU make, save the value only for
+# simple variables so that a recursive CFLAGS can still refer to $@.
+@BMAKE_TRUE@.if !empty(.MAKEOVERRIDES:MCFLAGS) || !empty(.MAKEFLAGS:MCFLAGS=*)
+@BMAKE_TRUE@.MAKEFLAGS: CFLAGS+=$$(object_warnings)
+@BMAKE_TRUE@.endif
+@BMAKE_FALSE@ifneq ($(origin CFLAGS),file)
+@BMAKE_FALSE@ifeq ($(flavor CFLAGS),simple)
+@BMAKE_FALSE@base_cflags := $(CFLAGS)
+@BMAKE_FALSE@override CFLAGS = $(base_cflags) $(object_warnings)
+@BMAKE_FALSE@else
+@BMAKE_FALSE@override CFLAGS += $(object_warnings)
+@BMAKE_FALSE@endif
 @BMAKE_FALSE@endif
 
 ##  Optional headers and embedding flags needed by specific directories and

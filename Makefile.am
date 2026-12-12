@@ -1,7 +1,7 @@
 ##  All paths are relative to the top-level build or source directory.
 ##  Keep COPT as an alternative spelling for compiler flags on the command line.
 COPT = @CFLAGS@
-CFLAGS = $(COPT)
+CFLAGS = $(COPT) $(object_warnings)
 WARNINGS = $(CC_WARNINGS)
 sql_inputs =
 
