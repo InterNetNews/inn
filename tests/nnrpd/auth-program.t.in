@@ -14,6 +14,7 @@ use lib dirname(abs_path(__FILE__));
 use ReaderTest qw(expect_reply reader_session write_file);
 
 my $root = abs_path(dirname($0) . '/../..');
+my $source = $ENV{C_TAP_SOURCE} ? "$ENV{C_TAP_SOURCE}/.." : $root;
 my $dir = tempdir(CLEANUP => 1);
 my $cwd = getcwd();
 my $number = 0;
@@ -135,7 +136,7 @@ END_READERS
 
 my $hook_access = 'authentication uses hook-supplied access';
 if ($built{DO_PERL}) {
-    copy("$root/samples/filter_nnrpd.pl", 'filter_nnrpd.pl')
+    copy("$source/samples/filter_nnrpd.pl", 'filter_nnrpd.pl')
       or die "copy Perl posting filter: $!";
     write_file(
         'access-only.pl',

@@ -5,7 +5,7 @@ srcdir=${C_TAP_SOURCE:-.}
 . "$srcdir/tap/libtap.sh"
 plan 6
 
-fastrm=${FASTRM:-../../expire/fastrm}
+fastrm=${FASTRM:-${C_TAP_BUILD:-..}/../expire/fastrm}
 dirs='. expire tests/expire'
 for dir in $dirs; do
     if [ -r "$dir/fastrm-short.t" ]; then
