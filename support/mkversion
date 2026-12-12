@@ -2,10 +2,9 @@
 
 ##  Create version.h from INN version information.
 ##
-##  Makefile.global contains the INN version number and extra version
-##  information (if any).  This is passed to use by lib/Makefile as our
-##  first and second arguments.  Print a header file suitable for use
-##  as inn/version.h on stdout.
+##  The inn/version.h rule passes the INN version number and extra version
+##  information from Makefile.global as the first and second arguments.
+##  Write the header to standard output.
 
 version="$1"
 extra="$2"

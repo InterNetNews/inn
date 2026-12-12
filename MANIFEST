@@ -17,14 +17,16 @@ HACKING                               Docs for INN coders and maintainers
 INSTALL                               INN installation instructions
 LICENSE                               Legal mumbo-jumbo
 MANIFEST                              This shipping list
-Makefile                              Top-level makefile
-Makefile.global.in                    Make variables for all Makefiles
+Makefile.am                           Top-level Automake rules
+Makefile.global.in                    Shared installation and site settings
+Makefile.in                           Generated Automake build rules
+Makefile.libs                         Shared library source list and versions
 NEWS                                  Changes since last version
 README                                Introduction to the INN package
 SECURITY.md                           The security policy of the INN package
 TODO                                  The list of pending INN projects
+aclocal.m4                            Macros used by Autoconf and Automake
 authprogs                             The authentication programs (Directory)
-authprogs/Makefile                    Makefile for auth programs
 authprogs/auth_krb5.c                 Authenticator against Kerberos v5
 authprogs/ckpasswd.c                  Check password
 authprogs/domain.c                    Get username from remote user's hostname
@@ -32,9 +34,8 @@ authprogs/ident.c                     Get username from ident
 authprogs/libinnauth.c                Library for talking to nnrpd
 authprogs/libinnauth.h                Interface for libinnauth
 authprogs/radius.c                    Authenticator against RADIUS servers
-autogen                               Generate Autoconf scripts
+autogen                               Bootstrap the build from a Git checkout
 backends                              Outgoing feed programs (Directory)
-backends/Makefile                     Makefile for outgoing feed programs
 backends/actmerge.in                  Merge two active files to stdout
 backends/actsync.c                    Poll remote(s) for active file & merge
 backends/actsyncd.in                  Daemon to run actsync periodically
@@ -62,7 +63,6 @@ backends/shrinkfile.c                 Shrink file from beginning
 ci                                    Integration testing (Directory)
 ci/README.md                          Documentation for the ci directory
 ci/apt-packages                       Debian packages to install for tests
-ci/check-dependencies.py              Check generated build dependencies
 ci/coverage                           Run tests and generate GCC coverage reports
 ci/fil-c                              Filnix CI environment (Directory)
 ci/fil-c/flake.nix                    Fil-C build environment for INN
@@ -86,7 +86,6 @@ ci/test                               Script to run tests
 configure                             Script to configure INN
 configure.ac                          Source file for configure
 contrib                               External contributions (Directory)
-contrib/Makefile                      Makefile for contrib programs
 contrib/README                        Contents of the contrib directory
 contrib/analyze-traffic.in            Track which groups are getting traffic
 contrib/apt-get_install_inn2.yaml     Installing INN in a GitHub Action
@@ -121,7 +120,6 @@ contrib/stathist.in                   Parse history statistics
 contrib/thdexpire.in                  Dynamic expire for timehash and timecaf
 contrib/tunefeed.in                   Tune a feed by comparing active files
 control                               Control message handling (Directory)
-control/Makefile                      Makefile for control programs
 control/controlbatch.in               Batch program for controlchan
 control/controlchan.in                Channel program for control messages
 control/docheckgroups.in              Script to execute checkgroups
@@ -138,11 +136,11 @@ doc                                   Documentation (Directory)
 doc/FAQ                               INN Frequently Asked Questions
 doc/GPL                               The GNU General Public License 2.0
 doc/IPv6-info                         Nathan Lutchansky's IPv6 notes
-doc/Makefile                          Makefile for documentation
 doc/checklist                         Checklist for installing INN
 doc/config-design                     Configuration parser design principles
 doc/config-semantics                  Configuration file semantics
 doc/config-syntax                     Configuration file syntax
+doc/documents.am                      Rules to build documentation from POD
 doc/external-auth                     readers.conf external interface notes
 doc/history                           Messages of historical significance
 doc/history-innfeed                   Historical notes about innfeed
@@ -152,7 +150,6 @@ doc/man                               nroff documentation (Directory)
 doc/man/INN__Config.3pm               Manpage for INN::Config Perl module
 doc/man/INN__Utils__Shlock.3pm        Manpage for INN::Utils::Shlock Perl module
 doc/man/INN__ovsqlite_client.3pm      Manpage for INN::ovsqlite_client module
-doc/man/Makefile                      Makefile for nroff documentation
 doc/man/active.5                      Manpage for active database
 doc/man/active.times.5                Manpage for active.times file
 doc/man/actmerge.8                    Manpage for active file merge program
@@ -274,7 +271,6 @@ doc/man/tdx-util.8                    Manpage for tdx-util
 doc/man/tinyleaf.8                    Manpage for tinyleaf
 doc/man/writelog.8                    Manpage for writelog
 doc/pod                               POD documentation (Directory)
-doc/pod/Makefile                      Maintainer rules for derived files
 doc/pod/active.pod                    Master file for active.5
 doc/pod/active.times.pod              Master file for active.times.5
 doc/pod/actmerge.pod                  Master file for actmerge.8
@@ -399,7 +395,6 @@ doc/pod/tinyleaf.pod                  Master file for tinyleaf.8
 doc/pod/writelog.pod                  Master file for writelog.8
 doc/sample-control                    Sample PGP-signed control message
 expire                                Expiration and recovery (Directory)
-expire/Makefile                       Makefile for expiration
 expire/convdate.c                     Date string conversions
 expire/expire.c                       Expire old articles and history lines
 expire/expireover.c                   Expire news overview data
@@ -410,7 +405,6 @@ expire/makedbz.c                      Recover dbz
 expire/makehistory.c                  Recover the history database
 expire/prunehistory.c                 Prune file names from history file
 frontends                             inews, rnews, ctlinnd (Directory)
-frontends/Makefile                    Makefile for frontends
 frontends/cnfsheadconf.in             Setup cycbuff header
 frontends/cnfsstat.in                 Show cycbuff status
 frontends/ctlinnd.c                   Send control request to innd
@@ -431,16 +425,14 @@ frontends/scanspool.in                Scan spool directory for trash
 frontends/sm.c                        Get article or overview data from token
 frontends/sys2nf.c                    Sys file to newsfeeds conversion aid
 history                               History library routines (Directory)
-history/Make.methods                  Generated makefile for history methods
-history/Makefile                      Makefile for history library
 history/buildconfig.in                Construct history interface
 history/his.c                         History API glue implementation
 history/hisinterface.h                History API interface
 history/hismethods.c                  Generated table of history methods
 history/hismethods.h                  Generated interface to history methods
 history/hissqlite                     hissqlite history method (Directory)
+history/hissqlite/hismethod.am        Make rules for hissqlite
 history/hissqlite/hismethod.config    buildconfig definition for hissqlite
-history/hissqlite/hismethod.mk        Make rules for hissqlite
 history/hissqlite/hissqlite-convert.c Convert a history database to hissqlite
 history/hissqlite/hissqlite-init.c    Generated database setup implementation
 history/hissqlite/hissqlite-init.h    Generated database setup interface
@@ -460,10 +452,11 @@ history/hisv6/hismethod.config        hisbuildconfig definition
 history/hisv6/hisv6-private.h         Private header file for hisv6
 history/hisv6/hisv6.c                 hisv6 history method
 history/hisv6/hisv6.h                 Header for hisv6 history
+history/methods.am                    Generated history method source list
 include                               Header files (Directory)
-include/Makefile                      Makefile for header files
 include/conffile.h                    Header file for reading *.conf files
 include/config.h.in                   Template configuration data
+include/headers.mk                    Rules to generate the public headers
 include/inn                           Installed header files (Directory)
 include/inn/bloom.h                   Header file for Bloom filter
 include/inn/buffer.h                  Header file for reusable counted buffers
@@ -518,7 +511,6 @@ include/portable/system.h             C library portability
 include/portable/uio.h                Wrapper for <sys/uio.h>
 include/ppport.h                      Header file for Perl support
 innd                                  Server (Directory)
-innd/Makefile                         Makefile for server
 innd/README                           Overview of the innd internals
 innd/art.c                            Process a received article
 innd/cc.c                             Control channel routines
@@ -541,7 +533,6 @@ innd/tinyleaf.c                       Miniature IHAVE-only leaf server
 innd/util.c                           Utility functions for innd
 innd/wip.c                            Work-in-progress routines for innd
 innfeed                               innfeed (Directory)
-innfeed/Makefile                      Makefile for innfeed
 innfeed/article.c                     Implementation of the Article class
 innfeed/article.h                     Public interface to Articles
 innfeed/buffer.c                      Implementation of the Buffer class
@@ -572,7 +563,6 @@ innfeed/template.c                    Address template handling for imapfeed
 innfeed/template.h                    Interface to imapfeed address templates
 innfeed/testListener.pl               Script to hand articles to innfeed
 lib                                   INN library routines (Directory)
-lib/Makefile                          Makefile for library
 lib/argparse.c                        Functions for parsing arguments
 lib/artnumber.c                       Manipulation of article numbers
 lib/asprintf.c                        asprintf replacement
@@ -663,7 +653,6 @@ m4/aux-libs.m4                        Autoconf macro for extra libraries
 m4/bdb.m4                             Autoconf macros for Berkeley DB
 m4/blocklist.m4                       Autoconf macros for blocklistd (BSD OS)
 m4/canlock.m4                         Autoconf macros for Cancel-Lock support
-m4/cc-c-o.m4                          Autoconf macro for -c -o compiler support
 m4/cc-flags.m4                        Autoconf macro for compiler flags
 m4/clang.m4                           Autoconf macro for Clang detection
 m4/compress.m4                        Autoconf macro for compress detection
@@ -702,7 +691,6 @@ m4/users.m4                           Autoconf macro for INN users
 m4/vamacros.m4                        Autoconf macro to check variadic macros
 m4/zlib.m4                            Autoconf macro for zlib
 nnrpd                                 Reader server (Directory)
-nnrpd/Makefile                        Makefile for nnrpd
 nnrpd/article.c                       Article-related routines
 nnrpd/auth-ext.c                      External authentication handling
 nnrpd/cache.c                         Message-ID cache routines
@@ -733,11 +721,9 @@ perl/INN/Config.pm.in                 INN::Config module
 perl/INN/Utils                        INN::Utils Perl modules (Directory)
 perl/INN/Utils/Shlock.pm.in           INN::Utils::Shlock module
 perl/INN/ovsqlite_client.pm           INN::ovsqlite_client module
-perl/Makefile                         Makefile for perl libraries
 readme.pod                            Master file for README
 samples                               Prototype INN config files (Directory)
 samples/INN.py                        Stub Python functions
-samples/Makefile                      Makefile for samples
 samples/active.minimal                Minimal starting active file
 samples/actsync.cfg                   Config file for actsync
 samples/actsync.ign                   Ignore file for actsync
@@ -787,7 +773,6 @@ samples/startup_innd.pl               Perl startup code for innd
 samples/storage.conf                  Sample storage configuration
 samples/subscriptions                 Sample default subscriptions list
 scripts                               Various utilities (Directory)
-scripts/Makefile                      Makefile for script files
 scripts/inncheck.in                   Syntax-check INN config files
 scripts/innmail.in                    Perl front-end to sendmail
 scripts/innreport-display.conf        Display configuration for innreport
@@ -810,13 +795,11 @@ site/Makefile                         Site installation settings
 site/getsafe.sh                       Safely get config file from samples
 site/rules.mk.in                      Site configuration and installation commands
 storage                               Storage library (Directory)
-storage/Make.methods                  Generated makefile for storage methods
-storage/Makefile                      Makefile for storage library
 storage/buffindexed                   buffindexed overview method (Directory)
 storage/buffindexed/buffindexed.c     buffindexed overview routines
 storage/buffindexed/buffindexed.h     Header file for buffindexed overview
+storage/buffindexed/ovmethod.am       Make rules for buffindexed overview
 storage/buffindexed/ovmethod.config   buildconfig definition
-storage/buffindexed/ovmethod.mk       Make rules for buffindexed overview
 storage/buffindexed/shmem.c           Shared memory used for buffindexed lock
 storage/buffindexed/shmem.h           Header file for shared memory
 storage/buildconfig.in                Construct method interface
@@ -828,6 +811,7 @@ storage/cnfs/method.config            buildconfig definition
 storage/expire.c                      Overview-drive expire implementation
 storage/interface.c                   Storage API glue implementation
 storage/interface.h                   Storage API interface
+storage/methods.am                    Generated storage and overview method source lists
 storage/methods.c                     Generated table of storage methods
 storage/methods.h                     Generated interface to storage methods
 storage/ov.c                          Overview API glue implementation
@@ -842,8 +826,8 @@ storage/ovinterface.h                 Overview API interface
 storage/ovmethods.c                   Generated table of overview methods
 storage/ovmethods.h                   Generated interface to overview methods
 storage/ovsqlite                      ovsqlite overview method (Directory)
+storage/ovsqlite/ovmethod.am          Make rules for ovsqlite
 storage/ovsqlite/ovmethod.config      buildconfig definitions for ovsqlite
-storage/ovsqlite/ovmethod.mk          Make rules for ovsqlite
 storage/ovsqlite/ovsqlite-private.c   Private code for ovsqlite
 storage/ovsqlite/ovsqlite-private.h   Private header for ovsqlite
 storage/ovsqlite/ovsqlite-server.c    SQLite database exclusive owner
@@ -872,8 +856,8 @@ storage/timehash/timehash.c           timehash storage routines
 storage/timehash/timehash.h           Header for timehash
 storage/tombstone.c                   Cancel tombstone log helpers
 storage/tradindexed                   tradindexed overview method (Directory)
+storage/tradindexed/ovmethod.am       Make rules for tradindexed overview
 storage/tradindexed/ovmethod.config   buildconfig definition
-storage/tradindexed/ovmethod.mk       Make rules for tradindexed overview
 storage/tradindexed/tdx-cache.c       Data file cache handling for tradindexed
 storage/tradindexed/tdx-data.c        Data file handling for tradindexed
 storage/tradindexed/tdx-group.c       Group index handling for tradindexed
@@ -892,26 +876,40 @@ storage/trash/method.config           buildconfig definition
 storage/trash/trash.c                 Trash storage routines
 storage/trash/trash.h                 Header file for trash storage
 support                               Tools for building INN (Directory)
+support/ar-lib                        Automake archive tool wrapper
+support/compat.am                     Component build entry points
+support/compile                       Automake compiler wrapper
 support/config.guess                  Determine system type for libtool
 support/config.sub                    Canonicalize system type for libtool
+support/daemons.am                    Daemon sources and build rules
+support/depcomp                       Automake compiler dependency wrapper
+support/distribution.mk               Release, snapshot and packing list rules
+support/file-rules.am                 Generated script, manual and test data prerequisites
+support/file-rules.awk                Generate portable make prerequisites from MANIFEST
 support/fixconfig.in                  Config file path fixup script
 support/fixscript.in                  Interpreter path fixup script
+support/flags.mk.in                   Compiler flags and generated header prerequisites
 support/getc-tap-harness              Get the latest files from C TAP Harness
 support/getrra-c-util                 Get the latest files from rra-c-util
 support/install-sh                    Installation utility
+support/install.mk                    Install binaries, libraries and data
 support/ltmain.sh                     Source for libtool utility
-support/makedepend                    Generate dependencies for C files
+support/missing                       Automake maintainer tool wrapper
 support/mkmanifest                    Generate a list of files for the manifest
 support/mksnapshot                    Generate a snapshot of the tree
 support/mksystem                      Generate <inn/system.h> from config.h
 support/mkversion                     Generate <inn/version.h> with INN version
+support/profile.am                    Profiled libraries and programs
+support/programs.am                   Utility program sources and build rules
+support/subdir.mk.in                  Forward component targets to the build root
+support/workflows.am                  Build scripts, configuration and maintainer targets
 tests                                 Test suite for INN (Directory)
-tests/Makefile                        Makefile for test suite
 tests/README                          Guide to write TAP tests
 tests/TESTS                           List of tests to run
 tests/authprogs                       Test suite for auth programs (Directory)
 tests/authprogs/ckpasswd.t            Tests for authprogs/ckpasswd
 tests/authprogs/domain.t              Tests for authprogs/domain
+tests/authprogs/ident-program.c       Ident helper with scripted reads
 tests/authprogs/ident-read.c          Fragmented reads for ident response tests
 tests/authprogs/ident-response-t.c    Tests for ident response parsing
 tests/authprogs/ident-t.c             Tests for authprogs/ident
@@ -1159,6 +1157,7 @@ tests/tap/process.c                   Subprocess manipulation utilities for TAP
 tests/tap/process.h                   Header file for subprocess manipulation
 tests/tap/string.c                    String utilities for the TAP protocol
 tests/tap/string.h                    Header file for string utilities
+tests/tests.am                        Build and run the test suite
 tests/util                            Test suite for utilities (Directory)
 tests/util/convdate.t                 Tests for expire/convdate
 tests/util/innbind-t.c                Tests for backends/innbind

@@ -101,7 +101,7 @@ static bool eopt = false;
 static int elimit = 0;
 
 /*
-**  tests/Makefile renames main, but -Wmissing-prototypes exempts only main.
+**  The hostaddr test renames main.  -Wmissing-prototypes exempts only main.
 */
 #ifdef main
 int main(int argc, char **argv);

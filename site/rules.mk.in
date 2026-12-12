@@ -1,4 +1,4 @@
-include ../Makefile.global
+@am__include@ @am__quote@../Makefile.global@am__quote@
 srcdir = @srcdir@
 top = ..
 VPATH = $(srcdir)
@@ -140,7 +140,9 @@ update:		all
 ##  Special rules for files that should never be overwritten if they are
 ##  already installed.  These are used only for the initial install of a
 ##  brand new server.
-$D$(PATH_ACTIVE): 	; $(CP_DATA) active.minimal $@
+$D$(PATH_ACTIVE):
+	$(CP_DATA) active.minimal $@
+	@echo "Installed a minimal active file in $@."
 $D$(PATH_NEWSGROUPS):	; $(CP_DATA) newsgroups.minimal $@
 $D$(PATH_ACTIVE_TIMES):
 	touch $@
@@ -190,7 +192,7 @@ $D$(PATH_HISTORY):
 	            echo "" ; \
 	        elif [ ! -f "$$HISTDIR/history.sqlite" ] ; then \
 	            if [ x"$$ME" = xroot ] || [ x"$$ME" = x"$(RUNASUSER)" ] ; then \
-	                $(PATHBIN)/makehistory ; \
+	                $(PATHBIN)/makehistory && echo "Initialized history in $$HISTDIR." ; \
 	            fi ; \
 	        fi ; \
 	    elif [ ! -f "$$HISTDIR/history" ] ; then \
@@ -201,7 +203,7 @@ $D$(PATH_HISTORY):
 	        fi ; \
 	        chmod $(FILEMODE) "$$HISTDIR/history" ; \
 	        if [ x"$$ME" = xroot ] || [ x"$$ME" = x"$(RUNASUSER)" ] ; then \
-	            $(PATHBIN)/makedbz -i -o ; \
+	            $(PATHBIN)/makedbz -i -o && echo "Initialized history in $$HISTDIR." ; \
 	        fi ; \
 	    fi ; \
 	fi

@@ -1,0 +1,21 @@
+##  Library versions follow the rules in the Libtool manual.  Change the
+##  version when modifying a library so make update can retain its old shared
+##  object for running programs.
+
+libinn_version = 10:0:1
+libinnstorage_version = 5:0:0
+libinnhist_version = 3:10:0
+
+libinn_sources = \
+    lib/argparse.c lib/artnumber.c lib/bloom.c lib/buffer.c lib/cleanfrom.c \
+    lib/clientactive.c lib/clientlib.c lib/commands.c lib/concat.c \
+    lib/conffile.c lib/confparse.c lib/date.c lib/dbz.c lib/defdist.c \
+    lib/dispatch.c lib/fdflag.c lib/fdlimit.c lib/getfqdn.c lib/getmodaddr.c \
+    lib/hash.c lib/hashtab.c lib/headers.c lib/hex.c lib/innconf.c \
+    lib/inndcomm.c lib/list.c lib/localopen.c lib/lockfile.c lib/makedir.c \
+    lib/md5.c lib/messageid.c lib/messages.c lib/mmap.c lib/network.c \
+    lib/network-innbind.c lib/newsuser.c lib/nntp.c lib/qio.c lib/radix32.c \
+    lib/readin.c lib/remopen.c lib/reservedfd.c lib/resource.c lib/secrets.c \
+    lib/sendarticle.c lib/sendpass.c lib/sequence.c lib/sqlite-helper.c \
+    lib/timer.c lib/tst.c lib/uwildmat.c lib/vector.c lib/wire.c \
+    lib/xfopena.c lib/xmalloc.c lib/xsignal.c lib/xwrite.c

@@ -1,0 +1,17 @@
+storage_ovsqlite_ovsqlite_server_SOURCES = storage/ovsqlite/ovsqlite-server.c \
+    storage/ovsqlite/sql-main.c storage/ovsqlite/sql-init.c
+storage_ovsqlite_ovsqlite_server_LDADD = $(inn_libraries)
+sql_ovsqlite = storage/ovsqlite/sql-read.sql storage/ovsqlite/sql-main.sql \
+    storage/ovsqlite/sql-init.sql
+sql_inputs += $(sql_ovsqlite)
+$(ovsqlite_header_objects): $(header_order) $(sql_ovsqlite:.sql=.h)
+
+.inn-gen/storage/ovsqlite/sql-init.stamp: $(srcdir)/storage/ovsqlite/sql-init.sql
+storage/ovsqlite/sql-init.c storage/ovsqlite/sql-init.h: \
+    .inn-gen/storage/ovsqlite/sql-init.stamp
+.inn-gen/storage/ovsqlite/sql-main.stamp: $(srcdir)/storage/ovsqlite/sql-main.sql
+storage/ovsqlite/sql-main.c storage/ovsqlite/sql-main.h: \
+    .inn-gen/storage/ovsqlite/sql-main.stamp
+.inn-gen/storage/ovsqlite/sql-read.stamp: $(srcdir)/storage/ovsqlite/sql-read.sql
+storage/ovsqlite/sql-read.c storage/ovsqlite/sql-read.h: \
+    .inn-gen/storage/ovsqlite/sql-read.stamp

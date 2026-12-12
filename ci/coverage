@@ -26,10 +26,6 @@ for component in authprogs backends contrib control expire frontends \
         # The fragmented response test builds its own copy of ident.c.
         set -- "$@" tests/authprogs
         ;;
-    backends)
-        # The archive path test builds its own copy of archive.c.
-        set -- "$@" tests/storage
-        ;;
     innfeed)
         # The address list and response tests build private copies of host.c
         # and connection.c.  Report their objects and the

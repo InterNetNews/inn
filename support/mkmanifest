@@ -18,7 +18,7 @@ use strict;
 use warnings;
 
 use File::Find qw(find);
-use vars qw(@FILES %IGNORE @IGNORE);
+use vars qw(%FILES %IGNORE @IGNORE);
 
 # The following regex patterns match files to be ignored wherever they are in
 # the tree.  This is intended to handle files that CVS, Subversion or Git
@@ -31,7 +31,7 @@ use vars qw(@FILES %IGNORE @IGNORE);
     qr%(\A|/)\.git-blame-ignore-revs(/|\Z)%,
     qr/\.l?[ao]\Z/, qr/\.gc(da|no)\Z/, qr%(\A|/)\.?\#%, qr%(\A|/)core\Z%,
     qr/\.(old|bak|orig|rej)$/, qr/~$/, qr%(\A|/)\.pure$%,
-    qr%(\A|/)\.libs(/|\Z)%,
+    qr%(\A|/)\.(libs|deps)(/|\Z)%, qr%(\A|/)\.dirstamp\Z%,
 );
 
 # Load file names and patterns from the DATA section.
@@ -65,21 +65,54 @@ sub find_files {
     for my $pattern (@IGNORE) {
         return if $name =~ /$pattern/;
     }
-    push(@FILES, $name);
+    $FILES{$name} = 1;
 }
 
 load_exclusions;
-find(\&find_files, '.');
-print join("\n", (sort @FILES), '');
+# Out-of-tree builds keep release inputs in both the source and build trees.
+use Cwd qw(abs_path);
+my %roots = map { abs_path($_) => 1 } (@ARGV ? @ARGV : '.');
+for my $root (keys %roots) {
+    chdir($root) or die "Cannot chdir to $root: $!\n";
+    find(\&find_files, '.');
+}
+print join("\n", (sort keys %FILES), '');
 
 __DATA__
 
+.inn-gen
+
 # The following additional files should be ignored.  The file names are
 # relative to the root of the tree.  Shell wildcards are supported.
+.normal-build
 AGENTS.md
 BOOTSTRAP
 LIST.*
+profile
 Makefile.global
+Makefile
+authprogs/Makefile
+backends/Makefile
+contrib/Makefile
+control/Makefile
+doc/Makefile
+doc/man/Makefile
+doc/pod/Makefile
+expire/Makefile
+frontends/Makefile
+history/Makefile
+include/Makefile
+innd/Makefile
+innfeed/Makefile
+lib/Makefile
+nnrpd/Makefile
+perl/Makefile
+samples/Makefile
+scripts/Makefile
+site/rules.mk
+storage/Makefile
+tests/Makefile
+include/stamp-h1
 README.*
 autom4te.cache
 config.cache
@@ -204,6 +237,7 @@ innfeed/imapfeed
 innfeed/innfeed
 innfeed/innfeedp
 innfeed/procbatch
+innfeed/tst
 lib/profiled
 lib/sqlite-helper-gen
 nnrpd/nnrpd
@@ -278,7 +312,6 @@ site/ovsqlite.conf
 site/passwd.nntp
 site/profiled
 site/readers.conf
-site/rules.mk
 site/send-uucp.cf
 site/startup_innd.pl
 site/storage.conf
@@ -291,6 +324,7 @@ storage/ovsqlite/ovsqlite-util
 storage/tradindexed/tdx-util
 support/fixconfig
 support/fixscript
+support/flags.mk
 tests/runtests
 tests/authprogs/ident-response.t
 tests/authprogs/ident-test

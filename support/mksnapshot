@@ -30,6 +30,7 @@
 ##    support/mksnapshot RC rc2
 
 set -e
+make_cmd=${MAKE:-make}
 
 # Show detailed testing results.
 export C_TAP_VERBOSE=1
@@ -66,44 +67,44 @@ else
     # even though libraries are installed on the system).
     ./autogen
     ./configure --with-perl --with-python
-    make warnings
+    "$make_cmd" warnings
     cd contrib
-    make warnings
+    "$make_cmd" warnings
     cd ../frontends
-    make warnings optional
+    "$make_cmd" warnings optional
     cd ../tests
-    make warnings
-    make warnings benchmarks
-    make
+    "$make_cmd" warnings
+    "$make_cmd" warnings benchmarks
+    "$make_cmd"
     cd ..
-    make check-manifest
+    "$make_cmd" check-manifest
 
     # Run another build, with other configure options.
-    make distclean
+    "$make_cmd" distclean
     ./configure --disable-shared
-    make warnings
-    make test
+    "$make_cmd" warnings
+    "$make_cmd" test
 
     # Run a third build, with other configure options.
-    make distclean
+    "$make_cmd" distclean
     ./configure --enable-tagged-hash
-    make warnings
-    make test
+    "$make_cmd" warnings
+    "$make_cmd" test
 
     # Run yet another build, with other configure options.
     # This one is without features requiring external libraries.
-    make distclean
+    "$make_cmd" distclean
     ./configure --enable-keywords --without-bdb --without-blocklist \
         --without-canlock --without-krb5 --without-openssl --without-sasl \
         --without-sqlite3 --without-zlib
-    make warnings
-    make test
+    "$make_cmd" warnings
+    "$make_cmd" test
 
     # Run a last build, with other configure options.
-    make distclean
+    "$make_cmd" distclean
     ./configure --enable-largefiles
-    make warnings
-    make test
+    "$make_cmd" warnings
+    "$make_cmd" test
 fi
 
 GIT_BRANCH=$(git rev-parse --abbrev-ref HEAD)
@@ -152,7 +153,7 @@ EOF
 fi
 
 if [ "$tree" = "BETA" ] || [ "$tree" = "RC" ]; then
-    make release RELEASENUMBER="$number" RELEASEEXTENSION="$extension"
+    "$make_cmd" release RELEASENUMBER="$number" RELEASEEXTENSION="$extension"
 elif [ "$tree" = "GIT" ]; then
     if [ "$GIT_BRANCH" = main ]; then
         VERSION=$(grep -w '^VERSION' Makefile.global.in | awk '{ print $3 }')
@@ -163,7 +164,7 @@ elif [ "$tree" = "GIT" ]; then
         # Do not take into account tags of beta or release candidate versions.
         SNAPDIR=inn-"$(git describe --tags --exclude '*[A-Za-z]*')"
     fi
-    make snapshot SNAPDIR="$SNAPDIR" SNAPDATE="$date"
+    "$make_cmd" snapshot SNAPDIR="$SNAPDIR" SNAPDATE="$date"
 else
-    make snapshot SNAPSHOT="$tree" SNAPDATE="$date"
+    "$make_cmd" snapshot SNAPSHOT="$tree" SNAPDATE="$date"
 fi

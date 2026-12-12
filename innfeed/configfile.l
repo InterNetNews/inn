@@ -126,7 +126,9 @@ ID	[a-zA-Z][-a-zA-Z0-9._/]+
                 strerror(errno));
         exit(1);
     } else {
+#ifndef WANT_MAIN
         d_printf(1, "Including (%d) from %s\n", include_stack_ptr + 1, yytext);
+#endif
         include_stack[include_stack_ptr].state = YY_CURRENT_BUFFER;
         include_stack[++include_stack_ptr].name = xstrdup(yytext);
         yy_switch_to_buffer(yy_create_buffer(yyin, YY_BUF_SIZE));

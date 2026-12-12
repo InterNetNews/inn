@@ -348,9 +348,9 @@ jobs:
         if: matrix.kerberos_tests
         run: sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y krb5-admin-server krb5-kdc
       - name: Build and test
-        env:
-          CHECK_DEPENDS: ${{ matrix.check == 'build' }}
-        run: ci/test "${{ matrix.configuration }}"
+        run: |
+          ci/test "${{ matrix.configuration }}"
+          git diff --exit-code
       - name: Test dropping root privileges
         if: matrix.check == 'build'
         run: sudo tests/runtests -o lib/newsuser

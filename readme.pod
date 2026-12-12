@@ -123,10 +123,10 @@ enough of a headache that a lot of the newer parts of INN will no longer
 compile with a non-ANSI compiler.  B<gcc> itself will compile with most
 vendor non-ANSI compilers, however, so if you're stuck with one,
 installing B<gcc> is highly recommended.  Not only will it let you build INN,
-it will make installing lots of other software much easier.  You may also
-need GNU B<make> (particularly if your system B<make> is BSD-derived), although
-most SysV B<make> programs should work fine.  Compiling INN also currently
-requires a B<yacc> implementation (B<bison> will do fine).
+it will make installing lots of other software much easier.
+
+INN builds with GNU B<make>, B<bmake>, or the system B<make> on OpenBSD.
+Building from Git also requires a B<yacc> implementation such as B<bison>.
 
 INN uses GNU B<autoconf> to probe the capabilities of your
 system, and therefore should compile on nearly any Unix
