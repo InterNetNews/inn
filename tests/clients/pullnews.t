@@ -49,9 +49,25 @@ our $runasuser = '';
 EOF
 close($config) or die "cannot write test INN::Config: $!\n";
 
+# Shadow INN::Utils::Shlock with a module that fails to load, so pullnews falls
+# back to its built-in flock lock.  Without this, where INN's Perl modules are
+# on the default @INC (as distribution packages install them, or via PERL5LIB),
+# the real INN::Utils::Shlock is found and execs
+# "$INN::Config::newsbin/shlock"; the test INN::Config above sets no newsbin,
+# so the lock fails and pullnews exits before offering any article.
+make_path("$tmp/lib/INN/Utils");
+open(my $shlock, '>', "$tmp/lib/INN/Utils/Shlock.pm")
+  or die "cannot write test INN::Utils::Shlock: $!\n";
+print {$shlock} <<'EOF';
+# Test stand-in: fail to load so pullnews uses its built-in flock lock.
+die "test INN::Utils::Shlock: use the built-in lock\n";
+EOF
+close($shlock) or die "cannot write test INN::Utils::Shlock: $!\n";
+
 # The configured script points to the installation-time Perl directory.
-# Rewrite that generated line to use a minimal test INN::Config.  Omitting
-# INN::Utils::Shlock exercises pullnews's built-in lock implementation.
+# Rewrite that generated line to use the minimal test INN::Config and the
+# shadowing lib above, so pullnews's built-in lock implementation is
+# exercised.
 open(my $script_in, '<', $pullnews) or die "cannot read $pullnews: $!\n";
 my $script = do {
     local $/;
