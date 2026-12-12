@@ -40,16 +40,17 @@ AC_CONFIG_MACRO_DIRS([m4])
 dnl Honor MAKE for dependency tracking and for recursive builds.
 AC_ARG_VAR([MAKE], [GNU make, bmake, or OpenBSD make command])
 AC_MSG_CHECKING([for a make that reports command-line goals])
-echo 'probe: ; @test "$(MAKECMDGOALS)$(.TARGETS)" = probe' > conftest.mk
-for inn_make in "${MAKE:-make}" gmake bmake; do
-    AS_IF([$inn_make -f conftest.mk probe >&AS_MESSAGE_LOG_FD 2>&1],
-          [MAKE=$inn_make; break])
-    AS_IF([test -n "$MAKE"],
-          [AC_MSG_ERROR([$MAKE does not support command-line goals])])
-done
-AS_IF([test -z "$MAKE"], [AC_MSG_ERROR([cannot find GNU make, bmake, or OpenBSD make])])
+AS_ECHO(['probe: ; @test "$(MAKECMDGOALS)$(.TARGETS)" = probe']) > conftest.mk
+AS_FOR([MakeCandidate], [inn_make], ["${MAKE:-make}" gmake bmake],
+    [AS_IF([MakeCandidate -f conftest.mk probe >&AS_MESSAGE_LOG_FD 2>&1],
+        [MAKE=MakeCandidate
+         break])
+     AS_IF([test -n "$MAKE"],
+        [AC_MSG_ERROR([$MAKE does not support command-line goals])])])
+AS_IF([test -z "$MAKE"],
+    [AC_MSG_ERROR([cannot find GNU make, bmake, or OpenBSD make])])
 AC_MSG_RESULT([$MAKE])
-echo 'probe: ; @test "$(.TARGETS)" = probe' > conftest.mk
+AS_ECHO(['probe: ; @test "$(.TARGETS)" = probe']) > conftest.mk
 AM_CONDITIONAL([BMAKE], [$MAKE -f conftest.mk probe >&AS_MESSAGE_LOG_FD 2>&1])
 rm -f conftest.mk
 AM_INIT_AUTOMAKE([1.16 foreign subdir-objects no-dist no-define])
@@ -156,7 +157,7 @@ dnl on that support being disabled.
 AC_PREFIX_DEFAULT([/usr/local/news])
 
 dnl Make sure $prefix is set so that we can use it internally.
-test x"$prefix" = xNONE && prefix="$ac_default_prefix"
+AS_VAR_IF([prefix], [NONE], [prefix=$ac_default_prefix])
 
 dnl Enable system extensions and check the compiler before configuring Libtool.
 AC_PROG_CC
@@ -268,12 +269,12 @@ AS_IF([test x"$DO_PERL" = xDO],
     [INN_LIB_PERL
      inn_perl_core_flags=" $PERL_CPPFLAGS "
      AS_IF([test x"$inn_enable_largefiles" != xyes],
-        [for f in -D_LARGEFILE_SOURCE -D_FILE_OFFSET_BITS=64 -D_LARGE_FILES ; do
-            inn_perl_core_flags=`AS_ECHO(["$inn_perl_core_flags"]) | sed "s/ $f / /"`
-         done])
-     inn_perl_core_flags=`AS_ECHO(["$inn_perl_core_flags"]) | sed 's/^  *//'`
-     inn_perl_core_flags=`AS_ECHO(["$inn_perl_core_flags"]) | sed 's/  *$//'`
-     PERL_CPPFLAGS="$inn_perl_core_flags"],
+        [inn_perl_core_flags=`AS_ECHO(["$inn_perl_core_flags"]) \
+            | sed -e 's/ -D_LARGEFILE_SOURCE / /' \
+                  -e 's/ -D_FILE_OFFSET_BITS=64 / /' \
+                  -e 's/ -D_LARGE_FILES / /'`])
+     PERL_CPPFLAGS=`AS_ECHO(["$inn_perl_core_flags"]) \
+         | sed -e 's/^  *//' -e 's/  *$//'`],
     [PERL_CPPFLAGS=''
      PERL_LIBS=''
      AC_SUBST([PERL_CPPFLAGS])
