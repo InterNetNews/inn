@@ -52,8 +52,9 @@ my %REQUIREMENTS = (
         'backends', 'contrib', 'contrib/nnrp.access2readers.conf.in',
         'control', 'frontends', 'history', 'innfeed', 'perl/INN/Config.pm',
         'perl/INN/Utils/Shlock.pm', 'perl/INN/ovsqlite_client.pm', 'samples',
-        'scripts', 'storage', 'support', 'tests/clients/server-list',
-        'tests/docs/pod.t', 'tests/perl/minimum-version.t',
+        'scripts', 'storage', 'storage/ovsqlite/sqlite-helper-gen.in',
+        'support', 'tests/clients/server-list', 'tests/docs/pod.t',
+        'tests/perl/minimum-version.t',
     ],
 );
 
