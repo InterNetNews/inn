@@ -27,7 +27,7 @@
 #include "inn/vector.h"
 #include "inn/wire.h"
 #include "ovinterface.h"
-#include "ovmethods.h"
+#include "storage/ovmethods.h"
 
 static bool OVdelayrm;
 static OV_METHOD ov;

@@ -25,7 +25,7 @@
 #include "inn/vector.h"
 #include "inn/wire.h"
 #include "ovinterface.h"
-#include "ovmethods.h"
+#include "storage/ovmethods.h"
 
 /* This struct is opaque to callers and is returned by overview_open.  It
    encapsulates any internal state used by the overview subsystem. */

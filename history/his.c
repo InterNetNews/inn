@@ -56,7 +56,7 @@
 #include "inn/timer.h"
 
 #include "hisinterface.h"
-#include "hismethods.h"
+#include "history/hismethods.h"
 
 struct hiscache {
     HASH Hash;  /* Hash value of the message-id using Hash() */
