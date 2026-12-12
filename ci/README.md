@@ -18,6 +18,11 @@ shell warnings and errors, including in workflow steps. It installs the
 Perl::Critic policies referenced by `.perlcriticrc` and a perltidy version
 that supports the project's warning options.
 
+The Alpine Linux job runs the portability suite against musl in an
+Alpine 3.25 container with Berkeley DB, OpenSSL, SQLite and zlib. It
+installs tzdata for the date conversion tests and procps-ng for the
+reader process title test.
+
 The portability jobs run the suite with SQLite enabled. FreeBSD and NetBSD
 also test Cancel-Lock. All three BSDs and macOS exercise the Berkeley DB
 overview backend and build with Cyrus SASL. The BSDs install DBD::SQLite
@@ -27,8 +32,9 @@ with embedded Perl and Python, NetBSD with embedded Perl, and illumos
 (OmniOS) with embedded Python.
 
 To reproduce a portability job, run `ci/portable` from the repository root
-on the target OS. It installs that job's packages and runs
-`ci/test --portable` with its configure options.
+on the target OS (as root in a fresh container for Alpine). It installs
+that job's packages and runs `ci/test --portable` with its configure
+options.
 
 The native x86-64 Linux Clang job runs the test suite with AddressSanitizer,
 LeakSanitizer, and UndefinedBehaviorSanitizer.  It enables the optional

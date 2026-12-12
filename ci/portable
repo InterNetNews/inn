@@ -6,7 +6,17 @@ set -eux
 
 MAKE=gmake
 os=$(uname -s)
+if [ "$os" = Linux ] && [ -f /etc/alpine-release ]; then
+    os=Alpine
+fi
 case "$os" in
+Alpine)
+    MAKE='make'
+    apk add --no-cache autoconf automake bison build-base flex linux-headers \
+        db-dev openssl openssl-dev sqlite-dev zlib-dev \
+        perl perl-dbd-sqlite perl-test-pod procps-ng tzdata
+    set -- --with-bdb --with-openssl --with-sqlite3 --with-zlib
+    ;;
 Darwin)
     brew install autoconf automake make berkeley-db cyrus-sasl openssl@3
     sasl_prefix=$(brew --prefix cyrus-sasl)
