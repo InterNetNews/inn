@@ -42,8 +42,8 @@
 #    include "inn/storage.h"
 #    include "inn/xmalloc.h"
 
-#    include "sql-init.h"
-#    include "sql-main.h"
+#    include "storage/ovsqlite/sql-init.h"
+#    include "storage/ovsqlite/sql-main.h"
 
 #    define OVSQLITE_DB_FILE           "ovsqlite.db"
 #    define OVSQLITE_BUSY_TIMEOUT_MS   999999999
