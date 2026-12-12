@@ -176,6 +176,7 @@ jobs:
           nm frontends/ovdb_init | grep ' T db_create$'
           nm tests/lib/canlock.t | grep ' T cl_verify_multi$'
           nm authprogs/auth_krb5 | grep ' T krb5_init_context$'
+          nm authprogs/auth_krb5 | grep ' T strlcpy$'
           nm nnrpd/nnrpd | grep ' T SSL_accept$'
           nm nnrpd/nnrpd | grep ' T sasl_server_init$'
           nm authprogs/ckpasswd | grep ' T crypt$'
@@ -354,6 +355,80 @@ jobs:
       - name: Test dropping root privileges
         if: matrix.check == 'build'
         run: sudo tests/runtests -o lib/newsuser
+
+  automake:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - make: make
+            name: Out-of-tree build and install
+          - make: bmake
+            name: Out-of-tree build and install (bmake)
+    env:
+      MAKE: ${{ matrix.make }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y automake bison bmake flex libsqlite3-dev libtool
+      - name: Check a partial build, the full suite, and a staged installation
+        run: |
+          ./autogen
+          mkdir "$RUNNER_TEMP/inn-build"
+          cd "$RUNNER_TEMP/inn-build"
+          "$GITHUB_WORKSPACE/configure" --with-sqlite3 \
+            --with-sendmail=/usr/sbin/sendmail
+          "$MAKE" -j"$(nproc)" frontends/sm
+          # Each generator must replace a missing header on an incremental build.
+          rm storage/methods.h history/hissqlite/hissqlite-read.h
+          "$MAKE" -j"$(nproc)" check
+          header="$GITHUB_WORKSPACE/storage/buffindexed/shmem.h"
+          touch "$header"
+          "$MAKE" -j"$(nproc)" frontends/sm storage/buffindexed/buffindexed_d
+          test storage/buffindexed/buffindexed.lo -nt "$header"
+          test storage/buffindexed/buffindexed_d-buffindexed.o -nt "$header"
+          "$MAKE" frontends/encode.o
+          header="$GITHUB_WORKSPACE/include/portable/socket.h"
+          touch "$header"
+          "$MAKE" -j"$(nproc)" lib/network.lo frontends/encode.o
+          test lib/network.lo -nt "$header"
+          test frontends/encode.o -ot "$header"
+          "$MAKE" install DESTDIR="$RUNNER_TEMP/stage" OWNER= ROWNER=
+          test -x "$RUNNER_TEMP/stage/usr/local/news/bin/nnrpd"
+          grep -E '^\.TH "?libinn"? "?3"? ' doc/man/libinn.3
+          "$MAKE" release
+          mkdir "$RUNNER_TEMP/release-src" "$RUNNER_TEMP/release-build"
+          tar -xzf inn-*.tar.gz -C "$RUNNER_TEMP/release-src" --strip-components=1
+          chmod -R a-w "$RUNNER_TEMP/release-src"
+          cd "$RUNNER_TEMP/release-build"
+          ../release-src/configure --with-sendmail=/usr/sbin/sendmail
+          "$MAKE" -C frontends -j"$(nproc)" warnings optional
+          "$MAKE" -j"$(nproc)" YACC=false LEX=false innfeed/innfeed
+          log="$RUNNER_TEMP/inn-warnings.log"
+          if ! "$MAKE" -j"$(nproc)" V=1 YACC=false LEX=false warnings >"$log" 2>&1; then
+            tail -100 "$log"
+            exit 1
+          fi
+          grep ' -Werror .* -c .*innd/innd\.c' "$log"
+          "$MAKE" check-manifest
+          "$MAKE" -j"$(nproc)" distclean
+          find . -type f -print > "$RUNNER_TEMP/inn-distclean-files"
+          diff -u /dev/null "$RUNNER_TEMP/inn-distclean-files"
+          git -C "$GITHUB_WORKSPACE" diff --exit-code
+
+      - name: Refresh a changed Automake fragment
+        if: matrix.make == 'bmake'
+        run: |
+          cd "$RUNNER_TEMP/inn-build"
+          printf '\ncheck-refresh:\n\t@echo refreshed\n' >> "$GITHUB_WORKSPACE/support/compat.am"
+          bmake Makefile
+          bmake check-refresh
 
   macos:
     name: macOS
