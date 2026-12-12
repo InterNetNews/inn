@@ -101,13 +101,11 @@ tests_authprogs_ident_t_SOURCES = tests/authprogs/ident-t.c
 tests_authprogs_ident_t_LDADD = $(test_libs)
 
 tests_expire_tombstone_t_SOURCES = tests/expire/tombstone-t.c
-tests_expire_tombstone_t_LDFLAGS = $(storage_ldflags)
 tests_expire_tombstone_t_LIBTOOLFLAGS = --preserve-dup-deps
 tests_expire_tombstone_t_LDADD = $(test_storage_libs)
 
 tests_expire_tombstone_hisexpire_t_SOURCES = \
     tests/expire/tombstone-hisexpire-t.c
-tests_expire_tombstone_hisexpire_t_LDFLAGS = $(storage_ldflags)
 tests_expire_tombstone_hisexpire_t_LIBTOOLFLAGS = --preserve-dup-deps
 tests_expire_tombstone_hisexpire_t_LDADD = $(test_storage_libs)
 
@@ -192,7 +190,6 @@ tests_innfeed_response_t_SOURCES = tests/innfeed/response-t.c
 tests_innfeed_response_t_LDADD = innfeed/buffer.o innfeed/misc.o $(test_libs)
 
 tests_innfeed_hostaddr_t_SOURCES = tests/innfeed/hostaddr-t.c
-tests_innfeed_hostaddr_t_LDFLAGS = $(storage_ldflags)
 tests_innfeed_hostaddr_t_LIBTOOLFLAGS = --preserve-dup-deps
 tests_innfeed_hostaddr_t_LDADD = tests/innfeed/libmain-test.a innfeed/article.o \
     innfeed/buffer.o innfeed/config_l.o innfeed/config_y.o innfeed/connection.o \
@@ -212,7 +209,6 @@ tests_lib_bloom_t_SOURCES = tests/lib/bloom-t.c
 tests_lib_bloom_t_LDADD = $(test_libs)
 
 tests_lib_bloom_hiswalk_t_SOURCES = tests/lib/bloom-hiswalk-t.c
-tests_lib_bloom_hiswalk_t_LDFLAGS = $(storage_ldflags)
 tests_lib_bloom_hiswalk_t_LIBTOOLFLAGS = --preserve-dup-deps
 tests_lib_bloom_hiswalk_t_LDADD = $(test_storage_libs)
 
@@ -380,65 +376,53 @@ tests_nnrpd_trackpost_t_CPPFLAGS = $(AM_CPPFLAGS) $(nnrpd_cppflags)
 tests_nnrpd_trackpost_t_LDADD = tests/nnrpd/libtrackpost-test.a $(test_libs)
 
 tests_overview_api_t_SOURCES = tests/overview/api-t.c
-tests_overview_api_t_LDFLAGS = $(storage_ldflags)
 tests_overview_api_t_LIBTOOLFLAGS = --preserve-dup-deps
 tests_overview_api_t_LDADD = $(test_storage_libs)
 
 tests_overview_buffindexed_t_SOURCES = tests/overview/overview-t.c
-tests_overview_buffindexed_t_LDFLAGS = $(storage_ldflags)
 tests_overview_buffindexed_t_LIBTOOLFLAGS = --preserve-dup-deps
 tests_overview_buffindexed_t_CPPFLAGS = $(AM_CPPFLAGS) -DOVTYPE=buffindexed
 tests_overview_buffindexed_t_LDADD = $(test_storage_libs)
 
 tests_overview_expire_hdr_t_SOURCES = tests/overview/expire-hdr-t.c
-tests_overview_expire_hdr_t_LDFLAGS = $(storage_ldflags)
 tests_overview_expire_hdr_t_LIBTOOLFLAGS = --preserve-dup-deps
 tests_overview_expire_hdr_t_LDADD = $(test_storage_libs)
 
 tests_overview_ovdb_t_SOURCES = tests/overview/ovdb-t.c
-tests_overview_ovdb_t_LDFLAGS = $(storage_ldflags)
 tests_overview_ovdb_t_LIBTOOLFLAGS = --preserve-dup-deps
 tests_overview_ovdb_t_LDADD = $(test_storage_libs)
 
 tests_overview_ovsqlite_damage_t_SOURCES = tests/overview/ovsqlite-damage-t.c
-tests_overview_ovsqlite_damage_t_LDFLAGS = $(storage_ldflags)
 tests_overview_ovsqlite_damage_t_LIBTOOLFLAGS = --preserve-dup-deps
 tests_overview_ovsqlite_damage_t_LDADD = $(test_storage_libs)
 
 tests_overview_ovdb_compress_t_SOURCES = tests/overview/ovdb-compress-t.c
-tests_overview_ovdb_compress_t_LDFLAGS = $(storage_ldflags)
 tests_overview_ovdb_compress_t_LIBTOOLFLAGS = --preserve-dup-deps
 tests_overview_ovdb_compress_t_LDADD = $(test_storage_libs)
 
 tests_overview_ovsqlite_t_SOURCES = tests/overview/ovsqlite-t.c
-tests_overview_ovsqlite_t_LDFLAGS = $(storage_ldflags)
 tests_overview_ovsqlite_t_LIBTOOLFLAGS = --preserve-dup-deps
 tests_overview_ovsqlite_t_LDADD = $(test_storage_libs)
 
 tests_overview_tradindexed_t_SOURCES = tests/overview/overview-t.c
-tests_overview_tradindexed_t_LDFLAGS = $(storage_ldflags)
 tests_overview_tradindexed_t_LIBTOOLFLAGS = --preserve-dup-deps
 tests_overview_tradindexed_t_CPPFLAGS = $(AM_CPPFLAGS) -DOVTYPE=tradindexed
 tests_overview_tradindexed_t_LDADD = $(test_storage_libs)
 
 tests_overview_xref_t_SOURCES = tests/overview/xref-t.c
-tests_overview_xref_t_LDFLAGS = $(storage_ldflags)
 tests_overview_xref_t_LIBTOOLFLAGS = --preserve-dup-deps
 tests_overview_xref_t_LDADD = $(test_storage_libs)
 
 tests_storage_archive_path_t_SOURCES = tests/storage/archive-path-t.c
-tests_storage_archive_path_t_LDFLAGS = $(storage_ldflags)
 tests_storage_archive_path_t_LIBTOOLFLAGS = --preserve-dup-deps
 tests_storage_archive_path_t_LDADD = tests/storage/libarchive-test.a $(test_storage_libs)
 
 tests_storage_caf_t_SOURCES = tests/storage/caf-t.c
-tests_storage_caf_t_LDFLAGS = $(storage_ldflags)
 tests_storage_caf_t_LIBTOOLFLAGS = --preserve-dup-deps
 tests_storage_caf_t_LDADD = $(test_storage_libs)
 
 tests_storage_cancel_tombstone_t_SOURCES = \
     tests/storage/cancel-tombstone-t.c
-tests_storage_cancel_tombstone_t_LDFLAGS = $(storage_ldflags)
 tests_storage_cancel_tombstone_t_LIBTOOLFLAGS = --preserve-dup-deps
 tests_storage_cancel_tombstone_t_LDADD = $(test_storage_libs)
 
@@ -454,17 +438,14 @@ tests_lib_xmalloc_SOURCES = tests/lib/xmalloc.c
 tests_lib_xmalloc_LDADD = $(test_libs)
 
 tests_overview_ovsqlite_read_t_SOURCES = tests/overview/ovsqlite-read-t.c
-tests_overview_ovsqlite_read_t_LDFLAGS = $(storage_ldflags)
 tests_overview_ovsqlite_read_t_LIBTOOLFLAGS = --preserve-dup-deps
 tests_overview_ovsqlite_read_t_LDADD = $(test_storage_libs)
 
 tests_overview_ovsqlite_write_t_SOURCES = tests/overview/ovsqlite-write-t.c
-tests_overview_ovsqlite_write_t_LDFLAGS = $(storage_ldflags)
 tests_overview_ovsqlite_write_t_LIBTOOLFLAGS = --preserve-dup-deps
 tests_overview_ovsqlite_write_t_LDADD = $(test_storage_libs)
 
 tests_lib_history_bench_SOURCES = tests/lib/history-bench.c
-tests_lib_history_bench_LDFLAGS = $(storage_ldflags)
 tests_lib_history_bench_LIBTOOLFLAGS = --preserve-dup-deps
 tests_lib_history_bench_LDADD = $(test_storage_libs)
 
