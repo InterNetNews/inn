@@ -68,7 +68,7 @@ fi
 server="../../storage/ovsqlite/ovsqlite-server"
 writer="overview/ovsqlite-write.t"
 reader="overview/ovsqlite-read.t"
-util_source="../storage/ovsqlite/ovsqlite-util.in"
+util_source="${C_TAP_SOURCE:-.}/../storage/ovsqlite/ovsqlite-util.in"
 
 # When run from the tests directory, adjust paths.
 if [ ! -x "$server" ]; then
