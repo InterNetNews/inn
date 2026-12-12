@@ -238,6 +238,7 @@ jobs:
           # tarball and checksum pair, which is left untouched.  An
           # incomplete pair from an interrupted run is replaced.
           published=$(assets)
+          current=
           for tarball in dist/inn-*.tar.gz; do
               name=$(basename "$tarball")
               if grep -qxF "$name" <<<"$published" \
@@ -246,6 +247,9 @@ jobs:
                   continue
               fi
               gh release upload nightly --clobber "$tarball" "$tarball.sha256"
+              case $name in
+              inn-CURRENT-*) current=$tarball ;;
+              esac
           done
 
           # Check that every new snapshot is now published as a pair.
@@ -281,3 +285,15 @@ jobs:
                   fi
               done
           done
+
+          # Point the nightly tag at the commit of the main snapshot uploaded
+          # by this run, as named in its README.snapshot, so that the "Source
+          # code" archives and the count of commits since the release follow
+          # it.  Moving the tag keeps the release and its assets.
+          if [ -n "$current" ]; then
+              commit=$(tar -xzOf "$current" --wildcards '*/README.snapshot' \
+                  | sed -n 's/^based on Git commit hash \([0-9a-f]\{40\}\)$/\1/p')
+              test -n "$commit"
+              gh api -X PATCH "repos/$GH_REPO/git/refs/tags/nightly" \
+                  -f sha="$commit" -F force=true >/dev/null
+          fi
