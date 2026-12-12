@@ -391,6 +391,14 @@ Previously it could warn repeatedly about the same entry.
 
 =item *
 
+B<innd> now rejects a NUL character at the beginning of an article header
+line, as it already did elsewhere in the header.  Isolated CR or LF
+characters are still accepted in headers and article bodies.  The counts
+logged for accepted articles now include occurrences at the start of a
+header line.
+
+=item *
+
 Support for old insecure OpenSSL and LibreSSL versions has been dropped.
 You will have to use at least S<OpenSSL 1.1.1> or S<LibreSSL 2.8.0>.  Thanks
 to Roman Donchenko for the code simplification and cleaning.
