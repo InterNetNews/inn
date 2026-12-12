@@ -115,7 +115,7 @@ contrib_reset_cnfs_SOURCES = contrib/reset-cnfs.c
 control_programs = control/gencancel
 control_gencancel_SOURCES = control/gencancel.c
 control_gencancel_LDADD = lib/canlock.o $(inn_libraries) $(CANLOCK_LIBS)
-control_gencancel_LDFLAGS = $(storage_ldflags) $(CANLOCK_LDFLAGS)
+control_gencancel_LDFLAGS = $(CANLOCK_LDFLAGS)
 
 frontends_optional = frontends/feedone frontends/sys2nf
 frontends_feedone_SOURCES = frontends/feedone.c
