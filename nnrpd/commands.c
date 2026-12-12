@@ -102,13 +102,6 @@ PERMgeneric(char *av[], char *accesslist, size_t size)
 
     av += 2;
 
-    PERMcanread = false;
-    PERMcanpost = false;
-    PERMaccessconf->locpost = false;
-    PERMaccessconf->allowapproved = false;
-    PERMaccessconf->allowihave = false;
-    PERMaccessconf->allownewnews = false;
-
     if (!*av) {
         Reply("%d No authenticator provided\r\n", NNTP_ERR_SYNTAX);
         return -1;
@@ -243,6 +236,8 @@ PERMgeneric(char *av[], char *accesslist, size_t size)
         return -1;
     }
 
+    /* Do not replace the current identity or permissions until the helper
+     * has returned a complete successful result. */
     PERMcanread = strchr(fields[1], 'R') != NULL;
     PERMcanpost = strchr(fields[1], 'P') != NULL;
     PERMaccessconf->allowapproved = strchr(fields[1], 'A') != NULL;
@@ -291,8 +286,6 @@ CMDauthinfo(int ac, char *av[])
         ac--;
         (void) reArgify(av[ac], &av[ac], -1, true);
 
-        strlcpy(PERMuser, "<none>", sizeof(PERMuser));
-
         /* Arguments are checked by PERMgeneric(). */
         switch (PERMgeneric(av, accesslist, sizeof(accesslist))) {
         case 1:
@@ -308,8 +301,7 @@ CMDauthinfo(int ac, char *av[])
             free(logrec);
             return;
         case 0:
-            syslog(L_NOTICE, "%s bad_auth %s (%s)", Client.host, PERMuser,
-                   logrec);
+            syslog(L_NOTICE, "%s bad_auth <none> (%s)", Client.host, logrec);
             /* We keep the right 481 code here instead of the wrong 502
              * answer suggested in RFC 2080. */
             Reply("%d Authentication failed\r\n", NNTP_FAIL_AUTHINFO_BAD);
@@ -317,6 +309,7 @@ CMDauthinfo(int ac, char *av[])
             return;
         default:
             /* Lower level (-1) has already issued a reply. */
+            free(logrec);
             return;
         }
     } else if (strcasecmp(av[1], "SASL") == 0) {
@@ -397,11 +390,8 @@ CMDauthinfo(int ac, char *av[])
         errorstr[0] = '\0';
         code = NNTP_FAIL_AUTHINFO_BAD;
 
-        PERMlogin(User, Password, &code, errorstr);
-        PERMgetpermissions();
-
-        /* If authentication is successful. */
-        if (!PERMneedauth) {
+        if (PERMlogin(User, Password, &code, errorstr)) {
+            PERMgetpermissions();
             syslog(L_NOTICE, "%s user %s", Client.host, PERMuser);
             if (LLOGenable) {
                 fprintf(locallog, "%s user (%s):%s\n", Client.host, Username,
@@ -756,6 +746,7 @@ CMDpost(int ac, char *av[])
     fflush(stdout);
 
     p = article;
+    *p = '\0';
     end = &article[size];
 
     longline = 0;

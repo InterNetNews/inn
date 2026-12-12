@@ -57,7 +57,6 @@ struct endpoint_s {
     /* fields for managing multiple reads into the inBuffer. */
     Buffer *inBuffer;         /* list of buffers to read into */
     unsigned int inBufferIdx; /* where is list we're at. */
-    size_t inIndex;           /* where in current read we're at */
     size_t inMinLen;          /* minimum amount to read */
     size_t inAmtRead;         /* amount read so far */
     EndpRWCB inCbk;           /* callback for when read complete */
@@ -213,7 +212,6 @@ newEndPoint(int fd)
 
     ep->inBuffer = NULL;
     ep->inBufferIdx = 0;
-    ep->inIndex = 0;
     ep->inMinLen = 0;
     ep->inAmtRead = 0;
     ep->inCbk = NULL;
@@ -325,7 +323,7 @@ int
 prepareRead(EndPoint endp, Buffer *buffers, EndpRWCB func, void *clientData,
             int minlen)
 {
-    int bufferSizeTotal = 0;
+    size_t bufferSizeTotal = 0;
     int idx;
 
     ASSERT(endp != NULL);
@@ -342,8 +340,7 @@ prepareRead(EndPoint endp, Buffer *buffers, EndpRWCB func, void *clientData,
 
     endp->inBuffer = buffers;
     endp->inBufferIdx = 0;
-    endp->inIndex = 0;
-    endp->inMinLen = (minlen > 0 ? minlen : bufferSizeTotal);
+    endp->inMinLen = (minlen > 0 ? (size_t) minlen : bufferSizeTotal);
     endp->inCbk = func;
     endp->inAmtRead = 0;
     endp->inClientData = clientData;
@@ -813,95 +810,61 @@ freeTimeoutQueue(void)
 static IoStatus
 doRead(EndPoint endp)
 {
-    int i = 0;
-    unsigned int idx;
-    unsigned int bCount = 0;
-    struct iovec *vp = NULL;
+    unsigned int idx, count = 0;
     Buffer *buffers = endp->inBuffer;
-    unsigned int currIdx = endp->inBufferIdx;
     IoStatus rval = IoIncomplete;
 
     TMRstart(TMR_READ);
-    for (i = currIdx; buffers && buffers[i] != NULL; i++)
-        bCount++;
+    if (buffers != NULL) {
+        buffers += endp->inBufferIdx;
+        while (*buffers != NULL
+               && bufferDataSize(*buffers) == bufferSize(*buffers)) {
+            buffers++;
+            endp->inBufferIdx++;
+        }
+        while (count < IOV_MAX && buffers[count] != NULL)
+            count++;
+    }
+    if (count > 0) {
+        ssize_t n;
+        struct iovec *vp = xcalloc(count, sizeof(*vp));
 
-    bCount = (bCount > IOV_MAX ? IOV_MAX : bCount);
-
-    /* now set up the iovecs for the readv */
-    if (bCount > 0) {
-        char *bbase;
-        size_t bds, bs;
-
-        vp = xcalloc(bCount, sizeof(struct iovec));
-
-        bbase = bufferBase(buffers[currIdx]);
-        bds = bufferDataSize(buffers[currIdx]);
-        bs = bufferSize(buffers[currIdx]);
-
-        /* inIndex is an index in the virtual array of the read, not directly
-           into the buffer. */
-        vp[0].iov_base = bbase + bds + endp->inIndex;
-        vp[0].iov_len = bs - bds - endp->inIndex;
-
-        for (idx = currIdx + 1; idx < bCount; idx++) {
-            bbase = bufferBase(buffers[idx]);
-            bds = bufferDataSize(buffers[idx]);
-            bs = bufferSize(buffers[idx]);
-
-            vp[idx].iov_base = bbase;
-            vp[idx].iov_len = bs - bds;
+        /* Each buffer's data size is the offset for the next read, even
+           when the previous read stopped partway through that buffer. */
+        for (idx = 0; idx < count; idx++) {
+            size_t used = bufferDataSize(buffers[idx]);
+            vp[idx].iov_base = (char *) bufferBase(buffers[idx]) + used;
+            vp[idx].iov_len = bufferSize(buffers[idx]) - used;
         }
 
-        i = readv(endp->myFd, vp, (int) bCount);
+        n = readv(endp->myFd, vp, (int) count);
+        if (n > 0) {
+            size_t left = (size_t) n;
 
-        if (i > 0) {
-            size_t readAmt = (size_t) i;
-
-            endp->inAmtRead += readAmt;
-
-            /* check if we filled the first buffer */
-            if (readAmt >= (size_t) vp[0].iov_len) { /* we did */
-                bufferIncrDataSize(buffers[currIdx], vp[0].iov_len);
-                readAmt -= vp[0].iov_len;
-                endp->inBufferIdx++;
-            } else {
-                endp->inIndex += readAmt;
-                bufferIncrDataSize(buffers[currIdx], readAmt);
-                readAmt = 0;
-            }
-
-            /* now check the rest of the buffers */
-            for (idx = 1; readAmt > 0; idx++) {
-                ASSERT(idx < bCount);
-
-                bs = bufferSize(buffers[currIdx + idx]);
-                bbase = bufferBase(buffers[currIdx + idx]);
-                bds = bufferDataSize(buffers[currIdx + idx]);
-
-                if (readAmt >= (bs - bds)) {
-                    bufferSetDataSize(buffers[currIdx + idx], bs);
-                    readAmt -= bs;
-                    endp->inBufferIdx++;
-                } else {
-                    endp->inIndex = readAmt;
-                    bufferIncrDataSize(buffers[currIdx + idx], readAmt);
-                    memset(bbase + bds + readAmt, 0, bs - bds - readAmt);
-                    readAmt = 0;
+            endp->inAmtRead += left;
+            for (idx = 0; left > 0; idx++) {
+                size_t space = vp[idx].iov_len;
+                if (left < space) {
+                    bufferIncrDataSize(buffers[idx], left);
+                    if (idx > 0)
+                        memset((char *) vp[idx].iov_base + left, 0,
+                               space - left);
+                    break;
                 }
+                bufferIncrDataSize(buffers[idx], space);
+                left -= space;
+                endp->inBufferIdx++;
             }
-
-            if (endp->inAmtRead >= endp->inMinLen) {
-                endp->inIndex = 0;
+            if (endp->inAmtRead >= endp->inMinLen)
                 rval = IoDone;
-            }
-        } else if (i < 0 && errno != EINTR && errno != EAGAIN) {
+        } else if (n < 0 && errno != EINTR && errno != EAGAIN) {
             endp->myErrno = errno;
             rval = IoFailed;
-        } else if (i < 0 && errno == EINTR) {
+        } else if (n < 0 && errno == EINTR) {
             handleSignals();
-        } else if (i == 0)
+        } else if (n == 0)
             rval = IoEOF;
-        else /* i < 0 && errno == EAGAIN */
+        else /* n < 0 && errno == EAGAIN */
             rval = IoIncomplete;
 
         free(vp);
@@ -1294,27 +1257,21 @@ printDate(TimeoutId tid, void *data)
              (unsigned long) t, dateString);
 
     if (timeoutQueue == NULL) {
-        int ti = (rand() % 10) + 1;
+        int ti = randomBelow(10) + 1;
 
         prepareSleep(printDate, ti, data);
     }
 }
 
-TimeoutId rm;
+static TimeoutId rm;
 
 static void
 Timeout(TimeoutId tid, void *data)
 {
-    static int seeded;
     static int howMany;
     static int i;
     char dateString[30];
     const time_t t = theTime();
-
-    if (!seeded) {
-        srand(t);
-        seeded = 1;
-    }
 
     timeToString(t, dateString, sizeof(dateString));
     d_printf(1, "Timeout (%d) time now is %lu %s\n", (int) tid,
@@ -1325,11 +1282,11 @@ Timeout(TimeoutId tid, void *data)
                  (removeTimeout(rm) ? "REMOVED" : "FAILED TO REMOVE"), rm);
     rm = 0;
 
-    howMany = (rand() % 10) + (timeoutQueue == NULL ? 1 : 0);
+    howMany = randomBelow(10) + (timeoutQueue == NULL ? 1 : 0);
 
     for (i = 0; i < howMany; i++) {
         TimeoutId id;
-        int count = (rand() % 30) + 1;
+        int count = randomBelow(30) + 1;
 
         id = (i % 2 == 0 ? prepareSleep(Timeout, count, data)
                          : prepareWake(Timeout, t + count, data));

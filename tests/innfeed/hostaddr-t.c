@@ -1,0 +1,231 @@
+/* Test suite for innfeed's peer address list and its ownership. */
+
+#define LIBTEST_NEW_FORMAT 1
+
+#include "portable/system.h"
+
+#include "portable/socket.h"
+#include <assert.h>
+#include <ctype.h>
+#include <errno.h>
+#include <float.h>
+#include <limits.h>
+#include <math.h>
+#include <netdb.h>
+#include <sys/param.h>
+#include <syslog.h>
+
+#include "inn/innconf.h"
+#include "inn/libinn.h"
+#include "inn/messages.h"
+#include "inn/network.h"
+#include "tap/basic.h"
+
+#include "../../innfeed/article.h"
+#include "../../innfeed/buffer.h"
+#include "../../innfeed/configfile.h"
+#include "../../innfeed/connection.h"
+#include "../../innfeed/endpoint.h"
+#include "../../innfeed/host.h"
+#include "../../innfeed/innfeed.h"
+#include "../../innfeed/innlistener.h"
+#include "../../innfeed/tape.h"
+
+#ifdef HAVE_INET6
+
+static bool ipv4Only;
+
+/* The resolver answer: an IPv4 address first, then an IPv6 address. */
+static int
+fake_getaddrinfo(const char *node UNUSED, const char *service UNUSED,
+                 const struct addrinfo *hints UNUSED, struct addrinfo **res)
+{
+    struct addrinfo *v4, *v6;
+    struct sockaddr_in *sin;
+    struct sockaddr_in6 *sin6;
+
+    sin = xcalloc(1, sizeof(*sin));
+    sin->sin_family = AF_INET;
+    sin->sin_port = htons(119);
+    sin->sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    sin6 = xcalloc(1, sizeof(*sin6));
+    sin6->sin6_family = AF_INET6;
+    sin6->sin6_port = htons(119);
+    sin6->sin6_addr = in6addr_loopback;
+
+    v4 = xcalloc(1, sizeof(*v4));
+    v4->ai_family = AF_INET;
+    v4->ai_socktype = SOCK_STREAM;
+    v4->ai_addrlen = sizeof(*sin);
+    v4->ai_addr = (struct sockaddr *) sin;
+    if (ipv4Only) {
+        free(sin6);
+    } else {
+        v6 = xcalloc(1, sizeof(*v6));
+        v6->ai_family = AF_INET6;
+        v6->ai_socktype = SOCK_STREAM;
+        v6->ai_addrlen = sizeof(*sin6);
+        v6->ai_addr = (struct sockaddr *) sin6;
+        v4->ai_next = v6;
+    }
+    *res = v4;
+    return 0;
+}
+
+static void
+fake_freeaddrinfo(struct addrinfo *ai)
+{
+    struct addrinfo *next;
+
+    for (; ai != NULL; ai = next) {
+        next = ai->ai_next;
+        free(ai->ai_addr);
+        free(ai);
+    }
+}
+
+/* The current backing allocation of the address list, as seen right after a
+   lookup, and what happened to it.  A free() of a pointer inside it (not its
+   start) is counted and not passed on, so the test reports it instead of
+   corrupting the allocator. */
+static uintptr_t watched;
+static size_t watchedSize;
+static unsigned int baseFrees;
+static unsigned int duplicateFrees;
+static unsigned int interiorFrees;
+static uintptr_t lastBase;
+
+static void
+track_free(void *ptr)
+{
+    uintptr_t p = (uintptr_t) ptr;
+
+    if (watched != 0 && p == watched) {
+        baseFrees++;
+        lastBase = watched;
+        watched = 0;
+    } else if (lastBase != 0 && p == lastBase) {
+        duplicateFrees++;
+        if (watched == 0)
+            return;
+    } else if (watched != 0 && p > watched && p - watched < watchedSize) {
+        interiorFrees++;
+        return;
+    }
+    free(ptr);
+}
+
+#endif /* HAVE_INET6 */
+
+#ifdef HAVE_INET6
+#    undef getaddrinfo
+#    undef freeaddrinfo
+#    define getaddrinfo  fake_getaddrinfo
+#    define freeaddrinfo fake_freeaddrinfo
+#    define free         track_free
+#endif
+
+#include "../../innfeed/host.c"
+
+#ifdef HAVE_INET6
+#    undef free
+#    undef freeaddrinfo
+#    undef getaddrinfo
+#endif
+
+#ifndef HAVE_INET6
+
+int
+main(void)
+{
+    skip_all("IPv6 not supported");
+}
+
+#else
+
+/* Look up the addresses again, remember the new backing allocation, and
+   compact the list the way a successful IPv6 connection does. */
+static void
+lookup_and_compact(Host host)
+{
+    struct sockaddr *addr;
+
+    host->nextIpLookup = 0;
+    addr = hostIpAddr(host);
+    ok(addr != NULL && addr->sa_family == AF_INET,
+       "lookup returns IPv4 first");
+    watched = (uintptr_t) addr;
+    watchedSize = 2 * sizeof(struct sockaddr_storage);
+
+    /* The IPv4 attempt fails, the IPv6 one succeeds. */
+    hostIpFailed(host);
+    addr = hostIpAddr(host);
+    ok(addr != NULL && addr->sa_family == AF_INET6, "next address is IPv6");
+    hostDeleteIpv4Addr(host);
+    ok(host->ipAddrs[0] != NULL && host->ipAddrs[1] == NULL
+           && host->ipAddrs[0]->sa_family == AF_INET6,
+       "IPv4 address removed from the list");
+}
+
+int
+main(void)
+{
+    struct host_param_s params;
+    struct sockaddr *addr;
+    Host host;
+    unsigned int savedBaseFrees;
+    unsigned int savedInteriorFrees;
+
+    plan(14);
+    message_handlers_warn(1, message_log_stderr);
+
+    memset(&params, 0, sizeof(params));
+    params.ipName = xstrdup("dual.example");
+    params.peerName = xstrdup("dual");
+    params.portNum = 119;
+    host = xcalloc(1, sizeof(*host));
+    host->params = &params;
+    gHostList = host;
+    gHostCount = 1;
+    dnsExpPeriod = 60;
+
+    /* An address refresh after the list was compacted. */
+    lookup_and_compact(host);
+    host->nextIpLookup = 0;
+    hostIpAddr(host);
+    is_int(0, interiorFrees, "refresh frees no interior address pointer");
+    is_int(1, baseFrees, "refresh frees the old address storage");
+    ok(host->ipAddrs[0] != NULL && host->ipAddrs[0]->sa_family == AF_INET,
+       "refresh restores the IPv4 address");
+    is_int(0, duplicateFrees, "refresh frees its address storage once");
+
+    /* Refresh after all addresses were removed from an IPv4-only answer. */
+    ipv4Only = true;
+    host->nextIpLookup = 0;
+    addr = hostIpAddr(host);
+    watched = (uintptr_t) addr;
+    watchedSize = sizeof(struct sockaddr_storage);
+    hostDeleteIpv4Addr(host);
+    ok(host->ipAddrs[0] == NULL, "IPv4-only list can be emptied");
+    savedBaseFrees = baseFrees;
+    host->nextIpLookup = 0;
+    addr = hostIpAddr(host);
+    ok(addr != NULL && addr->sa_family == AF_INET,
+       "empty address list can be refreshed");
+    is_int(savedBaseFrees + 1, baseFrees,
+           "refresh frees storage for an empty address list");
+    ipv4Only = false;
+
+    /* Disposal of the host after the list was compacted. */
+    lookup_and_compact(host);
+    savedBaseFrees = baseFrees;
+    savedInteriorFrees = interiorFrees;
+    delHost(host);
+    ok(interiorFrees == savedInteriorFrees && baseFrees == savedBaseFrees + 1,
+       "delHost frees the address storage, not an interior pointer");
+
+    /* delHost has freed params.ipName and params.peerName. */
+    return 0;
+}
+
+#endif /* HAVE_INET6 */

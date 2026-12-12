@@ -1,0 +1,511 @@
+#!/usr/bin/perl
+#
+# Exercise readers.conf authentication methods over a loopback connection.
+
+use strict;
+use warnings;
+use Cwd qw(abs_path getcwd);
+use File::Basename qw(dirname);
+use File::Copy qw(copy);
+use File::Spec;
+use File::Temp qw(tempdir);
+use POSIX qw(mkfifo);
+use lib dirname(abs_path(__FILE__));
+use ReaderTest qw(expect_reply reader_session write_file);
+
+my $root = abs_path(dirname($0) . '/../..');
+my $source = $ENV{C_TAP_SOURCE} ? "$ENV{C_TAP_SOURCE}/.." : $root;
+my $dir = tempdir(CLEANUP => 1);
+my $cwd = getcwd();
+my $number = 0;
+my %built;
+open(my $header, '<', "$root/include/config.h") or die "open config.h: $!";
+while (<$header>) {
+    $built{$1} = 1 if /^#define (\w+) 1$/;
+}
+close($header) or die "close config.h: $!";
+
+chdir $dir or die "chdir $dir: $!";
+symlink "$root/tests/data/etc", 'etc' or die "symlink etc: $!";
+for my $name (
+    qw(
+        bin bin/auth bin/auth/generic bin/auth/passwd db ov-tmp sasl spool
+        tmp
+    )
+) {
+    mkdir $name or die "mkdir $name: $!";
+}
+copy('etc/inn-tdx.conf', 'inn.conf') or die "copy inn.conf: $!";
+open(my $innconf, '>>', 'inn.conf') or die "open inn.conf: $!";
+print {$innconf} qq(nnrpdloadlimit: 0\npathfilter: "$dir"\n);
+close($innconf) or die "close inn.conf: $!";
+write_file('bin/auth/generic/fail', "#!/bin/sh\nexit 1\n");
+chmod 0755, 'bin/auth/generic/fail'
+  or die "chmod bin/auth/generic/fail: $!";
+write_file(
+    'bin/auth/passwd/reject', "#!/bin/sh\n: >reject-ran\nexit 1\n",
+);
+chmod 0755, 'bin/auth/passwd/reject'
+  or die "chmod bin/auth/passwd/reject: $!";
+$ENV{INNCONF} = 'inn.conf';
+$ENV{INN_TESTSUITE} = 1;
+# Keep SASL's INN.conf separate from inn.conf on case-insensitive filesystems.
+$ENV{SASL_CONF_PATH} = "$dir/sasl";
+alarm 30;
+system("$root/storage/tradindexed/tdx-util", '-c', '-n', 'example.test') == 0
+  or die "cannot create test overview";
+alarm 0;
+
+sub skip_test {
+    my ($label, $reason) = @_;
+    $number++;
+    print "ok $number - $label # skip $reason\n";
+}
+
+sub check_reader {
+    my ($label, $config, $exit_code, $dialogue) = @_;
+    my $error = reader_session($root, $config, $exit_code, $dialogue);
+    $number++;
+    print($error ? "not ok" : "ok", " $number - $label\n");
+    print "# $_\n" for split(/\n/, $error);
+}
+
+sub expect_eof {
+    my ($client) = @_;
+    defined(read($client, my $extra, 1))
+      or die "read after final NNTP reply: $!";
+    die "unexpected data after final NNTP reply\n" if length($extra);
+}
+
+sub send_password {
+    my ($client, $password) = @_;
+    print {$client} "AUTHINFO USER reader\r\n";
+    expect_reply($client, qr/^381 /);
+    print {$client} "AUTHINFO PASS $password\r\n";
+}
+
+sub access_config {
+    my ($method) = @_;
+    return "auth local {\n hosts: 127.0.0.1\n $method\n}\n"
+      . "access local {\n users: \"*\"\n read: \"*\"\n}\n";
+}
+
+print "1..20\n";
+
+# The auth group excludes loopback. A valid method reaches the host check,
+# while a missing program is a syntax error when parsing the group.
+for my $case (
+    [
+        'named method', " program: ckpasswd\n",
+        qr/^502 You have no permission to talk\.  Goodbye!$/,
+    ],
+    ['missing program', '', qr/^400 NNTP server unavailable\.  Try later!$/],
+) {
+    my ($label, $program, $expected) = @{$case};
+    check_reader(
+        $label,
+        "auth local {\n hosts: 192.0.2.1\n auth named {\n$program}\n}\n",
+        1, sub { expect_reply($_[0], $expected) },
+    );
+}
+
+check_reader(
+    'nested group copies an unnamed authentication method',
+    <<'END_READERS', 0,
+group "shared" {
+    auth: "ckpasswd -f passwd.e2e"
+    auth local {
+        hosts: 127.0.0.1
+        default: reader
+    }
+}
+access local {
+    users: reader
+    read: "*"
+}
+END_READERS
+    sub {
+        my ($client) = @_;
+        expect_reply($client, qr/^20[01] /);
+        print {$client} "GROUP example.test\r\n";
+        expect_reply($client, qr/^211 /);
+        print {$client} "QUIT\r\n";
+        expect_reply($client, qr/^205 /);
+    },
+);
+
+my $hook_access = 'authentication uses hook-supplied access';
+if ($built{DO_PERL}) {
+    copy("$source/samples/filter_nnrpd.pl", 'filter_nnrpd.pl')
+      or die "copy Perl posting filter: $!";
+    write_file(
+        'access-only.pl',
+        <<'END_HOOK',
+sub access {
+    my %r = ('read' => '*', 'post' => '*');
+    return %r;
+}
+1;
+END_HOOK
+    );
+    check_reader(
+        $hook_access,
+        qq(auth local {\n hosts: "127.0.0.1, ::1, localhost"\n)
+          . qq( perl_auth: "$dir/etc/reader-auth.pl"\n)
+          . qq( perl_access: "$dir/access-only.pl"\n}\n),
+        0,
+        sub {
+            my ($client) = @_;
+            expect_reply($client, qr/^20[01] /);
+            send_password($client, 'test-password');
+            expect_reply($client, qr/^281 /);
+            print {$client} "GROUP example.test\r\n";
+            expect_reply($client, qr/^211 /);
+            print {$client} "QUIT\r\n";
+            expect_reply($client, qr/^205 /);
+        },
+    );
+} else {
+    skip_test($hook_access, 'built without embedded Perl');
+}
+
+check_reader(
+    'rejected generic command preserves host access',
+    access_config('default: reader'), 0,
+    sub {
+        my ($client) = @_;
+        expect_reply($client, qr/^20[01] /);
+        print {$client} "GROUP example.test\r\n";
+        expect_reply($client, qr/^211 /);
+        print {$client} "AUTHINFO GENERIC no-such-authenticator\r\n";
+        expect_reply(
+            $client,
+            qr/^(?:502 Authentication will fail|503 No such authenticator)/,
+        );
+        print {$client} "GROUP example.test\r\n";
+        expect_reply($client, qr/^211 /);
+        print {$client} "QUIT\r\n";
+        expect_reply($client, qr/^205 /);
+    },
+);
+
+check_reader(
+    'failed generic helper preserves host access',
+    access_config("default: reader\n auth: \"ckpasswd -f passwd.e2e\""), 0,
+    sub {
+        my ($client) = @_;
+        expect_reply($client, qr/^20[01] /);
+        print {$client} "GROUP example.test\r\n";
+        expect_reply($client, qr/^211 /);
+        print {$client} "AUTHINFO GENERIC fail\r\n";
+        expect_reply($client, qr/^481 Authentication failed/);
+        print {$client} "GROUP example.test\r\n";
+        expect_reply($client, qr/^211 /);
+        print {$client} "QUIT\r\n";
+        expect_reply($client, qr/^205 /);
+    },
+);
+
+check_reader(
+    'failed password preserves host access',
+    access_config("default: reader\n auth: reject"), 0,
+    sub {
+        my ($client) = @_;
+        expect_reply($client, qr/^20[01] /);
+        print {$client} "GROUP example.test\r\n";
+        expect_reply($client, qr/^211 /);
+        send_password($client, 'wrong');
+        expect_reply($client, qr/^481 /);
+        -e 'reject-ran' or die "reject authenticator did not run\n";
+        print {$client} "GROUP example.test\r\n";
+        expect_reply($client, qr/^211 /);
+        print {$client} "QUIT\r\n";
+        expect_reply($client, qr/^205 /);
+    },
+);
+
+check_reader(
+    'failed password preserves authentication requirement',
+    access_config('auth: reject'), 0,
+    sub {
+        my ($client) = @_;
+        expect_reply($client, qr/^20[01] /);
+        print {$client} "GROUP example.test\r\n";
+        expect_reply($client, qr/^480 Authentication required for command$/);
+        send_password($client, 'wrong');
+        expect_reply($client, qr/^481 /);
+        print {$client} "GROUP example.test\r\n";
+        expect_reply($client, qr/^480 Authentication required for command$/);
+        print {$client} "QUIT\r\n";
+        expect_reply($client, qr/^205 /);
+    },
+);
+
+# These platforms expose updated titles through ps while nnrpd is running.
+if ($^O eq 'linux' || ($^O eq 'freebsd' && $built{HAVE_SETPROCTITLE})) {
+    check_reader(
+        'process title shows connected client',
+        access_config('default: reader'),
+        0,
+        sub {
+            my ($client, $pid) = @_;
+            expect_reply($client, qr/^20[01] /);
+            open(my $ps, '-|', 'ps', '-ww', '-o', 'args=', '-p', $pid)
+              or die "ps: $!";
+            my $title = <$ps>;
+            close($ps) or die "ps failed\n";
+            defined $title or die "ps returned no title\n";
+            $title =~ /nnrpd: 127\.0\.0\.1 connect/
+              or die "unexpected process title: $title";
+            print {$client} "QUIT\r\n";
+            expect_reply($client, qr/^205 /);
+        },
+    );
+} else {
+    skip_test(
+        'process title shows connected client',
+        'ps display not tested on this platform',
+    );
+}
+
+# Distributions can package Cyrus SASL's plugins separately from its tools.
+# An explicitly selected saslpasswd2 (as in Filnix) requires the full test.
+sub setup_sasl {
+    return 'built without Cyrus SASL' if !$built{HAVE_SASL};
+    my ($tool) = $ENV{SASLPASSWD2}
+      || grep { -x $_ && -f _ } map { "$_/saslpasswd2" } File::Spec->path();
+    return 'saslpasswd2 unavailable' if !$tool;
+    if (!$ENV{SASLPASSWD2}) {
+        my ($viewer) = grep { -x $_ }
+          map { dirname($tool) . "/$_" } qw(saslpluginviewer pluginviewer);
+        if ($viewer) {
+            open(my $plugins, '-|', $viewer, '-a', '-s')
+              or die "start $viewer: $!";
+            my ($plain, $db);
+            while (<$plugins>) {
+                $plain = 1 if /SASL mechanism: PLAIN,/;
+                $db = 1 if /Plugin "sasldb"/;
+            }
+            close($plugins) or die "SASL plugin listing failed\n";
+            return 'PLAIN plugin unavailable' if !$plain;
+            return 'sasldb plugin unavailable' if !$db;
+        }
+    }
+    require MIME::Base64;
+    my $db = "$dir/sasl/sasldb";
+    write_file(
+        'sasl/INN.conf', "pwcheck_method: auxprop\nauxprop_plugin: sasldb\n"
+          . "sasldb_path: $db\n",
+    );
+    open(
+        my $passwd, '|-', $tool, '-p', '-c', '-f', $db, '-u', 'ci.invalid',
+        'reader',
+    ) or die "start saslpasswd2: $!";
+    print {$passwd} "test-password\n" or die "write saslpasswd2: $!";
+    close($passwd) or die "saslpasswd2 failed\n";
+    return;
+}
+
+my $sasl_skip;
+my $sasl_error;
+{
+    local $SIG{ALRM} = sub { die "timed out preparing sasldb\n" };
+    local $SIG{PIPE} = 'IGNORE';
+    eval {
+        alarm 20;
+        $sasl_skip = setup_sasl();
+    };
+    $sasl_error = $@;
+    alarm 0;
+}
+if ($built{DO_PYTHON}) {
+    copy('etc/reader_auth.py', 'reader_auth.py') or die "copy Python hook: $!";
+}
+for my $method (
+    ['SASL', 'auth: /bin/false', $sasl_skip],
+    [
+        'Perl', qq(perl_auth: "$dir/etc/reader-auth.pl"),
+        $built{DO_PERL} ? undef : 'built without embedded Perl',
+    ],
+    [
+        'Python', 'python_auth: reader_auth',
+        $built{DO_PYTHON} ? undef : 'built without embedded Python',
+    ],
+) {
+    my ($name, $setting, $skip) = @{$method};
+    for my $case (
+        ['rejects incorrect password', 'wrong', qr/^481 /],
+        ['accepts correct password', 'test-password', qr/^281 /],
+    ) {
+        my ($label, $password, $expected) = @{$case};
+        my $preserve_access = $name eq 'SASL' && $password eq 'wrong';
+        if ($skip) {
+            skip_test("$name $label", $skip);
+            next;
+        }
+        if ($name eq 'SASL' && $sasl_error) {
+            $number++;
+            print "not ok $number - $name $label\n# $sasl_error";
+            next;
+        }
+        check_reader(
+            "$name $label",
+            access_config(
+                $preserve_access ? "default: reader\n $setting" : $setting,
+            ),
+            0,
+            sub {
+                my ($client) = @_;
+                expect_reply($client, qr/^20[01] /);
+                if ($preserve_access) {
+                    print {$client} "GROUP example.test\r\n";
+                    expect_reply($client, qr/^211 /);
+                }
+                if ($name eq 'SASL') {
+                    my $token = MIME::Base64::encode_base64(
+                        "\0reader\@ci.invalid\0$password", '',);
+                    print {$client} "AUTHINFO SASL PLAIN $token\r\n";
+                } else {
+                    send_password($client, $password);
+                }
+                expect_reply($client, $expected);
+                if ($password eq 'wrong') {
+                    print {$client} "GROUP example.test\r\n";
+                    expect_reply(
+                        $client,
+                        $preserve_access
+                        ? qr/^211 /
+                        : qr/^480 Authentication required for command$/,
+                    );
+                }
+                print {$client} "QUIT\r\n";
+                expect_reply($client, qr/^205 /);
+            },
+        );
+    }
+}
+
+my $import = 'Python hook import failure ends the session';
+my $shutdown = 'Python hook thread finishes after the client receives EOF';
+my @bad_string = (
+    'Python access rejects a string that cannot be encoded',
+    'Python authentication rejects a string that cannot be encoded',
+    'Python dynamic access rejects a string that cannot be encoded',
+);
+if ($built{DO_PYTHON}) {
+    check_reader(
+        $import, access_config('python_auth: missing_reader_hook'), 1,
+        sub {
+            my ($client) = @_;
+            expect_reply($client, qr/^20[01] /);
+            send_password($client, 'test-password');
+            expect_reply(
+                $client,
+                qr/^400 Internal error \(3\)\.  Goodbye!$/,
+            );
+            expect_eof($client);
+        },
+    );
+
+    copy('etc/reader_shutdown.py', 'reader_shutdown.py')
+      or die "copy shutdown hook: $!";
+    mkfifo('client-eof', 0600) or die "mkfifo: $!";
+    local $ENV{PYTHONUNBUFFERED};
+    delete $ENV{PYTHONUNBUFFERED};
+    check_reader(
+        $shutdown, access_config('python_auth: reader_shutdown'), 0,
+        sub {
+            my ($client) = @_;
+            expect_reply($client, qr/^20[01] /);
+            send_password($client, 'wrong');
+            expect_reply($client, qr/^481 /);
+            print {$client} "QUIT\r\n";
+            expect_reply($client, qr/^205 /);
+            expect_eof($client);
+
+            # Release the non-daemon hook thread only after the socket closes.
+            open(my $signal, '>', 'client-eof') or die "open FIFO: $!";
+            print {$signal} "1" or die "write FIFO: $!";
+            close($signal) or die "close FIFO: $!";
+        },
+    );
+
+    write_file(
+        'bad_string.py',
+        <<'END_HOOK',
+from nnrpd import *
+class Hook:
+    def access(self, attributes):
+        return {"read": "*", "post": u"\udcff"}
+    def authenticate(self, attributes):
+        return (481, u"\udcff")
+    def dynamic(self, attributes):
+        return u"\udcff"
+set_auth_hook(Hook())
+END_HOOK
+    );
+    check_reader(
+        $bad_string[0],
+        <<'END_READERS', 1,
+auth local {
+    hosts: 127.0.0.1
+    default: reader
+    python_access: bad_string
+}
+access local {
+    users: "*"
+    read: "*"
+}
+END_READERS
+        sub {
+            my ($client) = @_;
+            expect_reply(
+                $client,
+                qr/^400 Internal error \(2\)\.  Goodbye!$/,
+            );
+            expect_eof($client);
+        },
+    );
+    check_reader(
+        $bad_string[1], access_config('python_auth: bad_string'), 1,
+        sub {
+            my ($client) = @_;
+            expect_reply($client, qr/^20[01] /);
+            send_password($client, 'test-password');
+            expect_reply(
+                $client,
+                qr/^400 Internal error \(2\)\.  Goodbye!$/,
+            );
+            expect_eof($client);
+        },
+    );
+    check_reader(
+        $bad_string[2],
+        <<'END_READERS', 1,
+auth local {
+    hosts: 127.0.0.1
+    default: reader
+    python_dynamic: bad_string
+}
+access local {
+    users: reader
+    read: "*"
+}
+END_READERS
+        sub {
+            my ($client) = @_;
+            expect_reply($client, qr/^20[01] /);
+            print {$client} "GROUP example.test\r\n";
+            expect_reply(
+                $client,
+                qr/^400 Internal error \(2\)\.  Goodbye!$/,
+            );
+            expect_eof($client);
+        },
+    );
+} else {
+    skip_test($import, 'built without embedded Python');
+    skip_test($shutdown, 'built without embedded Python');
+    skip_test($_, 'built without embedded Python') for @bad_string;
+}
+chdir $cwd or die "chdir $cwd: $!";

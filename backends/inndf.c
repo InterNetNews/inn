@@ -321,6 +321,7 @@ main(int argc, char *argv[])
         qp = QIOopen(active);
         if (qp == NULL)
             sysdie("can't open %s", active);
+        free(active);
 
         total = 0;
         group = QIOread(qp);

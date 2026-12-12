@@ -5,17 +5,512 @@ name: build
 "on": [push, pull_request]
 
 jobs:
-  build:
+  format:
+    name: Check formatting and lint
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Compare the PR merge commit with its base-branch parent.
+          fetch-depth: 2
+      - name: Install tools for changed files
+        run: ci/install-lint HEAD^1
+      - name: Check changed files
+        run: python3 ci/reformat.py --lint HEAD^1
+      - name: Show formatting changes
+        if: ${{ !cancelled() }}
+        run: git diff --exit-code
+
+  clang-warnings:
+    name: Clang warnings
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install build dependencies
+        run: sudo ci/install
+      - name: Build with Clang warnings
+        run: |
+          ./autogen
+          ./configure CC=clang --enable-reduced-depends \
+            --with-bdb --with-canlock --with-krb5 --with-openssl \
+            --with-perl --with-python --with-sasl --with-sqlite3 --with-zlib
+          make warnings
+          make -C contrib warnings
+          make -C frontends warnings optional
+          make -C tests warnings benchmarks
+          make -C tests warnings
+          make -C tests
+          make check-manifest
+
+  sanitizers:
+    name: Clang sanitizers
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      AUTHOR_TESTING: 1
+      C_TAP_VERBOSE: 1
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install test dependencies
+        run: sudo ci/install
+      - name: Install MIT Kerberos test tools
+        run: sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y krb5-admin-server krb5-kdc
+      - name: Build with Clang sanitizers
+        env:
+          ASAN_OPTIONS: detect_leaks=0:strict_string_checks=1
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1:report_error_type=1
+        run: |
+          ./autogen
+          ./configure \
+            CC='clang -fsanitize=address,undefined' \
+            CFLAGS='-O1 -g -fno-omit-frame-pointer' \
+            --disable-shared --enable-keywords --enable-tagged-hash \
+            --with-bdb --with-canlock --with-krb5 --with-openssl \
+            --with-perl --with-python --with-sasl --with-sqlite3 --with-zlib
+          make -j"$(nproc)"
+          make -C tests -j"$(nproc)" build
+      - name: Run the test suite
+        env:
+          ASAN_OPTIONS: detect_leaks=1:strict_string_checks=1:log_path=${{ runner.temp }}/sanitizer
+          LSAN_OPTIONS: suppressions=${{ github.workspace }}/.github/lsan.supp:print_suppressions=0
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1:report_error_type=1:log_path=${{ runner.temp }}/sanitizer
+        run: make -j"$(nproc)" test
+      - name: Check for sanitizer reports from test processes
+        if: ${{ !cancelled() }}
+        run: |
+          set -- "$RUNNER_TEMP"/sanitizer.*
+          if [ -f "$1" ]; then
+            cat "$@"
+            exit 1
+          fi
+
+  memory-sanitizer:
+    name: Clang MemorySanitizer
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      AUTHOR_TESTING: 1
+      C_TAP_VERBOSE: 1
+      CC: clang -fsanitize=memory -fsanitize-memory-track-origins=2
+      CFLAGS: -O1 -g -fno-omit-frame-pointer -fno-optimize-sibling-calls -fPIE
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install test dependencies
+        run: sudo ci/install
+      - name: Install uninstrumented MIT Kerberos test tools
+        run: sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y krb5-admin-server krb5-kdc
+      - name: Identify the dependency build environment
+        id: compiler
+        run: |
+          key=$({ clang --version; getconf GNU_LIBC_VERSION; echo "$CC $CFLAGS"; } | sha256sum)
+          echo "key=${key%% *}" >> "$GITHUB_OUTPUT"
+      - name: Prepare SQLite
+        uses: ./ci/msan
+        with:
+          library: sqlite
+          compiler: ${{ steps.compiler.outputs.key }}
+      - name: Prepare zlib
+        uses: ./ci/msan
+        with:
+          library: zlib
+          compiler: ${{ steps.compiler.outputs.key }}
+      - name: Prepare Berkeley DB
+        uses: ./ci/msan
+        with:
+          library: bdb
+          compiler: ${{ steps.compiler.outputs.key }}
+      - name: Prepare libcanlock
+        uses: ./ci/msan
+        with:
+          library: canlock
+          compiler: ${{ steps.compiler.outputs.key }}
+      - name: Prepare MIT Kerberos
+        uses: ./ci/msan
+        with:
+          library: krb5
+          compiler: ${{ steps.compiler.outputs.key }}
+      - name: Prepare OpenSSL
+        uses: ./ci/msan
+        with:
+          library: openssl
+          compiler: ${{ steps.compiler.outputs.key }}
+      - name: Prepare Cyrus SASL
+        uses: ./ci/msan
+        with:
+          library: sasl
+          compiler: ${{ steps.compiler.outputs.key }}
+          dependency-fingerprint: ${{ hashFiles('ci/msan/bdb*') }}
+      - name: Prepare libxcrypt
+        uses: ./ci/msan
+        with:
+          library: xcrypt
+          compiler: ${{ steps.compiler.outputs.key }}
+      - name: Build with MemorySanitizer
+        run: |
+          ./autogen
+          clang -fsanitize=memory -c ci/msan/services.c -o "$RUNNER_TEMP/services.o"
+          ./configure \
+            LDFLAGS="-pie -Wl,--wrap=getservent,--wrap=getservbyname \
+              -Wl,--wrap=getservbyport $RUNNER_TEMP/services.o" \
+            LIBS="-L$RUNNER_TEMP/msan-xcrypt/lib -lcrypt -L$RUNNER_TEMP/msan-bdb/lib -ldb" \
+            --disable-hardening-flags ac_cv_func_strlcpy=no ac_cv_func_strlcat=no \
+            --disable-shared --enable-keywords \
+            --with-bdb="$RUNNER_TEMP/msan-bdb" --without-blocklist \
+            --with-canlock="$RUNNER_TEMP/msan-canlock" \
+            --with-krb5="$RUNNER_TEMP/msan-krb5" \
+            --with-openssl="$RUNNER_TEMP/msan-openssl" --without-perl --without-python \
+            --with-sasl="$RUNNER_TEMP/msan-sasl" \
+            --with-sqlite3="$RUNNER_TEMP/msan-sqlite" --with-zlib="$RUNNER_TEMP/msan-zlib"
+          make -j"$(nproc)"
+          make -C tests -j"$(nproc)" build
+          nm storage/ovsqlite/ovsqlite-server | grep ' T sqlite3_open$'
+          nm storage/ovsqlite/ovsqlite-server | grep ' T deflate$'
+          nm frontends/ovdb_init | grep ' T db_create$'
+          nm tests/lib/canlock.t | grep ' T cl_verify_multi$'
+          nm authprogs/auth_krb5 | grep ' T krb5_init_context$'
+          nm authprogs/auth_krb5 | grep ' T strlcpy$'
+          nm nnrpd/nnrpd | grep ' T SSL_accept$'
+          nm nnrpd/nnrpd | grep ' T sasl_server_init$'
+          nm authprogs/ckpasswd | grep ' T crypt$'
+      - name: Run the test suite
+        env:
+          MSAN_OPTIONS: halt_on_error=1:exit_code=86:log_path=${{ runner.temp }}/msan
+          SASLPASSWD2: ${{ runner.temp }}/msan-sasl/sbin/saslpasswd2
+        run: make -j"$(nproc)" test
+      - name: Upload MemorySanitizer reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: clang-msan-reports
+          path: ${{ runner.temp }}/msan.*
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Check for MemorySanitizer reports
+        if: ${{ !cancelled() }}
+        run: |
+          set -- "$RUNNER_TEMP"/msan.*
+          if [ -f "$1" ]; then
+            printf 'MemorySanitizer wrote %s reports:\n' "$#"
+            grep -h '^SUMMARY:' "$@" | sort | uniq -c | sort -nr
+            exit 1
+          fi
+
+  fil-c:
+    name: Fil-C
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      AUTHOR_TESTING: 1
+      C_TAP_VERBOSE: 1
+    steps:
+      - uses: actions/checkout@v7
+      - name: Resolve the current Filnix revision
+        id: filnix
+        shell: bash
+        run: |
+          result=$(git ls-remote https://github.com/mbrock/filnix.git HEAD)
+          read -r revision reference extra <<< "$result"
+          if [[ ! $revision =~ ^[0-9a-f]{40}$ || $reference != HEAD \
+                || -n ${extra:-} || $result == *$'\n'* ]]; then
+            printf 'Unexpected Filnix HEAD: %q\n' "$result" >&2
+            exit 1
+          fi
+          printf 'Filnix revision: %s\n' "$revision"
+          printf 'revision=%s\n' "$revision" >> "$GITHUB_OUTPUT"
+          printf 'FILNIX_INPUT=github:mbrock/filnix/%s\n' "$revision" \
+            >> "$GITHUB_ENV"
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+        with:
+          extra_nix_config: |
+            extra-substituters = https://filc.cachix.org https://cache.filnix.org
+            extra-trusted-public-keys = filc.cachix.org-1:8rA7kXyu1HaJuMTsAKfA9fU/+r8YtLv5KiZ5hfDNZMk= cache.filnix.org-1:kNu33mt/bFhv8y8r/3bby7u6RhqRl0m2lQZwYZnGel4=
+      - name: Require cached Fil-C toolchain
+        run: |
+          nix build --no-write-lock-file --no-link --max-jobs 0 \
+            --override-input filnix "$FILNIX_INPUT" \
+            './ci/fil-c#toolchain'
+      - name: Identify Fil-C dependency derivations
+        id: reader-deps-key
+        shell: bash
+        run: |
+          nix_args=(
+            --no-write-lock-file
+            --override-input filnix "$FILNIX_INPUT"
+          )
+          db_drv=$(nix eval "${nix_args[@]}" --raw \
+            './ci/fil-c#db.drvPath')
+          sasl_drv=$(nix eval "${nix_args[@]}" --raw \
+            './ci/fil-c#cyrus_sasl.drvPath')
+          printf 'Berkeley DB derivation: %s\n' "$db_drv"
+          printf 'Cyrus SASL derivation: %s\n' "$sasl_drv"
+          key=$(printf '%s\n%s\n' "$db_drv" "$sasl_drv" | sha256sum)
+          printf 'key=%s\n' "${key%% *}" >> "$GITHUB_OUTPUT"
+      - name: Restore Berkeley DB and Cyrus SASL cache
+        id: reader-deps
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/filnix-reader-deps.nar
+          key: filnix-reader-deps-${{ runner.os }}-${{ runner.arch }}-${{ steps.reader-deps-key.outputs.key }}
+      - name: Import cached dependencies
+        if: steps.reader-deps.outputs.cache-hit == 'true'
+        run: nix-store --import < "$RUNNER_TEMP/filnix-reader-deps.nar"
+      - name: Build and export dependencies
+        if: steps.reader-deps.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          nix build --no-write-lock-file \
+            --override-input filnix "$FILNIX_INPUT" \
+            --out-link "$RUNNER_TEMP/reader-dep" \
+            './ci/fil-c#db^bin,dev,out' './ci/fil-c#cyrus_sasl^bin,dev,out'
+          nix-store --query --requisites "$RUNNER_TEMP"/reader-dep* \
+            | xargs nix-store --export > "$RUNNER_TEMP/filnix-reader-deps.nar"
+      - name: Save compiled dependencies
+        if: steps.reader-deps.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/filnix-reader-deps.nar
+          key: ${{ steps.reader-deps.outputs.cache-primary-key }}
+      - name: Prepare test environment
+        run: |
+          sudo ci/install
+          ./autogen
+          sudo install -d -m 700 -o "$(id -un)" /var/filc/panics
+      - name: Build with Filnix
+        run: |
+          nix develop ./ci/fil-c --no-write-lock-file \
+            --override-input filnix "$FILNIX_INPUT" --command bash -euc '
+            ./configure --enable-keywords --with-bdb --with-sasl \
+              --with-sqlite3 --with-openssl --with-zlib --with-krb5 \
+              --with-perl --with-python --with-sendmail=/usr/sbin/sendmail
+            make -j"$(nproc)"
+          '
+      - name: Run the INN suite
+        run: |
+          nix develop ./ci/fil-c --no-write-lock-file \
+            --override-input filnix "$FILNIX_INPUT" \
+            --command make -j"$(nproc)" test
+      - name: Check for Fil-C panics
+        if: ${{ !cancelled() }}
+        run: |
+          set -- /var/filc/panics/*
+          if [ -f "$1" ]; then
+            cat "$@"
+            exit 1
+          fi
+
+  build:
+    name: ${{ matrix.check }}
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - check: build
+            runner: ubuntu-latest
+            configuration: shared
+            kerberos_tests: true
+          - check: build (static)
+            runner: ubuntu-latest
+            configuration: static
+          - check: build (minimal)
+            runner: ubuntu-latest
+            configuration: minimal
+          - check: build (arm64)
+            runner: ubuntu-24.04-arm
+            configuration: shared
+          - check: build (arm64, static)
+            runner: ubuntu-24.04-arm
+            configuration: static
+          - check: build (arm64, minimal)
+            runner: ubuntu-24.04-arm
+            configuration: minimal
 
     env:
       AUTHOR_TESTING: 1
       C_TAP_VERBOSE: 1
 
     steps:
-      - name: checkout
-        uses: actions/checkout@v6
-      - name: install
-        run: sudo -E ci/install
-      - name: test
-        run: ci/test
+      - uses: actions/checkout@v7
+      - name: Install test dependencies
+        run: sudo ci/install
+      - name: Install MIT Kerberos test tools
+        if: matrix.kerberos_tests
+        run: sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y krb5-admin-server krb5-kdc
+      - name: Build and test
+        run: |
+          ci/test "${{ matrix.configuration }}"
+          git diff --exit-code
+      - name: Test dropping root privileges
+        if: matrix.check == 'build'
+        run: sudo tests/runtests -o lib/newsuser
+
+  automake:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - make: make
+            name: Out-of-tree build and install
+          - make: bmake
+            name: Out-of-tree build and install (bmake)
+    env:
+      MAKE: ${{ matrix.make }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y automake bison bmake flex libsqlite3-dev libtool
+      - name: Check a partial build, the full suite, and a staged installation
+        run: |
+          ./autogen
+          mkdir "$RUNNER_TEMP/inn-build"
+          cd "$RUNNER_TEMP/inn-build"
+          "$GITHUB_WORKSPACE/configure" --with-sqlite3 \
+            --with-sendmail=/usr/sbin/sendmail
+          "$MAKE" -j"$(nproc)" frontends/sm
+          # Each generator must replace a missing header on an incremental build.
+          rm storage/methods.h storage/ovsqlite/sql-read.h
+          "$MAKE" -j"$(nproc)" check
+          header="$GITHUB_WORKSPACE/storage/buffindexed/shmem.h"
+          touch "$header"
+          "$MAKE" -j"$(nproc)" frontends/sm storage/buffindexed/buffindexed_d
+          test storage/buffindexed/buffindexed.lo -nt "$header"
+          test storage/buffindexed/buffindexed_d-buffindexed.o -nt "$header"
+          "$MAKE" frontends/encode.o
+          header="$GITHUB_WORKSPACE/include/portable/socket.h"
+          touch "$header"
+          "$MAKE" -j"$(nproc)" lib/network.lo frontends/encode.o
+          test lib/network.lo -nt "$header"
+          test frontends/encode.o -ot "$header"
+          "$MAKE" install DESTDIR="$RUNNER_TEMP/stage" OWNER= ROWNER=
+          test -x "$RUNNER_TEMP/stage/usr/local/news/bin/nnrpd"
+          grep -E '^\.TH "?libinn"? "?3"? ' doc/man/libinn.3
+          "$MAKE" release
+          mkdir "$RUNNER_TEMP/release-src" "$RUNNER_TEMP/release-build"
+          tar -xzf inn-*.tar.gz -C "$RUNNER_TEMP/release-src" --strip-components=1
+          chmod -R a-w "$RUNNER_TEMP/release-src"
+          cd "$RUNNER_TEMP/release-build"
+          ../release-src/configure --with-sendmail=/usr/sbin/sendmail
+          "$MAKE" -C frontends -j"$(nproc)" warnings optional
+          "$MAKE" -j"$(nproc)" YACC=false LEX=false innfeed/innfeed
+          log="$RUNNER_TEMP/inn-warnings.log"
+          if ! "$MAKE" -j"$(nproc)" V=1 YACC=false LEX=false warnings >"$log" 2>&1; then
+            tail -100 "$log"
+            exit 1
+          fi
+          grep ' -Werror .* -c .*innd/innd\.c' "$log"
+          "$MAKE" check-manifest
+          "$MAKE" -j"$(nproc)" distclean
+          find . -type f -print > "$RUNNER_TEMP/inn-distclean-files"
+          diff -u /dev/null "$RUNNER_TEMP/inn-distclean-files"
+          git -C "$GITHUB_WORKSPACE" diff --exit-code
+
+      - name: Refresh a changed Automake fragment
+        if: matrix.make == 'bmake'
+        run: |
+          cd "$RUNNER_TEMP/inn-build"
+          printf '\ncheck-refresh:\n\t@echo refreshed\n' >> "$GITHUB_WORKSPACE/support/compat.am"
+          bmake Makefile
+          bmake check-refresh
+
+  macos:
+    name: macOS
+    runs-on: macos-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install dependencies, build and test
+        run: ci/portable
+
+  unix:
+    name: ${{ matrix.name }} ${{ matrix.version }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: FreeBSD
+            os: freebsd
+            version: '15.1'
+          - name: NetBSD
+            os: netbsd
+            version: '11.1'
+          - name: OpenBSD
+            os: openbsd
+            version: '8.0'
+          - name: illumos (OmniOS)
+            os: omnios
+            version: 'r151060'
+    steps:
+      - uses: actions/checkout@v7
+      - name: Start VM
+        uses: cross-platform-actions/action@30cde56b87a128507bebea9531205087890ee360 # v1.8.0
+        with:
+          operating_system: ${{ matrix.os }}
+          version: ${{ matrix.version }}
+          shell: sh
+      - name: Install dependencies, build and test
+        shell: cpa.sh {0} --sync-files runner-to-vm
+        run: ci/portable
+
+  coverage:
+    name: GCC coverage (-O0)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      AUTHOR_TESTING: 1
+      C_TAP_VERBOSE: 1
+
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install test dependencies
+        run: sudo ci/install
+      - name: Install MIT Kerberos test tools
+        run: sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y krb5-admin-server krb5-kdc
+      - name: Install gcovr
+        run: pipx install gcovr==8.8
+      - name: Run the full test suite with coverage
+        env:
+          COVERAGE_FILE_LINK: ${{ github.server_url }}/${{ github.repository }}/blob/${{ github.sha }}/{file}
+        run: ci/coverage "$RUNNER_TEMP/gcc-coverage"
+      - name: Upload GCC coverage reports
+        id: coverage
+        uses: actions/upload-artifact@v7
+        with:
+          name: gcc-coverage
+          path: ${{ runner.temp }}/gcc-coverage/
+          if-no-files-found: error
+      - name: Summarize GCC coverage
+        env:
+          REPORT_URL: ${{ steps.coverage.outputs.artifact-url }}
+        run: |
+          {
+            echo '## GCC coverage (-O0)'
+            for report in "$RUNNER_TEMP"/gcc-coverage/*.md; do
+              printf '\n<details><summary>%s</summary>\n\n' "$(basename "$report" .md)"
+              cat "$report"
+              printf '\n</details>\n'
+            done
+            printf '\n[Download the annotated HTML reports](%s)\n' "$REPORT_URL"
+          } >> "$GITHUB_STEP_SUMMARY"

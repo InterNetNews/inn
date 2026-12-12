@@ -15,7 +15,8 @@
 
 #include "libinnauth.h"
 
-#define IDENT_PORT 113
+#define IDENT_PORT           113
+#define IDENT_DIAGNOSTIC_MAX 512
 
 /*
 **  The signal handler for a timeout.  Just exit with a non-zero status.
@@ -24,6 +25,18 @@ __attribute__((__noreturn__)) static void
 timeout(int sig UNUSED)
 {
     exit(1);
+}
+
+
+/* Report a malformed response without overflowing nnrpd's log input. */
+__attribute__((__noreturn__)) static void
+malformed_response(const char *response)
+{
+    const char *ellipsis;
+
+    ellipsis = strlen(response) > IDENT_DIAGNOSTIC_MAX ? "..." : "";
+    die("malformed response \"%.*s%s\" from ident server",
+        IDENT_DIAGNOSTIC_MAX, response, ellipsis);
 }
 
 
@@ -38,6 +51,7 @@ main(int argc, char *argv[])
     int truncate_domain = 0;
     char *iter;
     char *p;
+    char *type_end;
     unsigned int got;
     int identport;
     char *endstr;
@@ -64,7 +78,7 @@ main(int argc, char *argv[])
                 s = getservbyname(optarg, "tcp");
                 if (s == NULL)
                     die("cannot getsrvbyname(%s, tcp)", optarg);
-                identport = s->s_port;
+                identport = ntohs(s->s_port);
             } else
                 identport = atoi(optarg);
             break;
@@ -98,24 +112,30 @@ main(int argc, char *argv[])
 
     /* get the answer back */
     got = 0;
-    do {
-        opt = read(sock, buf + got, sizeof(buf) - got);
+    while (got < sizeof(buf) - 1) {
+        char *newline;
+
+        opt = read(sock, buf + got, sizeof(buf) - 1 - got);
         if (opt < 0)
             sysdie("cannot read from ident server");
         else if (!opt)
             die("end of file from ident server before response");
-        while (opt--)
-            if (buf[got] != '\n')
-                got++;
-    } while (buf[got] != '\n');
+        newline = memchr(buf + got, '\n', opt);
+        if (newline != NULL) {
+            got = newline - buf;
+            break;
+        }
+        got += opt;
+    }
+    if (got >= sizeof(buf) - 1)
+        die("response from ident server is too long");
     buf[got] = '\0';
     if (got > 0 && buf[got - 1] == '\r')
         buf[got - 1] = '\0';
 
     /* buf now contains the entire ident response. */
     if (!(iter = strchr(buf, ':')))
-        /* malformed response */
-        die("malformed response \"%s\" from ident server", buf);
+        malformed_response(buf);
     iter++;
 
     while (*iter && ISWHITE(*iter))
@@ -124,14 +144,16 @@ main(int argc, char *argv[])
     while (*endstr && *endstr != ':' && !ISWHITE(*endstr))
         endstr++;
     if (!*endstr)
-        /* malformed response */
-        die("malformed response \"%s\" from ident server", buf);
+        malformed_response(buf);
+    type_end = endstr;
     if (*endstr != ':') {
-        *endstr++ = '\0';
-        while (*endstr != ':')
+        while (*endstr != '\0' && *endstr != ':')
             endstr++;
+        if (*endstr == '\0')
+            malformed_response(buf);
     }
 
+    *type_end = '\0';
     *endstr = '\0';
 
     if (strcmp(iter, "ERROR") == 0)
@@ -141,7 +163,7 @@ main(int argc, char *argv[])
 
     /* skip the operating system */
     if (!(iter = strchr(endstr + 1, ':')))
-        exit(1);
+        die("malformed response from ident server");
 
     /* everything else is username */
     iter++;

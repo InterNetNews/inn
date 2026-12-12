@@ -1,0 +1,299 @@
+##  Nightly snapshots of the development and stable branches.
+##
+##  support/mksnapshot builds each branch with several configure options,
+##  runs the test suite and makes the tarball.  The tarballs and their
+##  SHA-256 checksums are attached to the "nightly" pre-release, which keeps
+##  the snapshots of the last seven successful builds of each branch.  A
+##  branch is only built when it has changed since its latest snapshot.
+
+name: snapshots
+
+"on":
+  schedule:
+    - cron: '23 4 * * *'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Build even if a branch has not changed
+        type: boolean
+        default: false
+      validate_only:
+        description: Build and validate without updating the nightly release
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ inputs.validate_only && 'snapshots-validate' || 'snapshots' }}
+  cancel-in-progress: false
+
+jobs:
+  snapshot:
+    name: ${{ matrix.tree }} (${{ matrix.branch }})
+    if: github.repository == 'InterNetNews/inn' || github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - branch: main
+            tree: CURRENT
+          - branch: '2.7'
+            tree: STABLE
+
+    steps:
+      - name: Check out the development branch
+        if: matrix.tree == 'CURRENT'
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Check out the stable branch
+        if: matrix.tree == 'STABLE'
+        uses: actions/checkout@v7
+        with:
+          ref: '2.7'
+          persist-credentials: false
+      - name: Check the selected branch
+        env:
+          EXPECTED_BRANCH: ${{ matrix.branch }}
+        run: test "$(git branch --show-current)" = "$EXPECTED_BRANCH"
+      - name: Check whether the branch changed since its latest snapshot
+        id: check
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TREE: ${{ matrix.tree }}
+          FORCE: ${{ inputs.force }}
+          VALIDATE_ONLY: ${{ inputs.validate_only }}
+        run: |
+          set -euo pipefail
+          if [ "$FORCE" = true ] || [ "$VALIDATE_ONLY" = true ]; then
+              echo build=true >>"$GITHUB_OUTPUT"
+              exit 0
+          fi
+          head=$(git rev-parse HEAD)
+          # The newest complete tarball and checksum pair of this branch.
+          release="$RUNNER_TEMP/nightly.json"
+          status=$(curl -sS --retry 3 --retry-max-time 90 --connect-timeout 10 --max-time 30 \
+              -o "$release" -w '%{http_code}' \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              "$GITHUB_API_URL/repos/$GH_REPO/releases/tags/nightly")
+          case "$status" in
+          200)
+              jq -es 'length == 1 and .[0].tag_name == "nightly" and (.[0].assets | type == "array")' \
+                  "$release" >/dev/null || { echo "Invalid nightly release response" >&2; exit 1; }
+              names=$(jq -r '.assets[] | select(.state == "uploaded" and .size > 0) | .name' \
+                  "$release")
+              ;;
+          404) names= ;;
+          *)
+              echo "Cannot look up nightly release (HTTP $status)" >&2
+              jq -c '.message | strings' "$release" >&2
+              exit 1
+              ;;
+          esac
+          latest=
+          for name in $(grep "^inn-$TREE-[0-9]\{8\}\.tar\.gz$" <<<"$names" \
+              | sort -r); do
+              if grep -qxF "$name.sha256" <<<"$names"; then
+                  latest=$name
+                  break
+              fi
+          done
+          built=
+          if [ -n "$latest" ]; then
+              gh release download nightly -p "$latest" -D "$RUNNER_TEMP"
+              built=$(tar -xzOf "$RUNNER_TEMP/$latest" --wildcards \
+                  '*/README.snapshot' \
+                  | sed -n 's/^based on Git commit hash \([0-9a-f]*\)$/\1/p') \
+                  || built=
+          fi
+          if [ "$built" = "$head" ]; then
+              echo "$latest was built from $head; nothing to do"
+              echo build=false >>"$GITHUB_OUTPUT"
+          else
+              echo build=true >>"$GITHUB_OUTPUT"
+          fi
+      - name: Install build dependencies
+        if: steps.check.outputs.build == 'true'
+        run: sudo ci/install
+      - name: Build, test and make the snapshot
+        if: steps.check.outputs.build == 'true'
+        run: |
+          if ! support/mksnapshot "$TREE"; then
+              tail -n 200 snapshot.log
+              exit 1
+          fi
+          for f in inn-*.tar.gz; do
+              sha256sum "$f" >"$f.sha256"
+          done
+          ls -l inn-*.tar.gz*
+        env:
+          TREE: ${{ matrix.tree }}
+      - name: Build and install the generated archive
+        if: steps.check.outputs.build == 'true'
+        run: |
+          for archive in inn-*.tar.gz; do
+              work=$(mktemp -d "$RUNNER_TEMP/inn-snapshot.XXXXXX")
+              tar -xzf "$archive" -C "$work"
+              (
+                  cd "$work/${archive%.tar.gz}"
+                  ./configure
+                  make -j2
+                  CHOWNPROG=set CHGRPPROG=set make DESTDIR="$work/stage" install
+                  test -x "$work/stage/usr/local/news/bin/innd"
+                  test -s "$work/stage/usr/local/news/etc/inn.conf"
+              )
+          done
+      - name: Keep the build log
+        if: ${{ !cancelled() && steps.check.outputs.build == 'true' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: log-${{ matrix.tree }}
+          path: snapshot.log
+          retention-days: 7
+      - uses: actions/upload-artifact@v7
+        if: steps.check.outputs.build == 'true'
+        with:
+          name: snapshot-${{ matrix.tree }}
+          path: inn-*.tar.gz*
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish
+    needs: snapshot
+    if: >-
+      ${{ !cancelled() && !inputs.validate_only
+      && needs.snapshot.result != 'skipped'
+      && (github.repository == 'InterNetNews/inn'
+      || github.event_name != 'schedule') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: snapshot-*
+          path: dist
+          merge-multiple: true
+      - name: Update the nightly pre-release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if ! ls dist/inn-*.tar.gz >/dev/null 2>&1; then
+              echo "no new snapshot to publish"
+              exit 0
+          fi
+          notes='Automatic snapshots of the main (CURRENT) and stable (STABLE) branches, built and tested by support/mksnapshot on the nights a branch has changed.  README.snapshot in each tarball names its commit; each tarball has a .sha256 checksum file.  The "Source code" archives below are not the snapshots.  Use snapshots with caution, as explained in the FAQ.'
+          release="$RUNNER_TEMP/nightly.json"
+          status=$(curl -sS --retry 3 --retry-max-time 90 --connect-timeout 10 --max-time 30 \
+              -o "$release" -w '%{http_code}' \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              "$GITHUB_API_URL/repos/$GH_REPO/releases/tags/nightly")
+          case "$status" in
+          200)
+              jq -es 'length == 1 and .[0].tag_name == "nightly"' "$release" >/dev/null \
+                  || { echo "Invalid nightly release response" >&2; exit 1; }
+              gh release edit nightly --notes "$notes"
+              ;;
+          404)
+              # The by-tag endpoint only returns published releases.  Check
+              # for a draft with the same tag before creating a release.
+              absent=$(gh api graphql -F owner='{owner}' -F repo='{repo}' \
+                  -f query='query($owner: String!, $repo: String!) {
+                      repository(owner: $owner, name: $repo) { release(tagName: "nightly") { id } }
+                  }' --jq '.data.repository | has("release") and .release == null')
+              if [ "$absent" != true ]; then
+                  echo "Cannot create nightly. Check for an existing draft or published release." >&2
+                  exit 1
+              fi
+              gh release create nightly --prerelease --target main \
+                  --title 'Nightly snapshots' --notes "$notes"
+              ;;
+          *)
+              echo "Cannot look up nightly release (HTTP $status)" >&2
+              jq -c '.message | strings' "$release" >&2
+              exit 1
+              ;;
+          esac
+          # Assets whose upload completed; a failed upload can leave an
+          # asset in another state or with a size of zero.
+          assets() {
+              gh release view nightly --json assets \
+                  -q '.assets[] | select(.state == "uploaded" and .size > 0) | .name'
+          }
+
+          # Upload each new snapshot unless that date already has a complete
+          # tarball and checksum pair, which is left untouched.  An
+          # incomplete pair from an interrupted run is replaced.
+          published=$(assets)
+          current=
+          for tarball in dist/inn-*.tar.gz; do
+              name=$(basename "$tarball")
+              if grep -qxF "$name" <<<"$published" \
+                  && grep -qxF "$name.sha256" <<<"$published"; then
+                  echo "$name is already published; keeping it"
+                  continue
+              fi
+              gh release upload nightly --clobber "$tarball" "$tarball.sha256"
+              case $name in
+              inn-CURRENT-*) current=$tarball ;;
+              esac
+          done
+
+          # Check that every new snapshot is now published as a pair.
+          published=$(assets)
+          for tarball in dist/inn-*.tar.gz; do
+              name=$(basename "$tarball")
+              grep -qxF "$name" <<<"$published"
+              grep -qxF "$name.sha256" <<<"$published"
+          done
+
+          # Keep the newest seven complete pairs of each branch, and remove
+          # only files dated before the oldest of them, including leftovers
+          # of failed uploads.
+          all_assets=$(gh release view nightly --json assets -q '.assets[].name')
+          for tree in CURRENT STABLE; do
+              dates=$(sed -n "s/^inn-$tree-\([0-9]\{8\}\)\.tar\.gz$/\1/p" \
+                  <<<"$published" | sort -r)
+              complete=()
+              for date in $dates; do
+                  if grep -qxF "inn-$tree-$date.tar.gz.sha256" <<<"$published"; then
+                      complete+=("$date")
+                  fi
+              done
+              if [ "${#complete[@]}" -le 7 ]; then
+                  continue
+              fi
+              oldest=${complete[6]}
+              for asset in $(grep "^inn-$tree-[0-9]\{8\}\.tar\.gz" <<<"$all_assets"); do
+                  date=${asset#inn-"$tree"-}
+                  date=${date%%.*}
+                  if [ "$date" -lt "$oldest" ]; then
+                      gh release delete-asset nightly "$asset" -y
+                  fi
+              done
+          done
+
+          # Point the nightly tag at the commit of the main snapshot uploaded
+          # by this run, as named in its README.snapshot, so that the "Source
+          # code" archives and the count of commits since the release follow
+          # it.  Moving the tag keeps the release and its assets.
+          if [ -n "$current" ]; then
+              commit=$(tar -xzOf "$current" --wildcards '*/README.snapshot' \
+                  | sed -n 's/^based on Git commit hash \([0-9a-f]\{40\}\)$/\1/p')
+              test -n "$commit"
+              gh api -X PATCH "repos/$GH_REPO/git/refs/tags/nightly" \
+                  -f sha="$commit" -F force=true >/dev/null
+          fi

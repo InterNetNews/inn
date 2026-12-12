@@ -18,6 +18,45 @@ use warnings;
 my $MIN = 1E10;
 my $MAX = -1;
 
+# Clients with group lines for at least this many distinct groups logged
+# during the period are listed as group walkers.  The default can be
+# changed with the nnrpd_walker_groups option of innreport.conf, applied
+# by configure().
+my $NNRPD_WALKER_GROUPS = 1000;
+
+# Distinct groups in the group lines logged for each NNRP client, used to
+# find group walkers.
+# Each group name gets a number in %nnrpd_group_number.  The numbers of the
+# groups a client selected are first kept in a small hash in
+# %nnrpd_groups_few; past $NNRPD_FEW_GROUPS groups, they move to a bit
+# string in %nnrpd_groups_many, which stays small even when many clients
+# walk a large active file.  %nnrpd_groups_distinct counts the groups of
+# each client.  $NNRPD_FEW_GROUPS only trades memory for speed and does not
+# change any figure of the reports, so it is not a configuration option.
+my $NNRPD_FEW_GROUPS = 256;
+my %nnrpd_group_number;
+my %nnrpd_groups_few;
+my %nnrpd_groups_many;
+my %nnrpd_groups_distinct;
+
+# Connections and articles read of each client, kept apart from
+# %nnrpd_connect and %nnrpd_articles which adjust() modifies.
+my %nnrpd_client_connect;
+my %nnrpd_client_articles;
+
+# Denied nnrpd sessions, for adjust().  A session is denied once it logs
+# no_permission or bad_auth, however many such lines it logs.  The sessions
+# in progress are keyed by the session identifier innreport passes to
+# collect_session(), the host that wrote the log line and the process ID of
+# nnrpd: %nnrpd_session_connect marks those whose connect line is in the log
+# and %nnrpd_session_denied those denied.
+# %nnrpd_denied counts the denied sessions of each client whose connect line
+# is in the log, and %nnrpd_denied_articles the articles they read.
+my %nnrpd_session_connect;
+my %nnrpd_session_denied;
+my %nnrpd_denied;
+my %nnrpd_denied_articles;
+
 my %ctlinnd = (
     'a' => 'addhist',
     'D' => 'allow',
@@ -187,6 +226,7 @@ our %inn_flow_size;
 our $inn_flow_size_total;
 our %inn_flow_time;
 our $inn_flow_total;
+our $nnrpd_connect_total = 0;
 our %inn_linecount;
 our %inn_site_path;
 our %inn_tooold;
@@ -235,6 +275,7 @@ our %innxmit_uw_ng_s;
 our %innxmit_uw_site;
 our %nnrpd_articles;
 our %nnrpd_auth;
+our %nnrpd_auth_failure;
 our %nnrpd_bytes;
 our %nnrpd_connect;
 our %nnrpd_curious;
@@ -250,11 +291,17 @@ our %nnrpd_dom_reset_peer;
 our %nnrpd_dom_timeout;
 our %nnrpd_dom_times;
 our %nnrpd_dom_unrecognized;
+our %nnrpd_family;
 our %nnrpd_gethostbyaddr;
 our %nnrpd_group;
 our %nnrpd_groups;
 our %nnrpd_hierarchy;
+our %nnrpd_hour_articles;
+our %nnrpd_hour_connect;
 our %nnrpd_no_permission;
+our %nnrpd_overview_count;
+our %nnrpd_overview_hit;
+our %nnrpd_overview_miss;
 our %nnrpd_post_error;
 our %nnrpd_post_ok;
 our %nnrpd_post_rej;
@@ -267,11 +314,17 @@ our %nnrpd_time_max;
 our %nnrpd_time_min;
 our %nnrpd_time_num;
 our %nnrpd_timeout;
+our %nnrpd_tls_bits;
+our %nnrpd_tls_failure;
+our %nnrpd_tls_sessions;
 our %nnrpd_times;
 our %nnrpd_time_time;
 our $nnrpd_time_times;
 our %nnrpd_unrecogn_cmd;
 our %nnrpd_unrecognized;
+our %nnrpd_walker;
+our %nnrpd_walker_articles;
+our %nnrpd_walker_connect;
 our %nntplink_accepted;
 our %nntplink_auth;
 our %nntplink_bpipe;
@@ -370,9 +423,16 @@ sub _postfilter_ng_field($$) {
     return $fields->{$name};
 }
 
-# collect: Used to collect the data.
-sub collect($$$$$$) {
-    my ($day, $hour, $prog, $res, $left, $CASE_SENSITIVE) = @_;
+# collect_session: Called by innreport instead of collect(), with the session
+# identifier of the log line, or undef, as an additional argument.
+sub collect_session($$$$$$$) {
+    return &collect(@_);
+}
+
+# collect: Used to collect the data.  The optional last argument is the
+# session identifier of the log line.
+sub collect($$$$$$;$) {
+    my ($day, $hour, $prog, $res, $left, $CASE_SENSITIVE, $session) = @_;
 
     return 1 if $left =~ /Reading config from (\S+)$/o;
 
@@ -1834,21 +1894,47 @@ sub collect($$$$$$) {
         # for ovsqlite WAL mode
         return 1
           if $left =~ /^ovsqlite: direct reader not available, using server$/o;
-        # connect
-        if ($left =~ /(\S+) (\([0-9a-fA-F:.]*\) )?connect(?: - port \d+)?$/o) {
-            my $cust = $1;
+        # connect (anchored, as "<host> user connect" is the AUTHINFO USER
+        # line of a user named connect)
+        if ($left
+            =~ /^(\S+) (?:\(([0-9a-fA-F:.]*)\) )?connect(?: - port \d+)?$/o)
+        {
+            my ($cust, $ip) = ($1, $2);
+            $nnrpd_family{ &ip_family(defined($ip) ? $ip : $cust) }++;
             $cust = lc $cust unless $CASE_SENSITIVE;
             my $dom = &host2dom($cust);
             $nnrpd_dom_connect{$dom}++;
             $nnrpd_connect{$cust}++;
+            $nnrpd_client_connect{$cust}++;
+            # All connections, kept apart from %nnrpd_connect which adjust()
+            # modifies; used as the base of the TLS session share.
+            $nnrpd_connect_total++;
+            # A new session, which may reuse the process ID of an earlier one.
+            if (defined $session) {
+                $nnrpd_session_connect{$session} = 1;
+                delete($nnrpd_session_denied{$session});
+            }
+            # Connections by hour of day ("02" for 02:00 to 02:59).
+            my ($h) = $hour =~ /^(\d+)/;
+            $nnrpd_hour_connect{$h}++;
+            $nnrpd_hour_articles{$h} ||= 0;
             return 1;
         }
-        # group
-        if ($left =~ /(\S+) group (\S+) (\d+)$/o) {
+        # group (anchored, as "<host> user <name> group <group> <n>" is the
+        # AUTHINFO USER line of a user whose name ends like a group line)
+        if ($left =~ /^(\S+) group (\S+) (\d+)$/o) {
             my ($cust, $group, $num) = ($1, $2, $3);
             $cust = lc $cust unless $CASE_SENSITIVE;
             my $dom = &host2dom($cust);
 
+            # nnrpd logs this line for each group selected in a session,
+            # with the number of articles read in it (possibly zero).
+            my $gnum = $nnrpd_group_number{$group};
+            unless (defined $gnum) {
+                $gnum = scalar(keys(%nnrpd_group_number));
+                $nnrpd_group_number{$group} = $gnum;
+            }
+            &walker_group($cust, $gnum);
             if ($num) {
                 $nnrpd_group{$group} += $num;
                 $nnrpd_groups{$cust}++;
@@ -1860,7 +1946,7 @@ sub collect($$$$$$) {
             return 1;
         }
         # post/ihave failed
-        if ($left =~ /(\S+) (post|ihave) failed .*$/o) {
+        if ($left =~ /^(\S+) (post|ihave) failed .*$/o) {
             my $cust = $1;
             $cust = lc $cust unless $CASE_SENSITIVE;
             my $dom = &host2dom($cust);
@@ -1869,9 +1955,9 @@ sub collect($$$$$$) {
             return 1;
         }
         # post ok
-        return 1 if $left =~ /\S+ post ok/o;
+        return 1 if $left =~ /^\S+ post ok/o;
         # ihave ok
-        return 1 if $left =~ /\S+ ihave ok/o;
+        return 1 if $left =~ /^\S+ ihave ok/o;
         # posts
         if ($left =~ /(\S+) posts received (\d+) rejected (\d+)$/o) {
             my ($cust, $received, $rejected) = ($1, $2, $3);
@@ -1884,7 +1970,7 @@ sub collect($$$$$$) {
             return 1;
         }
         # noperm post without permission
-        if ($left =~ /(\S+) noperm post without permission/o) {
+        if ($left =~ /^(\S+) noperm post without permission/o) {
             my $cust = $1;
             $cust = lc $cust unless $CASE_SENSITIVE;
             my $dom = &host2dom($cust);
@@ -1892,28 +1978,75 @@ sub collect($$$$$$) {
             $nnrpd_post_rej{$cust}++;
             return 1;
         }
-        # no_permission
-        if ($left =~ /(\S+) no_(permission|access)$/o) {
+        # no_permission, anchored so that a diagnostic ending in these words,
+        # such as an invalid password for a user of that name, is not taken
+        # as a denial
+        if ($left =~ /^(\S+) no_(permission|access)$/o) {
             my $cust = $1;
             $cust = lc $cust unless $CASE_SENSITIVE;
             my $dom = &host2dom($cust);
             $nnrpd_no_permission{$cust}++;
             $nnrpd_dom_no_permission{$dom}++;
+            &nnrpd_deny($cust, $session);
             return 1;
         }
         # bad_auth
-        if ($left =~ /(\S+) bad_auth$/o) {
+        if ($left =~ /^(\S+) bad_auth$/o) {
             my $cust = $1;
             $cust = lc $cust unless $CASE_SENSITIVE;
             my $dom = &host2dom($cust);
             $nnrpd_dom_no_permission{$dom}++;
             $nnrpd_no_permission{$cust}++;
+            $nnrpd_auth_failure{$cust}++;
+            &nnrpd_deny($cust, $session);
+            return 1;
+        }
+        # bad_auth <user> (<log record>), failed AUTHINFO GENERIC (a username
+        # is a bytes string); not counted as a no permission client because
+        # the client may retry in the same session.  The user name is not
+        # kept: authentication failures are only reported by client.
+        if ($left =~ /^(\S+) bad_auth .+ \(.*\)$/o) {
+            my $cust = $1;
+            $cust = lc $cust unless $CASE_SENSITIVE;
+            $nnrpd_auth_failure{$cust}++;
+            return 1;
+        }
+        # auth <user> (<log record> -> <auth string>), successful AUTHINFO
+        # GENERIC, counted like an AUTHINFO USER login.  The log record is
+        # the command as the client sent it, starting with AUTHINFO GENERIC
+        # in any case; the user name itself can contain " (".
+        if ($left =~ /^\S+ auth (.+?) \((?i:AUTHINFO GENERIC) .* -> .*\)$/o) {
+            my $user = $1;
+            $nnrpd_auth{$user}++;
             return 1;
         }
         # Authentication failure
         # User not known to the underlying authentication module
         return 1 if $left =~ / ckpasswd: pam_authenticate failed: /o;
         return 1 if $left =~ / ckpasswd: user .+ unknown$/o;
+        # Wrong password given to ckpasswd, followed by a bad_auth line
+        return 1
+          if $left =~ /^\S+\ auth:\ program\ error:\ ckpasswd:
+                       \ invalid\ password\ for\ user\ .+$/ox;
+        # Messages logged by the authenticators and resolvers shipped with
+        # INN on each failed login or unmatched host, and by ident for each
+        # client host that runs no ident server (the connection is refused)
+        return 1
+          if $left =~ /^\S+\ auth:\ program\ error:\ (?:
+                         auth_krb5:\ (?:bad\ password\ for|unknown\ user)\ \S
+                       | auth_krb5:\ failure\ validating\ password$
+                       | (?:auth_krb5|ckpasswd):\ null\ username$
+                       | radius:\ (?:empty\ username$|user\ .+\ password
+                         \ doesn't\ match$)
+                       | ident:\ client\ host\ does\ not\ accept\ ident
+                         \ connections:\ \S
+                       | domain:\ host\ \S+\ didn't\ match\ domain\ )/ox;
+        # Other messages of external authenticators and resolvers may report
+        # operational errors: list them as unknown entries.  This includes the
+        # pam_acct_mgmt failures of ckpasswd, which may come from a PAM
+        # service or system error.  They must not reach the AUTHINFO USER
+        # pattern below when they end with "user <name>".
+        return 0 if $left =~ /^\S+ auth: program error: /o;
         # AUTHINFO (a username is a bytes string)
         if (
             ($left =~ /\S+ user (.+)$/o)
@@ -1952,8 +2085,20 @@ sub collect($$$$$$) {
                 $nnrpd_connect{$cust}++;
                 $nnrpd_dom_connect{$dom}++;
             }
-            $nnrpd_articles{$cust} += $articles;
-            $nnrpd_dom_articles{$dom} += $articles;
+            # The article count of a session is not reset by STARTTLS or
+            # AUTHINFO SASL, so only the final exit line gives its total;
+            # counting the "exit for" lines too would count articles twice.
+            if ($left !~ / exit for /o) {
+                $nnrpd_articles{$cust} += $articles;
+                $nnrpd_dom_articles{$dom} += $articles;
+                $nnrpd_client_articles{$cust} += $articles;
+                $nnrpd_denied_articles{$cust} += $articles
+                  if (defined $session && $nnrpd_session_denied{$session});
+                # Articles by hour of day, counted when the session ends.
+                my ($h) = $hour =~ /^(\d+)/;
+                $nnrpd_hour_articles{$h} += $articles;
+                $nnrpd_hour_connect{$h} ||= 0;
+            }
             return 1;
         }
         # times
@@ -1970,6 +2115,11 @@ sub collect($$$$$$) {
             $nnrpd_resource_idle{$cust} += $idle;
             $nnrpd_resource_elapsed{$cust} += $elapsed;
             $nnrpd_dom_times{$dom} += $elapsed;
+            # The last line of a session.
+            if (defined $session) {
+                delete($nnrpd_session_connect{$session});
+                delete($nnrpd_session_denied{$session});
+            }
             return 1;
         }
         # artstats
@@ -2057,7 +2207,12 @@ sub collect($$$$$$) {
         # can't getsockname
         return 1 if $left =~ /^\S+ can\'t getsockname$/o;
         # can't initialize TLS session
-        return 1 if $left =~ /^\S+ failure to negotiate TLS session$/o;
+        if ($left =~ /^(\S+) failure to negotiate TLS session$/o) {
+            my $cust = $1;
+            $cust = lc $cust unless $CASE_SENSITIVE;
+            $nnrpd_tls_failure{$cust}++;
+            return 1;
+        }
         # reverse lookup failed
         return 1
           if $left =~ /^\?\ reverse\ lookup\ for\ \S+\ failed:
@@ -2125,17 +2280,36 @@ sub collect($$$$$$) {
         return 1 if $left =~ /^\S+ EOF in AUTHINFO SASL$/o;
         # ioctl: ...
         return 1 if $left =~ /^ioctl: /o;
-        # other stats
-        return 1
-          if $left =~ /^\S+\ overstats\ count\ \d+\ hit\ \d+\ miss\ \d+
-                       \ time\ \d+\ size\ \d+\ dbz\ \d+\ seek\ \d+
-                       \ get\ \d+\ artcheck\ \d+
-                       $/ox;
-        # starttls
-        return 1
-          if $left =~ /^starttls:\ \S+\ with\ cipher\ \S+
-                       \ \(\d+\/\d+\ bits\)\ no\ authentication
-                       $/ox;
+        # overstats (logged at the end of a session when nnrpdoverstats is
+        # true): count is the number of OVER and XOVER commands, hit and miss
+        # the number of overview records found and skipped (empty, or the
+        # article is no longer in storage when nnrpdcheckart is true)
+        if (
+            $left =~ /^(\S+)\ overstats\ count\ (\d+)\ hit\ (\d+)
+                       \ miss\ (\d+)\ time\ \d+\ size\ \d+\ dbz\ \d+
+                       \ seek\ \d+\ get\ \d+\ artcheck\ \d+
+                       $/ox
+        ) {
+            my ($cust, $count, $hit, $miss) = ($1, $2, $3, $4);
+            $cust = lc $cust unless $CASE_SENSITIVE;
+            $nnrpd_overview_count{$cust} += $count;
+            $nnrpd_overview_hit{$cust} += $hit;
+            $nnrpd_overview_miss{$cust} += $miss;
+            return 1;
+        }
+        # starttls: <protocol> with cipher <cipher> (<used>/<total> bits)
+        # Logged for both STARTTLS and implicit TLS.  The line does not
+        # name the client, so sessions are counted by protocol and cipher.
+        if (
+            $left =~ /^starttls:\ (\S+)\ with\ cipher\ (\S+)
+                       \ \((\d+)\/\d+\ bits\)\ no\ authentication
+                       $/ox
+        ) {
+            my $key = "$1 $2";
+            $nnrpd_tls_sessions{$key}++;
+            $nnrpd_tls_bits{$key} = $3;
+            return 1;
+        }
     }
 
     ########
@@ -2521,6 +2695,20 @@ sub collect($$$$$$) {
 sub adjust($$) {
     my ($first_date, $last_date) = @_;
 
+    # Keep domains with article activity from sessions that started before
+    # this report, or from sessions that were not denied, even if all their
+    # recorded connections are pruned.
+    my %exit_only;
+    my %domains_with_exits;
+    foreach my $serv (keys(%nnrpd_articles)) {
+        my $dom = &host2dom($serv);
+        $domains_with_exits{$dom} = 1
+          if ($nnrpd_articles{$serv} > ($nnrpd_denied_articles{$serv} || 0));
+        next if exists $nnrpd_connect{$serv};
+        $exit_only{$serv} = 1;
+        $domains_with_exits{$dom} = 1;
+    }
+
     if (%nnrpd_connect) {
         my @keys = keys(%nnrpd_connect);
         my $c = @keys;
@@ -2541,24 +2729,31 @@ sub adjust($$) {
 
             # After the check for curious readers, as the number of
             # connections is modified.
-            if ($nnrpd_no_permission{$serv}) {
-                # The message "bad_auth" can occur more than once per
-                # session.  Subtracting nnrpd_no_permission from
-                # nnrpd_connect is broken and can yield negative values
-                # for nnrpd_connect.
-                $nnrpd_connect{$serv} -= $nnrpd_no_permission{$serv};
-                $nnrpd_dom_connect{$dom} -= $nnrpd_no_permission{$serv}
+            # Subtract the denied sessions, not the denial lines: "bad_auth"
+            # can occur more than once per session.
+            if ($nnrpd_denied{$serv}) {
+                $nnrpd_connect{$serv} -= $nnrpd_denied{$serv};
+                $nnrpd_dom_connect{$dom} -= $nnrpd_denied{$serv}
                   if (exists($nnrpd_dom_connect{$dom}));
             }
 
             # Perl considers negative values to be true.  Previously
             # the hash entry was deleted only if the value was
-            # exactly 0.
-            if ($nnrpd_connect{$serv} <= 0
-                or exists($nnrpd_curious{$serv}))
-            {
+            # exactly 0.  When all the connections in the log were denied,
+            # keep the client if sessions that started before the log read
+            # articles, as for the clients without any connection start.
+            if (
+                (
+                    $nnrpd_connect{$serv} <= 0
+                    and ($nnrpd_articles{$serv} || 0)
+                    <= ($nnrpd_denied_articles{$serv} || 0)
+                )
+                or exists($nnrpd_curious{$serv})
+            ) {
                 if (exists($nnrpd_dom_connect{$dom})) {
-                    if ($nnrpd_dom_connect{$dom} <= 0) {
+                    if ($nnrpd_dom_connect{$dom} <= 0
+                        && !$domains_with_exits{$dom})
+                    {
                         delete($nnrpd_dom_connect{$dom});
                         delete($nnrpd_dom_articles{$dom})
                           if (exists($nnrpd_dom_articles{$dom}));
@@ -2617,10 +2812,34 @@ sub adjust($$) {
                   if (exists($nnrpd_times{$serv}));
 
                 $c--;
+            } elsif ($nnrpd_connect{$serv} < 0) {
+                # Possible only for denial lines without a session identifier.
+                $nnrpd_connect{$serv} = 0;
             }
         }
         undef(%nnrpd_connect) unless ($c);
     }
+
+    # Show the article counts without adding connection starts.
+    $nnrpd_connect{$_} = 0 foreach keys(%exit_only);
+    foreach my $dom (keys(%domains_with_exits)) {
+        $nnrpd_dom_connect{$dom} = 0 if ($nnrpd_dom_connect{$dom} || 0) <= 0;
+    }
+
+    # Flag the clients that selected many distinct groups: usually a program
+    # walking every group of the active file rather than a person reading
+    # news.  Their connections and articles are copied so that the section
+    # totals only cover the walkers.
+    foreach my $cust (keys(%nnrpd_groups_distinct)) {
+        my $groups = $nnrpd_groups_distinct{$cust};
+        next if $groups < $NNRPD_WALKER_GROUPS;
+        $nnrpd_walker{$cust} = $groups;
+        $nnrpd_walker_connect{$cust} = $nnrpd_client_connect{$cust} || 0;
+        $nnrpd_walker_articles{$cust} = $nnrpd_client_articles{$cust} || 0;
+    }
+    undef(%nnrpd_groups_few);
+    undef(%nnrpd_groups_many);
+    undef(%nnrpd_group_number);
 
     # Fill some hashes
     {
@@ -2942,6 +3161,65 @@ sub datecmp() {
     $date1 - $date2;
 }
 
+# configure: Apply the settings of innreport.conf meant for this module.
+# innreport calls it before parsing the logs, with a reference to a hash of
+# the settings found in the configuration file, already checked.
+sub configure($) {
+    my ($settings) = @_;
+
+    $NNRPD_WALKER_GROUPS = $settings->{'nnrpd_walker_groups'}
+      if defined $settings->{'nnrpd_walker_groups'};
+}
+
+# nnrpd_deny: Record a denial line of a client in the nnrpd session with the
+# given session identifier.  Each session is counted once, and only if its
+# connect line is in the log.  Without a session identifier, each line counts
+# as a session.
+sub nnrpd_deny($$) {
+    my ($cust, $session) = @_;
+
+    unless (defined $session) {
+        $nnrpd_denied{$cust}++;
+        return;
+    }
+    return if $nnrpd_session_denied{$session};
+    $nnrpd_session_denied{$session} = 1;
+    $nnrpd_denied{$cust}++ if $nnrpd_session_connect{$session};
+}
+
+# walker_group: Record that a client selected a group, given by its number,
+# and count the distinct groups of the client.
+sub walker_group($$) {
+    my ($cust, $gnum) = @_;
+
+    if (defined $nnrpd_groups_many{$cust}) {
+        return if vec($nnrpd_groups_many{$cust}, $gnum, 1);
+        vec($nnrpd_groups_many{$cust}, $gnum, 1) = 1;
+    } else {
+        my $few = $nnrpd_groups_few{$cust} ||= {};
+        return if $few->{$gnum};
+        $few->{$gnum} = 1;
+        if (keys(%$few) > $NNRPD_FEW_GROUPS) {
+            my $bits = '';
+            vec($bits, $_, 1) = 1 foreach keys(%$few);
+            $nnrpd_groups_many{$cust} = $bits;
+            delete $nnrpd_groups_few{$cust};
+        }
+    }
+    $nnrpd_groups_distinct{$cust}++;
+}
+
+# ip_family: Return the address family of an IP address, or "Unknown" for
+# anything else (like a host name).  IPv4-mapped IPv6 addresses are
+# reported as IPv4.
+sub ip_family($) {
+    my $ip = shift;
+
+    return "IPv4" if $ip =~ /^(?:::ffff:)?\d+\.\d+\.\d+\.\d+$/i;
+    return "IPv6" if $ip =~ /^[\da-f]*:[\da-f:.]*$/i;
+    return "Unknown";
+}
+
 sub host2dom($) {
     my $host = shift;
 
@@ -2951,13 +3229,12 @@ sub host2dom($) {
 
     # Keep up to the last 3 components of the hostname.
     # (Some country code top-level domains have 2 components, like ".co.uk".)
-    $host =~ m/((?:\.[^\.]+){1,3})$/;
-
-    if ($1) {
+    # Do not look at $1 when the match fails: it could be a stale capture
+    # from the caller.
+    if ($host =~ m/((?:\.[^\.]+){1,3})$/) {
         return "*$1";
-    } else {
-        return "?";
     }
+    return "?";
 }
 
 1;

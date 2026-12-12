@@ -61,11 +61,11 @@ testgen_cancel_lock_empty(void)
     result = gen_cancel_lock(MID, "", &canbuff);
     is_bool(true, result, "no admin-only Cancel-Lock generated");
     is_string(canbuff, "", "...and correctly empty");
+    free(canbuff);
 
     result = gen_cancel_lock(MID, USER, &canbuff);
     is_bool(true, result, "no admin and user Cancel-Lock generated");
     is_string(canbuff, "", "...and correctly empty");
-
     free(canbuff);
 }
 
@@ -79,11 +79,11 @@ testgen_cancel_lock_admin_only(void)
     result = gen_cancel_lock(MID, "", &canbuff);
     is_bool(true, result, "admin-only Cancel-Lock generated");
     is_string(canbuff, ADMINLOCKLINE, "...and correct");
+    free(canbuff);
 
     result = gen_cancel_lock(MID, USER, &canbuff);
     is_bool(true, result, "admin without user Cancel-Lock generated");
     is_string(canbuff, ADMINLOCKLINE, "...and correct");
-
     free(canbuff);
 }
 
@@ -97,11 +97,11 @@ testgen_cancel_lock_user_only(void)
     result = gen_cancel_lock(MID, "", &canbuff);
     is_bool(true, result, "no admin-only Cancel-Lock generated");
     is_string(canbuff, "", "...and correctly empty");
+    free(canbuff);
 
     result = gen_cancel_lock(MID, USER, &canbuff);
     is_bool(true, result, "user without admin Cancel-Lock generated");
     is_string(canbuff, USERLOCKLINE, "...and correct");
-
     free(canbuff);
 }
 
@@ -115,11 +115,11 @@ testgen_cancel_lock(void)
     result = gen_cancel_lock(MID, "", &canbuff);
     is_bool(true, result, "admin-only Cancel-Lock generated");
     is_string(canbuff, ADMINLOCKLINE, "...and correct");
+    free(canbuff);
 
     result = gen_cancel_lock(MID, USER, &canbuff);
     is_bool(true, result, "admin and user Cancel-Lock generated");
     is_string(canbuff, ADMINLOCKLINE FOLD USERLOCKLINE, "...and correct");
-
     free(canbuff);
 }
 
@@ -134,6 +134,7 @@ testgen_cancel_lock_multi(void)
     is_bool(true, result, "multiple admin-only Cancel-Lock generated");
     is_string(canbuff, ADMINLOCKLINE FOLD ADMINLOCKLINE FOLD ADMINLOCKLINE,
               "...and correct");
+    free(canbuff);
 
     result = gen_cancel_lock(MID, USER, &canbuff);
     is_bool(true, result, "multiple admin and user Cancel-Lock generated");
@@ -141,7 +142,6 @@ testgen_cancel_lock_multi(void)
               ADMINLOCKLINE FOLD ADMINLOCKLINE FOLD ADMINLOCKLINE FOLD
                   USERLOCKLINE FOLD USERLOCKLINE,
               "...and correct");
-
     free(canbuff);
 }
 
@@ -155,11 +155,11 @@ testgen_cancel_key_empty(void)
     result = gen_cancel_key("cancel " MID, NULL, "", &canbuff);
     is_bool(true, result, "no admin-only Cancel-Key generated");
     is_string(canbuff, "", "...and correctly empty");
+    free(canbuff);
 
     result = gen_cancel_key("cancel " MID, NULL, USER, &canbuff);
     is_bool(true, result, "no user-only Cancel-Key generated");
     is_string(canbuff, "", "...and correctly empty");
-
     free(canbuff);
 }
 
@@ -173,11 +173,11 @@ testgen_cancel_key_admin_only(void)
     result = gen_cancel_key("cancel " MID, NULL, "", &canbuff);
     is_bool(true, result, "admin-only Cancel-Key generated");
     is_string(canbuff, ADMINKEYLINE, "...and correct");
+    free(canbuff);
 
     result = gen_cancel_key("cancel " MID, NULL, USER, &canbuff);
     is_bool(true, result, "no user-only Cancel-Key generated");
     is_string(canbuff, "", "...and correctly empty");
-
     free(canbuff);
 }
 
@@ -191,11 +191,11 @@ testgen_cancel_key_user_only(void)
     result = gen_cancel_key("cancel " MID, NULL, "", &canbuff);
     is_bool(true, result, "no admin-only Cancel-Key generated");
     is_string(canbuff, "", "...and correctly empty");
+    free(canbuff);
 
     result = gen_cancel_key("cancel " MID, NULL, USER, &canbuff);
     is_bool(true, result, "user-only Cancel-Key generated");
     is_string(canbuff, USERKEYLINE, "...and correct");
-
     free(canbuff);
 }
 
@@ -209,27 +209,32 @@ testgen_cancel_key(void)
     result = gen_cancel_key("cancel " MID, NULL, "", &canbuff);
     is_bool(true, result, "admin-only Cancel-Key generated for a cancel");
     is_string(canbuff, ADMINKEYLINE, "...and correct");
+    free(canbuff);
 
     result = gen_cancel_key("\tCaNceL \t  " MID "  ", NULL, "", &canbuff);
     is_bool(true, result,
             "admin-only Cancel-Key generated for a cancel with whitespace");
     is_string(canbuff, ADMINKEYLINE, "...and correct");
+    free(canbuff);
 
     result = gen_cancel_key(NULL, MID, "", &canbuff);
     is_bool(true, result, "admin-only Cancel-Key generated for a supersedes");
     is_string(canbuff, ADMINKEYLINE, "...and correct");
+    free(canbuff);
 
     result = gen_cancel_key(NULL, "\t " MID "  \t ", "", &canbuff);
     is_bool(
         true, result,
         "admin-only Cancel-Key generated for a supersedes with whitespace");
     is_string(canbuff, ADMINKEYLINE, "...and correct");
+    free(canbuff);
 
     result =
         gen_cancel_key("cancel " MID, "<another@mid.example>", "", &canbuff);
     is_bool(true, result,
             "admin-only Cancel-Key generated looking for a cancel first");
     is_string(canbuff, ADMINKEYLINE, "...and correct");
+    free(canbuff);
 
     result = gen_cancel_key(MID, NULL, "", &canbuff);
     is_bool(false, result, "no Cancel-Key generated with missing cancel word");
@@ -245,7 +250,6 @@ testgen_cancel_key(void)
     result = gen_cancel_key("cancel " MID, NULL, USER, &canbuff);
     is_bool(true, result, "user-only Cancel-Key generated for a cancel");
     is_string(canbuff, USERKEYLINE, "...and correct");
-
     free(canbuff);
 }
 
@@ -260,11 +264,11 @@ testgen_cancel_key_multi(void)
     is_bool(true, result, "multiple admin-only Cancel-Key generated");
     is_string(canbuff, ADMINKEYLINE FOLD ADMINKEYLINE FOLD ADMINKEYLINE,
               "...and correct");
+    free(canbuff);
 
     result = gen_cancel_key("cancel " MID, NULL, USER, &canbuff);
     is_bool(true, result, "multiple user-only Cancel-Key generated");
     is_string(canbuff, USERKEYLINE FOLD USERKEYLINE, "...and correct");
-
     free(canbuff);
 }
 

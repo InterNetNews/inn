@@ -42,7 +42,7 @@ dump_index(const char *group)
 {
     struct group_index *index;
 
-    index = tdx_index_open(OV_READ);
+    index = tdx_index_open(false);
     if (index == NULL)
         return;
     if (group == NULL)
@@ -72,7 +72,7 @@ dump_group_index(const char *group)
     struct group_entry *entry;
     struct group_data *data;
 
-    index = tdx_index_open(OV_READ);
+    index = tdx_index_open(false);
     if (index == NULL)
         return;
     entry = tdx_index_entry(index, group);
@@ -112,7 +112,7 @@ dump_overview(const char *group, ARTNUM low, ARTNUM high, bool overchan)
     const char *p;
     char datestring[256];
 
-    index = tdx_index_open(OV_READ);
+    index = tdx_index_open(false);
     if (index == NULL)
         return;
     entry = tdx_index_entry(index, group);
@@ -161,12 +161,17 @@ dump_overview(const char *group, ARTNUM low, ARTNUM high, bool overchan)
             fwrite(article.overview, article.overlen - 2, 1, stdout);
             printf("\tArticle: %lu\tToken: %s", article.number,
                    TokenToText(article.token));
-            makedate(article.arrived, true, datestring, sizeof(datestring));
-            printf("\tArrived: %s", datestring);
+            if (makedate(article.arrived, true, datestring,
+                         sizeof(datestring)))
+                printf("\tArrived: %s", datestring);
+            else
+                printf("\tArrived: (invalid date)");
             if (article.expires != 0) {
-                makedate(article.expires, true, datestring,
-                         sizeof(datestring));
-                printf("\tExpires: %s", datestring);
+                if (makedate(article.expires, true, datestring,
+                             sizeof(datestring)))
+                    printf("\tExpires: %s", datestring);
+                else
+                    printf("\tExpires: (invalid date)");
             }
         }
         printf("\n");
@@ -304,7 +309,7 @@ group_rebuild(const char *group, const char *path)
     struct article artdata;
     struct stat st;
 
-    index = tdx_index_open(OV_READ);
+    index = tdx_index_open(true);
     if (index == NULL)
         die("cannot open group index");
     entry = tdx_index_entry(index, group);
@@ -394,6 +399,7 @@ group_rebuild(const char *group, const char *path)
         die("cannot finish rebuilding data for group %s", group);
     tdx_data_close(data);
     HISclose(history);
+    tdx_index_close(index);
 }
 
 
@@ -453,6 +459,7 @@ main(int argc, char *argv[])
     ARTNUM artlow = 0;
     ARTNUM arthigh = 0;
 
+    umask(NEWSUMASK);
     message_program_name = "tdx-util";
 
     if (!innconf_read(NULL))

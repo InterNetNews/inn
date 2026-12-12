@@ -28,17 +28,15 @@ can't read the data structures written by INN compiled without that flag,
 and vice versa).  If you don't remember what options you used but you have
 your old build tree, look at the beginning of F<config.log>.
 
-If you are building INN from a Git clone of the development tree rather than
-a snapshot or standard release, you first need to (re)generate the autoconf
-files so as to pick up possible changes since the last pull of the Git tree.
-This can be done by running the following commands:
+When building INN from a fresh Git checkout, run C<./autogen> to generate
+the build files.  To regenerate them after updating a previously configured
+checkout, run:
 
     make maintclean
     ./autogen
 
-before building INN with C<./configure> (followed by the wanted configure
-options) and C<make>.  You may then also want to run the test suite with
-C<make tests>.
+Then run C<./configure> with the desired options, followed by C<make>.
+C<make tests> runs the test suite.
 
 If you made B<ckpasswd> setuid root so that you could use system passwords,
 you'll have to do that again after C<make update>.  (It's much better to use
@@ -132,12 +130,10 @@ fetched from the release tarball.
 
 =item *
 
-The INN Makefiles use the syntax C<include FILE>, rather than the syntax
-expected by some BSDish systems of C<.include E<lt>FILEE<gt>>.  If your
-system expects the latter syntax, the recommended solution is to install
-GNU B<make> from L<https://ftp.gnu.org/gnu/make/>.  You may have GNU B<make>
-already installed as B<gmake>, in which case using B<gmake> rather than
-B<make> to build INN should be sufficient.
+INN builds with GNU B<make>, B<bmake>, or OpenBSD B<make>.  On FreeBSD,
+NetBSD, and OpenBSD, B<configure> selects the system B<make> by default.
+To use GNU make there, run C<MAKE=gmake ./configure> and use C<gmake>
+for the build, tests, and installation.
 
 =item *
 
@@ -184,8 +180,8 @@ versions you'll need:
     --with-krb5         MIT Kerberos v5 1.6.1 or higher
     --with-openssl      OpenSSL 0.9.6 or higher, 3.0.0+ recommended
                         LibreSSL 2.1.0 or higher, 3.2.0+ recommended
-    --with-perl         Perl 5.004_03 or higher, 5.8.0+ recommended
-    --with-python       Python 2.3.0 or higher, 2.5.0+ recommended
+    --with-perl         Perl 5.8.0 or higher
+    --with-python       Python 2.5.0 or higher
                         Python 3.3.0 or higher
     --with-sasl         Cyrus SASL 2.1.0 or higher
     --with-sqlite3      SQLite 3.8.2 or higher, 3.20.0+ recommended
@@ -215,21 +211,25 @@ Released versions of INN are available from
 L<https://downloads.isc.org/isc/inn/>.  New major releases will be announced
 on <inn-announce@lists.isc.org> (see F<README>) when they're made.
 
-If you want a more cutting-edge version, you can obtain current snapshots
-from L<https://downloads.isc.org/isc/inn/snapshots/>.  These are snapshots
-of the INN Git tree taken daily; there are two snapshots made each
-night in the F<daily> subdirectory (one of the current development
-branch, and one of the stable branch consisting of bug fixes to the
-previous major release), and also daily snapshots at the top level of
-the directory, updated only when the code changes in one of the two
-branches.  They are stored in date format in the F<daily> subdirectory;
-in other words the snapshots from April 6th, 2020, would be named
-F<inn-CURRENT-20200406.tar.gz> and F<inn-STABLE-20200406.tar.gz>.
-At the top level of the directory, the INN version number is used
-followed with either the C<git describe> version number for the stable
-branch or the date for the main branch.  Choose the newest file of
-whichever branch you prefer.  (Note that the downloading, configuring,
-and compiling steps can be done while logged in as any user.)
+If you want a more cutting-edge version, nightly snapshots are attached
+to the C<nightly> pre-release at
+L<https://github.com/InterNetNews/inn/releases/tag/nightly>.  There is one
+snapshot of the current development branch, named for instance
+F<inn-CURRENT-20261206.tar.gz>, and one of the stable branch consisting of
+bug fixes to the previous major release, named for instance
+F<inn-STABLE-20261206.tar.gz>; each comes with a F<.sha256> checksum file.
+A branch is only built on nights when it has changed since its latest
+snapshot.  The snapshots of the last seven successful builds of each
+branch are kept, and a snapshot is published only after it has been built
+and has passed the test suite.
+
+You can also clone the INN Git repository at
+L<https://github.com/InterNetNews/inn>.  The C<main> branch is the current
+development branch, and the branch named after the latest major release
+(for instance C<2.7>) is the stable branch.  A Git checkout needs
+S<Autoconf 2.69> or later and S<Automake 1.16> or later.  Run
+C<./autogen> before C<configure>, as explained in F<HACKING>.  You can
+download, configure, and compile INN as any user.
 
 The distribution is in gzip compressed tar archive format.  To extract it,
 execute:
@@ -237,9 +237,7 @@ execute:
     gunzip -c <inn-src-file> | tar -xf -
 
 Extracting the source distribution will create a directory named F<<
-inn-<version> >>, F<< inn-<BRANCH>-<date> >>, F<< inn-<stable branch
-version>-<git version> >> or F<< inn-<main branch version>-<date> >>
-where the source resides.
+inn-<version> >> or F<< inn-<BRANCH>-<date> >> where the source resides.
 
 =head1 Installing INN
 
@@ -403,7 +401,7 @@ to Perl.
 
 Enables support for Python, allowing you to install filter and
 authentication scripts written in Python.  You will need S<Python
-2.3.0> or later (in the 2.x series), or S<Python 3.3.0> or later
+2.5.0> or later (in the 2.x series), or S<Python 3.3.0> or later
 (in the 3.x series) installed on your system to enable this option.
 See F<doc/hook-python> for all the details.
 
@@ -641,7 +639,7 @@ are not backed up because this confuses B<ldconfig> on some systems
 (such as Linux) and the symbolic links for the libraries may point to
 the C<.OLD> versions.  Nonetheless, reverting to a previous version of
 INN should work fine for official releases (that is to say releases
-that are not daily snapshots) because a proper versioning is done during
+that are not nightly snapshots) because a proper versioning is done during
 the release of a new version.
 
 If you are configuring TLS/SSL support for newsreaders, you must make a

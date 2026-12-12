@@ -5,8 +5,11 @@ File Name                             Description
 .github                               GitHub configuration (Directory)
 .github/CODE_OF_CONDUCT.md            Code of Conduct of the project
 .github/dependabot.yml                Configuration for GitHub dependabot
+.github/lsan.supp                     LeakSanitizer suppression for setenv test
 .github/workflows                     GitHub Actions workflows (Directory)
 .github/workflows/build.yaml          Default GitHub Actions testing workflow
+.github/workflows/codeql.yaml         CodeQL analysis GitHub Actions workflow
+.github/workflows/snapshots.yaml      Nightly snapshots GitHub Actions workflow
 .perlcriticrc                         Configuration for perlcritic
 .perltidyrc                           Configuration for perltidy
 CONTRIBUTORS                          List of contributors
@@ -14,14 +17,16 @@ HACKING                               Docs for INN coders and maintainers
 INSTALL                               INN installation instructions
 LICENSE                               Legal mumbo-jumbo
 MANIFEST                              This shipping list
-Makefile                              Top-level makefile
-Makefile.global.in                    Make variables for all Makefiles
+Makefile.am                           Top-level Automake rules
+Makefile.global.in                    Shared installation and site settings
+Makefile.in                           Generated Automake build rules
+Makefile.libs                         Shared library source list and versions
 NEWS                                  Changes since last version
 README                                Introduction to the INN package
 SECURITY.md                           The security policy of the INN package
 TODO                                  The list of pending INN projects
+aclocal.m4                            Macros used by Autoconf and Automake
 authprogs                             The authentication programs (Directory)
-authprogs/Makefile                    Makefile for auth programs
 authprogs/auth_krb5.c                 Authenticator against Kerberos v5
 authprogs/ckpasswd.c                  Check password
 authprogs/domain.c                    Get username from remote user's hostname
@@ -29,9 +34,8 @@ authprogs/ident.c                     Get username from ident
 authprogs/libinnauth.c                Library for talking to nnrpd
 authprogs/libinnauth.h                Interface for libinnauth
 authprogs/radius.c                    Authenticator against RADIUS servers
-autogen                               Generate Autoconf scripts
+autogen                               Bootstrap the build from a Git checkout
 backends                              Outgoing feed programs (Directory)
-backends/Makefile                     Makefile for outgoing feed programs
 backends/actmerge.in                  Merge two active files to stdout
 backends/actsync.c                    Poll remote(s) for active file & merge
 backends/actsyncd.in                  Daemon to run actsync periodically
@@ -59,12 +63,29 @@ backends/shrinkfile.c                 Shrink file from beginning
 ci                                    Integration testing (Directory)
 ci/README.md                          Documentation for the ci directory
 ci/apt-packages                       Debian packages to install for tests
+ci/coverage                           Run tests and generate GCC coverage reports
+ci/fil-c                              Filnix CI environment (Directory)
+ci/fil-c/flake.nix                    Fil-C build environment for INN
 ci/install                            Script to set up the test environment
+ci/install-lint                       Install the tools needed for PR lint checks
+ci/msan                               MemorySanitizer support (Directory)
+ci/msan/action.yml                    Build or restore an instrumented library
+ci/msan/bdb                           Build Berkeley DB for MemorySanitizer
+ci/msan/canlock                       Build libcanlock for MemorySanitizer
+ci/msan/krb5                          Build MIT Kerberos for MemorySanitizer
+ci/msan/openssl                       Build OpenSSL for MemorySanitizer
+ci/msan/sasl                          Build Cyrus SASL for MemorySanitizer
+ci/msan/sasl.patch                    Initialize Cyrus SASL addrinfo padding
+ci/msan/services.c                    Annotate libc service lookups for MSan
+ci/msan/sqlite                        Build SQLite for MemorySanitizer
+ci/msan/xcrypt                        Build libxcrypt for MemorySanitizer
+ci/msan/zlib                          Build zlib for MemorySanitizer
+ci/portable                           Set up and run the platform-specific CI builds
+ci/reformat.py                        Reformat source files changed since a commit
 ci/test                               Script to run tests
 configure                             Script to configure INN
 configure.ac                          Source file for configure
 contrib                               External contributions (Directory)
-contrib/Makefile                      Makefile for contrib programs
 contrib/README                        Contents of the contrib directory
 contrib/analyze-traffic.in            Track which groups are getting traffic
 contrib/apt-get_install_inn2.yaml     Installing INN in a GitHub Action
@@ -99,7 +120,6 @@ contrib/stathist.in                   Parse history statistics
 contrib/thdexpire.in                  Dynamic expire for timehash and timecaf
 contrib/tunefeed.in                   Tune a feed by comparing active files
 control                               Control message handling (Directory)
-control/Makefile                      Makefile for control programs
 control/controlbatch.in               Batch program for controlchan
 control/controlchan.in                Channel program for control messages
 control/docheckgroups.in              Script to execute checkgroups
@@ -116,11 +136,11 @@ doc                                   Documentation (Directory)
 doc/FAQ                               INN Frequently Asked Questions
 doc/GPL                               The GNU General Public License 2.0
 doc/IPv6-info                         Nathan Lutchansky's IPv6 notes
-doc/Makefile                          Makefile for documentation
 doc/checklist                         Checklist for installing INN
 doc/config-design                     Configuration parser design principles
 doc/config-semantics                  Configuration file semantics
 doc/config-syntax                     Configuration file syntax
+doc/documents.am                      Rules to build documentation from POD
 doc/external-auth                     readers.conf external interface notes
 doc/history                           Messages of historical significance
 doc/history-innfeed                   Historical notes about innfeed
@@ -130,7 +150,6 @@ doc/man                               nroff documentation (Directory)
 doc/man/INN__Config.3pm               Manpage for INN::Config Perl module
 doc/man/INN__Utils__Shlock.3pm        Manpage for INN::Utils::Shlock Perl module
 doc/man/INN__ovsqlite_client.3pm      Manpage for INN::ovsqlite_client module
-doc/man/Makefile                      Makefile for nroff documentation
 doc/man/active.5                      Manpage for active database
 doc/man/active.times.5                Manpage for active.times file
 doc/man/actmerge.8                    Manpage for active file merge program
@@ -249,7 +268,6 @@ doc/man/tdx-util.8                    Manpage for tdx-util
 doc/man/tinyleaf.8                    Manpage for tinyleaf
 doc/man/writelog.8                    Manpage for writelog
 doc/pod                               POD documentation (Directory)
-doc/pod/Makefile                      Maintainer rules for derived files
 doc/pod/active.pod                    Master file for active.5
 doc/pod/active.times.pod              Master file for active.times.5
 doc/pod/actmerge.pod                  Master file for actmerge.8
@@ -371,7 +389,6 @@ doc/pod/tinyleaf.pod                  Master file for tinyleaf.8
 doc/pod/writelog.pod                  Master file for writelog.8
 doc/sample-control                    Sample PGP-signed control message
 expire                                Expiration and recovery (Directory)
-expire/Makefile                       Makefile for expiration
 expire/convdate.c                     Date string conversions
 expire/expire.c                       Expire old articles and history lines
 expire/expireover.c                   Expire news overview data
@@ -382,7 +399,6 @@ expire/makedbz.c                      Recover dbz
 expire/makehistory.c                  Recover the history database
 expire/prunehistory.c                 Prune file names from history file
 frontends                             inews, rnews, ctlinnd (Directory)
-frontends/Makefile                    Makefile for frontends
 frontends/cnfsheadconf.in             Setup cycbuff header
 frontends/cnfsstat.in                 Show cycbuff status
 frontends/ctlinnd.c                   Send control request to innd
@@ -403,8 +419,6 @@ frontends/scanspool.in                Scan spool directory for trash
 frontends/sm.c                        Get article or overview data from token
 frontends/sys2nf.c                    Sys file to newsfeeds conversion aid
 history                               History library routines (Directory)
-history/Make.methods                  Generated makefile for history methods
-history/Makefile                      Makefile for history library
 history/buildconfig.in                Construct history interface
 history/his.c                         History API glue implementation
 history/hisinterface.h                History API interface
@@ -415,10 +429,11 @@ history/hisv6/hismethod.config        hisbuildconfig definition
 history/hisv6/hisv6-private.h         Private header file for hisv6
 history/hisv6/hisv6.c                 hisv6 history method
 history/hisv6/hisv6.h                 Header for hisv6 history
+history/methods.am                    Generated history method source list
 include                               Header files (Directory)
-include/Makefile                      Makefile for header files
 include/conffile.h                    Header file for reading *.conf files
 include/config.h.in                   Template configuration data
+include/headers.mk                    Rules to generate the public headers
 include/inn                           Installed header files (Directory)
 include/inn/bloom.h                   Header file for Bloom filter
 include/inn/buffer.h                  Header file for reusable counted buffers
@@ -472,7 +487,6 @@ include/portable/system.h             C library portability
 include/portable/uio.h                Wrapper for <sys/uio.h>
 include/ppport.h                      Header file for Perl support
 innd                                  Server (Directory)
-innd/Makefile                         Makefile for server
 innd/README                           Overview of the innd internals
 innd/art.c                            Process a received article
 innd/cc.c                             Control channel routines
@@ -495,7 +509,6 @@ innd/tinyleaf.c                       Miniature IHAVE-only leaf server
 innd/util.c                           Utility functions for innd
 innd/wip.c                            Work-in-progress routines for innd
 innfeed                               innfeed (Directory)
-innfeed/Makefile                      Makefile for innfeed
 innfeed/article.c                     Implementation of the Article class
 innfeed/article.h                     Public interface to Articles
 innfeed/buffer.c                      Implementation of the Buffer class
@@ -522,9 +535,10 @@ innfeed/misc.h                        Header file for misc.c
 innfeed/procbatch.in                  Script to process dropped articles
 innfeed/tape.c                        Implementation of the Tape class
 innfeed/tape.h                        Public interface to the Tape class
+innfeed/template.c                    Address template handling for imapfeed
+innfeed/template.h                    Interface to imapfeed address templates
 innfeed/testListener.pl               Script to hand articles to innfeed
 lib                                   INN library routines (Directory)
-lib/Makefile                          Makefile for library
 lib/argparse.c                        Functions for parsing arguments
 lib/artnumber.c                       Manipulation of article numbers
 lib/asprintf.c                        asprintf replacement
@@ -613,7 +627,6 @@ m4/aux-libs.m4                        Autoconf macro for extra libraries
 m4/bdb.m4                             Autoconf macros for Berkeley DB
 m4/blocklist.m4                       Autoconf macros for blocklistd (BSD OS)
 m4/canlock.m4                         Autoconf macros for Cancel-Lock support
-m4/cc-c-o.m4                          Autoconf macro for -c -o compiler support
 m4/cc-flags.m4                        Autoconf macro for compiler flags
 m4/clang.m4                           Autoconf macro for Clang detection
 m4/compress.m4                        Autoconf macro for compress detection
@@ -652,7 +665,6 @@ m4/users.m4                           Autoconf macro for INN users
 m4/vamacros.m4                        Autoconf macro to check variadic macros
 m4/zlib.m4                            Autoconf macro for zlib
 nnrpd                                 Reader server (Directory)
-nnrpd/Makefile                        Makefile for nnrpd
 nnrpd/article.c                       Article-related routines
 nnrpd/auth-ext.c                      External authentication handling
 nnrpd/cache.c                         Message-ID cache routines
@@ -674,6 +686,8 @@ nnrpd/sasl.c                          SASL authentication for nnrpd
 nnrpd/tls.c                           Transport layer security
 nnrpd/tls.h                           Transport layer security data types
 nnrpd/track.c                         Track client behavior
+nnrpd/trackpost.c                     File names for tracked posts
+nnrpd/virtual-path.c                  Find a virtual host in a Path header field
 nnrpd/zlib.c                          Compression support for nnrpd
 perl                                  Perl libraries (Directory)
 perl/INN                              INN Perl modules (Directory)
@@ -681,11 +695,9 @@ perl/INN/Config.pm.in                 INN::Config module
 perl/INN/Utils                        INN::Utils Perl modules (Directory)
 perl/INN/Utils/Shlock.pm.in           INN::Utils::Shlock module
 perl/INN/ovsqlite_client.pm           INN::ovsqlite_client module
-perl/Makefile                         Makefile for perl libraries
 readme.pod                            Master file for README
 samples                               Prototype INN config files (Directory)
 samples/INN.py                        Stub Python functions
-samples/Makefile                      Makefile for samples
 samples/active.minimal                Minimal starting active file
 samples/actsync.cfg                   Config file for actsync
 samples/actsync.ign                   Ignore file for actsync
@@ -735,7 +747,6 @@ samples/startup_innd.pl               Perl startup code for innd
 samples/storage.conf                  Sample storage configuration
 samples/subscriptions                 Sample default subscriptions list
 scripts                               Various utilities (Directory)
-scripts/Makefile                      Makefile for script files
 scripts/inncheck.in                   Syntax-check INN config files
 scripts/innmail.in                    Perl front-end to sendmail
 scripts/innreport-display.conf        Display configuration for innreport
@@ -754,16 +765,15 @@ scripts/simpleftp.in                  Rudimentary ftp client
 scripts/tally.control.in              Count newgroup/rmgroup messages
 scripts/writelog.in                   Write a log entry or mail it
 site                                  Site-local files (Directory)
-site/Makefile                         Makefile for site-local files
+site/Makefile                         Site installation settings
 site/getsafe.sh                       Safely get config file from samples
+site/rules.mk.in                      Site configuration and installation commands
 storage                               Storage library (Directory)
-storage/Make.methods                  Generated makefile for storage methods
-storage/Makefile                      Makefile for storage library
 storage/buffindexed                   buffindexed overview method (Directory)
 storage/buffindexed/buffindexed.c     buffindexed overview routines
 storage/buffindexed/buffindexed.h     Header file for buffindexed overview
+storage/buffindexed/ovmethod.am       Make rules for buffindexed overview
 storage/buffindexed/ovmethod.config   buildconfig definition
-storage/buffindexed/ovmethod.mk       Make rules for buffindexed overview
 storage/buffindexed/shmem.c           Shared memory used for buffindexed lock
 storage/buffindexed/shmem.h           Header file for shared memory
 storage/buildconfig.in                Construct method interface
@@ -775,6 +785,7 @@ storage/cnfs/method.config            buildconfig definition
 storage/expire.c                      Overview-drive expire implementation
 storage/interface.c                   Storage API glue implementation
 storage/interface.h                   Storage API interface
+storage/methods.am                    Generated storage and overview method source lists
 storage/methods.c                     Generated table of storage methods
 storage/methods.h                     Generated interface to storage methods
 storage/ov.c                          Overview API glue implementation
@@ -789,8 +800,8 @@ storage/ovinterface.h                 Overview API interface
 storage/ovmethods.c                   Generated table of overview methods
 storage/ovmethods.h                   Generated interface to overview methods
 storage/ovsqlite                      ovsqlite overview method (Directory)
+storage/ovsqlite/ovmethod.am          Make rules for ovsqlite
 storage/ovsqlite/ovmethod.config      buildconfig definitions for ovsqlite
-storage/ovsqlite/ovmethod.mk          Make rules for ovsqlite
 storage/ovsqlite/ovsqlite-private.c   Private code for ovsqlite
 storage/ovsqlite/ovsqlite-private.h   Private header for ovsqlite
 storage/ovsqlite/ovsqlite-server.c    SQLite database exclusive owner
@@ -822,8 +833,8 @@ storage/timehash/timehash.c           timehash storage routines
 storage/timehash/timehash.h           Header for timehash
 storage/tombstone.c                   Cancel tombstone log helpers
 storage/tradindexed                   tradindexed overview method (Directory)
+storage/tradindexed/ovmethod.am       Make rules for tradindexed overview
 storage/tradindexed/ovmethod.config   buildconfig definition
-storage/tradindexed/ovmethod.mk       Make rules for tradindexed overview
 storage/tradindexed/tdx-cache.c       Data file cache handling for tradindexed
 storage/tradindexed/tdx-data.c        Data file handling for tradindexed
 storage/tradindexed/tdx-group.c       Group index handling for tradindexed
@@ -842,30 +853,56 @@ storage/trash/method.config           buildconfig definition
 storage/trash/trash.c                 Trash storage routines
 storage/trash/trash.h                 Header file for trash storage
 support                               Tools for building INN (Directory)
+support/ar-lib                        Automake archive tool wrapper
+support/compat.am                     Component build entry points
+support/compile                       Automake compiler wrapper
 support/config.guess                  Determine system type for libtool
 support/config.sub                    Canonicalize system type for libtool
+support/daemons.am                    Daemon sources and build rules
+support/depcomp                       Automake compiler dependency wrapper
+support/distribution.mk               Release, snapshot and packing list rules
+support/file-rules.am                 Generated script, manual and test data prerequisites
+support/file-rules.awk                Generate portable make prerequisites from MANIFEST
 support/fixconfig.in                  Config file path fixup script
 support/fixscript.in                  Interpreter path fixup script
+support/flags.mk.in                   Compiler flags and generated header prerequisites
 support/getc-tap-harness              Get the latest files from C TAP Harness
 support/getrra-c-util                 Get the latest files from rra-c-util
 support/install-sh                    Installation utility
+support/install.mk                    Install binaries, libraries and data
 support/ltmain.sh                     Source for libtool utility
-support/makedepend                    Generate dependencies for C files
+support/missing                       Automake maintainer tool wrapper
 support/mkmanifest                    Generate a list of files for the manifest
 support/mksnapshot                    Generate a snapshot of the tree
 support/mksystem                      Generate <inn/system.h> from config.h
 support/mkversion                     Generate <inn/version.h> with INN version
+support/profile.am                    Profiled libraries and programs
+support/programs.am                   Utility program sources and build rules
+support/subdir.mk.in                  Forward component targets to the build root
+support/workflows.am                  Build scripts, configuration and maintainer targets
 tests                                 Test suite for INN (Directory)
-tests/Makefile                        Makefile for test suite
 tests/README                          Guide to write TAP tests
 tests/TESTS                           List of tests to run
 tests/authprogs                       Test suite for auth programs (Directory)
 tests/authprogs/ckpasswd.t            Tests for authprogs/ckpasswd
 tests/authprogs/domain.t              Tests for authprogs/domain
+tests/authprogs/ident-program.c       Ident helper with scripted reads
+tests/authprogs/ident-read.c          Fragmented reads for ident response tests
+tests/authprogs/ident-response-t.c    Tests for ident response parsing
 tests/authprogs/ident-t.c             Tests for authprogs/ident
+tests/authprogs/krb5.t.in             Kerberos authenticator failure tests
 tests/clients                         Test suite for NNTP clients (Directory)
+tests/clients/getlist-active.c        Test helper for the getlist active filter
 tests/clients/getlist.t               Tests for frontends/getlist
+tests/clients/pullnews.t              Tests for frontends/pullnews
 tests/clients/server-list.in          Dummy server for getlist testing
+tests/control                         Test suite for control (Directory)
+tests/control/controlchan-pgpverify.t Test controlchan verifier execution
+tests/control/controlchan.t           Tests for ctlinnd failures in controlchan
+tests/control/pgpverify-header.t      Test duplicate signed-header detection in pgpverify
+tests/control/pgpverify-syslog.t      Test pgpverify Sys::Syslog messages
+tests/control/pgpverify-tempfile.t    Test pgpverify temporary files and diagnostics
+tests/control/sendme.t                Tests for control/modules/sendme.pl
 tests/data                            Data for the test suite (Directory)
 tests/data/articles                   Testing news articles (Directory)
 tests/data/articles/1                 News article for testing
@@ -923,9 +960,18 @@ tests/data/etc/buffindexed.conf       buffindexed configuration for testing
 tests/data/etc/inn-bfx.conf           Basic inn.conf for testing buffindexed
 tests/data/etc/inn-tdx.conf           Basic inn.conf for testing tradindexed
 tests/data/etc/inn.conf               Basic inn.conf file for testing
+tests/data/etc/nnrpd.track            Reader tracking configuration for testing
+tests/data/etc/ovdb.conf              ovdb configuration for testing
 tests/data/etc/passwd                 DES password data for ckpasswd tests
 tests/data/etc/passwd-bcrypt          bcrypt password data for ckpasswd tests
+tests/data/etc/reader-auth.pl         Embedded Perl hook for reader login tests
+tests/data/etc/reader_auth.py         Embedded Python hook for reader login tests
+tests/data/etc/reader_shutdown.py     Embedded Python hook for reader shutdown tests
 tests/data/etc/storage.conf           Storage configuration for testing
+tests/data/innreport                  innreport test files (Directory)
+tests/data/innreport/innreport.conf   Configuration for the innreport test
+tests/data/innreport/news.notice      Synthetic log file for innreport
+tests/data/innreport/news.notice.ok   Expected innreport text report
 tests/data/overview                   Test overview data (Directory)
 tests/data/overview/1-4               Overview info for test articles 1-4
 tests/data/overview/1-4stripped       Overview info for 1-4 without Xref
@@ -949,13 +995,32 @@ tests/data/upgrade/sasl.conf          Obsolete sasl.conf config file
 tests/docs                            Test suite for documentation (Directory)
 tests/docs/pod.t.in                   Tests for POD formatting
 tests/expire                          Test suite for expire (Directory)
+tests/expire/fastrm-short.t           Test fastrm at the QIO buffer boundary
 tests/expire/tombstone-e2e.t          End-to-end tests for tombstone log
 tests/expire/tombstone-hisexpire-t.c  HISexpire integration test for tombstone
 tests/expire/tombstone-t.c            Tests for tombstone library
 tests/innd                            Test suite for innd (Directory)
 tests/innd/artparse-t.c               Tests for ARTparse in innd
 tests/innd/chan-t.c                   Tests for CHAN functions in innd
+tests/innd/discard-t.c                Tests for bounded article discarding
 tests/innd/fakeinnd.c                 Provide symbols defined by innd/innd.c
+tests/innd/hooks-t.c                  Tests for embedded innd hooks
+tests/innd/maxartsize-t.c             Tests for oversized articles in innd
+tests/innd/peer-limit-t.c             Tests for incoming peer connection limits
+tests/innd/program-feed-t.c           Tests for program feed commands in innd
+tests/innd/takethis-fail-t.c          Tests for innd storage and history failures
+tests/innd/tinyleaf-long.t            Tests for tinyleaf on overlong lines
+tests/innd/xbatch-io.h                File operation overrides for the XBATCH test
+tests/innd/xbatch-t.c                 Tests for XBATCH spool files and replies
+tests/innd/xref-realloc-t.c           Tests for ARTassignnumbers Xref realloc
+tests/innfeed                         Test suite for innfeed (Directory)
+tests/innfeed/article-t.c             Tests for reading innfeed articles
+tests/innfeed/buffer-limits-t.c       Tests for size checks in innfeed Buffers
+tests/innfeed/buffer-t.c              Tests for the innfeed Buffer class
+tests/innfeed/endpoint-t.c            Tests for innfeed endpoint reads
+tests/innfeed/hostaddr-t.c            Tests for innfeed peer address list
+tests/innfeed/response-t.c            Tests for innfeed peer response parsing
+tests/innfeed/template-t.c            Tests for imapfeed address templates
 tests/lib                             Test suite for libinn (Directory)
 tests/lib/artnumber-t.c               Tests for lib/artnumber.c
 tests/lib/asprintf-t.c                Tests for lib/asprintf.c
@@ -968,6 +1033,7 @@ tests/lib/conffile-t.c                Tests for lib/conffile.c
 tests/lib/confparse-t.c               Tests for lib/confparse.c
 tests/lib/daemon-t.c                  Tests for lib/daemon.c
 tests/lib/date-t.c                    Tests for lib/date.c
+tests/lib/dbz-t.c                     Tests for lib/dbz.c table size checks
 tests/lib/dispatch-t.c                Tests for lib/dispatch.c
 tests/lib/fakewrite.c                 Helper functions for xwrite tests
 tests/lib/fakewrite.h                 Header file for xwrite helper functions
@@ -978,10 +1044,13 @@ tests/lib/hash-t.c                    Tests for lib/hash.c
 tests/lib/hashtab-t.c                 Tests for lib/hashtab.c
 tests/lib/headers-t.c                 Tests for lib/headers.c
 tests/lib/hex-t.c                     Tests for lib/hex.c
+tests/lib/history-bench.c             Benchmark for the history backends
 tests/lib/inet_aton-t.c               Tests for lib/inet_aton.c
 tests/lib/inet_ntoa-t.c               Tests for lib/inet_ntoa.c
 tests/lib/inet_ntop-t.c               Tests for lib/inet_ntop.c
 tests/lib/innconf-t.c                 Tests for lib/innconf.c
+tests/lib/inndcomm-pipe-t.c           Tests for named-pipe control replies
+tests/lib/inndcomm-t.c                Tests for lib/inndcomm.c
 tests/lib/list-t.c                    Tests for lib/list.c
 tests/lib/md5-t.c                     Tests for lib/md5.c
 tests/lib/messageid-t.c               Tests for lib/messageid.c
@@ -992,12 +1061,14 @@ tests/lib/network/addr-ipv4-t.c       Tests for lib/network.c (IPv4-oriented)
 tests/lib/network/addr-ipv6-t.c       Tests for lib/network.c (IPv6-oriented)
 tests/lib/network/client-t.c          Tests for lib/network.c (client-oriented)
 tests/lib/network/server-t.c          Tests for lib/network.c (server-oriented)
+tests/lib/newsuser-t.c                Tests for lib/newsuser.c
 tests/lib/pread-t.c                   Tests for lib/pread.c
 tests/lib/pwrite-t.c                  Tests for lib/pwrite.c
 tests/lib/qio-t.c                     Tests for lib/qio.c
 tests/lib/reallocarray-t.c            Tests for lib/reallocarray.c
 tests/lib/reservedfd-t.c              Tests for reserved file descriptors
 tests/lib/setenv-t.c                  Tests for lib/setenv.c
+tests/lib/setproctitle-t.c            Tests for the argv-based setproctitle replacement
 tests/lib/snprintf-t.c                Tests for lib/snprintf.c
 tests/lib/strlcat-t.c                 Tests for lib/strlcat.c
 tests/lib/strlcpy-t.c                 Tests for lib/strlcpy.c
@@ -1009,12 +1080,25 @@ tests/lib/xmalloc.c                   Helper program for xmalloc tests
 tests/lib/xmalloc.t                   Tests for lib/xmalloc.c
 tests/lib/xwrite-t.c                  Tests for lib/xwrite.c
 tests/nnrpd                           Test suite for nnrpd (Directory)
+tests/nnrpd/ReaderTest.pm             Reader session test helpers
 tests/nnrpd/auth-ext-t.c              Tests for auth_external in nnrpd
+tests/nnrpd/auth-program.t.in         Reader authentication and process-title tests
 tests/nnrpd/auth-test.in              Helper program for external auth tests
+tests/nnrpd/path-host-t.c             Test bounded virtual-host Path matching
+tests/nnrpd/protocol.t.in             Reader protocol regression tests
+tests/nnrpd/tls.t.in                  Reader TLS connection tests
+tests/nnrpd/tlscompress-t.c           Tests for nnrpd input with TLS compression
+tests/nnrpd/trackpost-t.c             Tests for tracked post file names
+tests/nnrpd/virtual-path.t.in         Virtual-host Path header tests
 tests/overview                        Test suite for overview (Directory)
 tests/overview/api-t.c                Basic tests for overview API
+tests/overview/expire-hdr-t.c         Tests for bounded overview fields in expire
+tests/overview/ovdb-compress-t.c      Tests for compressed ovdb records
+tests/overview/ovdb-t.c               Regression test for ovdb search locking
 tests/overview/overchan.t             Tests for backends/overchan
 tests/overview/overview-t.c           Basic tests for overview methods
+tests/overview/ovsqlite-corrupt.t     Tests for damaged ovsqlite overview records
+tests/overview/ovsqlite-damage-t.c    Helper for ovsqlite-corrupt.t
 tests/overview/ovsqlite-integ.t       Integration test for ovsqlite direct reader
 tests/overview/ovsqlite-read-t.c      Direct reader verification for integration test
 tests/overview/ovsqlite-t.c           Unit tests for ovsqlite direct reader
@@ -1024,10 +1108,15 @@ tests/perl                            Test suite for Perl scripts (Directory)
 tests/perl/minimum-version.t.in       Tests for not too-new features of Perl
 tests/runtests.c                      The test suite driver program
 tests/storage                         Test suite for storage (Directory)
+tests/storage/archive-path-t.c        Tests for archive path buffer growth
 tests/storage/archive.t               Tests for backends/archive
+tests/storage/caf-t.c                 Tests for CAF block allocation
 tests/storage/cancel-tombstone-t.c    Tests for SMcanceltombstone
+tests/storage/makedbz.t               Tests for expire/makedbz
 tests/storage/makehistory.t           Tests for expire/makehistory
 tests/storage/sm.t                    Tests for frontends/sm
+tests/storage/tradspool-artnum.t      Tests for tradspool article number range
+tests/storage/tradspool-xpost.t       Tests for tradspool crosspost rollback
 tests/tap                             Helper scripts for TAP (Directory)
 tests/tap/basic.c                     Helper C library for writing tests
 tests/tap/basic.h                     Header file for basic testing routines
@@ -1041,8 +1130,11 @@ tests/tap/process.c                   Subprocess manipulation utilities for TAP
 tests/tap/process.h                   Header file for subprocess manipulation
 tests/tap/string.c                    String utilities for the TAP protocol
 tests/tap/string.h                    Header file for string utilities
+tests/tests.am                        Build and run the test suite
 tests/util                            Test suite for utilities (Directory)
 tests/util/convdate.t                 Tests for expire/convdate
 tests/util/innbind-t.c                Tests for backends/innbind
 tests/util/inndf.t                    Tests for backends/inndf
+tests/util/innreport.t                Tests for scripts/innreport
 tests/util/innupgrade.t               Tests for scripts/innupgrade
+tests/util/news2mail.t                Tests for backends/news2mail

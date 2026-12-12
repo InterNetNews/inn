@@ -241,11 +241,18 @@ extern bool PerlLoaded;
 
 extern const char *ARTpost(char *article, char *idbuff, bool *permanent);
 extern void ARTclose(void);
+extern const char *ARTfindvirtualpath(const char *path, const char *end,
+                                      const char *virtual_path,
+                                      size_t virtual_len);
 extern int TrimSpaces(char *line);
 extern void InitBackoffConstants(void);
 extern char *PostRecFilename(char *ip, char *user);
 extern int LockPostRec(char *path);
 extern void UnlockPostRec(char *path);
+extern char *TrackPostPath(const char *directory, const char *message_id,
+                           long name_max);
+extern FILE *TrackPostOpen(char *directory, const char *message_id,
+                           char **path);
 extern int RateLimit(long *sleeptime, char *path);
 extern void ExitWithStats(int x, bool readconf) __attribute__((__noreturn__));
 extern char *GetHeader(const char *header, bool stripspaces);
@@ -256,7 +263,7 @@ extern bool PERMartok(void);
 extern void PERMgetinitialaccess(char *readersconf);
 extern void PERMgetaccess(bool initialconnection);
 extern void PERMgetpermissions(void);
-extern void PERMlogin(char *uname, char *pass, int *code, char *errorstr);
+extern bool PERMlogin(char *uname, char *pass, int *code, char *errorstr);
 extern bool PERMmatch(char **Pats, char **list);
 extern bool ParseDistlist(char ***argvp, char *list);
 extern void SetDefaultAccess(ACCESSGROUP *);

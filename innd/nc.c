@@ -260,6 +260,14 @@ NCpostit(CHANNEL *cp)
         /* The answer to TAKETHIS is a response code followed by a message-ID.
          */
         if (cp->Sendid.size > 3) {
+            /* The article could not be stored or written to history, so
+             * it is wanted later.  As when paused, send 400 and close the
+             * connection; the peer will offer it again. */
+            if (atoi(cp->Error) == NNTP_FAIL_TERMINATING) {
+                cp->Reported++;
+                NCwriteshutdown(cp, cp->Error + 4);
+                return;
+            }
             snprintf(buff, sizeof(buff), "%d", NNTP_FAIL_TAKETHIS_REJECT);
             cp->Sendid.data[0] = buff[0];
             cp->Sendid.data[1] = buff[1];
@@ -323,6 +331,7 @@ NCwritedone(CHANNEL *cp)
     case CSgetheader:
     case CSgetbody:
     case CSgetxbatch:
+    case CSdiscardarticle:
     case CSgotlargearticle:
     case CScancel:
         RCHANadd(cp);
@@ -747,12 +756,63 @@ NCihave(CHANNEL *cp)
 }
 
 /*
+**  Store a completed XBATCH and prepare its single final reply.
+*/
+static bool
+NCstorebatch(CHANNEL *cp, char *reply, size_t reply_size)
+{
+    char *temporary, *batch;
+    const char *operation = NULL;
+    int fd, error = 0;
+    time_t now = time(NULL);
+
+    xasprintf(&temporary, "%s/%lu%d.tmp", innconf->pathincoming,
+              (unsigned long) now, cp->fd);
+    xasprintf(&batch, "%s/%lu%d.x", innconf->pathincoming, (unsigned long) now,
+              cp->fd);
+    fd = open(temporary, O_WRONLY | O_CREAT | O_EXCL, ARTFILE_MODE);
+    if (fd < 0) {
+        operation = "create";
+        error = errno;
+    } else {
+        if (xwrite(fd, cp->In.data, cp->XBatchSize) < 0) {
+            operation = "write";
+            error = errno;
+        }
+        if (close(fd) < 0 && operation == NULL) {
+            operation = "close";
+            error = errno;
+        }
+        if (operation == NULL && rename(temporary, batch) < 0) {
+            operation = "rename";
+            error = errno;
+        }
+        if (operation != NULL && unlink(temporary) < 0)
+            syslog(L_ERROR, "%s cant unlink %s: %m", CHANname(cp), temporary);
+    }
+
+    if (operation != NULL) {
+        syslog(L_ERROR, "%s cant %s XBATCH file %s: %s", CHANname(cp),
+               operation, temporary, strerror(error));
+        snprintf(reply, reply_size,
+                 "%d XBATCH failed -- cant %s batch file: %s",
+                 NNTP_FAIL_XBATCH, operation, strerror(error));
+    } else {
+        snprintf(reply, reply_size, "%d Batch transferred OK", NNTP_OK_XBATCH);
+    }
+    free(batch);
+    free(temporary);
+    return operation == NULL;
+}
+
+/*
 ** The XBATCH command.  Set the state appropriately.
 */
 static void
 NCxbatch(CHANNEL *cp)
 {
     char *buff = NULL;
+    int size;
 
     cp->Start = cp->Next;
 
@@ -763,12 +823,11 @@ NCxbatch(CHANNEL *cp)
                cp->XBatchSize);
     }
 
-    cp->XBatchSize = atoi(cp->av[1]);
-    if (cp->XBatchSize <= 0
+    size = atoi(cp->av[1]);
+    if (size <= 0
         || ((innconf->maxartsize != 0)
-            && (innconf->maxartsize < (unsigned long) cp->XBatchSize))) {
-        syslog(L_NOTICE, "%s got bad xbatch size %d", CHANname(cp),
-               cp->XBatchSize);
+            && (innconf->maxartsize < (unsigned long) size))) {
+        syslog(L_NOTICE, "%s got bad xbatch size %d", CHANname(cp), size);
         xasprintf(&buff, "%d Invalid size for XBATCH", NNTP_ERR_SYNTAX);
         NCwritereply(cp, buff);
         free(buff);
@@ -782,6 +841,7 @@ NCxbatch(CHANNEL *cp)
         return;
     }
 
+    cp->XBatchSize = size;
     if (Tracing || cp->Tracing)
         syslog(L_TRACE, "%s will read batch of size %d", CHANname(cp),
                cp->XBatchSize);
@@ -1085,6 +1145,59 @@ NC_unimp(CHANNEL *cp)
 }
 
 
+/* Consume an article that must be rejected without retaining its contents.
+ * Return true when its multiline terminator has been found. */
+bool
+NCdiscardarticle(CHANNEL *cp)
+{
+    struct buffer *bp = &cp->In;
+    size_t cut, i, keep;
+
+    if (cp->LargeArtSize == 0 && bp->used - cp->Start >= 3
+        && memcmp(&bp->data[cp->Start], ".\r\n", 3) == 0) {
+        cp->Next = cp->Start + 3;
+        return true;
+    }
+    for (i = cp->Next; i + 5 <= bp->used; i++) {
+        if (memcmp(&bp->data[i], "\r\n.\r\n", 5) == 0) {
+            cp->Next = i + 5;
+            return true;
+        }
+    }
+
+    keep = bp->used - cp->Start;
+    if (keep > SAVE_AMT)
+        keep = SAVE_AMT;
+    cut = bp->used - keep;
+    cp->LargeArtSize += cut - cp->Start;
+    if (cut > 0)
+        memmove(bp->data, &bp->data[cut], keep);
+    bp->used = keep;
+    bp->left = bp->size - keep;
+    cp->Start = 0;
+    cp->Next = 0;
+    return false;
+}
+
+
+/* Restore the rejection text and logging once an incrementally discarded
+ * oversized article has reached its terminator. */
+void
+NCloglargearticle(CHANNEL *cp)
+{
+    unsigned long long size = cp->LargeArtSize + cp->Next - cp->Start;
+
+    notice("%s internal rejecting huge article (%llu > %lu)", CHANname(cp),
+           size, innconf->maxartsize);
+    snprintf(cp->Error + 4, sizeof(cp->Error) - 4,
+             "Article of %llu bytes exceeds local limit of %lu bytes", size,
+             innconf->maxartsize);
+    ARTlogrejectsaved(cp, cp->LargeArtMessageID, cp->LargeArtFeedsite, NULL);
+    free(cp->LargeArtFeedsite);
+    cp->LargeArtFeedsite = NULL;
+}
+
+
 /*
 **  Check whatever data is available on the channel.  If we got the
 **  full amount (i.e., the command or the whole article) process it.
@@ -1119,9 +1232,13 @@ NCproc(CHANNEL *cp)
             syslog(L_TRACE, "%s cp->Start=%lu cp->Next=%lu bp->Used=%lu",
                    CHANname(cp), (unsigned long) cp->Start,
                    (unsigned long) cp->Next, (unsigned long) bp->used);
-            if (bp->used > 15)
-                syslog(L_TRACE, "%s NCproc state=%u next \"%.15s\"",
-                       CHANname(cp), cp->State, &bp->data[cp->Next]);
+            if (cp->Next < bp->used) {
+                size_t remaining = bp->used - cp->Next;
+                int length = remaining < 15 ? (int) remaining : 15;
+
+                syslog(L_TRACE, "%s NCproc state=%u next \"%.*s\"",
+                       CHANname(cp), cp->State, length, &bp->data[cp->Next]);
+            }
         }
         switch (cp->State) {
         default:
@@ -1410,14 +1527,45 @@ NCproc(CHANNEL *cp)
 
             break;
 
+        case CSdiscardarticle:
+            if (NCdiscardarticle(cp))
+                goto discarded_article;
+            movedata = false;
+            readmore = true;
+            break;
+
+        discarded_article:
+            NCloglargearticle(cp);
+            cp->State = CSgotlargearticle;
+            goto article_complete;
+
         case CSgetheader:
         case CSgetbody:
         case CSeatarticle:
             TMRstart(TMR_ARTPARSE);
             ARTparse(cp);
             TMRstop(TMR_ARTPARSE);
-            if (cp->State == CSgetbody || cp->State == CSgetheader
-                || cp->State == CSeatarticle) {
+            if (cp->State == CSeatarticle) {
+                /* Once the size limit has been crossed, discard the remaining
+                 * body incrementally instead of retaining it until the
+                 * terminator.  Process the bytes already buffered before
+                 * reading more. */
+                if (HDR_FOUND(HDR__MESSAGE_ID)) {
+                    HDR_LASTCHAR_SAVE(HDR__MESSAGE_ID);
+                    HDR_PARSE_START(HDR__MESSAGE_ID);
+                    cp->LargeArtMessageID = xstrdup(HDR(HDR__MESSAGE_ID));
+                    HDR_PARSE_END(HDR__MESSAGE_ID);
+                }
+                ARTpreparelogreject(cp);
+                cp->LargeArtFeedsite = xstrdup(data->Feedsite);
+                data->HdrContent[HDR__MESSAGE_ID].Value = NULL;
+                data->HdrContent[HDR__MESSAGE_ID].Length = 0;
+                cp->State = CSdiscardarticle;
+                movedata = false;
+                readmore = false;
+                break;
+            }
+            if (cp->State == CSgetbody || cp->State == CSgetheader) {
                 if (cp->Next - cp->Start > innconf->datamovethreshold
                     || (innconf->maxartsize != 0
                         && cp->Size
@@ -1431,10 +1579,22 @@ NCproc(CHANNEL *cp)
                 break;
             }
 
+        article_complete:
             /* If error is set, we're rejecting this article.  There is no need
              * to call ARTlog() as it has already been done during ARTparse().
              */
             if (*cp->Error != '\0') {
+                if (cp->LargeArtMessageID != NULL) {
+                    /* History is closed while the server is paused or
+                     * throttled. */
+                    if (Mode == OMrunning
+                        && !HIScheck(History, cp->LargeArtMessageID)
+                        && !InndHisRemember(cp->LargeArtMessageID, 0))
+                        syslog(L_ERROR, "%s cant write history %s %m", LogName,
+                               cp->LargeArtMessageID);
+                    free(cp->LargeArtMessageID);
+                    cp->LargeArtMessageID = NULL;
+                }
                 if (innconf->remembertrash && (Mode == OMrunning)
                     && HDR_FOUND(HDR__MESSAGE_ID)) {
                     HDR_LASTCHAR_SAVE(HDR__MESSAGE_ID);
@@ -1570,81 +1730,18 @@ NCproc(CHANNEL *cp)
             movedata = false;
             readmore = false;
 
-            /* now do something with the batch */
-            {
-                char buff2[SMBUF];
-                int fd, oerrno, failed;
-                time_t now;
-
-                now = time(NULL);
-                failed = 0;
-                /* time+channel file descriptor should make an unique file name
-                 */
-                snprintf(buff, sizeof(buff), "%s/%lu%d.tmp",
-                         innconf->pathincoming, (unsigned long) now, cp->fd);
-                fd = open(buff, O_WRONLY | O_CREAT | O_EXCL, ARTFILE_MODE);
-                if (fd < 0) {
-                    oerrno = errno;
-                    failed = 1;
-                    syslog(L_ERROR, "%s cannot open outfile %s for xbatch: %m",
-                           CHANname(cp), buff);
-                    snprintf(buff, sizeof(buff),
-                             "%d XBATCH failed -- cant create file: %s",
-                             NNTP_FAIL_XBATCH, strerror(oerrno));
-                    NCwritereply(cp, buff);
-                } else {
-                    if (write(fd, cp->In.data, cp->XBatchSize)
-                        != cp->XBatchSize) {
-                        oerrno = errno;
-                        syslog(L_ERROR, "%s cant write batch to file %s: %m",
-                               CHANname(cp), buff);
-                        snprintf(
-                            buff, sizeof(buff),
-                            "%d XBATCH failed -- cant write batch to file: %s",
-                            NNTP_FAIL_XBATCH, strerror(oerrno));
-                        NCwritereply(cp, buff);
-                        failed = 1;
-                    }
-                }
-                if (fd >= 0 && close(fd) != 0) {
-                    oerrno = errno;
-                    syslog(L_ERROR, "%s error closing batch file %s: %m",
-                           CHANname(cp), failed ? "" : buff);
-                    snprintf(
-                        buff, sizeof(buff),
-                        "%d XBATCH failed -- error closing batch file: %s",
-                        NNTP_FAIL_XBATCH, strerror(oerrno));
-                    NCwritereply(cp, buff);
-                    failed = 1;
-                }
-                snprintf(buff2, sizeof(buff2), "%s/%lu%d.x",
-                         innconf->pathincoming, (unsigned long) now, cp->fd);
-                if (rename(buff, buff2)) {
-                    oerrno = errno;
-                    syslog(L_ERROR, "%s cant rename %s to %s: %m",
-                           CHANname(cp), failed ? "" : buff, buff2);
-                    snprintf(buff, sizeof(buff),
-                             "%d XBATCH failed -- cant rename batch to %s: %s",
-                             NNTP_FAIL_XBATCH, buff2, strerror(oerrno));
-                    NCwritereply(cp, buff);
-                    failed = 1;
-                }
-                cp->Reported++;
-                if (!failed) {
-                    snprintf(buff, sizeof(buff), "%d Batch transferred OK",
-                             NNTP_OK_XBATCH);
-                    NCwritereply(cp, buff);
-                    cp->Received++;
-                } else {
-                    /* Only reject, no call to ARTlog() because it will not be
-                     * useful for XBATCH -- errors were logged to news.err. */
-                    ARTreject(REJECT_OTHER, cp);
-                }
+            cp->Reported++;
+            if (NCstorebatch(cp, buff, sizeof(buff))) {
+                cp->Received++;
+                syslog(L_NOTICE, "%s accepted batch size %d", CHANname(cp),
+                       cp->XBatchSize);
+            } else {
+                ARTreject(REJECT_OTHER, cp);
             }
-            syslog(L_NOTICE, "%s accepted batch size %d", CHANname(cp),
-                   cp->XBatchSize);
+            NCwritereply(cp, buff);
             cp->State = CSgetcmd;
             cp->Start = cp->Next = cp->XBatchSize;
+            cp->XBatchSize = 0;
             break;
         }
 
@@ -1657,24 +1754,31 @@ NCproc(CHANNEL *cp)
 
         if (movedata) { /* move data rather than extend buffer */
             TMRstart(TMR_DATAMOVE);
-            if (cp->Start > 0)
+            if (cp->Start > 0) {
+                uintptr_t first, last, value;
+
+                /* Parsed header values point into the retained input, but
+                   generated values may use separate allocations. */
+                first = (uintptr_t) (void *) &bp->data[cp->Start];
+                last = (uintptr_t) (void *) &bp->data[bp->used];
+                if (cp->State == CSgetheader || cp->State == CSgetbody
+                    || cp->State == CSeatarticle) {
+                    data->CurHeader -= cp->Start;
+                    data->Body -= cp->Start;
+                    value = (uintptr_t) (void *) data->BytesHeader;
+                    if (value >= first && value < last)
+                        data->BytesHeader -= cp->Start;
+                    for (i = 0; i < MAX_ARTHEADER; i++) {
+                        value = (uintptr_t) (void *) hc[i].Value;
+                        if (value >= first && value < last)
+                            hc[i].Value -= cp->Start;
+                    }
+                }
                 memmove(bp->data, &bp->data[cp->Start], bp->used - cp->Start);
+            }
             bp->used -= cp->Start;
             bp->left += cp->Start;
             cp->Next -= cp->Start;
-            if (cp->State == CSgetheader || cp->State == CSgetbody
-                || cp->State == CSeatarticle) {
-                /* adjust offset only in CSgetheader, CSgetbody or CSeatarticle
-                 */
-                data->CurHeader -= cp->Start;
-                data->Body -= cp->Start;
-                if (data->BytesHeader != NULL)
-                    data->BytesHeader -= cp->Start;
-                for (i = 0; i < MAX_ARTHEADER; i++, hc++) {
-                    if (hc->Value != NULL)
-                        hc->Value -= cp->Start;
-                }
-            }
             cp->Start = 0;
             TMRstop(TMR_DATAMOVE);
         }

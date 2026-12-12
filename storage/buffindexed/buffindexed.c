@@ -262,7 +262,7 @@ static long pagesize = 0;
 static long hdr_pagesize = OV_HDR_MIN_PAGESIZE;
 static OVBUFF *ovbufftab = NULL;
 static OVBUFF *ovbuffnext = NULL;
-static int GROUPfd;
+static int GROUPfd = -1;
 static GROUPHEADER *GROUPheader = NULL;
 static GROUPENTRY *GROUPentries = NULL;
 static int GROUPcount = 0;
@@ -342,7 +342,7 @@ ovparse_part_line(char *l)
         return false;
     }
     *p = '\0';
-    ovbuff = xmalloc(sizeof(OVBUFF));
+    ovbuff = xcalloc(1, sizeof(*ovbuff));
     ovbuff->index = strtoul(l, NULL, 10);
     for (; tmp != (OVBUFF *) NULL; tmp = tmp->next) {
         if (tmp->index == ovbuff->index) {
@@ -361,7 +361,6 @@ ovparse_part_line(char *l)
         return false;
     }
     *p = '\0';
-    memset(ovbuff->path, '\0', OVBUFFPASIZ);
     strlcpy(ovbuff->path, l, OVBUFFPASIZ);
     if (stat(ovbuff->path, &sb) < 0) {
         warn("buffindexed: file '%s' does not exist, ignoring '%u'",
@@ -398,9 +397,6 @@ ovparse_part_line(char *l)
     }
     ovbuff->len = len;
     ovbuff->fd = -1;
-    ovbuff->next = (OVBUFF *) NULL;
-    ovbuff->dirty = 0;
-    ovbuff->bitfield = NULL;
     ovbuff->nextchunk = 1;
 
     if (ovbufftab == (OVBUFF *) NULL)
@@ -681,6 +677,7 @@ ovbuffinit_disks(void)
         ovlock(ovbuff,
                (ovbuffmode & OV_WRITE) ? INN_LOCK_WRITE : INN_LOCK_READ);
 
+        memset(&dpx, 0, sizeof(dpx));
         if (pread(ovbuff->fd, &dpx, sizeof(OVBUFFHEAD), 0) < 0) {
             syswarn("buffindexed: cant read from %s", ovbuff->path);
             ovlock(ovbuff, INN_LOCK_UNLOCK);
@@ -1084,9 +1081,9 @@ ovblockfree(OV ov)
 bool
 buffindexed_open(int mode)
 {
-    char *groupfn;
+    char *groupfn = NULL;
     struct stat sb;
-    int i, flag = 0;
+    int i, flag = 0, saved_errno;
     static int uninitialized = 1;
     ULONG on, off;
 
@@ -1122,13 +1119,11 @@ buffindexed_open(int mode)
         }
     }
     memset(&groupdatablock, '\0', sizeof(groupdatablock));
-    if (!ovbuffread_config()) {
-        return false;
-    }
+    if (!ovbuffread_config())
+        goto fail;
     Needunlink = true;
-    if (!ovbuffinit_disks()) {
-        return false;
-    }
+    if (!ovbuffinit_disks())
+        goto fail;
 
     groupfn = concatpath(innconf->pathdb, "group.index");
     if (Needunlink && unlink(groupfn) == 0) {
@@ -1138,15 +1133,12 @@ buffindexed_open(int mode)
         groupfn, (ovbuffmode & OV_WRITE) ? O_RDWR | O_CREAT : O_RDONLY, 0660);
     if (GROUPfd < 0) {
         syswarn("buffindexed: Could not create %s", groupfn);
-        free(groupfn);
-        return false;
+        goto fail;
     }
 
     if (fstat(GROUPfd, &sb) < 0) {
         syswarn("buffindexed: Could not fstat %s", groupfn);
-        free(groupfn);
-        close(GROUPfd);
-        return false;
+        goto fail;
     }
     if (sb.st_size > (off_t) sizeof(GROUPHEADER)) {
         if (mode & OV_READ)
@@ -1164,17 +1156,15 @@ buffindexed_open(int mode)
         if (GROUPheader == MAP_FAILED) {
             syswarn("buffindexed: Could not mmap %s in buffindexed_open",
                     groupfn);
-            free(groupfn);
-            close(GROUPfd);
-            return false;
+            GROUPheader = NULL;
+            goto fail;
         }
         GROUPentries = (void *) &GROUPheader[1];
     } else {
         GROUPcount = 0;
         if (!GROUPexpand(mode)) {
-            free(groupfn);
-            close(GROUPfd);
-            return false;
+            GROUPheader = NULL;
+            goto fail;
         }
     }
     fdflag_close_exec(GROUPfd, true);
@@ -1183,6 +1173,13 @@ buffindexed_open(int mode)
     Cutofflow = false;
 
     return true;
+
+fail:
+    saved_errno = errno;
+    free(groupfn);
+    buffindexed_close();
+    errno = saved_errno;
+    return false;
 }
 
 static GROUPLOC
@@ -2295,7 +2292,7 @@ gettoken(ARTNUM artnum, TOKEN *token)
         }
     }
     /* i == 0 */
-    if (Gib[offset].artnum != artnum) {
+    if (offset >= Gibcount || Gib[offset].artnum != artnum) {
         /* article not found */
         return false;
     }
@@ -2469,7 +2466,7 @@ buffindexed_expiregroup(const char *group, int *lo, struct history *h)
                 continue;
             SMfreearticle(ah);
         } else {
-            if (!OVhisthasmsgid(h, data))
+            if (!OVhisthasmsgid(h, data, len))
                 continue;
         }
         if (innconf->groupbaseexpiry
@@ -2591,7 +2588,6 @@ buffindexed_ctl(OVCTLTYPE type, void *val)
 void
 buffindexed_close(void)
 {
-    struct stat sb;
     OVBUFF *ovbuff = NULL;
 #ifdef OV_DEBUG
     FILE *F = NULL;
@@ -2607,6 +2603,8 @@ buffindexed_close(void)
 #ifdef OV_DEBUG
     ovbuff = ovbufftab;
     for (; ovbuff != (OVBUFF *) NULL; ovbuff = ovbuff->next) {
+        if (ovbuff->trace == NULL)
+            continue;
         for (i = 0; i < ovbuff->totalblk; i++) {
             trace = &ovbuff->trace[i];
             if (trace->ov_trace == NULL)
@@ -2663,17 +2661,17 @@ buffindexed_close(void)
             Cachesearch = NULL;
         }
     }
-    if (fstat(GROUPfd, &sb) < 0)
-        return;
-    close(GROUPfd);
+    if (GROUPfd >= 0) {
+        close(GROUPfd);
+        GROUPfd = -1;
+    }
 
     if (GROUPheader) {
-        if (munmap((void *) GROUPheader, GROUPfilesize(GROUPcount)) < 0) {
+        if (munmap((void *) GROUPheader, GROUPfilesize(GROUPcount)) < 0)
             syswarn("buffindexed: could not munmap group.index in "
                     "buffindexed_close");
-            return;
-        }
         GROUPheader = NULL;
+        GROUPentries = NULL;
     }
 
     /* sync the bit field */

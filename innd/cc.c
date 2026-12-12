@@ -1029,7 +1029,7 @@ CCnameWriteInfo(struct buffer *buffer, CHANNEL *cp)
         buffer_append_sprintf(buffer, ":reject::");
         break;
     case CTnntp:
-        mode = (cp->MaxCnx > 0 && cp->ActiveCnx == 0) ? "paused" : "";
+        mode = cp->HoldUntil != 0 ? "paused" : "";
         buffer_append_sprintf(
             buffer, ":%s:%lu:%s", cp->State == CScancel ? "cancel" : "nntp",
             (unsigned long) (Now.tv_sec - cp->LastActive), mode);
@@ -1518,7 +1518,7 @@ CCreload(char *av[])
         free(Path.data);
         Path.used = strlen(innconf->pathhost) + 1;
         Path.data = xmalloc(Path.used + 1);
-        sprintf(Path.data, "%s!", innconf->pathhost);
+        snprintf(Path.data, Path.used + 1, "%s!", innconf->pathhost);
         if (Pathalias.used > 0)
             free(Pathalias.data);
         if (innconf->pathalias == NULL) {
@@ -1527,7 +1527,8 @@ CCreload(char *av[])
         } else {
             Pathalias.used = strlen(innconf->pathalias) + 1;
             Pathalias.data = xmalloc(Pathalias.used + 1);
-            sprintf(Pathalias.data, "%s!", innconf->pathalias);
+            snprintf(Pathalias.data, Pathalias.used + 1, "%s!",
+                     innconf->pathalias);
         }
         if (Pathcluster.used > 0)
             free(Pathcluster.data);
@@ -1537,7 +1538,8 @@ CCreload(char *av[])
         } else {
             Pathcluster.used = strlen(innconf->pathcluster) + 1;
             Pathcluster.data = xmalloc(Pathcluster.used + 1);
-            sprintf(Pathcluster.data, "%s!", innconf->pathcluster);
+            snprintf(Pathcluster.data, Pathcluster.used + 1, "%s!",
+                     innconf->pathcluster);
         }
     }
 #endif
@@ -1915,7 +1917,7 @@ CCreader(CHANNEL *cp)
     int written;
 #endif /* defined(HAVE_UNIX_DOMAIN_SOCKETS) */
     int i;
-    char buff[BIG_BUFFER + 2];
+    char buff[ICC_MAXLEN_COMMAND + 2];
     char *argv[SC_MAXFIELDS + 2];
     int argc;
     int len;
@@ -1932,7 +1934,7 @@ CCreader(CHANNEL *cp)
 
 #if defined(HAVE_UNIX_DOMAIN_SOCKETS)
 
-    i = RECVorREAD(CCchan->fd, buff, BIG_BUFFER);
+    i = RECVorREAD(CCchan->fd, buff, ICC_MAXLEN_COMMAND);
     if (i < 0) {
         syslog(L_ERROR, "%s cant recv CCreader %m", LogName);
         return;
@@ -1979,7 +1981,7 @@ CCreader(CHANNEL *cp)
     memcpy(&protocol, buff, sizeof(protocol));
     memcpy(&bufflen, buff + sizeof(protocol), sizeof(bufflen));
     bufflen = ntohs(bufflen);
-    if (bufflen < HEADER_SIZE || bufflen > BIG_BUFFER) {
+    if (bufflen < HEADER_SIZE || bufflen > ICC_MAXLEN_COMMAND) {
         syslog(L_ERROR, "%s cant read CCreader bad length", LogName);
         return;
     }

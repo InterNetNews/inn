@@ -85,7 +85,7 @@ RMFILE=
 
 HISTDIR="$(dirname ${HISTORY})"
 TOUT=600 # timeout value for ctlinnd commands
-if [ -z "${HISTDIR}" -o X"." = X"${HISTDIR}" -o ! -d "${HISTDIR}" ]; then
+if [ -z "${HISTDIR}" ] || [ "${HISTDIR}" = . ] || [ ! -d "${HISTDIR}" ]; then
     if [ -d "${PATHETC}/hist" ]; then
         HISTDIR="${PATHETC}/hist"
     else
@@ -252,30 +252,29 @@ fi
 if [ "${DOPROCBATCH}" = "true" ]; then
     for DIRECTORY in ${PROCBATCHDIR}; do
         if [ -d "${DIRECTORY}" ]; then
-            cd "${DIRECTORY}"
+            cd "${DIRECTORY}" || continue
 
             # Find the PIDs of innfeed.
             INNFEEDLOCKS=$(cat *.lock 2>/dev/null | ${SORT} -u)
 
             # Process files like "innfeed-dropped.A001703" where
             # 1703 is not in $INNFEEDLOCKS.
-            for file in $(find . -name "innfeed-dropped*" -print); do
-                PID=$(echo "$file" | ${SED} 's/^.*[A-Z]0*//')
-                FOUND=false
-                for INNFEEDLOCK in $INNFEEDLOCKS; do
-                    if [ "$PID" = "$INNFEEDLOCK" ]; then
-                        FOUND=true
-                    fi
+            find . -name 'innfeed-dropped*' -exec sh -c '
+                locks=$1 directory=$2 procbatch=$3 sed=$4
+                shift 4
+                for file do
+                    pid=$(printf "%s\n" "${file##*/}" | "$sed" "s/^.*[A-Z]0*//")
+                    for lock in $locks; do
+                        [ "$pid" != "$lock" ] || continue 2
+                    done
+                    "$procbatch" -qmu -t "$directory" "$file"
                 done
-                if [ "$FOUND" = "false" ]; then
-                    ${PATHBIN}/procbatch -qmu -t ${DIRECTORY} $file
-                fi
-            done
+            ' sh "$INNFEEDLOCKS" "$DIRECTORY" "$PATHBIN/procbatch" "$SED" {} +
         fi
     done
 fi
 
-cd ${PATHETC}
+cd "${PATHETC}" || exit 1
 
 ##  Show the status of the news system.
 ${DOSTAT} && {
@@ -312,12 +311,12 @@ ${DOLOGS} && {
 }
 
 ##  Group-based expiry (delete expired overview first).
-if [ ${DOGROUPBASEEXPIRY} = true -a ${DOEXPIREOVER} = true ]; then
+if ${DOGROUPBASEEXPIRY} && ${DOEXPIREOVER}; then
     if ${DOEXPLOG}; then
         echo "${EXPIREOVER} start $(date): (${EXPIREOVERFLAGS})" >>${EXPLOG}
     fi
     (
-        cd ${HISTDIR}
+        cd "${HISTDIR}" || exit 1
         exec 2>&1
         eval ${EXPIREOVER} "${EXPIREOVERFLAGS}"
     ) \
@@ -328,7 +327,7 @@ if [ ${DOGROUPBASEEXPIRY} = true -a ${DOEXPIREOVER} = true ]; then
     fi
     test -n "${LOWMARKFILE}" && {
         echo "lowmarkrenumber begin $(date): (${LOWMARKFILE})" >>${EXPLOG}
-        ctlinnd -s -t$(wc -l <${ACTIVE}) lowmark ${LOWMARKFILE} 2>&1
+        ctlinnd -s -t "$(wc -l <"${ACTIVE}")" lowmark "${LOWMARKFILE}" 2>&1
         echo "lowmarkrenumber end $(date)" >>${EXPLOG}
         rm -f ${MOST_LOGS}/expire.lastlowmark
         mv ${LOWMARKFILE} ${MOST_LOGS}/expire.lastlowmark
@@ -413,7 +412,7 @@ if ${DOEXPIRE}; then
     if ${DOEXPLOG}; then
         echo "expire begin $(date): (${EXPIREFLAGS})" >>${EXPLOG}
         (
-            cd ${HISTDIR}
+            cd "${HISTDIR}" || exit 1
             exec 2>&1
             eval expire "${EXPIREFLAGS}"
         ) \
@@ -426,7 +425,7 @@ if ${DOEXPIRE}; then
 
     ##  If built on another filesystem, move history files.
     if [ -n "${EXPDIR}" ]; then
-        if [ ! -f ${EXPDIR}/history.n -o ! -f ${EXPDIR}/history.n.done ]; then
+        if [ ! -f "${EXPDIR}/history.n" ] || [ ! -f "${EXPDIR}/history.n.done" ]; then
             (
                 echo "$0: No new history files"
                 ${INNSTAT}
@@ -501,7 +500,7 @@ esac
 rm ${LOCK}
 
 ##  Remove the articles that are supposed to go.
-if [ ${DOEXPIRE} = true -a ${DOGROUPBASEEXPIRY} != true ]; then
+if ${DOEXPIRE} && ! ${DOGROUPBASEEXPIRY}; then
     test -n "${RMFILE}" -a -s "${RMFILE}" && {
         mv ${RMFILE} ${RMFILE}.$$ && RMFILE=${RMFILE}.$$
 
@@ -523,7 +522,7 @@ if ${DOEXPIREOVER}; then
         echo "${EXPIREOVER} start $(date)" >>${EXPLOG}
     fi
     (
-        cd ${HISTDIR}
+        cd "${HISTDIR}" || exit 1
         eval ${EXPIREOVER} "${EXPIREOVERFLAGS}" 2>&1
     ) \
         | grep -v 'No such file or directory'
@@ -532,7 +531,7 @@ if ${DOEXPIREOVER}; then
     fi
     test -n "${LOWMARKFILE}" && {
         echo "lowmarkrenumber begin $(date): (${LOWMARKFILE})" >>${EXPLOG}
-        ctlinnd -s -t$(wc -l <${ACTIVE}) lowmark ${LOWMARKFILE} 2>&1
+        ctlinnd -s -t "$(wc -l <"${ACTIVE}")" lowmark "${LOWMARKFILE}" 2>&1
         echo "lowmarkrenumber end $(date)" >>${EXPLOG}
         rm -f ${MOST_LOGS}/expire.lastlowmark
         mv ${LOWMARKFILE} ${MOST_LOGS}/expire.lastlowmark
@@ -546,9 +545,9 @@ if ${DORENUMBER}; then
         echo 'Renumbering active file.'
     fi
     if [ -z "${RENUMBER}" ]; then
-        ctlinnd -s -t$(wc -l <${ACTIVE}) renumber '' 2>&1
+        ctlinnd -s -t "$(wc -l <"${ACTIVE}")" renumber '' 2>&1
     else
-        while read GROUP hi lo flag; do
+        while read -r GROUP _; do
             ctlinnd -s renumber ${GROUP} 2>&1
             sleep ${RENUMBER}
         done <${ACTIVE}

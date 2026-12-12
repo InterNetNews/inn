@@ -6,6 +6,7 @@
 
 #include <errno.h>
 
+#include "inn/buffer.h"
 #include "inn/innconf.h"
 #include "inn/libinn.h"
 #include "inn/messages.h"
@@ -116,12 +117,14 @@ print_active(struct nntp *nntp, const char *types)
     enum nntp_status status;
     char *line;
     struct cvector *group = NULL;
+    struct buffer *fields = buffer_new();
 
-    status = nntp_read_line(nntp, &line);
-    while (status == NNTP_READ_OK) {
+    while ((status = nntp_read_line(nntp, &line)) == NNTP_READ_OK) {
         if (strcmp(line, ".") == 0)
             break;
-        group = cvector_split_space(line, group);
+        /* Split a copy so the warning can quote the original line. */
+        buffer_set(fields, line, strlen(line) + 1);
+        group = cvector_split_space(fields->data, group);
         if (group->count != 4) {
             warn("malformed line from server: %s", line);
             continue;
@@ -129,8 +132,9 @@ print_active(struct nntp *nntp, const char *types)
         if (strchr(types, group->strings[3][0]) != NULL)
             printf("%s %s %s %s\n", group->strings[0], group->strings[1],
                    group->strings[2], group->strings[3]);
-        status = nntp_read_line(nntp, &line);
     }
+    cvector_free(group);
+    buffer_free(fields);
     if (status != NNTP_READ_OK)
         die_nntp_status(status);
 }
@@ -147,12 +151,14 @@ get_authinfo(const char *server, char **username, char **password)
     char *path, *line;
     QIOSTATE *passwords;
     struct cvector *info = NULL;
+    bool found = false;
 
     path = concatpath(innconf->pathetc, INN_PATH_NNTPPASS);
     passwords = QIOopen(path);
     if (passwords == NULL) {
         if (errno != ENOENT)
             warn("cannot open %s", path);
+        free(path);
         return false;
     }
     free(path);
@@ -168,9 +174,12 @@ get_authinfo(const char *server, char **username, char **password)
             continue;
         *username = xstrdup(info->strings[1]);
         *password = xstrdup(info->strings[2]);
-        return true;
+        found = true;
+        break;
     }
-    return false;
+    cvector_free(info);
+    QIOclose(passwords);
+    return found;
 }
 
 

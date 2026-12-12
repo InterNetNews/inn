@@ -7,32 +7,62 @@
 
 set -eux
 
-# Default to gcc if no compiler was specified.
-COMPILER="${COMPILER:-gcc}"
-
 # Generate Autotools files.
 ./autogen
 
-# Run an initial build trying to build everything.  We don't test
-# --enable-largefiles because GitHub Actions (and most CI frameworks) run on a
-# 64-bit system where that does nothing.
-./configure CC="$COMPILER" --with-perl --with-python
-make warnings
-(cd contrib && make warnings)
-(cd frontends && make optional)
-(cd tests && make warnings && make)
-make check-manifest
+if [ "${1:-}" = --portable ]; then
+    shift
+    # The test suite does not send mail. Some VM images omit the MTA.
+    ./configure --with-sendmail=/usr/sbin/sendmail "$@"
+    export AUTHOR_TESTING=1 C_TAP_VERBOSE=1
+    exec "${MAKE:-make}" -j2 test
+fi
 
-# Test --disable-shared.
-make distclean
-./configure CC="$COMPILER" --disable-shared
-make warnings
-make test
+# Default to gcc if no compiler was specified.
+COMPILER="${COMPILER:-gcc}"
 
-# Test --enable-keywords and disabling optional dependencies.
-make distclean
-./configure CC="$COMPILER" --enable-keywords --without-bdb \
-    --without-blocklist --without-canlock --without-krb5 --without-openssl \
-    --without-sasl --without-sqlite3 --without-zlib
-make warnings
-make test
+test_shared() {
+    # Try to build and test everything.  We don't test --enable-largefiles
+    # because GitHub Actions (and most CI frameworks) run on a 64-bit system
+    # where that does nothing.
+    ./configure CC="$COMPILER" --with-perl --with-python
+    make warnings
+    (cd contrib && make warnings)
+    (cd frontends && make warnings optional)
+    (cd tests && make warnings benchmarks)
+    (cd tests && make warnings && make)
+    make check-manifest
+    make test
+}
+
+test_static() {
+    ./configure CC="$COMPILER" --disable-shared
+    make warnings
+    make test
+}
+
+test_minimal() {
+    ./configure CC="$COMPILER" --enable-keywords --without-bdb \
+        --without-blocklist --without-canlock --without-krb5 --without-openssl \
+        --without-sasl --without-sqlite3 --without-zlib
+    make warnings
+    make test
+}
+
+configuration="${1:-all}"
+case "$configuration" in
+all)
+    test_shared
+    make distclean
+    test_static
+    make distclean
+    test_minimal
+    ;;
+shared) test_shared ;;
+static) test_static ;;
+minimal) test_minimal ;;
+*)
+    echo "Usage: $0 [--portable | shared | static | minimal]" >&2
+    exit 1
+    ;;
+esac

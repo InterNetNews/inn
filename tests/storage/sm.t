@@ -91,7 +91,7 @@ headers() {
 # path.  Use Perl to get the size of the article, since I can't find a really
 # good way to do this in shell.
 rnews() {
-    size=$(perl -e "print -s \"$2\"")
+    size=$("${PERL:-perl}" -e "print -s \"$2\"")
     (
         echo "#! rnews $size"
         cat "$2"
@@ -141,7 +141,7 @@ sm="../../frontends/sm"
 dirs='../data data tests/data'
 for dir in $dirs; do
     if [ -r "$dir/articles/1" ]; then
-        cd $dir
+        cd "$dir" || exit 1
         break
     fi
 done

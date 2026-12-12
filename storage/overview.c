@@ -25,7 +25,7 @@
 #include "inn/vector.h"
 #include "inn/wire.h"
 #include "ovinterface.h"
-#include "ovmethods.h"
+#include "storage/ovmethods.h"
 
 /* This struct is opaque to callers and is returned by overview_open.  It
    encapsulates any internal state used by the overview subsystem. */
@@ -99,6 +99,8 @@ overview_close(struct overview *overview)
     if (overview == NULL)
         return;
     overview->method->close();
+    buffer_free(overview->overdata);
+    cvector_free(overview->groups);
     free(overview);
 }
 
@@ -213,6 +215,7 @@ overview_add_xref(struct overview *overview, const char *xref,
             continue;
         success = success && overview_add(overview, group, data);
     }
+    free(xref_copy);
     return success;
 }
 

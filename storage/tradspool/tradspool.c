@@ -534,6 +534,23 @@ MakeToken(char *ng, unsigned long artnum, STORAGECLASS class)
     return token;
 }
 
+/* Parse an article number that can be represented in a tradspool token. */
+static bool
+ParseArticleNumber(const char *text, unsigned long *artnum)
+{
+    char *end;
+    unsigned long number;
+
+    if (!isdigit((unsigned char) text[0]))
+        return false;
+    errno = 0;
+    number = strtoul(text, &end, 10);
+    if (errno == ERANGE || end == text || *end != '\0' || number > UINT32_MAX)
+        return false;
+    *artnum = number;
+    return true;
+}
+
 /*
 **  Convert a token back to a pathname.
 */
@@ -618,6 +635,7 @@ TOKEN
 tradspool_store(const ARTHANDLE article, const STORAGECLASS class)
 {
     char **xrefs;
+    char **created_links = NULL;
     char *xrefhdr;
     TOKEN token;
     unsigned int numxrefs;
@@ -627,7 +645,7 @@ tradspool_store(const ARTHANDLE article, const STORAGECLASS class)
     int fd;
     size_t used;
     char *nonwfarticle; /* copy of article converted to non-wire format */
-    unsigned int i;
+    unsigned int i, j;
     size_t length, nonwflen;
 
     memset(&token, 0, sizeof(token));
@@ -651,7 +669,15 @@ tradspool_store(const ARTHANDLE article, const STORAGECLASS class)
     *p++ = '\0';
     ng = xrefs[0];
     DeDotify(ng);
-    artnum = atol(p);
+    if (!ParseArticleNumber(p, &artnum)) {
+        token.type = TOKEN_EMPTY;
+        SMseterror(SMERR_UNDEFINED,
+                   "invalid article number for a tradspool token");
+        for (i = 0; i < numxrefs; ++i)
+            free(xrefs[i]);
+        free(xrefs);
+        return token;
+    }
 
     token = MakeToken(ng, artnum, class);
 
@@ -730,6 +756,7 @@ tradspool_store(const ARTHANDLE article, const STORAGECLASS class)
     /* Blah, this is ugly.  Have to make symlinks under other pathnames for
      * backward compatibility purposes. */
     if (numxrefs > 1) {
+        created_links = xcalloc(numxrefs, sizeof(char *));
         for (i = 1; i < numxrefs; ++i) {
             if ((p = strchr(xrefs[i], ':')) == NULL)
                 continue;
@@ -754,6 +781,18 @@ tradspool_store(const ARTHANDLE article, const STORAGECLASS class)
                         syswarn("tradspool: could not symlink %s to %s", path,
                                 linkpath);
                         token.type = TOKEN_EMPTY;
+                        for (j = 1; j < i; j++) {
+                            if (created_links[j] != NULL) {
+                                if (unlink(created_links[j]) < 0
+                                    && errno != ENOENT)
+                                    syswarn("tradspool: could not remove %s",
+                                            created_links[j]);
+                                free(created_links[j]);
+                            }
+                        }
+                        free(created_links);
+                        if (unlink(path) < 0 && errno != ENOENT)
+                            syswarn("tradspool: could not remove %s", path);
                         free(dirname);
                         free(linkpath);
                         free(path);
@@ -765,8 +804,12 @@ tradspool_store(const ARTHANDLE article, const STORAGECLASS class)
                 }
                 free(dirname);
             }
+            created_links[i] = xstrdup(linkpath);
             free(linkpath);
         }
+        for (i = 1; i < numxrefs; i++)
+            free(created_links[i]);
+        free(created_links);
     }
     free(path);
     for (i = 0; i < numxrefs; ++i)
@@ -791,11 +834,8 @@ OpenArticle(const char *path, RETRTYPE amount)
             SMseterror(SMERR_UNDEFINED, NULL);
             return NULL;
         }
-        art = xmalloc(sizeof(ARTHANDLE));
+        art = xcalloc(1, sizeof(ARTHANDLE));
         art->type = TOKEN_TRADSPOOL;
-        art->data = NULL;
-        art->len = 0;
-        art->private = NULL;
         return art;
     }
 
@@ -1121,6 +1161,7 @@ tradspool_next(ARTHANDLE *article, const RETRTYPE amount)
     unsigned int numxrefs;
     STORAGE_SUB *sub;
     size_t length;
+    bool valid_artnum;
 
     if (article == NULL) {
         priv.ngtp = NULL;
@@ -1144,9 +1185,8 @@ tradspool_next(ARTHANDLE *article, const RETRTYPE amount)
         if (priv.curdir) {
             closedir(priv.curdir);
             priv.curdir = NULL;
-            free(priv.curdirname);
-            priv.curdirname = NULL;
         }
+        free(priv.curdirname);
 
         /* Advance ngtp to the next entry, if it exists, otherwise start
          * searching down another ngtable hashchain. */
@@ -1169,10 +1209,9 @@ tradspool_next(ARTHANDLE *article, const RETRTYPE amount)
         priv.curdir = opendir(priv.curdirname);
     }
 
-    path = concatpath(priv.curdirname, de->d_name);
-    i = strlen(priv.curdirname);
     /* get the article number while we're here, we'll need it later. */
-    artnum = atol(&path[i + 1]);
+    valid_artnum = ParseArticleNumber(de->d_name, &artnum);
+    path = concatpath(priv.curdirname, de->d_name);
 
     art = OpenArticle(path, amount);
     if (art == (ARTHANDLE *) NULL) {
@@ -1186,6 +1225,10 @@ tradspool_next(ARTHANDLE *article, const RETRTYPE amount)
         art->groupslen = 0;
         newpriv = (PRIV_TRADSPOOL *) art->private;
         newpriv->artbase = NULL;
+    } else if (amount == RETR_STAT) {
+        /* SMnext needs private iteration state even though OpenArticle does
+         * not need storage-private data for a status-only result. */
+        art->private = xcalloc(1, sizeof(PRIV_TRADSPOOL));
     } else {
         /* Skip linked (not symlinked) crossposted articles.
 
@@ -1213,17 +1256,21 @@ tradspool_next(ARTHANDLE *article, const RETRTYPE amount)
                     *p++ = '\0';
                     ng = xrefs[1];
                     DeDotify(ng);
-                    artnum = atol(p);
-
-                    length = strlen(innconf->patharticles) + strlen(ng) + 32;
-                    linkpath = xmalloc(length);
-                    snprintf(linkpath, length, "%s/%s/%lu",
-                             innconf->patharticles, ng, artnum);
-                    if (strcmp(path, linkpath) != 0) {
-                        /* this is linked article, skip it */
+                    valid_artnum = ParseArticleNumber(p, &artnum);
+                    if (!valid_artnum) {
                         art->len = 0;
+                    } else {
+                        length =
+                            strlen(innconf->patharticles) + strlen(ng) + 32;
+                        linkpath = xmalloc(length);
+                        snprintf(linkpath, length, "%s/%s/%lu",
+                                 innconf->patharticles, ng, artnum);
+                        if (strcmp(path, linkpath) != 0) {
+                            /* this is linked article, skip it */
+                            art->len = 0;
+                        }
+                        free(linkpath);
                     }
-                    free(linkpath);
                 }
             }
             for (i = 0; i < numxrefs; ++i)
@@ -1282,6 +1329,13 @@ tradspool_next(ARTHANDLE *article, const RETRTYPE amount)
     newpriv->curdir = priv.curdir;
     newpriv->curdirname = priv.curdirname;
     newpriv->ngtp = priv.ngtp;
+
+    if (!valid_artnum) {
+        art->len = 0;
+        art->token = NULL;
+        free(path);
+        return art;
+    }
 
     if ((sub = SMgetsub(*art)) == NULL || sub->type != TOKEN_TRADSPOOL) {
         /* maybe storage.conf is modified, after receiving article */

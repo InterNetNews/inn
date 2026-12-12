@@ -102,15 +102,19 @@ unsigned int bufferRefCount(Buffer buff);
 /* insert a null byte at the end of the data region */
 void bufferAddNullByte(Buffer buff);
 
-/* append the data of src to the data of dest, if dest is big enough */
-bool concatBuffer(Buffer dest, Buffer src);
-
 /* expand the buffer's memory by the given AMT */
 bool expandBuffer(Buffer buff, size_t amt);
 
-/* Expand the buffer (if necessary) and insert carriage returns before every
-   line feed. Adjusts the data size. The base address may change
-   afterwards. */
+/* Estimate the capacity needed to prepare SIZE bytes for NNTP, given an
+   observed average of AVERAGE bytes per added byte.  ESTIMATE is unchanged
+   if the average is zero or the result cannot be represented. */
+bool nntpPrepareBufferEstimate(size_t size, unsigned int average,
+                               size_t *estimate);
+
+/* Expand a buffer created by newBuffer (if necessary) and insert carriage
+   returns before every line feed. Adjusts the data size. The base address may
+   change afterwards. Returns false for a buffer created by newBufferByCharP.
+ */
 bool nntpPrepareBuffer(Buffer buffer);
 
 #endif /* BUFFER_H */

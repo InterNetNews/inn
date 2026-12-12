@@ -9,4 +9,11 @@ set -eux
 
 # Install apt packages.
 apt-get update
-apt-get install $(grep -v '^#' ci/apt-packages)
+set --
+while IFS= read -r package; do
+    case "$package" in
+    '' | '#'*) continue ;;
+    esac
+    set -- "$@" "$package"
+done <ci/apt-packages
+apt-get install -y "$@"

@@ -33,14 +33,36 @@ dnl in 1998-2018, 2020-2026.
 
 AC_INIT([INN], [2.7.5], [inn-workers@lists.isc.org],
     [inn], [https://www.isc.org/othersoftware/])
-AC_PREREQ([2.64])
+AC_PREREQ([2.69])
 AC_CONFIG_AUX_DIR([support])
+AC_CONFIG_MACRO_DIRS([m4])
+
+dnl Honor MAKE for dependency tracking and for recursive builds.
+AC_ARG_VAR([MAKE], [GNU make, bmake, or OpenBSD make command])
+AC_MSG_CHECKING([for a make that reports command-line goals])
+AS_ECHO(['probe: ; @test "$(MAKECMDGOALS)$(.TARGETS)" = probe']) > conftest.mk
+AS_FOR([MakeCandidate], [inn_make], ["${MAKE:-make}" gmake bmake],
+    [AS_IF([MakeCandidate -f conftest.mk probe >&AS_MESSAGE_LOG_FD 2>&1],
+        [MAKE=MakeCandidate
+         break])
+     AS_IF([test -n "$MAKE"],
+        [AC_MSG_ERROR([$MAKE does not support command-line goals])])])
+AS_IF([test -z "$MAKE"],
+    [AC_MSG_ERROR([cannot find GNU make, bmake, or OpenBSD make])])
+AC_MSG_RESULT([$MAKE])
+AS_ECHO(['probe: ; @test "$(.TARGETS)" = probe']) > conftest.mk
+AM_CONDITIONAL([BMAKE], [$MAKE -f conftest.mk probe >&AS_MESSAGE_LOG_FD 2>&1])
+rm -f conftest.mk
+AM_INIT_AUTOMAKE([1.16 foreign subdir-objects no-dist no-define])
+AC_CONFIG_LIBOBJ_DIR([lib])
+AM_CONDITIONAL([SEPARATE_BUILD], [test "$srcdir" != .])
 
 dnl Mention dependencies at the beginning of the configure output so that
 dnl people do not waste too much time finding the right packages to install.
 AC_MSG_NOTICE([Building INN requires the following dependencies to be met,
-besides a working compiler, a POSIX-compliant shell and GNU make, as well as
-Autoconf if you're bootstrapping the source code.
+besides a working compiler, a POSIX-compliant shell and a supported make
+(GNU make, bmake, or OpenBSD make), as well as
+Autoconf and Automake if you're bootstrapping the source code.
 POSIX-compliant tools like tail, head or sed are required by some checks
 during configure.  Please ensure they are present in the default PATH (for
 instance on Solaris, /usr/xpg4/bin or /opt/csw/bin should be added to PATH).
@@ -102,9 +124,7 @@ FreeBSD packages come with development headers by default and dependencies not
 listed are satisfied by the base FreeBSD system.
 ---
 Mandatory FreeBSD packages:
-- gmake (INN needs to be built using gmake instead of make)
-- autoconf (generate a configuration script)
-- libtool (for library creation)
+- autoconf and automake (if bootstrapping the source code)
 - perl5
 ---
 Optional FreeBSD packages:
@@ -131,90 +151,23 @@ Runtime optionals (see Linux equivalents above for descriptions):
 ---
 Happy building!])
 
-dnl Ignore Automake conditionals (called in a few m4 macros) as INN does not
-dnl uses Automake yet.
-m4_define_default([AM_CONDITIONAL], [:])
-
-dnl Lots of our macros are stored in separate files for ease of maintenance.
-m4_include([m4/aux-libs.m4])
-m4_include([m4/bdb.m4])
-m4_include([m4/blocklist.m4])
-m4_include([m4/canlock.m4])
-m4_include([m4/cc-c-o.m4])
-m4_include([m4/cc-flags.m4])
-m4_include([m4/clang.m4])
-m4_include([m4/compress.m4])
-m4_include([m4/inet-ntoa.m4])
-m4_include([m4/iov-max.m4])
-m4_include([m4/krb5-config.m4])
-m4_include([m4/krb5.m4])
-m4_include([m4/large-fpos.m4])
-m4_include([m4/lib-depends.m4])
-m4_include([m4/lib-helper.m4])
-m4_include([m4/lib-pathname.m4])
-m4_include([m4/libtool.m4])
-m4_include([m4/lt~obsolete.m4])
-m4_include([m4/ltoptions.m4])
-m4_include([m4/ltsugar.m4])
-m4_include([m4/ltversion.m4])
-m4_include([m4/mmap.m4])
-m4_include([m4/modes.m4])
-m4_include([m4/openssl.m4])
-m4_include([m4/pam-const.m4])
-m4_include([m4/paths.m4])
-m4_include([m4/perl.m4])
-m4_include([m4/pkg.m4])
-m4_include([m4/prog-ensure.m4])
-m4_include([m4/python.m4])
-m4_include([m4/sasl.m4])
-m4_include([m4/sendfd.m4])
-m4_include([m4/sendmail.m4])
-m4_include([m4/snprintf.m4])
-m4_include([m4/socket-unix.m4])
-m4_include([m4/socket.m4])
-m4_include([m4/sqlite3.m4])
-m4_include([m4/syslog.m4])
-m4_include([m4/systemd.m4])
-m4_include([m4/users.m4])
-m4_include([m4/vamacros.m4])
-m4_include([m4/zlib.m4])
-
 dnl By default, INN installs into its own independent tree.  Support for FHS
 dnl is not yet implemented; once it is, this will need to become conditional
 dnl on that support being disabled.
 AC_PREFIX_DEFAULT([/usr/local/news])
 
 dnl Make sure $prefix is set so that we can use it internally.
-test x"$prefix" = xNONE && prefix="$ac_default_prefix"
+AS_VAR_IF([prefix], [NONE], [prefix=$ac_default_prefix])
 
-dnl A few tests need to happen before any of the libtool tests.  We
-dnl therefore lift them up to the top of the file.  (This is probably no
-dnl longer needed now that we're running LT_INIT unconditionally, but
-dnl we'll leave it alone until we switch to Automake.)
+dnl Enable system extensions and check the compiler before configuring Libtool.
 AC_PROG_CC
 AC_USE_SYSTEM_EXTENSIONS
 AC_SEARCH_LIBS([strerror], [cposix])
-INN_PROG_CC_C_O
 AC_CANONICAL_HOST
 
-dnl Configure libtool and set the variables that we used to use when we
-dnl supported builds without libtool.
+dnl Configure libtool for the INN libraries and the corresponding programs.
+AM_PROG_AR
 LT_INIT
-EXTLIB='la'
-EXTOBJ='lo'
-LIBTOOL='$(top)/libtool'
-LIBTOOLCC='$(top)/libtool --mode=compile'
-LIBTOOLINST='$(top)/libtool --mode=install'
-LIBTOOLLD='$(top)/libtool --mode=link'
-LIBTOOLLDDEPS='$(top)/libtool --mode=link --preserve-dup-deps'
-CCOUTPUT='-c -o $@ $<'
-AC_SUBST(EXTLIB)
-AC_SUBST(EXTOBJ)
-AC_SUBST(LIBTOOLCC)
-AC_SUBST(LIBTOOLINST)
-AC_SUBST(LIBTOOLLD)
-AC_SUBST(LIBTOOLLDDEPS)
-AC_SUBST(CCOUTPUT)
 
 dnl If PIC objects are not wanted (--with-pic=no), an error occurs during
 dnl the build of shared libraries.  Unfortunately, $pic_mode is set after
@@ -249,12 +202,11 @@ inn_enable_tagged_hash=no
 AC_ARG_ENABLE([tagged-hash],
     [AS_HELP_STRING([--enable-tagged-hash],
         [Use tagged hash table for history])],
-    [if test "x$enableval" = xyes ; then
-        DO_DBZ_TAGGED_HASH=DO
-        inn_enable_tagged_hash=yes
-        AC_DEFINE([DO_TAGGED_HASH], [1],
-            [Define to use tagged hash for the history file.])
-    fi])
+    [AS_IF([test x"$enableval" = xyes],
+        [DO_DBZ_TAGGED_HASH=DO
+         inn_enable_tagged_hash=yes
+         AC_DEFINE([DO_TAGGED_HASH], [1],
+            [Define to use tagged hash for the history file.])])])
 AC_SUBST([DO_DBZ_TAGGED_HASH])
 
 dnl Whether to enable the keyword generation code in innd.  Use of this code
@@ -263,9 +215,7 @@ inn_enable_keywords=0
 AC_ARG_ENABLE([keywords],
     [AS_HELP_STRING([--enable-keywords],
         [Automatic innd keyword generation support])],
-    if test x"$enableval" = xyes ; then
-        inn_enable_keywords=1
-    fi)
+    [AS_IF([test x"$enableval" = xyes], [inn_enable_keywords=1])])
 AC_DEFINE_UNQUOTED([DO_KEYWORDS], [$inn_enable_keywords],
     [Define to 1 to compile in support for keyword generation code.])
 
@@ -278,25 +228,18 @@ inn_enable_largefiles=no
 AC_ARG_ENABLE([largefiles],
     [AS_HELP_STRING([--enable-largefiles],
         [Support for files larger than 2GB @<:@default=no@:>@])],
-    if test x"$enableval" = xyes ; then
-        inn_enable_largefiles=yes
-    fi)
-if test x"$inn_enable_tagged_hash" = xyes \
-   && test x"$inn_enable_largefiles" = xyes ; then
-    AC_MSG_ERROR([--enable-tagged-hash conflicts with --enable-largefiles.])
-fi
+    [AS_IF([test x"$enableval" = xyes], [inn_enable_largefiles=yes])])
+AS_IF([test x"$inn_enable_tagged_hash" = xyes \
+       && test x"$inn_enable_largefiles" = xyes],
+    [AC_MSG_ERROR([--enable-tagged-hash conflicts with --enable-largefiles.])])
 
 dnl Checks for a recent enough Perl interpreter.
-dnl Embedded Perl requires 5.004.  Use of the three-arg open and the our
-dnl keyword requires 5.006, so makes 5.006 the minimum level; anyone should
-dnl really have at least that these days.
-dnl The recommendation in INSTALL and README is even a bit higher (Perl 5.8.0).
-dnl An optional Perl module (INN::ovsqlite_client) actually requires Perl 5.8.0
-dnl though.  Generating all the documentation from POD requires Perl 5.12.0
-dnl but most of it can be generated with Perl 5.6.0.  If need be, the
-dnl documentation can be fetched from the release tarball.
+dnl INN requires Perl 5.8.0 or later.  The syntax to require 5.8.0 is 5.008.
+dnl Generating all the documentation from POD requires Perl 5.12.0, but most
+dnl of it can be generated with Perl 5.8.0.  If need be, the documentation can
+dnl be fetched from the release tarball.
 dnl We also check for useful Perl modules.
-INN_PROG_PERL([5.006])
+INN_PROG_PERL([5.008])
 INN_PERL_CHECK_MODULE([Encode], [],
     [inn_perl_mod_warn="$inn_perl_mod_warn Encode (for controlchan)"])
 INN_PERL_CHECK_MODULE([GD], [],
@@ -311,7 +254,7 @@ AC_ARG_WITH([perl],
         [yes],
             [DO_PERL=DO
              AC_DEFINE([DO_PERL], [1],
-                 [Define to compile in Perl script support.])],
+                [Define to compile in Perl script support.])],
         [no],
             [DO_PERL=DONT],
         [AC_MSG_ERROR([invalid argument to --with-perl])])],
@@ -326,12 +269,12 @@ AS_IF([test x"$DO_PERL" = xDO],
     [INN_LIB_PERL
      inn_perl_core_flags=" $PERL_CPPFLAGS "
      AS_IF([test x"$inn_enable_largefiles" != xyes],
-        [for f in -D_LARGEFILE_SOURCE -D_FILE_OFFSET_BITS=64 -D_LARGE_FILES ; do
-            inn_perl_core_flags=`AS_ECHO(["$inn_perl_core_flags"]) | sed "s/ $f / /"`
-         done])
-     inn_perl_core_flags=`AS_ECHO(["$inn_perl_core_flags"]) | sed 's/^  *//'`
-     inn_perl_core_flags=`AS_ECHO(["$inn_perl_core_flags"]) | sed 's/  *$//'`
-     PERL_CPPFLAGS="$inn_perl_core_flags"],
+        [inn_perl_core_flags=`AS_ECHO(["$inn_perl_core_flags"]) \
+            | sed -e 's/ -D_LARGEFILE_SOURCE / /' \
+                  -e 's/ -D_FILE_OFFSET_BITS=64 / /' \
+                  -e 's/ -D_LARGE_FILES / /'`])
+     PERL_CPPFLAGS=`AS_ECHO(["$inn_perl_core_flags"]) \
+         | sed -e 's/^  *//' -e 's/  *$//'`],
     [PERL_CPPFLAGS=''
      PERL_LIBS=''
      AC_SUBST([PERL_CPPFLAGS])
@@ -340,28 +283,29 @@ AS_IF([test x"$DO_PERL" = xDO],
 dnl Support for embedded Python.
 AC_ARG_WITH([python],
     [AS_HELP_STRING([--with-python],
-                    [Embedded Python module support @<:@no@:>@])],
+        [Embedded Python module support @<:@no@:>@])],
     [AS_CASE([$withval],
         [yes],
             [DO_PYTHON=DO
              AC_DEFINE([DO_PYTHON], [1],
-                 [Define to compile in Python module support.])],
+                [Define to compile in Python module support.])],
         [no],
             [DO_PYTHON=DONT],
         [AC_MSG_ERROR([invalid argument to --with-python])])],
     [DO_PYTHON=DONT])
 
 dnl Checks for a recent enough Python interpreter for embedded Python.
-dnl Requires 2.3.0 because configure looks for a shared Python library,
-dnl installed in the main library location in Python 2.3.0 and later.
+dnl Requires 2.5.0 for Py_ssize_t and because configure looks for a shared
+dnl Python library, installed in the main library location in Python 2.3.0
+dnl and later.
 dnl Python 3.3.0 and later is also supported.
 AS_IF([test x"$DO_PYTHON" = xDO],
-    [INN_PROG_PYTHON([2.3.0], [3.3.0])
+    [INN_PROG_PYTHON([2.5.0], [3.3.0])
      INN_LIB_PYTHON])
 
 dnl Set some configuration file defaults from the machine hostname.
 HOSTNAME=`hostname 2> /dev/null || uname -n`
-AC_SUBST(HOSTNAME)
+AC_SUBST([HOSTNAME])
 
 dnl Checks whether pod2text supports the --guesswork option (available in
 dnl podlators 5.01 and above).  If that's the case, pod2man also supports it
@@ -374,7 +318,7 @@ AS_IF([`AS_ECHO(["=head1 test"]) | pod2text --guesswork=none > /dev/null 2>&1`],
     [POD2TEXT_OPTION="--guesswork=none"
      AC_MSG_RESULT([yes])],
     [AC_MSG_RESULT([no])])
-AC_SUBST(POD2TEXT_OPTION)
+AC_SUBST([POD2TEXT_OPTION])
 
 dnl Checks for programs.
 AC_PROG_LEX([noyywrap])
@@ -386,47 +330,30 @@ AC_PROG_YACC
 
 dnl On Mac OS X Server, -traditional-cpp is needed for gcc for compiling as
 dnl well as preprocessing according to Miro Jurisic <meeroh@meeroh.org>.
-case "$CPP" in
-*-traditional-cpp*)
-    CFLAGS="-traditional-cpp ${CFLAGS}"
-    CC_WARNINGS="-traditional-cpp ${CC_WARNINGS}"
-    ;;
-esac
+AS_CASE([$CPP], [*-traditional-cpp*],
+    [CFLAGS="-traditional-cpp ${CFLAGS}"
+     CC_WARNINGS="-traditional-cpp ${CC_WARNINGS}"])
 
-case "$host" in
-
-dnl When building on Linux, we need to compile with _GNU_SOURCE to get the
-dnl right definitions of pread and pwrite and to get some other functions
-dnl (like asprintf) that we use.
-*linux*)
-    AC_DEFINE([_GNU_SOURCE], [1],
-        [Define if compiling on Linux to get prototypes for some functions.])
-    ;;
-
-dnl Detect BSD/OS for later use in nnrpd code.
-*-bsdi*)
-    AC_DEFINE([INN_BSDI_HOST], [1],
-        [Define if compiling on BSD/OS systems.])
-    ;;
-
-dnl HP-UX's native compiler needs a special flag to turn on ANSI, and needs
-dnl -g on link as well as compile for debugging to work.
-*hpux*)
-    if test x"$GCC" != xyes ; then
-        CFLAGS="${CFLAGS} -Ae"
-        CC_WARNINGS="${CC_WARNINGS} -Ae"
-        case "$CFLAGS" in
-        *-g*) LDFLAGS="$LDFLAGS -g" ;;
-        esac
-    fi
-    ;;
-
-dnl Mac OS X needed "-multiply_defined suppress" before this linker flag became
-dnl obsolete (darwin13 is Mavericks, OS X 10.9).
-*-darwin[[0-9]].*|*-darwin1[[0-2]].*)
-    LDFLAGS="$LDFLAGS -multiply_defined suppress"
-    ;;
-esac
+AS_CASE([$host],
+    dnl On Linux, _GNU_SOURCE supplies declarations for pread, pwrite and
+    dnl other functions such as asprintf.
+    [*linux*],
+        [AC_DEFINE([_GNU_SOURCE], [1],
+            [Define if compiling on Linux to get prototypes for some functions.])],
+    dnl Detect BSD/OS for later use in nnrpd code.
+    [*-bsdi*],
+        [AC_DEFINE([INN_BSDI_HOST], [1],
+            [Define if compiling on BSD/OS systems.])],
+    dnl HP-UX's native compiler needs ANSI mode and -g when linking a
+    dnl debug build.
+    [*hpux*],
+        [AS_IF([test x"$GCC" != xyes],
+            [CFLAGS="${CFLAGS} -Ae"
+             CC_WARNINGS="${CC_WARNINGS} -Ae"
+             AS_CASE([$CFLAGS], [*-g*], [LDFLAGS="$LDFLAGS -g"])])],
+    dnl macOS used this linker flag before Mavericks (Darwin 13).
+    [*-darwin@<:@0-9@:>@.*|*-darwin1@<:@0-2@:>@.*],
+        [LDFLAGS="$LDFLAGS -multiply_defined suppress"])
 
 dnl Whether to add hardening flags to the build.  Ideally, this should just
 dnl always be turned on wherever possible, but depending on the compiler and
@@ -472,18 +399,17 @@ AC_ARG_VAR([PGP], [Location of PGP verification program])
 AC_PATH_PROGS([GPGV], [gpgv1 gpgv gpgv2])
 AC_PATH_PROGS([GPG], [gpg1 gpg gpg2])
 AC_PATH_PROGS([PGP], [pgpv pgp pgpgpg])
-if test -z "$PGP" && test -z "$GPGV" && test -z "$GPG" ; then
-    DO_PGPVERIFY=false
-fi
+AS_IF([test -z "$PGP" && test -z "$GPGV" && test -z "$GPG"],
+    [DO_PGPVERIFY=false])
 AC_SUBST([DO_PGPVERIFY])
 
 GPG_HAS_ALLOW_WEAK_DIGEST_ALGOS_FLAG=0
 AS_IF([test x"$GPG" != x],
     [AC_MSG_CHECKING([if GnuPG recognizes the --allow-weak-digest-algos flag])
      AS_IF(["$GPG" --allow-weak-digest-algos --version >/dev/null 2>&1],
-         [GPG_HAS_ALLOW_WEAK_DIGEST_ALGOS_FLAG=1
-          AC_MSG_RESULT([yes])],
-         [AC_MSG_RESULT([no])])])
+        [GPG_HAS_ALLOW_WEAK_DIGEST_ALGOS_FLAG=1
+         AC_MSG_RESULT([yes])],
+        [AC_MSG_RESULT([no])])])
 AC_SUBST([GPG_HAS_ALLOW_WEAK_DIGEST_ALGOS_FLAG])
 
 dnl Look for a program that takes a FTP or an HTTP(S) URL as a command line
@@ -500,13 +426,19 @@ dnl INN_SEARCH_AUX_LIBS for libraries that are only used by particular
 dnl subsections of INN.
 
 dnl Check for setproctitle in libc first, then libutil if not found there.
-dnl We have a replacement function if we can't find it, and then we also need
-dnl to check for pstat.
+dnl The replacement can use pstat on HP-UX or zsetproctitle on Fil-C.
 AC_SEARCH_LIBS([setproctitle], [util],
     [AC_DEFINE([HAVE_SETPROCTITLE], [1],
         [Define if you have the setproctitle function.])],
     [AC_LIBOBJ([setproctitle])
-     AC_CHECK_FUNCS([pstat])])
+     AC_CHECK_FUNCS([pstat])
+     AC_CACHE_CHECK([for zsetproctitle in stdfil.h], [inn_cv_zsetproctitle],
+        [AC_LINK_IFELSE([AC_LANG_PROGRAM([[#include <stdfil.h>]],
+            [[zsetproctitle("inn");]])],
+            [inn_cv_zsetproctitle=yes], [inn_cv_zsetproctitle=no])])
+     AS_IF([test x"$inn_cv_zsetproctitle" = xyes],
+        [AC_DEFINE([HAVE_ZSETPROCTITLE], [1],
+            [Define if stdfil.h provides zsetproctitle.])])])
 
 dnl The rat's nest of networking libraries.  The common cases are not to
 dnl need any extra libraries, or to need -lsocket -lnsl.  We need to avoid
@@ -534,18 +466,16 @@ dnl if one is found do we check for the library.
 inn_check_pam=1
 AC_CHECK_HEADERS([security/pam_appl.h], [],
     [AC_CHECK_HEADERS([pam/pam_appl.h], [], [inn_check_pam=0])])
-if test x"$inn_check_pam" = x1; then
-    INN_SEARCH_AUX_LIBS([pam_start], [pam], [PAM_LIBS],
-        [AC_DEFINE([HAVE_PAM], [1], [Define if you have PAM.])])
-fi
+AS_IF([test x"$inn_check_pam" = x1],
+    [INN_SEARCH_AUX_LIBS([pam_start], [pam], [PAM_LIBS],
+        [AC_DEFINE([HAVE_PAM], [1], [Define if you have PAM.])])])
 INN_HEADER_PAM_CONST
 
 dnl If keyword generation support was requested, check for the appropriate
 dnl libraries.
-if test x"$inn_enable_keywords" = x1 ; then
-    INN_SEARCH_AUX_LIBS([regexec], [regex], [REGEX_LIBS], [],
-        [AC_MSG_ERROR([no usable regular expression library found])])
-fi
+AS_IF([test x"$inn_enable_keywords" = x1],
+    [INN_SEARCH_AUX_LIBS([regexec], [regex], [REGEX_LIBS], [],
+        [AC_MSG_ERROR([no usable regular expression library found])])])
 
 dnl Handle optional libraries and probing for their locations and component
 dnl libraries if needed.
@@ -563,6 +493,7 @@ dnl If Kerberos is found, define KRB5_AUTH to auth_krb5 so as to build
 dnl that program.
 AS_IF([test x"$inn_use_KRB5" = xtrue], [KRB5_AUTH=auth_krb5])
 AC_SUBST([KRB5_AUTH])
+AM_CONDITIONAL([BUILD_AUTH_KRB5], [test x"$inn_use_KRB5" = xtrue])
 
 dnl If Berkeley DB is found, check whether the Berkeley DB library
 dnl has ndbm support.
@@ -572,9 +503,9 @@ dnl The dbm libraries are a special case.  If we're building with Berkeley DB,
 dnl just use the ndbm support provided by it.
 AS_IF([test x"$inn_cv_lib_bdb_ndbm" != xyes],
     [INN_SEARCH_AUX_LIBS([dbm_open], [ndbm dbm gdbm "gdbm_compat -lgdbm"],
-         [DBM_LIBS],
-         [AC_DEFINE([HAVE_DBM], [1],
-              [Define if you have a dbm library.])])
+        [DBM_LIBS],
+        [AC_DEFINE([HAVE_DBM], [1],
+            [Define if you have a dbm library.])])
      DBM_CPPFLAGS=],
     [DBM_CPPFLAGS="$BDB_CPPFLAGS"
      DBM_LIBS="$BDB_LDFLAGS $BDB_LIBS"
@@ -589,18 +520,17 @@ AS_IF([test x"$inn_use_SQLITE3" = xtrue],
 
 dnl If configuring with large file support, determine the right flags to
 dnl use based on the platform.
-if test x"$inn_enable_largefiles" = xyes ; then
-    AC_SYS_LARGEFILE
-    AC_DEFINE([DO_LARGEFILES], [1], [Define to use large files.])
-fi
+AS_IF([test x"$inn_enable_largefiles" = xyes],
+    [AC_SYS_LARGEFILE
+     AC_DEFINE([DO_LARGEFILES], [1], [Define to use large files.])])
 
 dnl Special checks for header files.
 AC_HEADER_STDBOOL
 
 dnl Generic checks for header files.
-AC_CHECK_HEADERS([crypt.h inttypes.h \
-                  stdint.h strings.h sys/bitypes.h sys/filio.h sys/loadavg.h \
-                  sys/select.h sys/time.h sys/uio.h syslog.h unistd.h])
+AC_CHECK_HEADERS([crypt.h inttypes.h stdint.h strings.h sys/bitypes.h \
+    sys/filio.h sys/loadavg.h sys/select.h sys/time.h sys/uio.h syslog.h \
+    unistd.h])
 
 dnl Some Linux systems have db1/ndbm.h instead of ndbm.h.  Others have
 dnl gdbm/ndbm.h or gdbm-ndbm.h.  Detecting the last two ones is not
@@ -613,12 +543,12 @@ AS_UNSET([ac_cv_header_gdbm_ndbm_h])
 AC_CHECK_HEADER([gdbm/ndbm.h])
 AS_IF([test x"$ac_cv_header_gdbm_ndbm_h" != xno],
     [AC_DEFINE([HAVE_GDBM_SLASH_NDBM_H], [1],
-         [Define if you have the <gdbm/ndbm.h> header file.])],
+        [Define if you have the <gdbm/ndbm.h> header file.])],
     [AS_UNSET([ac_cv_header_gdbm_ndbm_h])
      AC_CHECK_HEADER([gdbm-ndbm.h])
      AS_IF([test x"$ac_cv_header_gdbm_ndbm_h" != xno],
-         [AC_DEFINE([HAVE_GDBM_HYPHEN_NDBM_H], [1],
-              [Define if you have the <gdbm-ndbm.h> header file.])])])
+        [AC_DEFINE([HAVE_GDBM_HYPHEN_NDBM_H], [1],
+            [Define if you have the <gdbm-ndbm.h> header file.])])])
 
 dnl Check for whether various symbols are declared.
 AC_CHECK_DECLS([pread, pwrite, reallocarray, snprintf, setproctitle, strlcat,
@@ -698,10 +628,8 @@ INN_FUNC_INET_NTOA
 INN_FUNC_SNPRINTF
 
 dnl Check for various other functions.
-AC_CHECK_FUNCS(explicit_bzero getloadavg getrusage getspnam \
-               setbuffer sigaction \
-               setgroups setrlimit setsid socketpair strncasecmp \
-               sysconf)
+AC_CHECK_FUNCS([explicit_bzero getloadavg getrusage getspnam setbuffer \
+    sigaction setgroups setrlimit setsid socketpair strncasecmp sysconf])
 
 dnl Find a way to get the file descriptor limit.
 AC_CHECK_FUNCS([getrlimit getdtablesize ulimit], [break])
@@ -710,31 +638,38 @@ dnl Probe for the appropriate stat functions.
 AC_CHECK_FUNCS([statvfs], [],
     [AC_CHECK_FUNCS([statfs])
      AC_CHECK_HEADERS([sys/vfs.h sys/param.h])
-     AC_CHECK_HEADERS(sys/mount.h, [], [],
-         [#ifdef HAVE_SYS_PARAM_H
-          # include <sys/param.h>
-          #endif
-         ])
-    ])
+     AC_CHECK_HEADERS([sys/mount.h], [], [],
+        [#ifdef HAVE_SYS_PARAM_H
+         # include <sys/param.h>
+         #endif])])
 
 dnl If we can't find any of the following, we have replacements for them.
-AC_REPLACE_FUNCS(asprintf daemon getaddrinfo getnameinfo getpagesize \
-                 inet_aton inet_ntop mkstemp pread pwrite reallocarray \
-                 setenv seteuid strcasecmp \
-                 strlcat strlcpy strspn strtok symlink)
+AC_REPLACE_FUNCS([asprintf daemon getaddrinfo getnameinfo getpagesize
+    inet_aton inet_ntop mkstemp pread pwrite reallocarray setenv seteuid
+    strcasecmp strlcat strlcpy strspn strtok symlink])
 
 dnl Probe for fseeko and ftello, which take off_t instead of int.
 dnl The logic in portable/system.h is based on the presence of fseeko,
 dnl and then for large file support, so keep that order here too.
 AC_FUNC_FSEEKO
-if test x"$inn_enable_largefiles" = xyes ; then
-    AC_CHECK_DECLS([fseeko, ftello])
-    if test x"$ac_cv_sys_largefile_source" = xunknown ; then
+AS_IF([test x"$inn_enable_largefiles" = xyes],
+    [AC_CHECK_DECLS([fseeko, ftello])
+     dnl AC_FUNC_FSEEKO defines HAVE_FSEEKO when the system provides them.
+     AC_PREPROC_IFELSE([AC_LANG_SOURCE([[
+#if !HAVE_FSEEKO
+# error "Missing fseeko or ftello"
+#endif
+]])], [], [
+        AC_CHECK_FUNC([fseeko],
+            [AC_DEFINE([RENAME_FSEEKO], 1,
+                [Define if the fseeko replacement would hide a system symbol.])])
+        AC_CHECK_FUNC([ftello],
+            [AC_DEFINE([RENAME_FTELLO], 1,
+                [Define if the ftello replacement would hide a system symbol.])])
         INN_TYPE_FPOS_T_LARGE
         AC_LIBOBJ([fseeko])
         AC_LIBOBJ([ftello])
-    fi
-fi
+     ])])
 
 dnl Probe for mmap properties.
 INN_FUNC_MMAP(
@@ -832,8 +767,7 @@ dnl -Wstack-protector (for gcc, but many false positives from small buffers)
 dnl -Wimplicit-int-conversion, -Wshorten-64-to-32 (for Clang)
 dnl -fstrict-overflow (for Clang, but -fwrapv used by embedded Perl causes an
 dnl error of "argument unused during compilation" in clang-11)
-m4_foreach_w(
-    [flag],
+m4_foreach_w([flag],
     [-fstrict-aliasing -fstrict-flex-arrays=3
      -g -O3 -DDEBUG=1 -Werror -Wall -Wextra -Wdouble-promotion -Wformat=2
      -Wformat-overflow=2 -Wformat-signedness -Wformat-truncation=1
@@ -873,11 +807,22 @@ dnl The -Wno-nrvo option is recognized by GCC but then produces a warning that
 dnl it is valid for C++/ObjC++ but not for C.  Let's check for it only with
 dnl Clang.
 AS_IF([test x"$CLANG" = xyes],
-    [INN_PROG_CC_FLAG(-Wno-nrvo,
+    [INN_PROG_CC_FLAG([-Wno-nrvo],
         [CC_WARNINGS="${CC_WARNINGS} -Wno-nrvo"], [])])
 
 dnl On OpenBSD, the system headers contain many redundant declarations.
+dnl
+dnl On macOS, the SDK marks as deprecated some interfaces used by INN which
+dnl still work fine and are not deprecated elsewhere: daemon() (deprecated
+dnl since macOS 10.5 because launchd prefers services which do not detach
+dnl themselves, and because fork() without exec() is unsafe in processes
+dnl using Apple frameworks, which INN does not use), as well as the Cyrus
+dnl SASL and Kerberos libraries shipped with the system (Apple recommends
+dnl its own frameworks instead).  Other deprecations, like the OpenSSL ones,
+dnl are still caught when building on other platforms.
 AS_CASE([$host],
+    [*-darwin*],
+        [CC_WARNINGS="${CC_WARNINGS} -Wno-deprecated-declarations"],
     [*-openbsd*],
         [CC_WARNINGS=`AS_ECHO(["${CC_WARNINGS}"]) | sed 's/-Wredundant-decls //'`])
 
@@ -887,33 +832,69 @@ dnl to be passed to the linker.  And we assume that if the linker does not
 dnl accept -fstack-protector-strong, the build is likely to fail (like on AIX
 dnl where libssp_nonshared may not be present).
 AS_IF([test x"$inn_enable_hardening_flags" = xyes],
-    [INN_PROG_CC_FLAG([-fPIE], [CFLAGS="${CFLAGS} -fPIE"
-                                CC_WARNINGS="${CC_WARNINGS} -fPIE"
-                                INN_PROG_LD_FLAG([-pie],
-                                    [LDFLAGS="${LDFLAGS} -pie"], [])])
+    [INN_PROG_CC_FLAG([-fPIE],
+        [CFLAGS="${CFLAGS} -fPIE"
+         CC_WARNINGS="${CC_WARNINGS} -fPIE"
+         INN_PROG_LD_FLAG([-pie], [LDFLAGS="${LDFLAGS} -pie"], [])])
      INN_PROG_CC_FLAG([-D_FORTIFY_SOURCE=2],
-                      [CFLAGS="${CFLAGS} -D_FORTIFY_SOURCE=2"
-                       CC_WARNINGS="${CC_WARNINGS} -D_FORTIFY_SOURCE=2"],
-                      [])
+        [CFLAGS="${CFLAGS} -D_FORTIFY_SOURCE=2"
+         CC_WARNINGS="${CC_WARNINGS} -D_FORTIFY_SOURCE=2"],
+        [])
      INN_PROG_CC_FLAG([-fstack-protector-strong],
-                      [CFLAGS="${CFLAGS} -fstack-protector-strong"
-                       CC_WARNINGS="${CC_WARNINGS} -fstack-protector-strong"],
-                      [])
+        [CFLAGS="${CFLAGS} -fstack-protector-strong"
+         CC_WARNINGS="${CC_WARNINGS} -fstack-protector-strong"],
+        [])
      INN_PROG_LD_FLAG([-fstack-protector-strong],
-                      [LDFLAGS="${LDFLAGS} -fstack-protector-strong"],
-                      [CFLAGS=`AS_ECHO(["${CFLAGS}"]) | sed 's/ -fstack-protector-strong//'`
-                       CC_WARNINGS=`AS_ECHO(["${CC_WARNINGS}"]) | sed 's/ -fstack-protector-strong//'`])
+        [LDFLAGS="${LDFLAGS} -fstack-protector-strong"],
+        [CFLAGS=`AS_ECHO(["${CFLAGS}"]) | sed 's/ -fstack-protector-strong//'`
+         CC_WARNINGS=`AS_ECHO(["${CC_WARNINGS}"]) \
+             | sed 's/ -fstack-protector-strong//'`])
      INN_PROG_LD_FLAG([-Wl,-z,relro],
-                      [LDFLAGS="${LDFLAGS} -Wl,-z,relro"], [])
+        [LDFLAGS="${LDFLAGS} -Wl,-z,relro"], [])
      INN_PROG_LD_FLAG([-Wl,-z,now],
-                      [LDFLAGS="${LDFLAGS} -Wl,-z,now"], [])])
+        [LDFLAGS="${LDFLAGS} -Wl,-z,now"], [])])
+
+dnl The linker shipped with Xcode 15 and later warns about libraries given
+dnl several times on the command line.  This is done on purpose: some INN
+dnl libraries are listed twice in Makefiles to cope with static linking, and
+dnl libtool repeats the dependencies of each library it links with.  Silence
+dnl these warnings when the linker supports it.
+INN_PROG_LD_FLAG([-Wl,-no_warn_duplicate_libraries],
+    [LDFLAGS="${LDFLAGS} -Wl,-no_warn_duplicate_libraries"], [])
+
+dnl Some profiling startup objects, such as FreeBSD's gcrt1.o, cannot
+dnl be linked into a PIE. Keep PIE wherever the normal profiled link works.
+PROF_LDFLAGS=
+AC_MSG_CHECKING([for additional linker flags for profiling])
+inn_save_LDFLAGS=$LDFLAGS
+LDFLAGS="$LDFLAGS -pg"
+AC_LINK_IFELSE([AC_LANG_PROGRAM([], [])], [AC_MSG_RESULT([none needed])],
+    [LDFLAGS="$LDFLAGS -Wl,-no-pie"
+     AC_LINK_IFELSE([AC_LANG_PROGRAM([], [])],
+        [PROF_LDFLAGS=-Wl,-no-pie
+         AC_MSG_RESULT([$PROF_LDFLAGS])],
+        [AC_MSG_RESULT([profiling unavailable])])])
+LDFLAGS=$inn_save_LDFLAGS
+AC_SUBST([PROF_LDFLAGS])
 
 dnl Clean up our LIBS, just for grins.
 LIBS=`AS_ECHO(["$LIBS"]) | sed 's/^  *//' | sed 's/   */ /g' | sed 's/  *$//'`
 
 dnl Configure our output files.  Try to keep this as limited as possible,
 dnl since it directly affects how long it takes configure to complete.
-AC_CONFIG_FILES([Makefile.global include/inn/paths.h])
+AC_CONFIG_FILES([Makefile Makefile.global include/inn/paths.h site/rules.mk
+    support/flags.mk])
+dnl Preserve the operator's pause and reload settings across configure runs.
+AC_CONFIG_COMMANDS([site-makefile], [
+    AS_IF([test ! -f site/Makefile],
+        [cp "$srcdir/site/Makefile" site/Makefile || exit 1])
+])
+dnl The subdirectory entry points forward goals to the single top-level graph.
+m4_foreach_w([inn_dir],
+    [authprogs backends contrib control doc doc/man doc/pod expire frontends
+     history include innd innfeed lib nnrpd perl samples scripts storage tests],
+    [AC_CONFIG_FILES(inn_dir[/Makefile:support/subdir.mk.in])])
+
 AC_CONFIG_FILES([scripts/innshellvars scripts/innshellvars.tcl])
 AC_CONFIG_FILES([perl/INN/Config.pm scripts/innshellvars.pl])
 AC_CONFIG_FILES([support/fixconfig], [chmod +x support/fixconfig])
@@ -933,8 +914,7 @@ dnl Generate the configure output.
 AC_OUTPUT
 
 dnl Print out some additional information on what to check.
-cat <<EOM
-
+AS_ECHO(["
 Please check the following files before running make, to ensure that
 everything was set correctly.
 
@@ -943,28 +923,23 @@ everything was set correctly.
         include/inn/options.h
         include/inn/paths.h
         innfeed/innfeed.h
-
-EOM
+"])
 
 dnl Write a warning for missing Perl modules at the end of the output.
 dnl $inn_perl_mod_warn already has a leading space.
-if test x"$inn_perl_mod_warn" != x ; then
-    echo "Missing Perl module(s): $inn_perl_mod_warn."
-    echo "You should install them for these programs to work fine."
-fi
+AS_IF([test x"$inn_perl_mod_warn" != x],
+    [AS_ECHO(["Missing Perl module(s): $inn_perl_mod_warn."])
+     AS_ECHO(["You should install them for these programs to work fine."])])
 
 dnl Finally, double-check the configured temporary directory.  Some people
 dnl point this at the system temporary directories or at other world-writeable
 dnl directories, which can be a local security hole.
-if $PERL -e "exit((stat('$PATH_TMP'))[[2]] & 2)" > /dev/null ; then
-    :
-else
-    cat <<EOM
-
+AS_IF([! "$PERL" -e 'exit((stat shift)[[2]] & 0002)' -- "$PATH_TMP"],
+    [AS_ECHO(["
 WARNING WARNING WARNING WARNING WARNING WARNING WARNING WARNING WARNING WARNING
 
   The temporary directory you have configured is world-writeable.  It is
-  currently set to $tmpdir.
+  currently set to $PATH_TMP.
 
   This directory is used by INN for temporary files and should only be
   writeable by the news user.  INN does not go to great lengths to prevent
@@ -976,6 +951,4 @@ WARNING WARNING WARNING WARNING WARNING WARNING WARNING WARNING WARNING WARNING
   INN's exclusive use, one which is not world-writeable.  You can do this
   either with --with-tmp-dir or by setting --prefix to something other than
   /usr or /.
-
-EOM
-fi
+"])])

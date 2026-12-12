@@ -128,7 +128,11 @@ sub docheckgroups {
         $newsgrouppats, $exclusionpats,
     );
     logdie('Cannot run docheckgroups: ' . $!) if $st == -1;
-    logdie('docheckgroups returned status ' . ($st & 255)) if $st > 0;
+    if ($st > 0) {
+        my $result
+          = ($st & 127) ? 'signal ' . ($st & 127) : 'status ' . ($st >> 8);
+        logdie("docheckgroups returned $result");
+    }
     close(STDIN);
     close(STDOUT);
     open(STDIN, '<&OLDIN') or die $!;
@@ -167,7 +171,13 @@ sub docheckgroups {
 
             my $stem = system("$INN::Config::pathbin/mod-active");
             logdie('Cannot run mod-active: ' . $!) if $stem == -1;
-            logdie('mod-active returned status ' . ($stem & 255)) if $stem > 0;
+            if ($stem > 0) {
+                my $result
+                  = ($stem & 127)
+                  ? 'signal ' . ($stem & 127)
+                  : 'status ' . ($stem >> 8);
+                logdie("mod-active returned $result");
+            }
 
             close(STDIN);
             close(STDOUT);

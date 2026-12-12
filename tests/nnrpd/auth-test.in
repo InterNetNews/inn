@@ -15,6 +15,14 @@
 use strict;
 use warnings;
 
+# Put the whole block in the pipe in one write, regardless of Perl buffering.
+sub write_block {
+    my ($data) = @_;
+    my $n = syswrite(STDOUT, $data);
+    die "Cannot write to stdout: $!" unless defined $n;
+    die "Short write to stdout" unless $n == length($data);
+}
+
 # Save input.
 {
     open(my $fh, '>', 'input') or die "Cannot open 'input' file: $!";
@@ -37,6 +45,25 @@ if ($arg eq 'okay') {
     print STDOUT "\n";
     print STDOUT "User:tester\r\n";
     print STDOUT "   User:wrong\r\n";
+
+} elsif ($arg eq 'full-lines') {
+    # Fill the first read with complete lines.  They should be consumed before
+    # deciding whether the remaining partial line is too long.
+    write_block("Ignored\n" x 128);
+    print STDOUT "User:tester\r\n";
+
+} elsif ($arg eq 'split-crlf') {
+    # The leading newline puts the CR at the end of the first 1024-byte read
+    # and the LF at the start of the next one.
+    write_block("\nUser:" . ('x' x 1017) . "\r\n");
+
+} elsif ($arg eq 'too-long') {
+    # A line that does not fit, after a valid one, from a program that exits
+    # successfully.  The error in between lets the test hold auth_external
+    # until this program has exited.
+    write_block("User:tester\r\n");
+    print STDERR "This is an error\n";
+    write_block('x' x 1025);
 
 } elsif ($arg eq 'error') {
     print STDERR "This is an error\n";
@@ -78,6 +105,16 @@ if ($arg eq 'okay') {
 } elsif ($arg eq 'partial-error') {
     print STDOUT "User:tester";
     print STDERR "This is an error\n";
+    exit 1;
+
+} elsif ($arg eq 'timeout') {
+    # Send a username, then stop writing until nnrpd gives up and kills the
+    # program with SIGTERM, and exit successfully then.  Fail if the signal
+    # never comes, so that nnrpd logs an exit status the test does not expect.
+    $| = 1;
+    $SIG{TERM} = sub { exit 0 };
+    print STDOUT "User:tester\r\n";
+    sleep(30);
     exit 1;
 }
 

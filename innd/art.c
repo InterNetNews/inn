@@ -371,18 +371,12 @@ ARTparsepath(const char *p, int size, LISTBUFFER *list)
 **  including all the interesting article information.
 */
 void
-ARTlogreject(CHANNEL *cp, const char *text)
+ARTpreparelogreject(CHANNEL *cp)
 {
     ARTDATA *data = &cp->Data;
     HDRCONTENT *hc = data->HdrContent;
     int hopcount;
     char **hops;
-
-    /* We may not yet have received the message-ID of the rejected article. */
-    if (HDR_FOUND(HDR__MESSAGE_ID)) {
-        HDR_LASTCHAR_SAVE(HDR__MESSAGE_ID);
-        HDR_PARSE_START(HDR__MESSAGE_ID);
-    }
 
     /* Set up the header fields that we want to use.  We only need to parse the
        path on rejections if logipaddr is false or we can't find a good host.
@@ -416,11 +410,54 @@ ARTlogreject(CHANNEL *cp, const char *text)
     }
 
     data->FeedsiteLength = strlen(data->Feedsite);
+}
+
+
+void
+ARTlogreject(CHANNEL *cp, const char *text)
+{
+    ARTDATA *data = &cp->Data;
+    HDRCONTENT *hc = data->HdrContent;
+
+    /* We may not yet have received the message-ID of the rejected article. */
+    if (HDR_FOUND(HDR__MESSAGE_ID)) {
+        HDR_LASTCHAR_SAVE(HDR__MESSAGE_ID);
+        HDR_PARSE_START(HDR__MESSAGE_ID);
+    }
+
+    ARTpreparelogreject(cp);
 
     ARTlog(data, ART_REJECT, text != NULL ? text : cp->Error);
 
     if (HDR_FOUND(HDR__MESSAGE_ID))
         HDR_PARSE_END(HDR__MESSAGE_ID);
+}
+
+
+/* Log a rejection after the input buffer holding its header has been
+ * discarded.  ARTpreparelogreject() must have been called while the header
+ * was still available. */
+void
+ARTlogrejectsaved(CHANNEL *cp, const char *messageid, const char *feedsite,
+                  const char *text)
+{
+    ARTDATA *data = &cp->Data;
+    HDRCONTENT *hc = data->HdrContent;
+    HDRCONTENT saved = hc[HDR__MESSAGE_ID];
+
+    data->Feedsite = feedsite;
+    data->FeedsiteLength = feedsite != NULL ? strlen(feedsite) : 0;
+    if (messageid != NULL) {
+        hc[HDR__MESSAGE_ID].Value = (char *) messageid;
+        hc[HDR__MESSAGE_ID].Length = strlen(messageid);
+    } else {
+        hc[HDR__MESSAGE_ID].Value = NULL;
+        hc[HDR__MESSAGE_ID].Length = 0;
+    }
+    ARTlog(data, ART_REJECT, text != NULL ? text : cp->Error);
+    hc[HDR__MESSAGE_ID] = saved;
+    data->Feedsite = NULL;
+    data->FeedsiteLength = 0;
 }
 
 /*
@@ -751,6 +788,11 @@ ARTprepare(CHANNEL *cp)
     data->BytesHeader = NULL;
     data->Feedsite = "?";
     data->FeedsiteLength = strlen(data->Feedsite);
+    cp->LargeArtSize = 0;
+    free(cp->LargeArtMessageID);
+    cp->LargeArtMessageID = NULL;
+    free(cp->LargeArtFeedsite);
+    cp->LargeArtFeedsite = NULL;
     *cp->Error = '\0';
 }
 
@@ -790,8 +832,14 @@ ARTchecksize(CHANNEL *cp)
     if (innconf->maxartsize != 0 && size > innconf->maxartsize) {
         if (cp->State == CSgotarticle || cp->State == CSgotlargearticle)
             cp->State = CSgotlargearticle;
-        else
+        else {
+            if (cp->State != CSeatarticle)
+                ARTerror(
+                    cp,
+                    "Article of %lu bytes exceeds local limit of %lu bytes",
+                    (unsigned long) size, innconf->maxartsize);
             cp->State = CSeatarticle;
+        }
     }
     if (cp->State == CSgotlargearticle) {
         notice("%s internal rejecting huge article (%lu > %lu)", CHANname(cp),
@@ -799,8 +847,9 @@ ARTchecksize(CHANNEL *cp)
         ARTerror(cp, "Article of %lu bytes exceeds local limit of %lu bytes",
                  (unsigned long) size, innconf->maxartsize);
 
-        /* Write a local cancel entry so nobody else gives it to us. */
-        if (HDR_FOUND(HDR__MESSAGE_ID)) {
+        /* Write a local cancel entry so nobody else gives it to us.  History
+         * is closed while the server is paused or throttled. */
+        if (Mode == OMrunning && HDR_FOUND(HDR__MESSAGE_ID)) {
             HDR_LASTCHAR_SAVE(HDR__MESSAGE_ID);
             HDR_PARSE_START(HDR__MESSAGE_ID);
             msgid = HDR(HDR__MESSAGE_ID);
@@ -891,6 +940,9 @@ ARTparseheader(CHANNEL *cp)
                 ARTparsebody(cp);
                 return;
             }
+            /* The loop increment would otherwise skip validation of the
+               first byte of this header line. */
+            i--;
         } else {
             data->CRwithoutLF++;
         }
@@ -981,7 +1033,7 @@ ARTparse(CHANNEL *cp)
 **  Return true if the article has no error, or false which means the error.
 */
 static bool
-ARTclean(ARTDATA *data, char *buff, bool ihave)
+ARTclean(ARTDATA *data, char *buff, size_t buffsize, bool ihave)
 {
     HDRCONTENT *hc = data->HdrContent;
     const ARTHEADER *hp = ARTheaders;
@@ -1009,15 +1061,15 @@ ARTclean(ARTDATA *data, char *buff, bool ihave)
             if (HDR_FOUND(i))
                 continue;
             if (HDR_LEN(i) < 0) {
-                sprintf(buff, "%d Duplicate \"%s\" header field",
-                        ihave ? NNTP_FAIL_IHAVE_REJECT
-                              : NNTP_FAIL_TAKETHIS_REJECT,
-                        hp[i].Name);
+                snprintf(buff, buffsize, "%d Duplicate \"%s\" header field",
+                         ihave ? NNTP_FAIL_IHAVE_REJECT
+                               : NNTP_FAIL_TAKETHIS_REJECT,
+                         hp[i].Name);
             } else {
-                sprintf(buff, "%d Missing \"%s\" header field",
-                        ihave ? NNTP_FAIL_IHAVE_REJECT
-                              : NNTP_FAIL_TAKETHIS_REJECT,
-                        hp[i].Name);
+                snprintf(buff, buffsize, "%d Missing \"%s\" header field",
+                         ihave ? NNTP_FAIL_IHAVE_REJECT
+                               : NNTP_FAIL_TAKETHIS_REJECT,
+                         hp[i].Name);
             }
             TMRstop(TMR_ARTCLEAN);
             return false;
@@ -1027,8 +1079,8 @@ ARTclean(ARTDATA *data, char *buff, bool ihave)
     /* Assumes the Message-ID header field is a required header field. */
     if (!IsValidMessageID(HDR(HDR__MESSAGE_ID), true, laxmid)) {
         HDR_LEN(HDR__MESSAGE_ID) = 0;
-        sprintf(buff, "%d Bad \"Message-ID\" header field",
-                ihave ? NNTP_FAIL_IHAVE_REJECT : NNTP_FAIL_TAKETHIS_REJECT);
+        snprintf(buff, buffsize, "%d Bad \"Message-ID\" header field",
+                 ihave ? NNTP_FAIL_IHAVE_REJECT : NNTP_FAIL_TAKETHIS_REJECT);
         TMRstop(TMR_ARTCLEAN);
         return false;
     }
@@ -1038,9 +1090,10 @@ ARTclean(ARTDATA *data, char *buff, bool ihave)
         i = data->Lines;
         if ((delta = i - atoi(p)) != 0
             && (unsigned long) abs(delta) > innconf->linecountfuzz) {
-            sprintf(buff, "%d Linecount %s != %d +- %lu",
-                    ihave ? NNTP_FAIL_IHAVE_REJECT : NNTP_FAIL_TAKETHIS_REJECT,
-                    MaxLength(p, p), i, innconf->linecountfuzz);
+            snprintf(buff, buffsize, "%d Linecount %s != %d +- %lu",
+                     ihave ? NNTP_FAIL_IHAVE_REJECT
+                           : NNTP_FAIL_TAKETHIS_REJECT,
+                     MaxLength(p, p), i, innconf->linecountfuzz);
             TMRstop(TMR_ARTCLEAN);
             return false;
         }
@@ -1054,9 +1107,9 @@ ARTclean(ARTDATA *data, char *buff, bool ihave)
     data->Posted = parsedate_rfc5322_lax(p);
 
     if (data->Posted == (time_t) -1) {
-        sprintf(buff, "%d Bad \"Date\" header field -- \"%s\"",
-                ihave ? NNTP_FAIL_IHAVE_REJECT : NNTP_FAIL_TAKETHIS_REJECT,
-                MaxLength(p, p));
+        snprintf(buff, buffsize, "%d Bad \"Date\" header field -- \"%s\"",
+                 ihave ? NNTP_FAIL_IHAVE_REJECT : NNTP_FAIL_TAKETHIS_REJECT,
+                 MaxLength(p, p));
         TMRstop(TMR_ARTCLEAN);
         return false;
     }
@@ -1066,9 +1119,11 @@ ARTclean(ARTDATA *data, char *buff, bool ihave)
         data->Posted = parsedate_rfc5322_lax(p);
 
         if (data->Posted == (time_t) -1) {
-            sprintf(buff, "%d Bad \"Injection-Date\" header field -- \"%s\"",
-                    ihave ? NNTP_FAIL_IHAVE_REJECT : NNTP_FAIL_TAKETHIS_REJECT,
-                    MaxLength(p, p));
+            snprintf(buff, buffsize,
+                     "%d Bad \"Injection-Date\" header field -- \"%s\"",
+                     ihave ? NNTP_FAIL_IHAVE_REJECT
+                           : NNTP_FAIL_TAKETHIS_REJECT,
+                     MaxLength(p, p));
             TMRstop(TMR_ARTCLEAN);
             return false;
         }
@@ -1078,17 +1133,19 @@ ARTclean(ARTDATA *data, char *buff, bool ihave)
         long cutoff = innconf->artcutoff * 24 * 60 * 60;
 
         if (data->Posted < Now.tv_sec - cutoff) {
-            sprintf(buff, "%d Too old -- \"%s\"",
-                    ihave ? NNTP_FAIL_IHAVE_REJECT : NNTP_FAIL_TAKETHIS_REJECT,
-                    MaxLength(p, p));
+            snprintf(buff, buffsize, "%d Too old -- \"%s\"",
+                     ihave ? NNTP_FAIL_IHAVE_REJECT
+                           : NNTP_FAIL_TAKETHIS_REJECT,
+                     MaxLength(p, p));
             TMRstop(TMR_ARTCLEAN);
             return false;
         }
     }
     if (data->Posted > Now.tv_sec + DATE_FUZZ) {
-        sprintf(buff, "%d Article injected or posted in the future -- \"%s\"",
-                ihave ? NNTP_FAIL_IHAVE_REJECT : NNTP_FAIL_TAKETHIS_REJECT,
-                MaxLength(p, p));
+        snprintf(buff, buffsize,
+                 "%d Article injected or posted in the future -- \"%s\"",
+                 ihave ? NNTP_FAIL_IHAVE_REJECT : NNTP_FAIL_TAKETHIS_REJECT,
+                 MaxLength(p, p));
         TMRstop(TMR_ARTCLEAN);
         return false;
     }
@@ -1106,8 +1163,9 @@ ARTclean(ARTDATA *data, char *buff, bool ihave)
                      &data->Newsgroups))
         == 0) {
         TMRstop(TMR_ARTCLEAN);
-        sprintf(buff, "%d Unwanted character in \"Newsgroups\" header field",
-                ihave ? NNTP_FAIL_IHAVE_REJECT : NNTP_FAIL_TAKETHIS_REJECT);
+        snprintf(buff, buffsize,
+                 "%d Unwanted character in \"Newsgroups\" header field",
+                 ihave ? NNTP_FAIL_IHAVE_REJECT : NNTP_FAIL_TAKETHIS_REJECT);
         return false;
     }
 
@@ -1124,7 +1182,9 @@ ARTreject(Reject_type code, CHANNEL *cp)
     /* Remember why the article was rejected (for the status file) */
 
     cp->Rejected++;
-    cp->RejectSize += (unsigned long long) (cp->Next - cp->Start);
+    cp->RejectSize +=
+        cp->LargeArtSize + (unsigned long long) (cp->Next - cp->Start);
+    cp->LargeArtSize = 0;
 
     /* Streaming is used.  Increase the reject counter for TAKETHIS. */
     if (cp->Sendid.size > 3) {
@@ -1446,11 +1506,11 @@ ARTpoisongroup(char *name)
 **  Return false if a new article number could not be assigned (i.e. when
 **  it exceeds the maximum article number allowed in NNTP), and true otherwise.
 */
-static bool
+bool
 ARTassignnumbers(ARTDATA *data)
 {
-    char *p, *q;
-    int i, len, linelen, buflen;
+    char *p;
+    int i, len, linelen, buflen, replicoffset;
     NEWSGROUP *ngp;
 
     if (data->XrefBufLength == 0) {
@@ -1459,7 +1519,9 @@ ARTassignnumbers(ARTDATA *data)
         strncpy(data->Xref, Path.data, Path.used - 1);
     }
     len = Path.used - 1;
-    p = q = data->Xref + len;
+    /* Keep an offset because xrealloc() below may move the Xref buffer. */
+    replicoffset = len + 1;
+    p = data->Xref + len;
     for (linelen = i = 0; (ngp = GroupPointers[i]) != NULL; i++) {
         /* If already went to this group (i.e., multiple groups are aliased
          * into it), then skip it. */
@@ -1491,11 +1553,13 @@ ARTassignnumbers(ARTDATA *data)
         if (linelen + 1 + ngp->NameLength + 1 + ARTNUMPRINTSIZE + 2
             > MAXARTLINELENGTH) {
             /* Line exceeded. */
-            sprintf(p, "\r\n %s:%lu", ngp->Name, ngp->Filenum);
+            snprintf(p, data->XrefBufLength - len, "\r\n %s:%lu", ngp->Name,
+                     ngp->Filenum);
             buflen = strlen(p);
             linelen = buflen - 2;
         } else {
-            sprintf(p, " %s:%lu", ngp->Name, ngp->Filenum);
+            snprintf(p, data->XrefBufLength - len, " %s:%lu", ngp->Name,
+                     ngp->Filenum);
             buflen = strlen(p);
             linelen += buflen;
         }
@@ -1509,8 +1573,8 @@ ARTassignnumbers(ARTDATA *data)
     p[1] = '\n';
     /* data->XrefLength includes trailing "\r\n". */
     data->XrefLength = len + 2;
-    data->Replic = q + 1;
-    data->ReplicLength = len - (q + 1 - data->Xref);
+    data->Replic = data->Xref + replicoffset;
+    data->ReplicLength = len - replicoffset;
 
     return true;
 }
@@ -2018,7 +2082,7 @@ ARTpost(CHANNEL *cp)
 #endif
 
     /* Preliminary clean-ups. */
-    artclean = ARTclean(data, cp->Error, ihave);
+    artclean = ARTclean(data, cp->Error, sizeof(cp->Error), ihave);
 
     /* We have not parsed the Path header field body yet.  We do not check for
      * logipaddr right now (it will be done afterwards and change
@@ -2598,7 +2662,7 @@ ARTpost(CHANNEL *cp)
     if (token.type == TOKEN_EMPTY) {
         syslog(L_ERROR, "%s cant store article: %s", LogName, SMerrorstr);
         snprintf(cp->Error, sizeof(cp->Error), "%d Can't store article",
-                 ihave ? NNTP_FAIL_IHAVE_DEFER : NNTP_FAIL_ACTION);
+                 ihave ? NNTP_FAIL_IHAVE_DEFER : NNTP_FAIL_TERMINATING);
         /* Do not remember the message-ID of the article because we want
          * it to be received again later. */
         ARTlog(data, ART_REJECT, cp->Error);
@@ -2642,8 +2706,8 @@ ARTpost(CHANNEL *cp)
         syslog(L_ERROR, "%s cant write history %s %m", LogName,
                HDR(HDR__MESSAGE_ID));
         snprintf(cp->Error, sizeof(cp->Error), "%d Can't write history, %s",
-                 ihave ? NNTP_FAIL_IHAVE_DEFER : NNTP_FAIL_ACTION,
-                 strerror(errno));
+                 ihave ? NNTP_FAIL_IHAVE_DEFER : NNTP_FAIL_TERMINATING,
+                 strerror(i));
         ARTlog(data, ART_REJECT, cp->Error);
         ARTreject(REJECT_OTHER, cp);
         return false;

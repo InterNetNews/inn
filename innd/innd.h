@@ -136,45 +136,45 @@ typedef struct _HDRCONTENT {
 /*
 **  A way to index into the header table.
 */
-#define HDR_FOUND(_x)         (hc[(_x)].Length > 0)
-#define HDR_LASTCHAR_SAVE(_x) hc[(_x)].LastChar = hc[(_x)].Value[hc[_x].Length]
-#define HDR_PARSE_START(_x)   hc[(_x)].Value[hc[_x].Length] = '\0'
-#define HDR(_x)               (hc[(_x)].Value)
+#define HDR_FOUND(_x)                     (hc[(_x)].Length > 0)
+#define HDR_LASTCHAR_SAVE(_x)             hc[(_x)].LastChar = hc[(_x)].Value[hc[_x].Length]
+#define HDR_PARSE_START(_x)               hc[(_x)].Value[hc[_x].Length] = '\0'
+#define HDR(_x)                           (hc[(_x)].Value)
 /* HDR_LEN does not includes trailing "\r\n" */
-#define HDR_LEN(_x)           (hc[(_x)].Length)
-#define HDR_PARSE_END(_x)     hc[(_x)].Value[hc[_x].Length] = hc[(_x)].LastChar
+#define HDR_LEN(_x)                       (hc[(_x)].Length)
+#define HDR_PARSE_END(_x)                 hc[(_x)].Value[hc[_x].Length] = hc[(_x)].LastChar
 
 
-#define HDR__APPROVED         0
-#define HDR__CONTROL          1
-#define HDR__DATE             2
-#define HDR__DISTRIBUTION     3
-#define HDR__EXPIRES          4
-#define HDR__FROM             5
-#define HDR__LINES            6
-#define HDR__MESSAGE_ID       7
-#define HDR__NEWSGROUPS       8
-#define HDR__PATH             9
-#define HDR__REPLY_TO         10
-#define HDR__SENDER           11
-#define HDR__SUBJECT          12
-#define HDR__SUPERSEDES       13
-#define HDR__BYTES            14
-#define HDR__ALSOCONTROL      15
-#define HDR__REFERENCES       16
-#define HDR__XREF             17
-#define HDR__KEYWORDS         18
-#define HDR__XTRACE           19
-#define HDR__DATERECEIVED     20
-#define HDR__POSTED           21
-#define HDR__POSTINGVERSION   22
-#define HDR__RECEIVED         23
-#define HDR__RELAYVERSION     24
-#define HDR__NNTPPOSTINGHOST  25
-#define HDR__FOLLOWUPTO       26
-#define HDR__ORGANIZATION     27
-#define HDR__CONTENTTYPE      28
-#define HDR__CONTENTBASE      29
+#define HDR__APPROVED                     0
+#define HDR__CONTROL                      1
+#define HDR__DATE                         2
+#define HDR__DISTRIBUTION                 3
+#define HDR__EXPIRES                      4
+#define HDR__FROM                         5
+#define HDR__LINES                        6
+#define HDR__MESSAGE_ID                   7
+#define HDR__NEWSGROUPS                   8
+#define HDR__PATH                         9
+#define HDR__REPLY_TO                     10
+#define HDR__SENDER                       11
+#define HDR__SUBJECT                      12
+#define HDR__SUPERSEDES                   13
+#define HDR__BYTES                        14
+#define HDR__ALSOCONTROL                  15
+#define HDR__REFERENCES                   16
+#define HDR__XREF                         17
+#define HDR__KEYWORDS                     18
+#define HDR__XTRACE                       19
+#define HDR__DATERECEIVED                 20
+#define HDR__POSTED                       21
+#define HDR__POSTINGVERSION               22
+#define HDR__RECEIVED                     23
+#define HDR__RELAYVERSION                 24
+#define HDR__NNTPPOSTINGHOST              25
+#define HDR__FOLLOWUPTO                   26
+#define HDR__ORGANIZATION                 27
+#define HDR__CONTENTTYPE                  28
+#define HDR__CONTENTBASE                  29
 #define HDR__CONTENTDISPOSITION           30
 #define HDR__XNEWSREADER                  31
 #define HDR__XMAILER                      32
@@ -310,6 +310,7 @@ enum channel_state {
     CSgotlargearticle,
     CSnoarticle,
     CSeatarticle,
+    CSdiscardarticle,
     CSeatcommand,
     CSgetxbatch,
     CScancel
@@ -400,11 +401,13 @@ typedef struct _CHANNEL {
     struct _WIP *PrecommitWIP[PRECOMMITCACHESIZE];
     int PrecommitiCachenext;
     int XBatchSize;
-    int LargeArtSize;
+    unsigned long long LargeArtSize;
+    char *LargeArtMessageID;
+    char *LargeArtFeedsite;
     int LargeCmdSize;
-    int ActiveCnx;
+    char *PeerLabel; /* Owned label of a connection subject to a limit. */
     int MaxCnx;
-    int HoldTime;
+    int64_t HoldUntil; /* Hold deadline in milliseconds, or zero. */
     time_t ArtBeg;
     int ArtMax;
     size_t Start;      /* where current cmd/article starts
@@ -717,15 +720,20 @@ extern bool ARTreadschema(void);
 extern const char *ARTreadarticle(char *files);
 extern char *ARTreadheader(char *files);
 extern bool ARTpost(CHANNEL *cp);
+extern bool ARTassignnumbers(ARTDATA *data);
 extern void ARTcancel(const ARTDATA *data, const char *MessageID,
                       bool Trusted);
 extern void ARTclose(void);
 extern void ARTsetup(void);
 extern void ARTprepare(CHANNEL *cp);
 extern void ARTparse(CHANNEL *cp);
+extern void ARTpreparelogreject(CHANNEL *cp);
 extern void ARTlogreject(CHANNEL *cp, const char *text);
+extern void ARTlogrejectsaved(CHANNEL *cp, const char *messageid,
+                              const char *feedsite, const char *text);
 extern void ARTreject(Reject_type, CHANNEL *);
 
+extern bool CHANreading(CHANNEL *cp);
 extern bool CHANsleeping(CHANNEL *cp);
 extern bool CHANsystemdsa(CHANNEL *cp);
 extern CHANNEL *CHANcreate(int fd, enum channel_type type,
@@ -740,7 +748,7 @@ extern void CHANreadloop(void) __attribute__((__noreturn__));
 extern void CHANsetup(int count);
 extern void CHANshutdown(void);
 extern void CHANtracing(CHANNEL *cp, bool flag);
-extern void CHANcount_active(CHANNEL *cp);
+extern bool CHANadmit(CHANNEL *cp, const char *label, int maximum, int hold);
 
 extern void RCHANadd(CHANNEL *cp);
 extern void RCHANremove(CHANNEL *cp);
@@ -788,6 +796,8 @@ extern bool NGrenumber(NEWSGROUP *ngp);
 extern bool NGlowmark(NEWSGROUP *ngp, long lomark);
 
 extern void NCclearwip(CHANNEL *cp);
+extern bool NCdiscardarticle(CHANNEL *cp);
+extern void NCloglargearticle(CHANNEL *cp);
 extern void NCclose(void);
 extern void NCsetup(void);
 extern void NCwritereply(CHANNEL *cp, const char *text);
@@ -812,9 +822,9 @@ extern bool RCnolimit(CHANNEL *cp);
 extern bool RCauthorized(CHANNEL *cp, char *pass);
 extern int RCcanpost(CHANNEL *cp, char *group);
 extern char *RChostname(const CHANNEL *cp);
-extern char *RClabelname(CHANNEL *cp);
 extern void RCclose(void);
 extern void RChandoff(int fd, HANDOFF h);
+extern void RCaccept(int fd, const struct sockaddr_storage *remote);
 extern void RCreadlist(void);
 extern void RCsetup(void);
 

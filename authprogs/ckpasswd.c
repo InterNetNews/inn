@@ -300,6 +300,7 @@ output_user(const char *username, bool wantgroup)
         if (group == NULL)
             die("group info for user %s not available", username);
         printf("User:%s@%s\r\n", username, group);
+        free(group);
     } else
         print_user(username);
 }
@@ -326,7 +327,9 @@ main(int argc, char *argv[])
     enum authtype type = AUTH_NONE;
     bool wantgroup = false;
     const char *filename = NULL;
-    struct auth_info *authinfo = NULL;
+    struct auth_info args = {0};
+    struct auth_info *authinfo = &args;
+    int status = 1;
     char *password = NULL;
 
     message_program_name = "ckpasswd";
@@ -360,18 +363,10 @@ main(int argc, char *argv[])
             type = AUTH_SHADOW;
             break;
         case 'u':
-            if (authinfo == NULL) {
-                authinfo = xmalloc(sizeof(struct auth_info));
-                authinfo->password = NULL;
-            }
-            authinfo->username = optarg;
+            args.username = optarg;
             break;
         case 'p':
-            if (authinfo == NULL) {
-                authinfo = xmalloc(sizeof(struct auth_info));
-                authinfo->username = NULL;
-            }
-            authinfo->password = optarg;
+            args.password = optarg;
             break;
         default:
             exit(1);
@@ -379,19 +374,21 @@ main(int argc, char *argv[])
     }
     if (argc != optind)
         die("extra arguments given");
-    if (authinfo != NULL && authinfo->username == NULL)
+    if (args.password != NULL && args.username == NULL)
         die("-u option is required if -p option is given");
-    if (authinfo != NULL && authinfo->password == NULL)
+    if (args.username != NULL && args.password == NULL)
         die("-p option is required if -u option is given");
 
     /* Unless a username or password was given on the command line, assume
        we're being run by nnrpd. */
-    if (authinfo == NULL)
+    if (args.username == NULL)
         authinfo = get_auth_info(stdin);
     if (authinfo == NULL)
         die("no authentication information from nnrpd");
-    if (authinfo->username[0] == '\0')
-        die("null username");
+    if (authinfo->username[0] == '\0') {
+        warn("null username");
+        goto done;
+    }
 
     /* Run the appropriate authentication routines. */
     switch (type) {
@@ -407,21 +404,28 @@ main(int argc, char *argv[])
         password = password_dbm(authinfo->username, filename);
         break;
     case AUTH_NONE:
-        if (auth_pam(authinfo->username, authinfo->password)) {
-            output_user(authinfo->username, wantgroup);
-            exit(0);
-        }
+        if (auth_pam(authinfo->username, authinfo->password))
+            goto success;
         password = password_system(authinfo->username);
         break;
     }
 
-    if (password == NULL)
-        die("user %s unknown", authinfo->username);
+    if (password == NULL) {
+        warn("user %s unknown", authinfo->username);
+        goto done;
+    }
     hash = crypt(authinfo->password, password);
-    if (hash == NULL || strcmp(password, hash) != 0)
-        die("invalid password for user %s", authinfo->username);
+    if (hash == NULL || strcmp(password, hash) != 0) {
+        warn("invalid password for user %s", authinfo->username);
+        goto done;
+    }
 
-    /* The password matched. */
+success:
     output_user(authinfo->username, wantgroup);
-    exit(0);
+    status = 0;
+done:
+    free(password);
+    if (authinfo != &args)
+        free_auth_info(authinfo);
+    return status;
 }

@@ -33,7 +33,7 @@ getlist="../../frontends/getlist"
 dirs='. clients tests/clients'
 for dir in $dirs; do
     if [ -r "$dir/server-list" ]; then
-        cd $dir
+        cd "$dir" || exit 1
         break
     fi
 done
@@ -47,7 +47,7 @@ if [ ! -x 'server-list' ]; then
 fi
 
 # Print out the count of tests.
-echo 15
+echo 16
 
 # Point getlist at the appropriate inn.conf file.
 INNCONF=../data/etc/inn.conf
@@ -73,6 +73,18 @@ getlist ../data/db/newsgroups 'config' newsgroups '*.config'
 getlist ../data/db/active.times . active.times
 getlist ../data/db/distributions . distributions
 
+# Check the entire warning and the valid record following it.
+printf 'getlist: malformed line from server: example.incomplete\t  10 1\n' >wanted.err
+printf '%s\n' 'example.next 10 1 y' >wanted
+if ./server-list --active-sample | ./getlist-active >seen 2>seen.err \
+    && diff wanted.err seen.err && diff wanted seen; then
+    printcount "ok" "skip malformed active entry"
+else
+    cat seen.err >&2
+    printcount "not ok" "skip malformed active entry"
+fi
+rm wanted seen wanted.err seen.err
+
 # Kill the server.
-kill $(cat pid)
+kill "$(cat pid)"
 rm pid

@@ -17,7 +17,7 @@ void setproctitle(const char *format, ...)
     __attribute__((__format__(printf, 1, 2)));
 #endif
 
-#if HAVE_SETPROCTITLE || HAVE_PSTAT
+#if HAVE_SETPROCTITLE || HAVE_PSTAT || HAVE_ZSETPROCTITLE
 #    define setproctitle_init(argc, argv) /* empty */
 #else
 void setproctitle_init(int argc, char *argv[]);

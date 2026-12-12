@@ -6,6 +6,10 @@
 #ifndef INN_INNDCOMM_H
 #define INN_INNDCOMM_H
 
+/* Maximum encoded command size, including the protocol header but excluding
+   the terminating nul byte used in memory. */
+#define ICC_MAXLEN_COMMAND (8 * 1024)
+
 #include "inn/portable-macros.h"
 #include "inn/system.h"
 

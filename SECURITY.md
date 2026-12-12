@@ -11,7 +11,7 @@ Security fixes are therefore provided for:
 
 | Branch | Status | First release | Last release (EOL) | Security support |
 | ------ | -------| ------------- | ------------------ | ---------------- |
-| main   | Next major version | [Snapshots](https://downloads.isc.org/isc/inn/snapshots/) (2.8.0) | not announced | :white_check_mark: |
+| main   | Next major version | [Snapshots](https://github.com/InterNetNews/inn/releases/tag/nightly) (2.8.0) | not announced | :white_check_mark: |
 | 2.7 | Stable version     | 2022-07-10 (2.7.0) | not announced      | :white_check_mark: (until the 2.8.1 release) |
 | 2.6 | Old stable version | 2015-09-12 (2.6.0) | 2022-02-18 (2.6.5) | :x: |
 | 2.5 | Old stable version | 2009-05-21 (2.5.0) | 2015-05-23 (2.5.5) | :x: |

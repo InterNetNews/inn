@@ -50,7 +50,7 @@ ${INNDF} ${DISKUSAGE} | ${SORT} -u
 echo ''
 echo 'Batch file sizes (in Kbytes):'
 (
-    cd ${BATCH}
+    cd "${BATCH}" || exit 1
     ls -Cs | sed 1d
 )
 
@@ -58,14 +58,14 @@ echo 'Batch file sizes (in Kbytes):'
 echo ''
 echo 'Log file sizes (in Kbytes):'
 (
-    cd ${MOST_LOGS}
+    cd "${MOST_LOGS}" || exit 1
     ls -Cs ${LOGS} *.log 2>&1
 )
 
 ##  Show the lock files
 echo ''
 (
-    cd ${LOCKS}
+    cd "${LOCKS}" || exit 1
     set -$- LOCK.*
     if [ -f "$1" ]; then
         echo 'Lock files:'

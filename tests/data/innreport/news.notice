@@ -1,0 +1,88 @@
+Dec  6 02:30:29 news innd: SERVER cancelled +id
+Dec  6 02:30:30 news innd: peer1.example.net connected 21 streaming allowed
+Dec  6 02:30:31 news innd: peer2.example.org connected 22 streaming allowed
+Dec  6 02:40:31 news innd: peer1.example.net:21 checkpoint seconds 600 accepted 410 refused 12 rejected 9 duplicate 0 accepted size 1310720 duplicate size 0 rejected size 20480
+Dec  6 02:40:32 news innd: peer2.example.org:22 checkpoint seconds 600 accepted 35 refused 220 rejected 1 duplicate 0 accepted size 102400 duplicate size 0 rejected size 2048
+Dec  6 02:41:00 news innd: rejecting[python] <a1@example.com> 437 Crosspost Limit Exceeded
+Dec  6 02:41:10 news innd: rejecting[python] <a2@example.com> 437 Crosspost Limit Exceeded
+Dec  6 02:41:20 news innd: rejecting[python] <a3@example.com> 437 EMP Body Reject
+Dec  6 02:50:00 news innd: ME HISstats 1200 hitpos 300 hitneg 80 missed 20 dne
+Dec  6 02:50:00 news innd: ME time 600000 hishave 1200(2400) hisgrep 0(0) hiswrite 900(450) hissync 10(1) idle 590000(30000) artclean 300(450) artwrite 4000(450) artcncl 0(0) hisstat 0(0) overv 1500(450) perl 0(0) python 900(460) nntpread 600(12000) artparse 400(30000) artlog 200(450) datamove 80(12000)
+Dec  6 03:00:31 news innd: peer1.example.net:21 closed seconds 1800 accepted 820 refused 30 rejected 15 duplicate 0 accepted size 2621440 duplicate size 0 rejected size 40960
+Dec  6 03:00:31 news innd: peer1.example.net:21 checkpoint seconds 1200 accepted 410 refused 18 rejected 6 duplicate 0 accepted size 1310720 duplicate size 0 rejected size 20480
+Dec  6 02:30:40 news nnrpd[100]: reader1.example.com (192.0.2.10) connect - port 119
+Dec  6 02:30:41 news nnrpd[100]: starttls: TLSv1.3 with cipher TLS_AES_256_GCM_SHA384 (256/256 bits) no authentication
+Dec  6 02:30:42 news nnrpd[100]: reader1.example.com user alice
+Dec  6 02:30:43 news nnrpd[111]: generic.example.com auth Alice (staff)@realm.example (Authinfo Generic authprog token -> realm.example:R:Alice (staff)::*)
+Dec  6 02:30:44 news nnrpd[100]: reader1.example.com group news.software.nntp 120
+Dec  6 02:30:50 news nnrpd[100]: reader1.example.com group comp.os.linux.misc 300
+Dec  6 02:31:40 news nnrpd[100]: reader1.example.com post ok <p1@example.com>
+Dec  6 02:31:41 news nnrpd[100]: reader1.example.com artstats get 12 time 4 size 40960
+Dec  6 02:31:41 news nnrpd[100]: reader1.example.com overstats count 3 hit 450 miss 2 time 5 size 8192 dbz 0 seek 0 get 0 artcheck 0
+Dec  6 02:31:41 news nnrpd[100]: reader1.example.com exit articles 12 groups 2
+Dec  6 02:31:41 news nnrpd[100]: reader1.example.com posts received 1 rejected 0
+Dec  6 02:31:41 news nnrpd[100]: reader1.example.com times user 0.050 system 0.020 idle 0.000 elapsed 61.000
+Dec  6 02:45:00 news nnrpd[101]: reader2.example.org (2001:db8::17) connect - port 563
+Dec  6 02:45:01 news nnrpd[101]: starttls: TLSv1.2 with cipher ECDHE-ECDSA-AES256-GCM-SHA384 (256/256 bits) no authentication
+Dec  6 02:45:02 news nnrpd[101]: reader2.example.org user bad_auth
+Dec  6 02:45:02 news nnrpd[101]: reader2.example.org group alt.test 5
+Dec  6 02:46:02 news nnrpd[101]: reader2.example.org overstats count 1 hit 40 miss 0 time 1 size 2048 dbz 0 seek 0 get 0 artcheck 0
+Dec  6 02:46:02 news nnrpd[101]: reader2.example.org exit articles 3 groups 1
+Dec  6 02:46:02 news nnrpd[101]: reader2.example.org times user 0.010 system 0.010 idle 0.000 elapsed 62.000
+Dec  6 03:05:00 news nnrpd[102]: reader4.example.net (192.0.2.50) connect - port 119
+Dec  6 03:05:00 news nnrpd[102]: reader4.example.net auth: program error: ident: client host does not accept ident connections: Connection refused
+Dec  6 03:05:00 news nnrpd[102]: reader4.example.net auth: program error: ident: cannot connect to ident server: No route to host
+Dec  6 03:05:01 news nnrpd[102]: reader4.example.net group alt.test 0
+Dec  6 03:05:01 news nnrpd[102]: reader4.example.net group comp.os.linux.misc 0
+Dec  6 03:35:00 news nnrpd[102]: reader4.example.net times user 5.000 system 2.000 idle 0.000 elapsed 1800.000
+Dec  6 03:10:00 news nnrpd[103]: 198.51.100.7 (198.51.100.7) connect - port 563
+Dec  6 03:10:01 news nnrpd[103]: 198.51.100.7 failure to negotiate TLS session
+Dec  6 03:10:05 news nnrpd[104]: 203.0.113.40 (203.0.113.40) connect - port 119
+Dec  6 03:10:06 news nnrpd[104]: 203.0.113.40 auth: program error: ckpasswd: invalid password for user mallory
+Dec  6 03:10:06 news nnrpd[104]: 203.0.113.40 bad_auth
+Dec  6 03:10:07 news nnrpd[104]: 203.0.113.40 auth: program error: auth_krb5: bad password for mallory
+Dec  6 03:10:07 news nnrpd[104]: 203.0.113.40 auth: program error: auth_krb5: failure validating password
+Dec  6 03:10:07 news nnrpd[104]: 203.0.113.40 bad_auth
+Dec  6 03:10:20 news nnrpd[104]: 203.0.113.40 auth: program error: auth_krb5: Kerberos authentication for mallory failed: Cannot contact any KDC for realm
+Dec  6 03:10:20 news nnrpd[104]: 203.0.113.40 auth: program error: auth_krb5: failure validating password
+Dec  6 03:10:20 news nnrpd[104]: 203.0.113.40 bad_auth
+Dec  6 03:10:21 news nnrpd[104]: 203.0.113.40 auth: program error: ckpasswd: line too long in /etc/news/passwd
+Dec  6 03:10:21 news nnrpd[104]: 203.0.113.40 bad_auth
+Dec  6 03:10:22 news nnrpd[104]: 203.0.113.40 auth: program error: ckpasswd: pam_acct_mgmt failed: Authentication service cannot retrieve authentication info
+Dec  6 03:10:22 news nnrpd[104]: 203.0.113.40 bad_auth
+Dec  6 03:10:22 news nnrpd[104]: 203.0.113.40 auth: program error: radius: user mallory password doesn't match
+Dec  6 03:10:22 news nnrpd[104]: 203.0.113.40 bad_auth
+Dec  6 03:10:22 news nnrpd[104]: 203.0.113.40 auth: program error: radius: empty username
+Dec  6 03:10:22 news nnrpd[104]: 203.0.113.40 bad_auth
+Dec  6 03:10:30 news nnrpd[104]: 203.0.113.40 timeout short
+Dec  6 03:10:30 news nnrpd[104]: 203.0.113.40 times user 0.001 system 0.001 idle 0.000 elapsed 25.000
+Dec  6 03:12:00 news nnrpd[106]: 198.51.100.99 (198.51.100.99) connect - port 119
+Dec  6 03:12:01 news nnrpd[106]: 198.51.100.99 bad_auth <none> (AUTHINFO GENERIC authprog bob)
+Dec  6 03:12:02 news nnrpd[106]: 198.51.100.99 times user 0.001 system 0.001 idle 0.000 elapsed 2.000
+Dec  6 03:20:00 news nnrpd[105]: reader1.example.com (192.0.2.10) connect - port 119
+Dec  6 03:20:01 news nnrpd[105]: starttls: TLSv1.3 with cipher TLS_AES_256_GCM_SHA384 (256/256 bits) no authentication
+Dec  6 03:20:02 news nnrpd[105]: reader1.example.com group news.software.nntp 120
+Dec  6 03:21:02 news nnrpd[105]: reader1.example.com exit articles 4 groups 1
+Dec  6 03:21:02 news nnrpd[105]: reader1.example.com times user 0.020 system 0.010 idle 0.000 elapsed 62.000
+Dec  6 03:20:00 news nnrpd[108]: reader5.example.com (192.0.2.70) connect - port 119
+Dec  6 03:20:01 news nnrpd[108]: reader5.example.com user connect
+Dec  6 03:20:02 news nnrpd[108]: reader5.example.com user victim.example.com group alt.test 7
+Dec  6 03:20:30 news nnrpd[108]: reader5.example.com times user 0.001 system 0.001 idle 0.000 elapsed 30.000
+Dec  6 03:25:00 news nnrpd[109]: reader6.example.org (198.51.100.20) connect - port 119
+Dec  6 03:25:01 news nnrpd[109]: reader6.example.org group alt.test 4
+Dec  6 03:25:02 news nnrpd[109]: reader6.example.org exit for AUTHINFO SASL articles 4 groups 1
+Dec  6 03:25:03 news nnrpd[109]: reader6.example.org group alt.test 2
+Dec  6 03:25:04 news nnrpd[109]: reader6.example.org exit articles 6 groups 1
+Dec  6 03:25:04 news nnrpd[109]: reader6.example.org times user 0.002 system 0.002 idle 0.000 elapsed 4.000
+Dec  6 03:30:00 news nnrpd[107]: reader3.example.com (::ffff:192.0.2.77) connect - port 119
+Dec  6 03:30:01 news nnrpd[107]: reader3.example.com group misc.test 2
+Dec  6 03:30:02 news nnrpd[107]: reader3.example.com exit for STARTTLS articles 2 groups 1
+Dec  6 03:30:02 news nnrpd[107]: starttls: TLSv1.3 with cipher TLS_AES_128_GCM_SHA256 (128/128 bits) no authentication
+Dec  6 03:30:05 news nnrpd[107]: reader3.example.com group misc.test 1
+Dec  6 03:30:05 news nnrpd[107]: reader3.example.com exit articles 3 groups 1
+Dec  6 03:30:05 news nnrpd[107]: reader3.example.com times user 0.010 system 0.010 idle 0.000 elapsed 5.000
+Dec  6 02:31:00.123 + peer1.example.net <n1@example.com> 2048 local
+Dec  6 02:32:00.456 + peer1.example.net <n2@example.com> 4096 local
+Dec  6 02:33:00.789 - peer2.example.org <n3@example.com> 437 Duplicate article
+Dec  6 03:01:00.012 + peer1.example.net <n4@example.com> 1024 local
+Dec  6 03:02:00.345 j peer2.example.org <n5@example.com> 3072

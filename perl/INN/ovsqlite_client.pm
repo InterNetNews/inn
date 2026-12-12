@@ -1218,6 +1218,8 @@ BEGIN {
 
 __END__
 
+=for stopwords artnum Bo groupname InterNetNews ovsqlite undump
+
 =head1 NAME
 
 INN::ovsqlite_client - Talk to ovsqlite-server from Perl

@@ -106,9 +106,10 @@ typedef struct host_param_s {
 } *HostParams;
 
 struct host_s {
-    InnListener listener;      /* who created me. */
-    struct sockaddr **ipAddrs; /* the ip addresses of the remote */
-    int nextIpAddr;            /* the next ip address to hand out */
+    InnListener listener;                /* who created me. */
+    struct sockaddr **ipAddrs;           /* the ip addresses of the remote */
+    struct sockaddr_storage *ipAddrData; /* backing allocation for ipAddrs */
+    int nextIpAddr;                      /* next address to hand out */
 
     Connection *connections;     /* NULL-terminated list of all connections */
     bool *cxnActive;             /* true if the corresponding cxn is active */
@@ -618,7 +619,6 @@ configHosts(bool talkSelf)
             hostReconfigure(h, params);
             h->removeOnReload = false; /* Don't remove at the end */
         } else {
-
             /* It's a host we haven't seen from the config file before */
             nHost = newHost(mainListener, params);
 
@@ -886,7 +886,6 @@ newDefaultHost(InnListener listener, const char *name)
     Host h = NULL;
 
     if (FindBlockedHost(name) == NULL) {
-
         p = newHostParams(defaultParams);
         ASSERT(p != NULL);
 
@@ -1146,11 +1145,11 @@ hostIpAddr(Host host)
 
         if (newIpAddrs) {
             if (host->ipAddrs) {
-                if (host->ipAddrs[0])
-                    free(host->ipAddrs[0]);
+                free(host->ipAddrData);
                 free(host->ipAddrs);
             }
             host->ipAddrs = newIpAddrPtrs;
+            host->ipAddrData = newIpAddrs;
             host->nextIpAddr = 0;
             host->nextIpLookup = theTime() + dnsExpPeriod;
         } else {
@@ -1701,7 +1700,6 @@ hostSendArticle(Host host, Article article)
             }
 
         } else {
-
             /* first we try to give it to one of our active connections. We
                simply start at the bottom and work our way up. This way
                connections near the end of the list will get closed sooner from
@@ -2751,8 +2749,7 @@ delHost(Host host)
     free(host->params->ipName);
 
     if (host->ipAddrs) {
-        if (host->ipAddrs[0])
-            free(host->ipAddrs[0]);
+        free(host->ipAddrData);
         free(host->ipAddrs);
     }
 

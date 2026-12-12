@@ -1169,7 +1169,6 @@ delete_old_stuff(int forgotten)
         /* This if() is true if this ISN'T a key created by mk_temp_groupinfo
          */
         if (*((char *) key.data) != 0 || key.size != 1 + sizeof(group_id_t)) {
-
             switch (mk_temp_groupinfo(gi.current_db, gi.current_gid, tid)) {
             case 0:
                 break;
@@ -2007,7 +2006,7 @@ ovdb_add(const char *group, ARTNUM artnum, TOKEN token, char *data, int len,
         databuf = xmalloc(databuflen);
     }
 #    ifdef HAVE_ZLIB
-    if (ovdb_conf.compress) {
+    if (ovdb_conf.compress && len <= MAX_UNZIP_SZ) {
         /* Allow for worst-case compression */
         c_sz = len + (len / 1000) + 20;
     }
@@ -2021,12 +2020,17 @@ ovdb_add(const char *group, ARTNUM artnum, TOKEN token, char *data, int len,
     /* Hmm...  Berkeley DB needs something like a 'struct iovec' so that we
        don't have to make a new buffer and copy everything in to it. */
 
+    /* The complete header, including padding, is stored in Berkeley DB. */
+    memset(databuf, 0, sizeof(struct ovdata));
     ((struct ovdata *) (void *) databuf)->token = token;
     ((struct ovdata *) (void *) databuf)->arrived = arrived;
     ((struct ovdata *) (void *) databuf)->expires = expires;
 
 #    ifdef HAVE_ZLIB
-    if (ovdb_conf.compress && len > COMPRESS_MIN) {
+    /* Records larger than MAX_UNZIP_SZ cannot be read back through the
+     * compressed-record path, so retain them in the supported uncompressed
+     * form. */
+    if (ovdb_conf.compress && len > COMPRESS_MIN && len <= MAX_UNZIP_SZ) {
         uint32_t sz;
         c_sz -= sizeof(uint32_t);
         ret = compress(
@@ -2213,8 +2217,33 @@ myuncompress(char *buf, size_t buflen, size_t *newlen)
 }
 #    endif
 
+/* ovdb_search reads the records in batches: up to SEARCH_BATCH records or
+   about SEARCH_BUFBYTES bytes per cursor pass.  The cursor is closed before
+   ovdb_search returns, and the batch is kept in the search, each record as
+   a struct searchrec followed by its data. */
+#    define SEARCH_BATCH    64
+#    define SEARCH_BUFBYTES 65536
+
+/* What the records in a batch hold: the key only, also the ovdata header,
+   or the whole record. */
+#    define SEARCH_KEY      0
+#    define SEARCH_OVDATA   1
+#    define SEARCH_ALL      2
+
+struct searchrec {
+    u_int32_t artnum;
+    u_int32_t size;
+};
+
 struct ovdbsearch {
-    DBC *cursor;
+    char *group;
+    void *valbuf;   /* buffer for c_get (DB_DBT_REALLOC) */
+    char *buf;      /* the batch */
+    size_t bufsize; /* allocated size of buf */
+    size_t buflen;  /* bytes of buf in use */
+    size_t bufpos;  /* offset of the next record to return */
+    int bufwant;    /* SEARCH_KEY, SEARCH_OVDATA or SEARCH_ALL */
+    int whichdb;
     group_id_t gid;
     u_int32_t firstart;
     u_int32_t lastart;
@@ -2268,24 +2297,24 @@ ovdb_opensearch(const char *group, int low, int high)
         return NULL;
     }
 
-    s = xmalloc(sizeof(struct ovdbsearch));
+    s = xcalloc(1, sizeof(struct ovdbsearch));
     db = get_db_bynum(gi.current_db);
     if (db == NULL) {
         free(s);
         return NULL;
     }
 
-    ret = db->cursor(db, NULL, &(s->cursor), 0);
-    if (ret != 0) {
-        warn("OVDB: opensearch: s->db->cursor: %s", db_strerror(ret));
-        free(s);
-        return NULL;
-    }
-
+    /* ovdb_search opens a cursor when it reads a batch and closes it before
+       it returns, so that no page lock is held while the caller is busy
+       between two calls (for instance, nnrpd blocked writing to a client that
+       does not read, which would make expireover and then innd wait for that
+       lock).  xcalloc leaves the buffers NULL, their sizes and the state at
+       zero and bufwant at SEARCH_KEY. */
+    s->group = xstrdup(group);
+    s->whichdb = gi.current_db;
     s->gid = gi.current_gid;
     s->firstart = low;
     s->lastart = high;
-    s->state = 0;
 
     if (searches == NULL) {
         nsearches = 0;
@@ -2303,18 +2332,146 @@ ovdb_opensearch(const char *group, int low, int high)
     return (void *) s;
 }
 
+/* No cursor is open between ovdb_search calls, so expireover may move the
+   group to a new ID in between, keeping the article numbers, and the old ID
+   may then be given to another group.  Look the search's group up again.
+   Returns 0 if it still has the ID and DB the search uses, 1 if it moved
+   (the search now uses the new ones), and -1 if it is gone or the lookup
+   failed.  A group removed and added again before this lookup also has a
+   new ID, so the search goes on in the new group, unless it was added again
+   while expireover was working on it: it then stays removed, and the search
+   ends.  Only the ID and DB are compared: had the old ID gone to another
+   group before a batch was read and come back to this one before this
+   lookup, a batch of the other group would pass.  expireover frees an ID
+   only after deleting its records (when it moves a group or cleans up a
+   removed one), and ovdb reuses a freed ID only while 100 or more are free,
+   oldest first, so that would take a hundred or more IDs freed between the
+   read and the lookup. */
+static int
+search_moved(struct ovdbsearch *s)
+{
+    struct groupinfo gi;
+    int ret;
+
+    ret = ovdb_getgroupinfo(s->group, &gi, true, NULL, 0);
+    if (ret != 0) {
+        if (ret != DB_NOTFOUND)
+            warn("OVDB: search: ovdb_getgroupinfo: %s", db_strerror(ret));
+        return -1;
+    }
+    if (gi.current_gid == s->gid && gi.current_db == s->whichdb)
+        return 0;
+    s->gid = gi.current_gid;
+    s->whichdb = gi.current_db;
+    return 1;
+}
+
+/* Read the next batch of records of a search, from article s->firstart on,
+   holding the parts that want says.  Returns false if there is none, the
+   group is gone or keeps moving, or Berkeley DB fails. */
+static bool
+search_fill(struct ovdbsearch *s, int want)
+{
+    DB *db;
+    DBC *cursor;
+    DBT key, val;
+    struct datakey dk;
+    struct searchrec rec;
+    u_int32_t flags;
+    size_t need;
+    int n, ret, moves = 0;
+
+retry:
+    s->buflen = s->bufpos = 0;
+    db = get_db_bynum(s->whichdb);
+    if (db == NULL)
+        return false;
+    ret = db->cursor(db, NULL, &cursor, 0);
+    if (ret != 0) {
+        warn("OVDB: search: db->cursor: %s", db_strerror(ret));
+        return false;
+    }
+
+    memset(&dk, 0, sizeof dk);
+    dk.groupnum = s->gid;
+    dk.artnum = htonl(s->firstart);
+    memset(&key, 0, sizeof key);
+    key.data = &dk;
+    key.size = key.ulen = sizeof(struct datakey);
+    key.flags = DB_DBT_USERMEM;
+    memset(&val, 0, sizeof val);
+    val.data = s->valbuf;
+    val.flags = DB_DBT_REALLOC;
+    if (want != SEARCH_ALL) {
+        /* caller doesn't need data, so we don't have to retrieve it all */
+        val.flags |= DB_DBT_PARTIAL;
+        val.dlen = (want == SEARCH_OVDATA) ? sizeof(struct ovdata) : 0;
+    }
+
+    rec.artnum = 0;
+    for (n = 0, flags = DB_SET_RANGE; n < SEARCH_BATCH; n++, flags = DB_NEXT) {
+        ret = cursor->c_get(cursor, &key, &val, flags);
+        s->valbuf = val.data;
+        if (ret != 0) {
+            if (ret != DB_NOTFOUND)
+                warn("OVDB: search: c_get: %s", db_strerror(ret));
+            break;
+        }
+        if (key.size != sizeof(struct datakey) || dk.groupnum != s->gid
+            || ntohl(dk.artnum) > s->lastart)
+            break;
+        rec.artnum = ntohl(dk.artnum);
+        rec.size = val.size;
+        need = s->buflen + sizeof(rec) + val.size;
+        if (need > s->bufsize) {
+            s->bufsize = (need > SEARCH_BUFBYTES) ? need : SEARCH_BUFBYTES;
+            s->buf = xrealloc(s->buf, s->bufsize);
+        }
+        memcpy(s->buf + s->buflen, &rec, sizeof(rec));
+        if (val.size > 0)
+            memcpy(s->buf + s->buflen + sizeof(rec), val.data, val.size);
+        s->buflen = need;
+        if (rec.artnum == s->lastart || s->buflen >= SEARCH_BUFBYTES)
+            break;
+    }
+
+    /* Use the batch only if it was read under the group's current ID; if
+       expireover has moved the group meanwhile (its old ID may then belong
+       to another group), read again under the new ID.  Close the cursor
+       first: it holds a lock on a page, and expireover holds the groupinfo
+       record while it waits for that page, so looking groupinfo up with the
+       cursor open would wait forever (the two locks belong to different
+       lockers, so deadlock detection does not see it).  If the group cannot
+       be looked up, drop the batch: its records may have been read under an
+       ID that another group has by now. */
+    cursor->c_close(cursor);
+    ret = search_moved(s);
+    if (ret == 1 && ++moves < 3)
+        goto retry;
+    if (ret == 1)
+        warn("OVDB: search: %s found at a new ID three times in a row,"
+             " search ended",
+             s->group);
+    if (ret != 0 || s->buflen == 0) {
+        s->buflen = 0;
+        return false;
+    }
+    if (rec.artnum != s->lastart)
+        s->firstart = rec.artnum + 1;
+    s->bufwant = want;
+    return true;
+}
+
 bool
 ovdb_search(void *handle, ARTNUM *artnum, char **data, int *len, TOKEN *token,
             time_t *arrived)
 {
     struct ovdbsearch *s = (struct ovdbsearch *) handle;
-    DBT key, val;
-    u_int32_t flags;
+    struct searchrec rec;
     struct ovdata ovd;
     uint32_t sz = 0;
-    struct datakey dk;
-    int i, ret;
-    char *dp;
+    int i, want;
+    char *dp, *rp;
 
     if (clientmode) {
         struct rs_cmd rs;
@@ -2366,14 +2523,8 @@ ovdb_search(void *handle, ARTNUM *artnum, char **data, int *len, TOKEN *token,
 
     switch (s->state) {
     case 0:
-        flags = DB_SET_RANGE;
-        memset(&dk, 0, sizeof dk);
-        dk.groupnum = s->gid;
-        dk.artnum = htonl(s->firstart);
-        s->state = 1;
-        break;
     case 1:
-        flags = DB_NEXT;
+        s->state = 1;
         break;
     case 2:
         s->state = 3;
@@ -2383,95 +2534,65 @@ ovdb_search(void *handle, ARTNUM *artnum, char **data, int *len, TOKEN *token,
         return false;
     }
 
-    memset(&key, 0, sizeof key);
-    memset(&val, 0, sizeof val);
-    key.data = &dk;
-    key.size = key.ulen = sizeof(struct datakey);
-    key.flags = DB_DBT_USERMEM;
+    if (data || len)
+        want = SEARCH_ALL;
+    else if (token || arrived)
+        want = SEARCH_OVDATA;
+    else
+        want = SEARCH_KEY;
 
-    if (!data && !len) {
-        /* caller doesn't need data, so we don't have to retrieve it all */
-        val.flags |= DB_DBT_PARTIAL;
-
-        if (token || arrived)
-            val.dlen = sizeof(struct ovdata);
+    /* If the batch holds less of each record than this call asks for, read
+       again from the next record on. */
+    if (s->bufpos < s->buflen && want > s->bufwant) {
+        memcpy(&rec, s->buf + s->bufpos, sizeof(rec));
+        s->firstart = rec.artnum;
+        s->buflen = s->bufpos = 0;
     }
-
-    switch (ret = s->cursor->c_get(s->cursor, &key, &val, flags)) {
-    case 0:
-        break;
-    case DB_NOTFOUND:
+    if (s->bufpos == s->buflen && !search_fill(s, want)) {
         s->state = 3;
-        s->cursor->c_close(s->cursor);
-        s->cursor = NULL;
-        return false;
-    default:
-        warn("OVDB: search: c_get: %s", db_strerror(ret));
-        s->state = 3;
-        s->cursor->c_close(s->cursor);
-        s->cursor = NULL;
         return false;
     }
 
-    if (key.size != sizeof(struct datakey)) {
-        s->state = 3;
-        s->cursor->c_close(s->cursor);
-        s->cursor = NULL;
-        return false;
-    }
+    memcpy(&rec, s->buf + s->bufpos, sizeof(rec));
+    rp = s->buf + s->bufpos + sizeof(rec);
+    s->bufpos += sizeof(rec) + rec.size;
+    if (rec.artnum == s->lastart)
+        s->state = 2;
 
-    if (dk.groupnum != s->gid || ntohl(dk.artnum) > s->lastart) {
-        s->state = 3;
-        s->cursor->c_close(s->cursor);
-        s->cursor = NULL;
-        return false;
-    }
-
-    if (((len || data) && val.size <= sizeof(struct ovdata))
-        || ((token || arrived) && val.size < sizeof(struct ovdata))) {
+    if (((len || data) && rec.size <= sizeof(struct ovdata))
+        || ((token || arrived) && rec.size < sizeof(struct ovdata))) {
         warn("OVDB: search: bad value length");
         s->state = 3;
-        s->cursor->c_close(s->cursor);
-        s->cursor = NULL;
         return false;
     }
-    if ((len || data) && val.size - sizeof(struct ovdata) > (size_t) INT_MAX) {
+    if ((len || data) && rec.size - sizeof(struct ovdata) > (size_t) INT_MAX) {
         warn("OVDB: search: value is too large");
         s->state = 3;
-        s->cursor->c_close(s->cursor);
-        s->cursor = NULL;
         return false;
-    }
-
-    if (ntohl(dk.artnum) == s->lastart) {
-        s->state = 2;
-        s->cursor->c_close(s->cursor);
-        s->cursor = NULL;
     }
 
     if (artnum)
-        *artnum = ntohl(dk.artnum);
+        *artnum = rec.artnum;
 
     if (token || arrived)
-        memcpy(&ovd, val.data, sizeof(struct ovdata));
+        memcpy(&ovd, rp, sizeof(struct ovdata));
     if (token)
         *token = ovd.token;
     if (arrived)
         *arrived = ovd.arrived;
 
-    dp = (char *) val.data + sizeof(struct ovdata);
+    /* The batch may hold whole records read for an earlier call; look past
+       struct ovdata only if this call asks for the data. */
+    dp = (len || data) ? rp + sizeof(struct ovdata) : NULL;
 #    ifdef HAVE_ZLIB
-    if (val.size >= (sizeof(struct ovdata) + sizeof(uint32_t)) && *dp == 0) {
+    if (dp != NULL && rec.size >= (sizeof(struct ovdata) + sizeof(uint32_t))
+        && *dp == 0) {
         /* data is compressed */
         memcpy(&sz, dp, sizeof(uint32_t));
         sz = ntohl(sz);
         if (sz == 0 || sz > MAX_UNZIP_SZ) { /* sanity check */
             warn("OVDB: search: bogus sz: %u", sz);
             s->state = 3;
-            if (s->cursor != NULL) {
-                s->cursor->c_close(s->cursor);
-                s->cursor = NULL;
-            }
             return false;
         }
     }
@@ -2481,20 +2602,16 @@ ovdb_search(void *handle, ARTNUM *artnum, char **data, int *len, TOKEN *token,
         if (sz) {
             *len = sz;
         } else {
-            *len = val.size - sizeof(struct ovdata);
+            *len = rec.size - sizeof(struct ovdata);
         }
     }
 
     if (data) {
 #    ifdef HAVE_ZLIB
         if (sz) {
-            *data = myuncompress(dp, val.size - sizeof(struct ovdata), NULL);
+            *data = myuncompress(dp, rec.size - sizeof(struct ovdata), NULL);
             if (*data == NULL) {
                 s->state = 3;
-                if (s->cursor != NULL) {
-                    s->cursor->c_close(s->cursor);
-                    s->cursor = NULL;
-                }
                 return false;
             }
         } else
@@ -2528,8 +2645,9 @@ ovdb_closesearch(void *handle)
             return;
         }
 
-        if (s->cursor)
-            s->cursor->c_close(s->cursor);
+        free(s->group);
+        free(s->valbuf);
+        free(s->buf);
 
         nsearches--;
         for (; i < nsearches; i++) {
@@ -2914,7 +3032,7 @@ ovdb_expiregroup(const char *group, int *lo, struct history *h)
                     } else
                         SMfreearticle(ah);
                 } else {
-                    if (!delete && !OVhisthasmsgid(h, p)) {
+                    if (!delete && !OVhisthasmsgid(h, p, sz)) {
                         delete = 1;
                     }
                 }

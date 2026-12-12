@@ -6,7 +6,7 @@
 ##  Copyright 2001 by Marco d'Itri <md@linux.it>
 ##
 ##  Various bug fixes, code and documentation improvements since then
-##  in 2002, 2004, 2006-2009, 2011, 2012, 2014, 2016, 2021-2025.
+##  in 2002, 2004, 2006-2009, 2011, 2012, 2014, 2016, 2021-2026.
 ##
 ##  Redistribution and use in source and binary forms, with or without
 ##  modification, are permitted provided that the following conditions
@@ -30,7 +30,7 @@
 ##     :AC,Tc,Wnsm\
 ##     :<pathbin>/controlchan
 
-require 5.004_03;
+require 5.006;
 
 use strict;
 use warnings;
@@ -597,7 +597,7 @@ sub open_article {
         }
         return *ART;
     } else {
-        return *ART if open(ART, $token);
+        return *ART if open(ART, '<', $token);
         logmsg("Cannot open article $token: $!");
     }
     return;
@@ -607,20 +607,24 @@ sub pgpverify {
     my $token = shift;
     my $keyid = shift;
 
-    if ($token =~ /^\@.+\@$/) {
-        open(
-            PGPCHECK,
-            "$INN::Config::newsbin/sm -q $token "
-              . "| $INN::Config::newsbin/pgpverify --findid='$keyid' |",
-        ) or goto ERROR;
-    } else {
-        open(
-            PGPCHECK,
-            "$INN::Config::newsbin/pgpverify --findid='$keyid' < $token |",
-        ) or goto ERROR;
+    my $article = open_article($token);
+    goto ERROR if not defined $article;
+
+    my $pid = open(PGPCHECK, '-|');
+    if (not defined $pid) {
+        close $article;
+        goto ERROR;
     }
+    if ($pid == 0) {
+        open(STDIN, '<&', $article) or logdie("Cannot redirect article: $!");
+        exec("$INN::Config::newsbin/pgpverify", "--findid=$keyid")
+          or logdie("Cannot exec pgpverify: $!");
+    }
+
     my $pgpresult = <PGPCHECK>;
-    close PGPCHECK or goto ERROR;
+    my $article_ok = close $article;
+    my $pgp_ok = close PGPCHECK;
+    goto ERROR if not $article_ok or not $pgp_ok;
     $pgpresult ||= '';
     chop $pgpresult;
     return $pgpresult;
@@ -634,7 +638,11 @@ sub ctlinnd {
 
     my $st = system("$INN::Config::newsbin/ctlinnd", '-s', $cmd, @args);
     logdie('Cannot run ctlinnd: ' . $!) if $st == -1;
-    logdie('ctlinnd returned status ' . ($st & 255)) if $st > 0;
+    if ($st > 0) {
+        my $result
+          = ($st & 127) ? 'signal ' . ($st & 127) : 'status ' . ($st >> 8);
+        logdie("ctlinnd returned $result");
+    }
 }
 
 # Run convdate on the given arguments.

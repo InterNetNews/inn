@@ -1,0 +1,500 @@
+##  C TAP Harness programs and tests.  The harness reads tests/TESTS.
+
+compiled_tests = tests/authprogs/ident.t tests/authprogs/ident-response.t \
+    tests/expire/tombstone.t tests/expire/tombstone-hisexpire.t \
+    tests/innd/artparse.t tests/innd/chan.t tests/innd/discard.t \
+    tests/innd/maxartsize.t tests/innd/hooks.t tests/innd/peer-limit.t \
+    tests/innd/program-feed.t tests/innd/takethis-fail.t \
+    tests/innd/xbatch.t tests/innd/xref-realloc.t tests/innfeed/article.t \
+    tests/innfeed/buffer-limits.t tests/innfeed/buffer.t \
+    tests/innfeed/endpoint.t tests/innfeed/hostaddr.t \
+    tests/innfeed/response.t tests/innfeed/template.t tests/lib/artnumber.t \
+    tests/lib/asprintf.t tests/lib/bloom.t tests/lib/bloom-hiswalk.t \
+    tests/lib/buffer.t tests/lib/canlock.t tests/lib/concat.t \
+    tests/lib/conffile.t tests/lib/confparse.t tests/lib/daemon.t \
+    tests/lib/date.t tests/lib/dbz.t tests/lib/dispatch.t tests/lib/fdflag.t \
+    tests/lib/getaddrinfo.t tests/lib/getnameinfo.t tests/lib/hash.t \
+    tests/lib/hashtab.t tests/lib/headers.t tests/lib/hex.t \
+    tests/lib/inet_aton.t tests/lib/inet_ntoa.t tests/lib/inet_ntop.t \
+    tests/lib/innconf.t tests/lib/inndcomm-pipe.t tests/lib/inndcomm.t \
+    tests/lib/list.t tests/lib/md5.t tests/lib/messageid.t \
+    tests/lib/messages.t tests/lib/mkstemp.t tests/lib/network/addr-ipv4.t \
+    tests/lib/network/addr-ipv6.t tests/lib/network/client.t \
+    tests/lib/network/server.t tests/lib/newsuser.t tests/lib/pread.t \
+    tests/lib/pwrite.t tests/lib/qio.t \
+    tests/lib/reallocarray.t tests/lib/reservedfd.t tests/lib/setenv.t \
+    tests/lib/setproctitle.t tests/lib/snprintf.t tests/lib/strlcat.t \
+    tests/lib/strlcpy.t tests/lib/tst.t tests/lib/uwildmat.t \
+    tests/lib/vector.t tests/lib/wire.t tests/lib/xwrite.t \
+    tests/nnrpd/auth-ext.t tests/nnrpd/path-host.t tests/nnrpd/tlscompress.t \
+    tests/nnrpd/trackpost.t tests/overview/api.t \
+    tests/overview/buffindexed.t tests/overview/expire-hdr.t \
+    tests/overview/ovdb.t tests/overview/ovdb-compress.t \
+    tests/overview/ovsqlite.t \
+    tests/overview/tradindexed.t tests/overview/xref.t \
+    tests/storage/archive-path.t tests/storage/caf.t \
+    tests/storage/cancel-tombstone.t tests/util/innbind.t tests/runtests \
+    tests/authprogs/ident-test tests/clients/getlist-active \
+    tests/lib/xmalloc tests/overview/ovsqlite-damage.t \
+    tests/overview/ovsqlite-read.t tests/overview/ovsqlite-write.t
+check_PROGRAMS += $(compiled_tests)
+EXTRA_PROGRAMS += tests/lib/history-bench
+
+check_LIBRARIES = tests/tap/libtap.a tests/lib/libportable-test.a \
+    tests/innd/libchan-test.a tests/innd/libxbatch-test.a \
+    tests/innd/libxref-test.a tests/storage/libarchive-test.a
+check_LIBRARIES += tests/innd/libhooks-test.a tests/innd/libpeer-test.a \
+    tests/innfeed/libmain-test.a tests/nnrpd/libtrackpost-test.a
+tests_innd_libhooks_test_a_SOURCES = innd/perl.c
+tests_innd_libhooks_test_a_CPPFLAGS = $(AM_CPPFLAGS) $(PERL_CPPFLAGS) \
+    $(SYSTEMD_CFLAGS) -DCCaddhist=test_CCaddhist
+tests_innd_libpeer_test_a_SOURCES = innd/rc.c
+tests_innd_libpeer_test_a_CPPFLAGS = $(AM_CPPFLAGS) $(SYSTEMD_CFLAGS) \
+    -Dx_realloc=peer_limit_test_realloc
+tests_innd_libxref_test_a_SOURCES = innd/art.c
+tests_innd_libxref_test_a_CPPFLAGS = $(AM_CPPFLAGS) $(SYSTEMD_CFLAGS) \
+    -Dx_realloc=xref_test_realloc
+tests_innfeed_libmain_test_a_SOURCES = innfeed/main.c
+tests_innfeed_libmain_test_a_CPPFLAGS = $(AM_CPPFLAGS) -Dmain=innfeed_main
+tests_nnrpd_libtrackpost_test_a_SOURCES = nnrpd/trackpost.c
+tests_nnrpd_libtrackpost_test_a_CPPFLAGS = $(AM_CPPFLAGS) $(nnrpd_cppflags) \
+    -Dpathconf=trackpost_pathconf
+
+tests_tap_libtap_a_SOURCES = tests/tap/basic.c tests/tap/float.c \
+    tests/tap/messages.c tests/tap/process.c tests/tap/string.c
+tests_lib_libportable_test_a_SOURCES = lib/asprintf.c lib/daemon.c \
+    lib/getaddrinfo.c lib/getnameinfo.c lib/inet_aton.c lib/inet_ntoa.c \
+    lib/inet_ntop.c lib/mkstemp.c lib/pread.c lib/pwrite.c lib/reallocarray.c \
+    lib/setenv.c lib/snprintf.c lib/strlcat.c lib/strlcpy.c
+
+tests_lib_libportable_test_a_DEPENDENCIES = Makefile
+tests_lib_libportable_test_a_CPPFLAGS = $(AM_CPPFLAGS) -DTESTING
+
+# Exercise a channel buffer that moves and inject I/O failures into XBATCH.
+tests_innd_libchan_test_a_SOURCES = innd/chan.c
+tests_innd_libchan_test_a_CPPFLAGS = $(AM_CPPFLAGS) $(SYSTEMD_CFLAGS) \
+    -Dx_realloc=chan_test_realloc
+tests_innd_libxbatch_test_a_SOURCES = innd/nc.c
+tests_innd_libxbatch_test_a_CPPFLAGS = $(AM_CPPFLAGS) $(SYSTEMD_CFLAGS) \
+    -DXBATCH_TEST_IO -include $(srcdir)/tests/innd/xbatch-io.h
+
+tests_storage_libarchive_test_a_SOURCES = backends/archive.c
+tests_storage_libarchive_test_a_CPPFLAGS = $(AM_CPPFLAGS) -DTESTING \
+    -Dmain=archive_program_main -Dbuffer_append=archive_test_append
+
+tests_runtests_CPPFLAGS = $(AM_CPPFLAGS) \
+    -DC_TAP_SOURCE='"$(abs_top_srcdir)/tests"' \
+    -DC_TAP_BUILD='"$(abs_top_builddir)/tests"'
+
+test_libs = tests/tap/libtap.a lib/libinn.la
+test_storage_libs = tests/tap/libtap.a $(inn_libraries)
+test_portable_libs = tests/lib/libportable-test.a $(test_libs)
+
+tests_authprogs_ident_test_SOURCES = tests/authprogs/ident-program.c \
+    tests/authprogs/ident-read.c authprogs/libinnauth.c
+tests_authprogs_ident_test_LDADD = $(inn_library)
+tests_authprogs_ident_response_t_SOURCES = tests/authprogs/ident-response-t.c
+tests_authprogs_ident_response_t_LDADD = $(test_libs)
+tests_authprogs_ident_response_t_DEPENDENCIES = tests/authprogs/ident-test $(test_libs)
+
+tests_authprogs_ident_t_SOURCES = tests/authprogs/ident-t.c
+tests_authprogs_ident_t_LDADD = $(test_libs)
+
+tests_expire_tombstone_t_SOURCES = tests/expire/tombstone-t.c
+tests_expire_tombstone_t_LDFLAGS = $(storage_ldflags)
+tests_expire_tombstone_t_LIBTOOLFLAGS = --preserve-dup-deps
+tests_expire_tombstone_t_LDADD = $(test_storage_libs)
+
+tests_expire_tombstone_hisexpire_t_SOURCES = \
+    tests/expire/tombstone-hisexpire-t.c
+tests_expire_tombstone_hisexpire_t_LDFLAGS = $(storage_ldflags)
+tests_expire_tombstone_hisexpire_t_LIBTOOLFLAGS = --preserve-dup-deps
+tests_expire_tombstone_hisexpire_t_LDADD = $(test_storage_libs)
+
+tests_innd_artparse_t_SOURCES = tests/innd/artparse-t.c \
+    tests/innd/fakeinnd.c
+tests_innd_artparse_t_LDFLAGS = $(innd_ldflags)
+tests_innd_artparse_t_LIBTOOLFLAGS = --preserve-dup-deps
+tests_innd_artparse_t_LDADD = $(innd_objects) tests/tap/libtap.a \
+    $(innd_libs)
+
+tests_innd_chan_t_SOURCES = tests/innd/chan-t.c tests/innd/fakeinnd.c
+tests_innd_chan_t_LDFLAGS = $(innd_ldflags)
+tests_innd_chan_t_LIBTOOLFLAGS = --preserve-dup-deps
+tests_innd_chan_t_LDADD = $(innd_common_objects) innd/nc.o \
+    tests/innd/libchan-test.a tests/tap/libtap.a $(innd_libs)
+
+tests_innd_discard_t_SOURCES = tests/innd/discard-t.c tests/innd/fakeinnd.c
+tests_innd_discard_t_LDFLAGS = $(innd_ldflags)
+tests_innd_discard_t_LIBTOOLFLAGS = --preserve-dup-deps
+tests_innd_discard_t_LDADD = $(innd_objects) \
+    tests/tap/libtap.a $(innd_libs)
+
+tests_innd_hooks_t_SOURCES = tests/innd/hooks-t.c tests/innd/fakeinnd.c
+tests_innd_hooks_t_CPPFLAGS = $(AM_CPPFLAGS) $(PYTHON_CPPFLAGS) $(PERL_CPPFLAGS)
+tests_innd_hooks_t_LDFLAGS = $(innd_ldflags)
+tests_innd_hooks_t_LIBTOOLFLAGS = --preserve-dup-deps
+tests_innd_hooks_t_LDADD = $(innd_objects:innd/perl.o=tests/innd/libhooks-test.a) \
+    tests/tap/libtap.a $(innd_libs)
+
+tests_innd_maxartsize_t_SOURCES = tests/innd/maxartsize-t.c tests/innd/fakeinnd.c
+tests_innd_maxartsize_t_LDFLAGS = $(innd_ldflags)
+tests_innd_maxartsize_t_LIBTOOLFLAGS = --preserve-dup-deps
+tests_innd_maxartsize_t_LDADD = $(innd_objects) \
+    tests/tap/libtap.a $(innd_libs)
+
+tests_innd_peer_limit_t_SOURCES = tests/innd/peer-limit-t.c \
+    tests/innd/fakeinnd.c
+tests_innd_peer_limit_t_LDFLAGS = $(innd_ldflags)
+tests_innd_peer_limit_t_LIBTOOLFLAGS = --preserve-dup-deps
+tests_innd_peer_limit_t_LDADD = $(innd_objects:innd/rc.o=tests/innd/libpeer-test.a) tests/tap/libtap.a \
+    $(innd_libs)
+
+tests_innd_program_feed_t_SOURCES = tests/innd/program-feed-t.c \
+    tests/innd/fakeinnd.c
+tests_innd_program_feed_t_LDFLAGS = $(innd_ldflags)
+tests_innd_program_feed_t_LIBTOOLFLAGS = --preserve-dup-deps
+tests_innd_program_feed_t_LDADD = $(innd_objects) tests/tap/libtap.a \
+    $(innd_libs)
+
+tests_innd_takethis_fail_t_SOURCES = tests/innd/takethis-fail-t.c tests/innd/fakeinnd.c
+tests_innd_takethis_fail_t_LDFLAGS = $(innd_ldflags)
+tests_innd_takethis_fail_t_LIBTOOLFLAGS = --preserve-dup-deps
+tests_innd_takethis_fail_t_LDADD = $(innd_objects) tests/tap/libtap.a $(innd_libs)
+
+tests_innd_xbatch_t_SOURCES = tests/innd/xbatch-t.c tests/innd/fakeinnd.c
+tests_innd_xbatch_t_LDFLAGS = $(innd_ldflags)
+tests_innd_xbatch_t_LIBTOOLFLAGS = --preserve-dup-deps
+tests_innd_xbatch_t_LDADD = $(innd_common_objects) innd/chan.o \
+    tests/innd/libxbatch-test.a tests/tap/libtap.a $(innd_libs)
+
+tests_innd_xref_realloc_t_SOURCES = tests/innd/xref-realloc-t.c \
+    tests/innd/fakeinnd.c
+tests_innd_xref_realloc_t_LDFLAGS = $(innd_ldflags)
+tests_innd_xref_realloc_t_LIBTOOLFLAGS = --preserve-dup-deps
+tests_innd_xref_realloc_t_LDADD = \
+    $(innd_objects:innd/art.o=tests/innd/libxref-test.a) \
+    tests/tap/libtap.a $(innd_libs)
+
+tests_innfeed_article_t_SOURCES = tests/innfeed/article-t.c
+tests_innfeed_article_t_LDADD = innfeed/article.o innfeed/buffer.o $(test_libs)
+
+tests_innfeed_buffer_t_SOURCES = tests/innfeed/buffer-t.c
+tests_innfeed_buffer_t_LDADD = innfeed/buffer.o $(test_libs)
+
+tests_innfeed_buffer_limits_t_SOURCES = tests/innfeed/buffer-limits-t.c
+tests_innfeed_buffer_limits_t_LDADD = innfeed/buffer.o $(test_libs)
+
+tests_innfeed_endpoint_t_SOURCES = tests/innfeed/endpoint-t.c
+tests_innfeed_endpoint_t_LDADD = innfeed/endpoint.o innfeed/buffer.o $(test_libs)
+
+tests_innfeed_response_t_SOURCES = tests/innfeed/response-t.c
+tests_innfeed_response_t_LDADD = innfeed/buffer.o innfeed/misc.o $(test_libs)
+
+tests_innfeed_hostaddr_t_SOURCES = tests/innfeed/hostaddr-t.c
+tests_innfeed_hostaddr_t_LDFLAGS = $(storage_ldflags)
+tests_innfeed_hostaddr_t_LIBTOOLFLAGS = --preserve-dup-deps
+tests_innfeed_hostaddr_t_LDADD = tests/innfeed/libmain-test.a innfeed/article.o \
+    innfeed/buffer.o innfeed/config_l.o innfeed/config_y.o innfeed/connection.o \
+    innfeed/endpoint.o innfeed/innlistener.o innfeed/misc.o innfeed/tape.o \
+    innfeed/template.o $(test_storage_libs)
+
+tests_innfeed_template_t_SOURCES = tests/innfeed/template-t.c
+tests_innfeed_template_t_LDADD = innfeed/template.o $(test_libs)
+
+tests_lib_artnumber_t_SOURCES = tests/lib/artnumber-t.c
+tests_lib_artnumber_t_LDADD = $(test_libs)
+
+tests_lib_asprintf_t_SOURCES = tests/lib/asprintf-t.c
+tests_lib_asprintf_t_LDADD = $(test_portable_libs)
+
+tests_lib_bloom_t_SOURCES = tests/lib/bloom-t.c
+tests_lib_bloom_t_LDADD = $(test_libs)
+
+tests_lib_bloom_hiswalk_t_SOURCES = tests/lib/bloom-hiswalk-t.c
+tests_lib_bloom_hiswalk_t_LDFLAGS = $(storage_ldflags)
+tests_lib_bloom_hiswalk_t_LIBTOOLFLAGS = --preserve-dup-deps
+tests_lib_bloom_hiswalk_t_LDADD = $(test_storage_libs)
+
+tests_lib_buffer_t_SOURCES = tests/lib/buffer-t.c
+tests_lib_buffer_t_LDADD = $(test_libs)
+
+tests_lib_canlock_t_SOURCES = tests/lib/canlock-t.c
+tests_lib_canlock_t_LDFLAGS = $(CANLOCK_LDFLAGS)
+tests_lib_canlock_t_LDADD = $(test_libs) lib/canlock.o $(CANLOCK_LIBS) \
+    lib/libinn.la
+
+tests_lib_concat_t_SOURCES = tests/lib/concat-t.c
+tests_lib_concat_t_LDADD = $(test_libs)
+
+tests_lib_conffile_t_SOURCES = tests/lib/conffile-t.c
+tests_lib_conffile_t_LDADD = $(test_libs)
+
+tests_lib_confparse_t_SOURCES = tests/lib/confparse-t.c
+# The TAP floating-point comparisons need libm on some platforms.
+tests_lib_confparse_t_LDADD = $(test_libs) -lm
+
+tests_lib_daemon_t_SOURCES = tests/lib/daemon-t.c
+tests_lib_daemon_t_LDADD = $(test_portable_libs)
+
+tests_lib_date_t_SOURCES = tests/lib/date-t.c
+tests_lib_date_t_LDADD = $(test_libs)
+
+tests_lib_dbz_t_SOURCES = tests/lib/dbz-t.c
+tests_lib_dbz_t_LDADD = $(test_libs)
+
+tests_lib_dispatch_t_SOURCES = tests/lib/dispatch-t.c
+tests_lib_dispatch_t_LDADD = $(test_libs)
+
+tests_lib_fdflag_t_SOURCES = tests/lib/fdflag-t.c
+tests_lib_fdflag_t_LDADD = $(test_libs)
+
+tests_lib_getaddrinfo_t_SOURCES = tests/lib/getaddrinfo-t.c
+tests_lib_getaddrinfo_t_LDADD = $(test_portable_libs)
+
+tests_lib_getnameinfo_t_SOURCES = tests/lib/getnameinfo-t.c
+tests_lib_getnameinfo_t_LDADD = $(test_portable_libs)
+
+tests_lib_hash_t_SOURCES = tests/lib/hash-t.c
+tests_lib_hash_t_LDADD = $(test_libs)
+
+tests_lib_hashtab_t_SOURCES = tests/lib/hashtab-t.c
+tests_lib_hashtab_t_LDADD = $(test_libs)
+
+tests_lib_headers_t_SOURCES = tests/lib/headers-t.c
+tests_lib_headers_t_LDADD = $(test_libs)
+
+tests_lib_hex_t_SOURCES = tests/lib/hex-t.c
+tests_lib_hex_t_LDADD = $(test_libs)
+
+tests_lib_inet_aton_t_SOURCES = tests/lib/inet_aton-t.c
+tests_lib_inet_aton_t_LDADD = $(test_portable_libs)
+
+tests_lib_inet_ntoa_t_SOURCES = tests/lib/inet_ntoa-t.c
+tests_lib_inet_ntoa_t_LDADD = $(test_portable_libs)
+
+tests_lib_inet_ntop_t_SOURCES = tests/lib/inet_ntop-t.c
+tests_lib_inet_ntop_t_LDADD = $(test_portable_libs)
+
+tests_lib_innconf_t_SOURCES = tests/lib/innconf-t.c
+tests_lib_innconf_t_LDADD = $(test_libs)
+
+tests_lib_inndcomm_t_SOURCES = tests/lib/inndcomm-t.c
+tests_lib_inndcomm_t_LDADD = $(test_libs)
+
+tests_lib_inndcomm_pipe_t_SOURCES = tests/lib/inndcomm-pipe-t.c
+tests_lib_inndcomm_pipe_t_LDADD = $(test_libs)
+
+tests_lib_newsuser_t_SOURCES = tests/lib/newsuser-t.c
+tests_lib_newsuser_t_LDADD = $(test_libs)
+
+tests_lib_list_t_SOURCES = tests/lib/list-t.c
+tests_lib_list_t_LDADD = $(test_libs)
+
+tests_lib_md5_t_SOURCES = tests/lib/md5-t.c
+tests_lib_md5_t_LDADD = $(test_libs)
+
+tests_lib_messageid_t_SOURCES = tests/lib/messageid-t.c
+tests_lib_messageid_t_LDADD = $(test_libs)
+
+tests_lib_messages_t_SOURCES = tests/lib/messages-t.c
+tests_lib_messages_t_LDADD = $(test_libs)
+
+tests_lib_mkstemp_t_SOURCES = tests/lib/mkstemp-t.c
+tests_lib_mkstemp_t_LDADD = $(test_portable_libs)
+
+tests_lib_network_addr_ipv4_t_SOURCES = tests/lib/network/addr-ipv4-t.c
+tests_lib_network_addr_ipv4_t_LDADD = $(test_libs)
+
+tests_lib_network_addr_ipv6_t_SOURCES = tests/lib/network/addr-ipv6-t.c
+tests_lib_network_addr_ipv6_t_LDADD = $(test_libs)
+
+tests_lib_network_client_t_SOURCES = tests/lib/network/client-t.c
+tests_lib_network_client_t_LDADD = $(test_libs)
+
+tests_lib_network_server_t_SOURCES = tests/lib/network/server-t.c
+tests_lib_network_server_t_LDADD = $(test_libs)
+
+tests_lib_pread_t_SOURCES = tests/lib/pread-t.c
+tests_lib_pread_t_LDADD = $(test_portable_libs)
+
+tests_lib_pwrite_t_SOURCES = tests/lib/pwrite-t.c
+tests_lib_pwrite_t_LDADD = $(test_portable_libs)
+
+tests_lib_qio_t_SOURCES = tests/lib/qio-t.c
+tests_lib_qio_t_LDADD = $(test_libs)
+
+tests_lib_reallocarray_t_SOURCES = tests/lib/reallocarray-t.c
+tests_lib_reallocarray_t_LDADD = $(test_portable_libs)
+
+tests_lib_reservedfd_t_SOURCES = tests/lib/reservedfd-t.c
+tests_lib_reservedfd_t_LDADD = $(test_libs)
+
+tests_lib_setenv_t_SOURCES = tests/lib/setenv-t.c
+tests_lib_setenv_t_LDADD = $(test_portable_libs)
+
+tests_lib_setproctitle_t_SOURCES = tests/lib/setproctitle-t.c
+tests_lib_setproctitle_t_LDADD = $(test_libs)
+
+tests_lib_snprintf_t_SOURCES = tests/lib/snprintf-t.c
+tests_lib_snprintf_t_LDADD = $(test_portable_libs)
+
+tests_lib_strlcat_t_SOURCES = tests/lib/strlcat-t.c
+tests_lib_strlcat_t_LDADD = $(test_portable_libs)
+
+tests_lib_strlcpy_t_SOURCES = tests/lib/strlcpy-t.c
+tests_lib_strlcpy_t_LDADD = $(test_portable_libs)
+
+tests_lib_tst_t_SOURCES = tests/lib/tst-t.c
+tests_lib_tst_t_LDADD = $(test_libs)
+
+tests_lib_uwildmat_t_SOURCES = tests/lib/uwildmat-t.c
+tests_lib_uwildmat_t_LDADD = $(test_libs)
+
+tests_lib_vector_t_SOURCES = tests/lib/vector-t.c
+tests_lib_vector_t_LDADD = $(test_libs)
+
+tests_lib_wire_t_SOURCES = tests/lib/wire-t.c
+tests_lib_wire_t_LDADD = $(test_libs)
+
+tests_lib_xwrite_t_SOURCES = tests/lib/xwrite-t.c tests/lib/fakewrite.c lib/xwrite.c
+tests_lib_xwrite_t_CPPFLAGS = $(AM_CPPFLAGS) -DTESTING
+tests_lib_xwrite_t_LDADD = $(test_libs)
+
+tests_nnrpd_auth_ext_t_SOURCES = tests/nnrpd/auth-ext-t.c
+tests_nnrpd_auth_ext_t_CPPFLAGS = $(AM_CPPFLAGS) $(nnrpd_cppflags)
+tests_nnrpd_auth_ext_t_LDADD = nnrpd/auth-ext.o $(test_libs)
+
+tests_nnrpd_path_host_t_SOURCES = tests/nnrpd/path-host-t.c
+tests_nnrpd_path_host_t_CPPFLAGS = $(AM_CPPFLAGS) $(nnrpd_cppflags)
+tests_nnrpd_path_host_t_LDADD = nnrpd/virtual-path.o $(test_libs)
+
+tests_nnrpd_tlscompress_t_SOURCES = tests/nnrpd/tlscompress-t.c
+tests_nnrpd_tlscompress_t_CPPFLAGS = $(AM_CPPFLAGS) $(nnrpd_cppflags)
+tests_nnrpd_tlscompress_t_LDFLAGS = $(OPENSSL_LDFLAGS) $(SASL_LDFLAGS) $(ZLIB_LDFLAGS)
+tests_nnrpd_tlscompress_t_LDADD = nnrpd/line.o nnrpd/zlib.o $(test_libs) \
+    $(OPENSSL_LIBS) $(CRYPTO_LIBS) $(SASL_LIBS) $(ZLIB_LIBS)
+
+tests_nnrpd_trackpost_t_SOURCES = tests/nnrpd/trackpost-t.c
+tests_nnrpd_trackpost_t_CPPFLAGS = $(AM_CPPFLAGS) $(nnrpd_cppflags)
+tests_nnrpd_trackpost_t_LDADD = tests/nnrpd/libtrackpost-test.a $(test_libs)
+
+tests_overview_api_t_SOURCES = tests/overview/api-t.c
+tests_overview_api_t_LDFLAGS = $(storage_ldflags)
+tests_overview_api_t_LIBTOOLFLAGS = --preserve-dup-deps
+tests_overview_api_t_LDADD = $(test_storage_libs)
+
+tests_overview_buffindexed_t_SOURCES = tests/overview/overview-t.c
+tests_overview_buffindexed_t_LDFLAGS = $(storage_ldflags)
+tests_overview_buffindexed_t_LIBTOOLFLAGS = --preserve-dup-deps
+tests_overview_buffindexed_t_CPPFLAGS = $(AM_CPPFLAGS) -DOVTYPE=buffindexed
+tests_overview_buffindexed_t_LDADD = $(test_storage_libs)
+
+tests_overview_expire_hdr_t_SOURCES = tests/overview/expire-hdr-t.c
+tests_overview_expire_hdr_t_LDFLAGS = $(storage_ldflags)
+tests_overview_expire_hdr_t_LIBTOOLFLAGS = --preserve-dup-deps
+tests_overview_expire_hdr_t_LDADD = $(test_storage_libs)
+
+tests_overview_ovdb_t_SOURCES = tests/overview/ovdb-t.c
+tests_overview_ovdb_t_LDFLAGS = $(storage_ldflags)
+tests_overview_ovdb_t_LIBTOOLFLAGS = --preserve-dup-deps
+tests_overview_ovdb_t_LDADD = $(test_storage_libs)
+
+tests_overview_ovsqlite_damage_t_SOURCES = tests/overview/ovsqlite-damage-t.c
+tests_overview_ovsqlite_damage_t_LDFLAGS = $(storage_ldflags)
+tests_overview_ovsqlite_damage_t_LIBTOOLFLAGS = --preserve-dup-deps
+tests_overview_ovsqlite_damage_t_LDADD = $(test_storage_libs)
+
+tests_overview_ovdb_compress_t_SOURCES = tests/overview/ovdb-compress-t.c
+tests_overview_ovdb_compress_t_LDFLAGS = $(storage_ldflags)
+tests_overview_ovdb_compress_t_LIBTOOLFLAGS = --preserve-dup-deps
+tests_overview_ovdb_compress_t_LDADD = $(test_storage_libs)
+
+tests_overview_ovsqlite_t_SOURCES = tests/overview/ovsqlite-t.c
+tests_overview_ovsqlite_t_LDFLAGS = $(storage_ldflags)
+tests_overview_ovsqlite_t_LIBTOOLFLAGS = --preserve-dup-deps
+tests_overview_ovsqlite_t_LDADD = $(test_storage_libs)
+
+tests_overview_tradindexed_t_SOURCES = tests/overview/overview-t.c
+tests_overview_tradindexed_t_LDFLAGS = $(storage_ldflags)
+tests_overview_tradindexed_t_LIBTOOLFLAGS = --preserve-dup-deps
+tests_overview_tradindexed_t_CPPFLAGS = $(AM_CPPFLAGS) -DOVTYPE=tradindexed
+tests_overview_tradindexed_t_LDADD = $(test_storage_libs)
+
+tests_overview_xref_t_SOURCES = tests/overview/xref-t.c
+tests_overview_xref_t_LDFLAGS = $(storage_ldflags)
+tests_overview_xref_t_LIBTOOLFLAGS = --preserve-dup-deps
+tests_overview_xref_t_LDADD = $(test_storage_libs)
+
+tests_storage_archive_path_t_SOURCES = tests/storage/archive-path-t.c
+tests_storage_archive_path_t_LDFLAGS = $(storage_ldflags)
+tests_storage_archive_path_t_LIBTOOLFLAGS = --preserve-dup-deps
+tests_storage_archive_path_t_LDADD = tests/storage/libarchive-test.a $(test_storage_libs)
+
+tests_storage_caf_t_SOURCES = tests/storage/caf-t.c
+tests_storage_caf_t_LDFLAGS = $(storage_ldflags)
+tests_storage_caf_t_LIBTOOLFLAGS = --preserve-dup-deps
+tests_storage_caf_t_LDADD = $(test_storage_libs)
+
+tests_storage_cancel_tombstone_t_SOURCES = \
+    tests/storage/cancel-tombstone-t.c
+tests_storage_cancel_tombstone_t_LDFLAGS = $(storage_ldflags)
+tests_storage_cancel_tombstone_t_LIBTOOLFLAGS = --preserve-dup-deps
+tests_storage_cancel_tombstone_t_LDADD = $(test_storage_libs)
+
+tests_util_innbind_t_SOURCES = tests/util/innbind-t.c
+tests_util_innbind_t_LDADD = $(test_libs)
+
+tests_runtests_SOURCES = tests/runtests.c
+
+tests_clients_getlist_active_SOURCES = tests/clients/getlist-active.c
+tests_clients_getlist_active_LDADD = $(test_libs)
+
+tests_lib_xmalloc_SOURCES = tests/lib/xmalloc.c
+tests_lib_xmalloc_LDADD = $(test_libs)
+
+tests_overview_ovsqlite_read_t_SOURCES = tests/overview/ovsqlite-read-t.c
+tests_overview_ovsqlite_read_t_LDFLAGS = $(storage_ldflags)
+tests_overview_ovsqlite_read_t_LIBTOOLFLAGS = --preserve-dup-deps
+tests_overview_ovsqlite_read_t_LDADD = $(test_storage_libs)
+
+tests_overview_ovsqlite_write_t_SOURCES = tests/overview/ovsqlite-write-t.c
+tests_overview_ovsqlite_write_t_LDFLAGS = $(storage_ldflags)
+tests_overview_ovsqlite_write_t_LIBTOOLFLAGS = --preserve-dup-deps
+tests_overview_ovsqlite_write_t_LDADD = $(test_storage_libs)
+
+tests_lib_history_bench_SOURCES = tests/lib/history-bench.c
+tests_lib_history_bench_LDFLAGS = $(storage_ldflags)
+tests_lib_history_bench_LIBTOOLFLAGS = --preserve-dup-deps
+tests_lib_history_bench_LDADD = $(test_storage_libs)
+
+tests_nnrpd_auth_ext_t_DEPENDENCIES = nnrpd/auth-ext.o $(test_libs) tests/nnrpd/auth-test
+test_scripts = tests/authprogs/krb5.t tests/clients/server-list tests/docs/pod.t \
+    tests/nnrpd/auth-program.t tests/nnrpd/auth-test tests/nnrpd/protocol.t \
+    tests/nnrpd/tls.t tests/nnrpd/virtual-path.t \
+    tests/perl/minimum-version.t
+
+.PHONY: test tests tests-all tests-test tests-build tests-benchmarks \
+    tests-benchmark-history tests-warnings
+test tests tests-all tests-test: check
+check-local: tests-build
+	cd tests && PERL="$(PERL)" ./runtests -l "$(abs_top_srcdir)/tests/TESTS"
+# Several tests change into tests/data, write temporary files there and run
+# build-tree programs using relative paths. Give each build its own fixtures.
+.PHONY: test-fixtures
+if SEPARATE_BUILD
+$(build_fixtures):
+	$(MKDIR_P) "$(@D)"
+	@file="$@"; cp -p "$(srcdir)/$${file#"$(abs_top_builddir)"/}" "$@"
+DISTCLEANFILES += $(build_fixtures)
+endif
+test-fixtures: $(build_fixtures)
+
+# Inputs used by clients/pullnews, lib/innconf, and util/innupgrade when
+# running individual tests after "make -C tests build".
+tests-build: test-fixtures $(compiled_tests) $(test_scripts) production \
+    frontends/pullnews samples/inn.conf scripts/innupgrade
+tests-benchmarks: tests/lib/history-bench
+tests-benchmark-history: tests-benchmarks
+	tests/lib/history-bench -n 100M
+tests-warnings: tests-build

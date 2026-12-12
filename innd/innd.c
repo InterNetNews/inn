@@ -720,7 +720,7 @@ main(int ac, char *av[])
     if ((F = fopen(PID, "r")) != NULL) {
         if (fgets(buff, sizeof buff, F) != NULL
             && ((pid = (pid_t) atol(buff)) > 0)
-            && (kill(pid, 0) > 0 || errno != ESRCH)) {
+            && (kill(pid, 0) == 0 || errno != ESRCH)) {
             syslog(L_FATAL, "%s already_running pid %ld", LogName, (long) pid);
             exit(1);
         }

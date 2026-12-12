@@ -167,6 +167,7 @@ overview_load(int n, const char *data, struct overview *overview)
             if (search != NULL)
                 overview_search_close(overview, search);
         }
+        cvector_free(groups);
     }
     fclose(overdata);
     return count;
@@ -265,6 +266,7 @@ main(void)
     ok(n++, !overview_token(overview, "example.test1", 4, &token));
     ok(n++, !overview_token(overview, "example.test3", 2, &token));
     ok(n++, overview_token(overview, "example.test3", 3, &token));
+    overview_close(overview);
 
     if (system("/bin/rm -rf ov-tmp spool") < 0)
         sysdie("Cannot rm ov-tmp spool");

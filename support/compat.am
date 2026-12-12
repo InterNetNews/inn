@@ -1,0 +1,98 @@
+##  Compatibility goals for the top level and individual directories.
+
+# clean keeps the configured tree.  distclean also removes configure's
+# output.  maintainer-clean also removes files generated for a release.
+.PHONY: clobber realclean maintclean
+clobber realclean: distclean
+# In a configured checkout, maintclean prepares for a fresh ./autogen.
+maintclean: maintainer-clean
+if !SEPARATE_BUILD
+	rm -f configure configure~ include/config.h.in include/config.h.in~
+endif
+
+build_areas = authprogs backends contrib control doc doc-man doc-pod expire frontends \
+    history include innd innfeed lib nnrpd perl samples scripts storage
+areas = $(build_areas) tests
+backend_manuals = doc/man/delayer.8 doc/man/send-uucp.8
+control_manuals = doc/man/perl-nocem.8 doc/man/pgpverify.1
+
+# Directory makefiles use these names when forwarding aggregate targets.
+authprogs-all: $(authprogs_programs)
+backends-all: $(backends_programs) $(backends_scripts) $(backend_manuals)
+contrib-all: $(contrib_programs)
+control-all: $(control_programs) $(control_scripts) $(control_manuals)
+expire-all: $(expire_programs) $(expire_scripts)
+frontends-all: $(frontends_programs) doc/man/mailpost.8
+frontends-optional: $(frontends_optional)
+history-library: $(history_library)
+history-programs: $(history_method_programs) $(history_method_scripts)
+history-all: history-library history-programs
+include-all: $(public_headers)
+innd-all: innd/innd innd/tinyleaf
+innfeed-all: innfeed/innfeed innfeed/imapfeed $(innfeed_scripts)
+lib-all: $(inn_library) lib/canlock.o lib/perl.o
+nnrpd-all: nnrpd/nnrpd
+storage-library: $(storage_library)
+storage-programs: $(storage_method_programs) $(storage_method_scripts)
+storage-all: storage-library storage-programs
+storage-bootstrap: $(storage_tables)
+history-bootstrap: $(history_tables)
+innfeed-bootstrap: $(parser_sources)
+
+
+backends-bootstrap: $(backend_manuals)
+control-bootstrap: $(control_manuals)
+frontends-bootstrap: doc/man/mailpost.8
+perl-bootstrap: doc/man/INN__Config.3pm doc/man/INN__Utils__Shlock.3pm
+doc-bootstrap doc-pod-bootstrap: $(documents)
+include-profiled: include-all
+perl-profiled: perl-all
+samples-profiled: samples-all
+scripts-profiled: scripts-all
+# Areas without generated or profiled files have an empty aggregate target.
+area_aggregates = $(areas:=-bootstrap) $(areas:=-profiled)
+$(area_aggregates):
+.PHONY: $(areas:=-all) $(areas:=-bootstrap) $(areas:=-profiled) \
+    storage-programs history-programs storage-library history-library frontends-optional
+
+area_warnings = $(build_areas:=-warnings)
+.PHONY: $(area_warnings)
+authprogs-warnings: authprogs-all
+backends-warnings: backends-all
+contrib-warnings: contrib-all
+control-warnings: control-all
+doc-warnings: doc-all
+doc-man-warnings: doc-man-all
+doc-pod-warnings: doc-pod-all
+expire-warnings: expire-all
+frontends-warnings: frontends-all
+history-warnings: history-all
+include-warnings: include-all
+innd-warnings: innd-all
+innfeed-warnings: innfeed-all
+lib-warnings: lib-all
+nnrpd-warnings: nnrpd-all
+perl-warnings: perl-all
+samples-warnings: samples-all
+scripts-warnings: scripts-all
+storage-warnings: storage-all
+
+# Keep the component entry point so that a subsequent local build can use it.
+area_clean = $(areas:=-clean) $(areas:=-distclean) $(areas:=-clobber) $(areas:=-maintclean)
+.PHONY: $(area_clean)
+$(area_clean):
+	@set -e; goal=$@; area=$${goal%-*}; case $$area in \
+	    doc-*) area=doc/$${area#doc-};; esac; \
+	set -- $(noinst_PROGRAMS) $(check_PROGRAMS) $(EXTRA_PROGRAMS) \
+	    $(noinst_LTLIBRARIES) $(check_LIBRARIES) $(EXTRA_LIBRARIES) \
+	    $(LTLIBOBJS) $(CLEANFILES); \
+	case $$goal in *-distclean|*-clobber|*-maintclean) set -- "$$@" $(DISTCLEANFILES);; esac; \
+	case $$goal in *-maintclean) set -- "$$@" $(MAINTAINERCLEANFILES);; esac; \
+	for f do case $$f in "$$area"/*) \
+	    rm -f "$$f"; case $$f in *.lo) rm -f "$${f%.lo}.o";; esac;; \
+	esac; done; \
+	find "$$area" -type f \( -name '*.o' -o -name '*.lo' \) -exec rm -f {} +; \
+	find "$$area" -type d -name .libs -prune -exec rm -rf {} +
+
+tests-tests tests-check: tests-test
+.PHONY: tests-tests tests-check

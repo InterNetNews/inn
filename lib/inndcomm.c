@@ -39,6 +39,37 @@ static int ICCfd;
 static int ICCtimeout;
 const char *ICCfailure;
 
+#ifndef HAVE_UNIX_DOMAIN_SOCKETS
+/* Read a framed reply from the named-pipe control channel. */
+static int
+ICCreadreply(int fd, char *buff, size_t bufsiz, ICC_PROTOCOLTYPE *protocol)
+{
+    ICC_MSGLENTYPE rlen;
+    ssize_t i;
+
+    i = read(fd, buff, HEADER_SIZE);
+    if (i != (ssize_t) HEADER_SIZE) {
+        ICCfailure = "read";
+        return -1;
+    }
+    memcpy(protocol, buff, sizeof(*protocol));
+    memcpy(&rlen, buff + sizeof(*protocol), sizeof(rlen));
+    rlen = ntohs(rlen);
+    if (rlen < HEADER_SIZE || rlen - HEADER_SIZE >= bufsiz) {
+        ICCfailure = "bad length";
+        return -1;
+    }
+    rlen -= HEADER_SIZE;
+    i = read(fd, buff, rlen);
+    if (i != (ssize_t) rlen) {
+        ICCfailure = "short read";
+        return -1;
+    }
+    buff[i] = '\0';
+    return (int) i;
+}
+#endif
+
 
 /*
 **  Set the timeout.
@@ -195,7 +226,7 @@ ICCserverpid(void)
 static bool
 ICCserveralive(pid_t pid)
 {
-    if (kill(pid, 0) > 0 || errno != ESRCH)
+    if (kill(pid, 0) == 0 || errno != ESRCH)
         return true;
     return false;
 }
@@ -228,6 +259,7 @@ ICCcommand(char cmd, const char *argv[], char **replyp)
     ICC_MSGLENTYPE rlen;
     ICC_PROTOCOLTYPE protocol;
     size_t bufsiz = 64 * 1024 - 1;
+    size_t qlen, remaining, wire_length;
 
     /* Is server there? */
     pid = ICCserverpid();
@@ -245,18 +277,36 @@ ICCcommand(char cmd, const char *argv[], char **replyp)
     buff += HEADER_SIZE;
     bufsiz -= HEADER_SIZE;
 
-    /* Format the message. */
-    snprintf(buff, bufsiz, "%s%c%c", ICCsockname, SC_SEP, cmd);
-    for (p = buff + strlen(buff), i = 0; (q = argv[i]) != NULL; i++) {
+    /* Format the message.  Each argument needs a separator in front of it.
+       The terminating nul byte is kept in memory but is not sent. */
+    len = snprintf(buff, bufsiz, "%s%c%c", ICCsockname, SC_SEP, cmd);
+    if (len < 0 || (size_t) len + HEADER_SIZE > ICC_MAXLEN_COMMAND) {
+        free(buff - HEADER_SIZE);
+        errno = E2BIG;
+        ICCfailure = "command length";
+        return -1;
+    }
+    p = buff + len;
+    wire_length = HEADER_SIZE + len;
+    for (i = 0; (q = argv[i]) != NULL; i++) {
+        remaining = ICC_MAXLEN_COMMAND - wire_length;
+        qlen = strlen(q);
+        if (remaining == 0 || qlen >= remaining) {
+            free(buff - HEADER_SIZE);
+            errno = E2BIG;
+            ICCfailure = "command length";
+            return -1;
+        }
         *p++ = SC_SEP;
+        memcpy(p, q, qlen);
+        p += qlen;
         *p = '\0';
-        strlcat(buff, q, bufsiz);
-        p += strlen(q);
+        wire_length += qlen + 1;
     }
 
     /* Send message. */
     ICCfailure = NULL;
-    len = p - buff + HEADER_SIZE;
+    len = wire_length;
     rlen = htons(len);
 
     /* now stick in the protocol version and the length. */
@@ -371,27 +421,14 @@ ICCcommand(char cmd, const char *argv[], char **replyp)
 
 #else /* !HAVE_UNIX_DOMAIN_SOCKETS */
 
-    i = RECVorREAD(ICCfd, buff, HEADER_SIZE);
-    if (i != HEADER_SIZE)
-        return -1;
-
-    memcpy(&protocol, buff, sizeof(protocol));
-    memcpy(&rlen, buff + sizeof(protocol), sizeof(rlen));
-    rlen = ntohs(rlen) - HEADER_SIZE;
-    if (rlen > bufsiz) {
-        ICCfailure = "bad length";
+    i = ICCreadreply(ICCfd, buff, bufsiz, &protocol);
+    if (i < 0) {
+        free(buff);
         return -1;
     }
-
-    i = RECVorREAD(ICCfd, buff, rlen);
-    if (i != rlen) {
-        ICCfailure = "short read";
-        return -1;
-    }
-
-    buff[i] = '\0';
 
     if (protocol != ICC_PROTOCOL_1) {
+        free(buff);
         ICCfailure = "protocol mismatch";
         return -1;
     }

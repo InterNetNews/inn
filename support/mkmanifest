@@ -18,7 +18,7 @@ use strict;
 use warnings;
 
 use File::Find qw(find);
-use vars qw(@FILES %IGNORE @IGNORE);
+use vars qw(%FILES %IGNORE @IGNORE);
 
 # The following regex patterns match files to be ignored wherever they are in
 # the tree.  This is intended to handle files that CVS, Subversion or Git
@@ -29,9 +29,9 @@ use vars qw(@FILES %IGNORE @IGNORE);
     qr%(\A|/)\.vscode(/|\Z)%,
     qr%(\A|/)\.gitignore\Z%, qr%(\A|/)\.git(/|\Z)%,
     qr%(\A|/)\.git-blame-ignore-revs(/|\Z)%,
-    qr/\.l?[ao]\Z/, qr%(\A|/)\.?\#%, qr%(\A|/)core\Z%,
+    qr/\.l?[ao]\Z/, qr/\.gc(da|no)\Z/, qr%(\A|/)\.?\#%, qr%(\A|/)core\Z%,
     qr/\.(old|bak|orig|rej)$/, qr/~$/, qr%(\A|/)\.pure$%,
-    qr%(\A|/)\.libs(/|\Z)%,
+    qr%(\A|/)\.(libs|deps)(/|\Z)%, qr%(\A|/)\.dirstamp\Z%,
 );
 
 # Load file names and patterns from the DATA section.
@@ -65,20 +65,54 @@ sub find_files {
     for my $pattern (@IGNORE) {
         return if $name =~ /$pattern/;
     }
-    push(@FILES, $name);
+    $FILES{$name} = 1;
 }
 
 load_exclusions;
-find(\&find_files, '.');
-print join("\n", (sort @FILES), '');
+# Out-of-tree builds keep release inputs in both the source and build trees.
+use Cwd qw(abs_path);
+my %roots = map { abs_path($_) => 1 } (@ARGV ? @ARGV : '.');
+for my $root (keys %roots) {
+    chdir($root) or die "Cannot chdir to $root: $!\n";
+    find(\&find_files, '.');
+}
+print join("\n", (sort keys %FILES), '');
 
 __DATA__
 
+.inn-gen
+
 # The following additional files should be ignored.  The file names are
 # relative to the root of the tree.  Shell wildcards are supported.
+.normal-build
+AGENTS.md
 BOOTSTRAP
 LIST.*
+profile
 Makefile.global
+Makefile
+authprogs/Makefile
+backends/Makefile
+contrib/Makefile
+control/Makefile
+doc/Makefile
+doc/man/Makefile
+doc/pod/Makefile
+expire/Makefile
+frontends/Makefile
+history/Makefile
+include/Makefile
+innd/Makefile
+innfeed/Makefile
+lib/Makefile
+nnrpd/Makefile
+perl/Makefile
+samples/Makefile
+scripts/Makefile
+site/rules.mk
+storage/Makefile
+tests/Makefile
+include/stamp-h1
 README.*
 autom4te.cache
 config.cache
@@ -153,11 +187,13 @@ doc/man/index.db
 expire/convdate
 expire/expire
 expire/expireover
+expire/expirep
 expire/expirerm
 expire/fastrm
 expire/grephistory
 expire/makedbz
 expire/makehistory
+expire/profiled
 expire/prunehistory
 frontends/bunbatch
 frontends/c7unbatch
@@ -182,6 +218,7 @@ frontends/scanspool
 frontends/sm
 frontends/sys2nf
 history/buildconfig
+history/profiled
 include/config.h
 include/inn/paths.h
 include/inn/portable-getaddrinfo.h
@@ -192,11 +229,16 @@ include/inn/portable-stdbool.h
 include/inn/system.h
 include/inn/version.h
 innd/innd
+innd/inndp
 innd/tinyleaf
 innfeed/imapfeed
 innfeed/innfeed
+innfeed/innfeedp
 innfeed/procbatch
+innfeed/tst
+lib/profiled
 nnrpd/nnrpd
+nnrpd/nnrpdp
 perl/INN/Config.pm
 perl/INN/Utils/Shlock.pm
 samples/buffindexed.conf
@@ -265,6 +307,7 @@ site/nocem.ctl
 site/ovdb.conf
 site/ovsqlite.conf
 site/passwd.nntp
+site/profiled
 site/readers.conf
 site/send-uucp.cf
 site/startup_innd.pl
@@ -279,14 +322,34 @@ storage/ovsqlite/sqlite-helper-gen
 storage/tradindexed/tdx-util
 support/fixconfig
 support/fixscript
+support/flags.mk
 tests/runtests
+tests/authprogs/ident-response.t
+tests/authprogs/ident-test
 tests/authprogs/ident.t
+tests/authprogs/krb5.t
+tests/clients/getlist-active
 tests/clients/server-list
 tests/docs/pod.t
 tests/expire/tombstone-hisexpire.t
 tests/expire/tombstone.t
 tests/innd/artparse.t
 tests/innd/chan.t
+tests/innd/discard.t
+tests/innd/hooks.t
+tests/innd/maxartsize.t
+tests/innd/peer-limit.t
+tests/innd/program-feed.t
+tests/innd/takethis-fail.t
+tests/innd/xbatch.t
+tests/innd/xref-realloc.t
+tests/innfeed/article.t
+tests/innfeed/buffer-limits.t
+tests/innfeed/buffer.t
+tests/innfeed/endpoint.t
+tests/innfeed/hostaddr.t
+tests/innfeed/response.t
+tests/innfeed/template.t
 tests/lib/artnumber.t
 tests/lib/asprintf.t
 tests/lib/bloom.t
@@ -298,6 +361,7 @@ tests/lib/conffile.t
 tests/lib/confparse.t
 tests/lib/daemon.t
 tests/lib/date.t
+tests/lib/dbz.t
 tests/lib/dispatch.t
 tests/lib/fdflag.t
 tests/lib/getaddrinfo.t
@@ -306,10 +370,13 @@ tests/lib/hash.t
 tests/lib/hashtab.t
 tests/lib/headers.t
 tests/lib/hex.t
+tests/lib/history-bench
 tests/lib/inet_aton.t
 tests/lib/inet_ntoa.t
 tests/lib/inet_ntop.t
 tests/lib/innconf.t
+tests/lib/inndcomm-pipe.t
+tests/lib/inndcomm.t
 tests/lib/list.t
 tests/lib/md5.t
 tests/lib/messageid.t
@@ -319,12 +386,14 @@ tests/lib/network/addr-ipv4.t
 tests/lib/network/addr-ipv6.t
 tests/lib/network/client.t
 tests/lib/network/server.t
+tests/lib/newsuser.t
 tests/lib/pread.t
 tests/lib/pwrite.t
 tests/lib/qio.t
 tests/lib/reallocarray.t
 tests/lib/reservedfd.t
 tests/lib/setenv.t
+tests/lib/setproctitle.t
 tests/lib/snprintf.t
 tests/lib/strlcat.t
 tests/lib/strlcpy.t
@@ -335,14 +404,27 @@ tests/lib/wire.t
 tests/lib/xmalloc
 tests/lib/xwrite.t
 tests/nnrpd/auth-ext.t
+tests/nnrpd/auth-program.t
 tests/nnrpd/auth-test
+tests/nnrpd/path-host.t
+tests/nnrpd/protocol.t
+tests/nnrpd/tls.t
+tests/nnrpd/tlscompress.t
+tests/nnrpd/trackpost.t
+tests/nnrpd/virtual-path.t
 tests/overview/api.t
 tests/overview/buffindexed.t
+tests/overview/expire-hdr.t
+tests/overview/ovdb.t
+tests/overview/ovdb-compress.t
 tests/overview/ovsqlite.t
+tests/overview/ovsqlite-damage.t
 tests/overview/ovsqlite-read.t
 tests/overview/ovsqlite-write.t
 tests/overview/tradindexed.t
 tests/overview/xref.t
 tests/perl/minimum-version.t
+tests/storage/archive-path.t
+tests/storage/caf.t
 tests/storage/cancel-tombstone.t
 tests/util/innbind.t

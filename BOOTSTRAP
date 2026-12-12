@@ -9,9 +9,16 @@ To do this, run:
     ./configure
     make bootstrap
 
-You will need to have Autoconf 2.64 or later, Perl 5.12.0 or later, yacc
-(or Bison) and lex (or flex), a make that supports the "include FILE"
-syntax (such as GNU make), and a C compiler installed.  This should
+You will need Autoconf 2.69 or later, Automake 1.16 or later,
+Perl 5.12.0 or later, yacc (or Bison), lex (or flex), and a C compiler.
+Use GNU make, bmake, or the system make on OpenBSD.
+
+Use ./autogen to generate the method lists before running Automake and
+to preserve INN's changes to support/install-sh.  Running autoreconf -fi
+replaces that helper.
+
+If using a command other than make, set MAKE before running ./configure
+and use that command for the rest of the build.  The bootstrap should
 generate, among other things, the README and HACKING files, which you can
 then read for more information about INN.
 

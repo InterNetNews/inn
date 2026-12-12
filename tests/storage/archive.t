@@ -39,7 +39,7 @@ archive="../../backends/archive"
 dirs='../data data data/storage'
 for dir in $dirs; do
     if [ -r "$dir/articles/1" ]; then
-        cd $dir
+        cd "$dir" || exit 1
         break
     fi
 done
@@ -49,7 +49,7 @@ if [ ! -x "$archive" ]; then
 fi
 
 # Print out the count of tests.
-echo 17
+echo 18
 
 # Point programs at the appropriate inn.conf file and create our required
 # directory structure.
@@ -101,9 +101,9 @@ example.test/4 Test article with stray CR | | and no message ID <none>
 EOF
 compare archive/INDEX archive/INDEX.right
 
-# Archive the same messages using per-date collections of messages.  Only
-# archive messages to example.config.
-archive -c -p '*.config'
+# Archive the same messages using per-date collections of messages.  This
+# includes the crossposted third article in both collections.
+archive -c
 
 # Make sure they were written properly.
 (
@@ -114,6 +114,18 @@ archive -c -p '*.config'
 ) >archive/check
 date=$(date +%Y%m)
 compare "archive/example.config/$date" archive/check
+
+(
+    echo '-----------'
+    cat articles/1
+    echo '-----------'
+    cat articles/3
+    echo '-----------'
+    cat articles/bad-subj
+    echo '-----------'
+    cat articles/bad-msgid
+) >archive/check
+compare "archive/example.test/$date" archive/check
 
 # All done.  Clean up.
 rm -rf archive spool

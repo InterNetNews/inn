@@ -1,0 +1,3 @@
+# The replacement setenv passes each allocated string to putenv, which
+# may keep it in the environment. Only the test uses this function name.
+leak:^test_setenv$

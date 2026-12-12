@@ -1,0 +1,212 @@
+##  Profiled archives and executables use their own Automake objects.
+##  This also works when configure disabled normal static libraries.
+PROF = -pg
+profile_cflags = $(AM_CFLAGS) $(PROF)
+profile_ldflags = $(storage_ldflags) $(PROF) $(PROF_LDFLAGS)
+profile_library = lib/libinn_p.a
+profile_storage = storage/libinnstorage_p.a
+profile_history = history/libinnhist_p.a
+profile_inn_libraries = $(profile_storage) $(profile_history) $(profile_storage) \
+    $(profile_library) $(storage_libs)
+EXTRA_LIBRARIES = $(profile_library) $(profile_storage) $(profile_history) \
+    lib/libinnextra_p.a
+
+lib_libinn_p_a_SOURCES = $(libinn_sources)
+lib_libinn_p_a_CFLAGS = $(profile_cflags)
+# Automake generates the portability replacement rules for both libtool and
+# profiled objects. Configure selects which replacements to archive.
+EXTRA_lib_libinn_p_a_SOURCES = lib/asprintf.c lib/daemon.c lib/fseeko.c \
+    lib/ftello.c lib/getaddrinfo.c lib/getnameinfo.c lib/getpagesize.c \
+    lib/inet_aton.c lib/inet_ntoa.c lib/inet_ntop.c lib/mkstemp.c lib/pread.c \
+    lib/pwrite.c lib/reallocarray.c lib/sd-daemon.c lib/setenv.c lib/seteuid.c \
+    lib/setproctitle.c lib/snprintf.c lib/strcasecmp.c lib/strlcat.c \
+    lib/strlcpy.c lib/strspn.c lib/strtok.c lib/symlink.c
+lib_libinn_p_a_LIBADD = $(LIBOBJS:lib/%=lib/libinn_p_a-%)
+lib_libinn_p_a_DEPENDENCIES = $(lib_libinn_p_a_LIBADD)
+storage_libinnstorage_p_a_SOURCES = $(storage_libinnstorage_la_SOURCES)
+storage_libinnstorage_p_a_CFLAGS = $(profile_cflags)
+history_libinnhist_p_a_SOURCES = $(history_libinnhist_la_SOURCES)
+history_libinnhist_p_a_CFLAGS = $(profile_cflags)
+lib_libinnextra_p_a_SOURCES = lib/canlock.c lib/perl.c
+lib_libinnextra_p_a_CFLAGS = $(profile_cflags)
+
+# Keep the historical standalone object names for locally linked programs.
+lib/canlock_p.o: lib/libinnextra_p_a-canlock.o
+	cp lib/libinnextra_p_a-canlock.o "$@"
+lib/perl_p.o: lib/libinnextra_p_a-perl.o
+	cp lib/libinnextra_p_a-perl.o "$@"
+profile_extra = lib/canlock_p.o lib/perl_p.o
+
+EXTRA_PROGRAMS += innd/inndp nnrpd/nnrpdp innfeed/innfeedp expire/expirep
+innd_inndp_SOURCES = $(innd_innd_SOURCES)
+innd_inndp_CFLAGS = $(profile_cflags)
+innd_inndp_LDFLAGS = $(innd_ldflags) $(PROF_LDFLAGS)
+innd_inndp_LDADD = $(profile_extra) $(profile_inn_libraries) $(SYSTEMD_LIBS) \
+    $(CANLOCK_LIBS) $(PYTHON_LIBS) $(REGEX_LIBS) $(PERL_LIBS)
+nnrpd_nnrpdp_SOURCES = $(nnrpd_nnrpd_SOURCES)
+nnrpd_nnrpdp_CFLAGS = $(profile_cflags)
+nnrpd_nnrpdp_LDFLAGS = $(nnrpd_nnrpd_LDFLAGS) $(PROF_LDFLAGS)
+nnrpd_nnrpdp_LDADD = $(profile_extra) $(profile_inn_libraries) $(CANLOCK_LIBS) \
+    $(OPENSSL_LIBS) $(CRYPTO_LIBS) $(SASL_LIBS) $(BLOCKLIST_LIBS) \
+    $(PYTHON_LIBS) $(PERL_LIBS)
+innfeed_innfeedp_SOURCES = $(innfeed_innfeed_SOURCES)
+innfeed_innfeedp_CFLAGS = $(profile_cflags)
+innfeed_innfeedp_LDFLAGS = $(profile_ldflags)
+innfeed_innfeedp_LDADD = $(profile_inn_libraries)
+innfeed/innfeedp-config_l.$(OBJEXT): innfeed/config_y.h
+expire_expirep_SOURCES = $(expire_expire_SOURCES)
+expire_expirep_CFLAGS = $(profile_cflags)
+expire_expirep_LDFLAGS = $(profile_ldflags)
+expire_expirep_LDADD = $(profile_inn_libraries)
+
+EXTRA_PROGRAMS += profile/authprogs/ckpasswd profile/authprogs/domain \
+    profile/authprogs/ident profile/authprogs/radius
+if BUILD_AUTH_KRB5
+EXTRA_PROGRAMS += profile/authprogs/auth_krb5
+endif
+profile_authprogs_ckpasswd_SOURCES = $(authprogs_ckpasswd_SOURCES)
+profile_authprogs_ckpasswd_CFLAGS = $(profile_cflags)
+profile_authprogs_ckpasswd_LDADD = $(ckpasswd_libs) $(profile_library)
+profile_authprogs_domain_SOURCES = $(authprogs_domain_SOURCES)
+profile_authprogs_domain_CFLAGS = $(profile_cflags)
+profile_authprogs_domain_LDADD = $(profile_library)
+profile_authprogs_ident_SOURCES = $(authprogs_ident_SOURCES)
+profile_authprogs_ident_CFLAGS = $(profile_cflags)
+profile_authprogs_ident_LDADD = $(profile_library)
+profile_authprogs_radius_SOURCES = $(authprogs_radius_SOURCES)
+profile_authprogs_radius_CFLAGS = $(profile_cflags)
+profile_authprogs_radius_LDADD = $(profile_library)
+profile_authprogs_auth_krb5_SOURCES = $(authprogs_auth_krb5_SOURCES)
+profile_authprogs_auth_krb5_CFLAGS = $(profile_cflags)
+profile_authprogs_auth_krb5_LDADD = $(KRB5_LIBS) $(profile_library)
+
+EXTRA_PROGRAMS += profile/backends/actsync profile/backends/buffchan \
+    profile/backends/innbind profile/backends/innxbatch \
+    profile/backends/shlock profile/backends/shrinkfile \
+    profile/backends/archive profile/backends/batcher \
+    profile/backends/cvtbatch profile/backends/inndf \
+    profile/backends/innxmit profile/backends/nntpget \
+    profile/backends/overchan profile/backends/ninpaths
+profile_backends_actsync_SOURCES = $(backends_actsync_SOURCES)
+profile_backends_actsync_CFLAGS = $(profile_cflags)
+profile_backends_actsync_LDADD = $(profile_library)
+profile_backends_buffchan_SOURCES = $(backends_buffchan_SOURCES)
+profile_backends_buffchan_CFLAGS = $(profile_cflags)
+profile_backends_buffchan_LDADD = $(profile_library)
+profile_backends_innbind_SOURCES = $(backends_innbind_SOURCES)
+profile_backends_innbind_CFLAGS = $(profile_cflags)
+profile_backends_innbind_LDADD = $(profile_library)
+profile_backends_innxbatch_SOURCES = $(backends_innxbatch_SOURCES)
+profile_backends_innxbatch_CFLAGS = $(profile_cflags)
+profile_backends_innxbatch_LDADD = $(profile_library)
+profile_backends_shlock_SOURCES = $(backends_shlock_SOURCES)
+profile_backends_shlock_CFLAGS = $(profile_cflags)
+profile_backends_shlock_LDADD = $(profile_library)
+profile_backends_shrinkfile_SOURCES = $(backends_shrinkfile_SOURCES)
+profile_backends_shrinkfile_CFLAGS = $(profile_cflags)
+profile_backends_shrinkfile_LDADD = $(profile_library)
+profile_backends_archive_SOURCES = $(backends_archive_SOURCES)
+profile_backends_archive_CFLAGS = $(profile_cflags)
+profile_backends_archive_LDADD = $(profile_inn_libraries)
+profile_backends_batcher_SOURCES = $(backends_batcher_SOURCES)
+profile_backends_batcher_CFLAGS = $(profile_cflags)
+profile_backends_batcher_LDADD = $(profile_inn_libraries)
+profile_backends_cvtbatch_SOURCES = $(backends_cvtbatch_SOURCES)
+profile_backends_cvtbatch_CFLAGS = $(profile_cflags)
+profile_backends_cvtbatch_LDADD = $(profile_inn_libraries)
+profile_backends_inndf_SOURCES = $(backends_inndf_SOURCES)
+profile_backends_inndf_CFLAGS = $(profile_cflags)
+profile_backends_inndf_LDADD = $(profile_inn_libraries)
+profile_backends_innxmit_SOURCES = $(backends_innxmit_SOURCES)
+profile_backends_innxmit_CFLAGS = $(profile_cflags)
+profile_backends_innxmit_LDADD = $(profile_inn_libraries)
+profile_backends_nntpget_SOURCES = $(backends_nntpget_SOURCES)
+profile_backends_nntpget_CFLAGS = $(profile_cflags)
+profile_backends_nntpget_LDADD = $(profile_inn_libraries)
+profile_backends_overchan_SOURCES = $(backends_overchan_SOURCES)
+profile_backends_overchan_CFLAGS = $(profile_cflags)
+profile_backends_overchan_LDADD = $(profile_inn_libraries)
+profile_backends_ninpaths_SOURCES = $(backends_ninpaths_SOURCES)
+profile_backends_ninpaths_CFLAGS = $(profile_cflags)
+
+EXTRA_PROGRAMS += profile/frontends/ctlinnd profile/frontends/decode \
+    profile/frontends/getlist profile/frontends/inews \
+    profile/frontends/innconfval profile/frontends/ovdb_init \
+    profile/frontends/ovdb_monitor profile/frontends/ovdb_server \
+    profile/frontends/ovdb_stat profile/frontends/rnews profile/frontends/sm \
+    profile/frontends/encode
+profile_frontends_ctlinnd_SOURCES = $(frontends_ctlinnd_SOURCES)
+profile_frontends_ctlinnd_CFLAGS = $(profile_cflags)
+profile_frontends_ctlinnd_LDADD = $(profile_library)
+profile_frontends_decode_SOURCES = $(frontends_decode_SOURCES)
+profile_frontends_decode_CFLAGS = $(profile_cflags)
+profile_frontends_decode_LDADD = $(profile_library)
+profile_frontends_getlist_SOURCES = $(frontends_getlist_SOURCES)
+profile_frontends_getlist_CFLAGS = $(profile_cflags)
+profile_frontends_getlist_LDADD = $(profile_library)
+profile_frontends_inews_SOURCES = $(frontends_inews_SOURCES)
+profile_frontends_inews_CFLAGS = $(profile_cflags)
+profile_frontends_inews_LDADD = $(profile_library)
+profile_frontends_innconfval_SOURCES = $(frontends_innconfval_SOURCES)
+profile_frontends_innconfval_CFLAGS = $(profile_cflags)
+profile_frontends_innconfval_LDADD = $(profile_library)
+profile_frontends_ovdb_init_SOURCES = $(frontends_ovdb_init_SOURCES)
+profile_frontends_ovdb_init_CFLAGS = $(profile_cflags)
+profile_frontends_ovdb_init_LDADD = $(profile_inn_libraries)
+profile_frontends_ovdb_monitor_SOURCES = $(frontends_ovdb_monitor_SOURCES)
+profile_frontends_ovdb_monitor_CFLAGS = $(profile_cflags)
+profile_frontends_ovdb_monitor_LDADD = $(profile_inn_libraries)
+profile_frontends_ovdb_server_SOURCES = $(frontends_ovdb_server_SOURCES)
+profile_frontends_ovdb_server_CFLAGS = $(profile_cflags)
+profile_frontends_ovdb_server_LDADD = $(profile_inn_libraries)
+profile_frontends_ovdb_stat_SOURCES = $(frontends_ovdb_stat_SOURCES)
+profile_frontends_ovdb_stat_CFLAGS = $(profile_cflags)
+profile_frontends_ovdb_stat_LDADD = $(profile_inn_libraries)
+profile_frontends_rnews_SOURCES = $(frontends_rnews_SOURCES)
+profile_frontends_rnews_CFLAGS = $(profile_cflags)
+profile_frontends_rnews_LDADD = $(profile_inn_libraries)
+profile_frontends_sm_SOURCES = $(frontends_sm_SOURCES)
+profile_frontends_sm_CFLAGS = $(profile_cflags)
+profile_frontends_sm_LDADD = $(profile_inn_libraries)
+profile_frontends_encode_SOURCES = $(frontends_encode_SOURCES)
+profile_frontends_encode_CFLAGS = $(profile_cflags)
+
+profile_authprogs_auth_krb5_LDFLAGS = $(profile_ldflags) $(KRB5_LDFLAGS)
+
+EXTRA_PROGRAMS += profile/control/gencancel
+profile_control_gencancel_SOURCES = $(control_gencancel_SOURCES)
+profile_control_gencancel_CFLAGS = $(profile_cflags)
+profile_control_gencancel_LDFLAGS = $(profile_ldflags) $(CANLOCK_LDFLAGS)
+profile_control_gencancel_LDADD = lib/canlock_p.o $(profile_inn_libraries) $(CANLOCK_LIBS)
+
+profiled_tools = $(control_programs) $(authprogs_programs) $(backends_programs) $(frontends_programs)
+
+# These three directories historically leave the profiled programs in place.
+# Invalidate the mode stamp so an ordinary build relinks the normal programs.
+$(profiled_tools): .normal-build
+.normal-build:
+	touch $@
+profiled_copy = set -e; for p do cp profile/$$p $$p.tmp; \
+    mv $$p.tmp $$p; done; rm -f .normal-build
+authprogs-profiled: $(authprogs_programs:%=profile/%)
+	set -- $(authprogs_programs); $(profiled_copy)
+backends-profiled: $(backends_programs:%=profile/%)
+	set -- $(backends_programs); $(profiled_copy)
+frontends-profiled: $(frontends_programs:%=profile/%)
+	set -- $(frontends_programs); $(profiled_copy)
+
+control-profiled: profile/control/gencancel
+	set -- $(control_programs); $(profiled_copy)
+
+lib-profiled: $(profile_library) $(profile_extra)
+history-profiled: $(profile_history)
+storage-profiled: $(profile_storage)
+innd-profiled: innd/inndp
+nnrpd-profiled: nnrpd/nnrpdp
+innfeed-profiled: innfeed/innfeedp
+expire-profiled: expire/expirep
+profiled: lib-profiled history-profiled storage-profiled innd-profiled \
+    nnrpd-profiled innfeed-profiled expire-profiled authprogs-profiled \
+    backends-profiled frontends-profiled control-profiled
+
+CLEANFILES += $(profile_extra) .normal-build

@@ -1,0 +1,18 @@
+#!/bin/sh
+
+# Build libcanlock with the same compiler instrumentation as INN.
+set -eu
+
+archive=canlock_3.3.1.orig
+sha256=5acd6d59e1fdf2a8507887137cf7f3e862fec0c21cc079bba7068abf03e881d9
+mirror=https://snapshot.debian.org/archive/debian
+mirror=$mirror/20250318T024424Z/pool/main/c/canlock
+cd "$RUNNER_TEMP"
+curl -fsSL --retry 3 -o "$archive.tar.bz2" "$mirror/$archive.tar.bz2"
+echo "$sha256  $archive.tar.bz2" | sha256sum -c -
+tar -xjf "$archive.tar.bz2"
+cd libcanlock-3.3.1
+./configure --disable-shared --enable-static --disable-hp \
+    --prefix="$RUNNER_TEMP/msan-canlock"
+make -j"$(nproc)" -C src install
+make -C include install

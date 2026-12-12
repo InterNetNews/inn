@@ -1,0 +1,375 @@
+#! /bin/sh
+#
+# Test suite for innreport.
+#
+# Runs innreport from the source tree on a synthetic log file and compares
+# its text report with the expected output.  The script is run directly,
+# without fixscript, so the test does not depend on an installed INN::Config
+# and innconfval; the two INN::Config variables innreport uses are set here.
+
+count=1
+printcount() {
+    echo "$1 $count $2"
+    count=$(expr $count + 1)
+}
+
+# runtests preserves its caller's working directory.  Normalize to the test
+# build directory so that the relative paths in the test configuration work.
+test_root=${C_TAP_BUILD:-}
+if [ -z "$test_root" ]; then
+    test_root=$(dirname "$0")
+    test_root=$(cd "$test_root/.." && pwd)
+fi
+if ! cd "$test_root"; then
+    echo "Bail out! cannot change to test directory $test_root"
+    exit 1
+fi
+
+scripts="${C_TAP_SOURCE:-.}/../scripts"
+innreport="$scripts/innreport.in"
+data="data/innreport"
+perl=${PERL:-perl}
+if [ ! -r "$innreport" ] || [ ! -r "$data/news.notice" ]; then
+    echo "Bail out! cannot find innreport or its test data"
+    exit 1
+fi
+
+# Time::Piece is required by innreport but is absent from some Perl installs.
+# Use a separate status so a broken interpreter still fails the test.
+"$perl" -e 'exit(eval { require Time::Piece } ? 0 : 77)'
+case $? in
+0) ;;
+77)
+    echo "1..0 # skip Time::Piece required for innreport"
+    exit 0
+    ;;
+*)
+    echo "Bail out! cannot run $perl"
+    exit 1
+    ;;
+esac
+
+config=$(mktemp "${TMPDIR:-/tmp}/innreport-config.XXXXXXXX") || exit 1
+trap 'rm -f "$config"' 0
+awk -v scripts="$scripts" \
+    '/^ *libpath / { print "    libpath \"" scripts "\";"; next } { print }' \
+    "$data/innreport.conf" >"$config" || exit 1
+
+run_innreport() {
+    "$perl" -e '
+        $INN::Config::version = "INN test suite";
+        $INN::Config::pathhttp = ".";
+        my $script = shift;
+        do $script;
+        die $@ if $@;
+    ' "$innreport" -f "$config" -notdaily "$1"
+}
+
+echo 1..17
+
+# Generate a session large enough to exercise the walker bitmap instead of
+# storing a thousand group lines in the fixture.
+# The client first fails to authenticate, so that adjust() removes it from
+# the readership statistics, which must not affect the walker section.
+log="innreport.log"
+{
+    cat "$data/news.notice"
+    awk 'BEGIN {
+        host = "crawler.example.net"
+        prefix = "Dec  6 03:%02d:%02d news nnrpd[110]: " host
+        printf prefix " (192.0.2.60) connect - port 119\n", 40, 0
+        printf prefix " bad_auth\n", 40, 0
+        for (i = 1; i <= 1000; i++)
+            printf prefix " group local.walk.g%d 0\n", 40 + int(i / 60), i % 60, i
+        printf prefix " exit articles 5 groups 1000\n", 57, 0
+        printf prefix " times user 1.000 system 0.500 idle 0.000 elapsed 960.000\n", 57, 0
+    }'
+} >"$log"
+
+# Run innreport and keep its output, then compare it with the expected one.
+output="innreport.output"
+if run_innreport "$log" >"$output" 2>&1; then
+    printcount "ok"
+else
+    printcount "not ok"
+fi
+if diff "$data/news.notice.ok" "$output"; then
+    printcount "ok"
+else
+    printcount "not ok"
+fi
+
+# A log can start in the middle of a reader session.  Its TLS negotiation
+# and article count still belong to the report, even without a connect line.
+cat >"$log" <<'EOF'
+Dec  6 03:00:00 news innd: SERVER cancelled +id
+Dec  6 03:00:01 news nnrpd[120]: starttls: TLSv1.3 with cipher TLS_AES_128_GCM_SHA256 (128/128 bits) no authentication
+Dec  6 03:00:02 news nnrpd[120]: reader.example.org exit articles 3 groups 1
+EOF
+if run_innreport "$log" >"$output" 2>&1; then
+    printcount "ok" "- report without connection starts"
+else
+    printcount "not ok" "- report without connection starts"
+    cat "$output"
+fi
+if awk '
+    $1 == "reader.example.org" && $2 == 0 && $3 == 3 { reader = 1 }
+    $1 == "*.example.org" && $2 == 0 && $3 == 3 { domain = 1 }
+    END { exit !(reader && domain) }
+' "$output"; then
+    printcount "ok" "- readership without a connection start"
+else
+    printcount "not ok" "- readership without a connection start"
+fi
+if awk '
+    /^NNRP TLS sessions / { tls = 1 }
+    tls && $1 == "TLSv1.3" && $2 == "TLS_AES_128_GCM_SHA256" {
+        session = ($3 == 128 && $4 == 1 && $5 == "-")
+    }
+    tls && $1 == "TOTAL:" {
+        total = ($2 == 1 && $3 == "-" && $4 == 1 && $5 == "-")
+        tls = 0
+    }
+    END { exit !(session && total) }
+' "$output"; then
+    printcount "ok" "- TLS ratio without connection starts"
+else
+    printcount "not ok" "- TLS ratio without connection starts"
+fi
+
+# Pruning a separate denied client must not discard this reader's activity
+# from the domain totals.
+cat >>"$log" <<'EOF'
+Dec  6 03:00:02 news nnrpd[120]: reader.example.org artstats get 3 time 2 size 4096
+Dec  6 03:00:02 news nnrpd[120]: reader.example.org times user 0.001 system 0.001 idle 0.000 elapsed 60.000
+Dec  6 03:00:03 news nnrpd[121]: denied.example.org (192.0.2.121) connect - port 119
+Dec  6 03:00:03 news nnrpd[121]: denied.example.org no_permission
+EOF
+if run_innreport "$log" >"$output" 2>&1 && awk '
+    $1 == "*.example.org" && $2 == 0 && $3 == 3 &&
+        $4 == 4.0 && $5 == "KB" && $9 == "00:01:00" { domain = 1 }
+    END { exit !domain }
+' "$output"; then
+    printcount "ok" "- domain activity survives pruning another client"
+else
+    printcount "not ok" "- domain activity survives pruning another client"
+    cat "$output"
+fi
+
+# Only denied sessions are pruned from the readership of a host.  Two
+# bad_auth lines in one session count as one denied connection and must not
+# remove the articles another session of the same host read.
+cat >"$log" <<'EOF'
+Dec  6 03:00:00 news innd: SERVER cancelled +id
+Dec  6 03:00:01 news nnrpd[11]: reader.example.org (192.0.2.2) connect - port 119
+Dec  6 03:01:00 news nnrpd[11]: reader.example.org group alt.test 3
+Dec  6 03:01:01 news nnrpd[11]: reader.example.org exit articles 3 groups 1
+Dec  6 03:01:02 news nnrpd[11]: reader.example.org times user 0.001 system 0.001 idle 0.0 elapsed 63.0
+Dec  6 03:01:03 news nnrpd[12]: reader.example.org (192.0.2.2) connect - port 119
+Dec  6 03:01:04 news nnrpd[12]: reader.example.org bad_auth
+Dec  6 03:01:05 news nnrpd[12]: reader.example.org bad_auth
+EOF
+if run_innreport "$log" >"$output" 2>&1; then
+    printcount "ok" "- report with a denied session of a reading host"
+else
+    printcount "not ok" "- report with a denied session of a reading host"
+    cat "$output"
+fi
+if awk '
+    $1 == "reader.example.org" && $2 == 1 && $3 == 3 { reader = 1 }
+    $1 == "*.example.org" && $2 == 1 && $3 == 3 { domain = 1 }
+    END { exit !(reader && domain) }
+' "$output"; then
+    printcount "ok" "- repeated bad_auth denies one session"
+else
+    printcount "not ok" "- repeated bad_auth denies one session"
+    cat "$output"
+fi
+
+# The same with the reading session started before the log: the only
+# connection start of the host in the log is denied, but the articles of the
+# other session are still reported.  Pruning denied clients of the same
+# domain must not remove them from the domain totals.  adjust() removes the
+# domain only when it prunes a client after the domain's connection count
+# has reached zero, and Perl's hash order decides which client comes last;
+# with 19 denied clients, an error shows in about 95% of the runs.
+cat >"$log" <<'EOF'
+Dec  6 03:00:00 news innd: SERVER cancelled +id
+Dec  6 03:01:00 news nnrpd[11]: reader.example.org group alt.test 3
+Dec  6 03:01:01 news nnrpd[11]: reader.example.org exit articles 3 groups 1
+Dec  6 03:01:02 news nnrpd[11]: reader.example.org times user 0.001 system 0.001 idle 0.0 elapsed 63.0
+Dec  6 03:01:03 news nnrpd[12]: reader.example.org (192.0.2.2) connect - port 119
+Dec  6 03:01:04 news nnrpd[12]: reader.example.org no_permission
+Dec  6 03:01:04 news nnrpd[12]: reader.example.org times user 0.001 system 0.001 idle 0.0 elapsed 1.0
+EOF
+i=1
+while [ $i -le 19 ]; do
+    prefix="Dec  6 03:01:05 news nnrpd[$((100 + i))]: denied$i.example.org"
+    echo "$prefix (192.0.2.$((100 + i))) connect - port 119"
+    echo "$prefix no_permission"
+    echo "$prefix times user 0.001 system 0.001 idle 0.0 elapsed 1.0"
+    i=$((i + 1))
+done >>"$log"
+if run_innreport "$log" >"$output" 2>&1; then
+    printcount "ok" "- report with a denied session after the log start"
+else
+    printcount "not ok" "- report with a denied session after the log start"
+    cat "$output"
+fi
+if awk '
+    $1 == "reader.example.org" && $2 == 0 && $3 == 3 { reader = 1 }
+    $1 == "*.example.org" && $2 == 0 && $3 == 3 { domain = 1 }
+    END { exit !(reader && domain) }
+' "$output"; then
+    printcount "ok" "- denied session keeps an earlier session's articles"
+else
+    printcount "not ok" "- denied session keeps an earlier session's articles"
+    cat "$output"
+fi
+
+# The log record of a failed AUTHINFO GENERIC login contains the command
+# arguments, which may hold words such as "post ok" or "post failed" and
+# a host name.  They must not be mistaken for the start of a post, ihave or
+# noperm message: each record is an authentication failure of the host that
+# logged it, and the host name in the arguments gets no rejected post.
+cat >"$log" <<'EOF'
+Dec  6 03:00:00 news nnrpd[130]: reader.example.org (192.0.2.130) connect - port 119
+Dec  6 03:00:01 news nnrpd[130]: reader.example.org bad_auth
+Dec  6 03:00:02 news nnrpd[130]: reader.example.org bad_auth <none> (AUTHINFO GENERIC check post ok)
+Dec  6 03:00:03 news nnrpd[130]: reader.example.org bad_auth <none> (AUTHINFO GENERIC x other.example.net post failed y)
+Dec  6 03:00:04 news nnrpd[130]: reader.example.org bad_auth <none> (AUTHINFO GENERIC x other.example.net ihave failed y)
+Dec  6 03:00:04 news nnrpd[130]: reader.example.org bad_auth <none> (AUTHINFO GENERIC x other.example.net noperm post without permission)
+Dec  6 03:00:05 news nnrpd[130]: reader.example.org times user 0.001 system 0.001 idle 0.000 elapsed 5.000
+Dec  6 03:00:06 news nnrpd[131]: other.example.net (192.0.2.131) connect - port 119
+Dec  6 03:00:07 news nnrpd[131]: other.example.net exit articles 1 groups 1
+Dec  6 03:00:08 news nnrpd[131]: other.example.net times user 0.001 system 0.001 idle 0.000 elapsed 2.000
+EOF
+if run_innreport "$log" >"$output" 2>&1; then
+    printcount "ok" "- report with generic login arguments"
+else
+    printcount "not ok" "- report with generic login arguments"
+    cat "$output"
+fi
+if awk '
+    /^NNRP authentication failures / { section = 1; next }
+    /^$/ { section = 0 }
+    section && $1 == "reader.example.org" && $2 == 5 { found = 1 }
+    END { exit !found }
+' "$output"; then
+    printcount "ok" "- failed generic logins counted as failures"
+else
+    printcount "not ok" "- failed generic logins counted as failures"
+    cat "$output"
+fi
+if awk '
+    /^NNRP readership statistics / { section = 1; next }
+    /^$/ { section = 0 }
+    section && $1 == "other.example.net" { found = 1; ok = ($7 == 0 && $8 == 0) }
+    END { exit !(found && ok) }
+' "$output"; then
+    printcount "ok" "- host in generic login arguments not credited"
+else
+    printcount "not ok" "- host in generic login arguments not credited"
+    cat "$output"
+fi
+
+# A single-label host name has no domain suffix.  Collecting and adjusting
+# must agree on the name of its domain, whatever pattern matched earlier.
+cat >"$log" <<'EOF'
+Dec  6 03:00:00 news innd: SERVER cancelled +id
+Dec  6 03:00:02 news nnrpd[120]: localhost exit articles 3 groups 1
+EOF
+if run_innreport "$log" >"$output" 2>&1 && awk '
+    $1 == "?" && $2 == 0 && $3 == 3 { domain = 1 }
+    $1 == "localhost" && $2 == 0 && $3 == 3 { reader = 1 }
+    END { exit !(domain && reader) }
+' "$output" && ! grep '^\*localhost' "$output" >/dev/null; then
+    printcount "ok" "- single-label host without a connection start"
+else
+    printcount "not ok" "- single-label host without a connection start"
+    cat "$output"
+fi
+
+# A process ID is local to the news server that wrote the log.  The end of a
+# session on one server must not clear the state of a session with the same
+# process ID on another server, which is then denied.
+cat >"$log" <<'EOF'
+Dec  6 03:00:00 news1 innd: SERVER cancelled +id
+Dec  6 03:00:01 news1 nnrpd[77]: reader.example.org (192.0.2.2) connect - port 119
+Dec  6 03:00:02 news2 nnrpd[77]: reader.example.org (192.0.2.2) connect - port 119
+Dec  6 03:01:00 news1 nnrpd[77]: reader.example.org group alt.test 3
+Dec  6 03:01:01 news1 nnrpd[77]: reader.example.org exit articles 3 groups 1
+Dec  6 03:01:02 news1 nnrpd[77]: reader.example.org times user 0.001 system 0.001 idle 0.0 elapsed 61.0
+Dec  6 03:01:03 news2 nnrpd[77]: reader.example.org no_permission
+Dec  6 03:01:03 news2 nnrpd[77]: reader.example.org times user 0.001 system 0.001 idle 0.0 elapsed 61.0
+EOF
+if run_innreport "$log" >"$output" 2>&1 && awk '
+    $1 == "reader.example.org" && $2 == 1 && $3 == 3 { reader = 1 }
+    END { exit !reader }
+' "$output"; then
+    printcount "ok" "- same process ID on two news servers"
+else
+    printcount "not ok" "- same process ID on two news servers"
+    cat "$output"
+fi
+
+# A diagnostic ending in "no_permission", here a failed login for a user of
+# that name, is not a denial.  The bad_auth line that follows it must still
+# deny the session.
+cat >"$log" <<'EOF'
+Dec  6 03:00:00 news innd: SERVER cancelled +id
+Dec  6 03:00:01 news nnrpd[11]: reader.example.org (192.0.2.2) connect - port 119
+Dec  6 03:01:00 news nnrpd[11]: reader.example.org group alt.test 3
+Dec  6 03:01:01 news nnrpd[11]: reader.example.org exit articles 3 groups 1
+Dec  6 03:01:02 news nnrpd[11]: reader.example.org times user 0.001 system 0.001 idle 0.0 elapsed 61.0
+Dec  6 03:01:03 news nnrpd[12]: reader.example.org (192.0.2.2) connect - port 119
+Dec  6 03:01:04 news nnrpd[12]: reader.example.org auth: program error: ckpasswd: invalid password for user no_permission
+Dec  6 03:01:04 news nnrpd[12]: reader.example.org bad_auth
+Dec  6 03:01:05 news nnrpd[12]: reader.example.org times user 0.001 system 0.001 idle 0.0 elapsed 2.0
+EOF
+if run_innreport "$log" >"$output" 2>&1 && awk '
+    $1 == "reader.example.org" && $2 == 1 && $3 == 3 { reader = 1 }
+    $1 == "user" { user = 1 }
+    END { exit !(reader && !user) }
+' "$output"; then
+    printcount "ok" "- diagnostic ending in no_permission is not a denial"
+else
+    printcount "not ok" "- diagnostic ending in no_permission is not a denial"
+    cat "$output"
+fi
+
+# A parser module without collect_session() is called with the six arguments
+# of collect().  Copy the module without that function, failing if collect()
+# receives any other number of arguments.
+lib="innreport.lib"
+rm -rf "$lib"
+mkdir "$lib"
+cp "$scripts/innreport-display.conf" "$lib/"
+"$perl" -ne '
+    $skip = 1 if /^# collect_session:/;
+    if ($skip) { $skip = 0 if /^}/; next }
+    print;
+    print "    die \"collect got \" . \@_ . \" arguments\\n\" if \@_ != 6;\n"
+      if /^sub collect\(/;
+' "$scripts/innreport_inn.pm" >"$lib/innreport_inn.pm"
+sed 's|^\( *libpath *\)"[^"]*";|\1"'"$lib"'";|' "$data/innreport.conf" \
+    >"$lib/innreport.conf"
+if ! grep '^sub collect_session' "$lib/innreport_inn.pm" >/dev/null \
+    && grep 'collect got' "$lib/innreport_inn.pm" >/dev/null \
+    && grep "libpath *\"$lib\"" "$lib/innreport.conf" >/dev/null \
+    && "$perl" -e '
+        $INN::Config::version = "INN test suite";
+        $INN::Config::pathhttp = ".";
+        my $script = shift;
+        do $script;
+        die $@ if $@;
+    ' "$innreport" -f "$lib/innreport.conf" -notdaily "$data/news.notice" \
+        >"$output" 2>&1 \
+    && grep '^NNRP readership statistics' "$output" >/dev/null; then
+    printcount "ok" "- module with six-argument collect"
+else
+    printcount "not ok" "- module with six-argument collect"
+    cat "$output"
+fi
+rm -rf "$lib"
+rm -f "$output" "$log"

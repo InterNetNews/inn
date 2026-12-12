@@ -29,6 +29,55 @@
  * SPDX-License-Identifier: MIT
  */
 
+/* Compile a private copy of the wrappers. Only allocations made inside
+ * this copy can fail at the test's request. */
+#include "portable/system.h"
+#include "inn/xmalloc.h"
+#include <errno.h>
+
+static bool inject_failures;
+static bool fail_next;
+static unsigned int retry_count;
+
+static bool
+fail_once(void)
+{
+    if (!fail_next)
+        return false;
+    fail_next = false;
+    errno = ENOMEM;
+    return true;
+}
+
+/* Some libcs provide these as fortified function-like macros. */
+#undef malloc
+#undef calloc
+#undef realloc
+#undef reallocarray
+#undef vasprintf
+#define malloc(n)             (fail_once() ? NULL : malloc(n))
+#define calloc(n, s)          (fail_once() ? NULL : calloc(n, s))
+#define realloc(p, s)         (fail_once() ? NULL : realloc(p, s))
+#define reallocarray(p, n, s) (fail_once() ? NULL : reallocarray(p, n, s))
+#define vasprintf(p, f, a)    (fail_once() ? -1 : vasprintf(p, f, a))
+#include "../../lib/xmalloc.c"
+#undef malloc
+#undef calloc
+#undef realloc
+#undef reallocarray
+#undef vasprintf
+
+/*
+ * A returning error handler for checking that each wrapper retries an
+ * allocation after its handler returns.
+ */
+static void
+retry_handler(const char *function, size_t size, const char *file, int line)
+{
+    printf("%s %lu %s %d\n", function, (unsigned long) size, file, line);
+    retry_count++;
+}
+
 #line 1 "xmalloc.c"
 
 #include "config.h"
@@ -71,6 +120,7 @@ test_malloc(size_t size)
     char *buffer;
     size_t i;
 
+    fail_next = inject_failures;
     buffer = xmalloc(size);
     if (buffer == NULL)
         return 0;
@@ -100,6 +150,7 @@ test_realloc(size_t size)
     if (buffer == NULL)
         return 0;
     memset(buffer, 1, 10);
+    fail_next = inject_failures;
     buffer = xrealloc(buffer, size);
     if (buffer == NULL)
         return 0;
@@ -129,6 +180,7 @@ test_reallocarray(size_t n, size_t size)
     if (buffer == NULL)
         return 0;
     memset(buffer, 1, 10);
+    fail_next = inject_failures;
     buffer = xreallocarray(buffer, n, size);
     if (buffer == NULL)
         return 0;
@@ -160,6 +212,7 @@ test_strdup(size_t size)
         return 0;
     memset(string, 1, size - 1);
     string[size - 1] = '\0';
+    fail_next = inject_failures;
     copy = xstrdup(string);
     if (copy == NULL)
         return 0;
@@ -206,6 +259,7 @@ test_strndup(size_t size)
     memset(string, 1, size - 1);
     string[size - 1] = 2;
     string[size] = '\0';
+    fail_next = inject_failures;
     copy = xstrndup(string, size - 1);
     if (copy == NULL)
         return 0;
@@ -230,6 +284,7 @@ test_calloc(size_t size)
     nelems = size / 4;
     if (nelems * 4 != size)
         return 0;
+    fail_next = inject_failures;
     buffer = xcalloc(nelems, 4);
     if (buffer == NULL)
         return 0;
@@ -254,6 +309,7 @@ test_asprintf(size_t size)
     string = xmalloc(size);
     memset(string, 42, size - 1);
     string[size - 1] = '\0';
+    fail_next = inject_failures;
     xasprintf(&copy, "%s", string);
     free(string);
     for (i = 0; i < size - 1; i++)
@@ -273,6 +329,7 @@ xvasprintf_wrapper(char **strp, const char *format, ...)
     va_list args;
 
     va_start(args, format);
+    fail_next = inject_failures;
     xvasprintf(strp, format, args);
     va_end(args);
 }
@@ -304,31 +361,37 @@ test_vasprintf(size_t size)
 
 
 /*
- * Take the amount of memory to allocate in bytes as a command-line argument
- * and call test_malloc with that amount of memory.
+ * Exercise one wrapper with a real address-space limit or one injected
+ * failure at the selected call site.
  */
 int
 main(int argc, char *argv[])
 {
+    bool retry;
     size_t size, max;
     size_t limit = 0;
-    int willfail = 0;
+    int result, willfail = 0;
     unsigned char code;
 
-    if (argc < 3)
-        die("Usage error.  Type, size, and limit must be given.");
+    if (argc != 4)
+        die("Usage: xmalloc type size {limit|fail|retry}");
     errno = 0;
     size = strtol(argv[2], 0, 10);
     if (size == 0 && errno != 0)
         sysdie("Invalid size");
     errno = 0;
-    limit = strtol(argv[3], 0, 10);
+    retry = strcmp(argv[3], "retry") == 0;
+    inject_failures = strcmp(argv[3], "fail") == 0 || retry;
+    if (!inject_failures)
+        limit = strtol(argv[3], 0, 10);
     if (limit == 0 && errno != 0)
         sysdie("Invalid limit");
 
     /* If the code is capitalized, install our customized error handler. */
     code = argv[1][0];
-    if (isupper(code)) {
+    if (retry) {
+        xmalloc_error_handler = retry_handler;
+    } else if (isupper(code)) {
         xmalloc_error_handler = test_handler;
         code = (unsigned char) tolower(code);
     }
@@ -386,17 +449,19 @@ main(int argc, char *argv[])
 
     /* clang-format off */
     switch (code) {
-    case 'c': exit(test_calloc(size) ? willfail : 1);
-    case 'm': exit(test_malloc(size) ? willfail : 1);
-    case 'r': exit(test_realloc(size) ? willfail : 1);
-    case 'y': exit(test_reallocarray(4, size / 4) ? willfail : 1);
-    case 's': exit(test_strdup(size) ? willfail : 1);
-    case 'n': exit(test_strndup(size) ? willfail : 1);
-    case 'a': exit(test_asprintf(size) ? willfail : 1);
-    case 'v': exit(test_vasprintf(size) ? willfail : 1);
+    case 'c': result = test_calloc(size); break;
+    case 'm': result = test_malloc(size); break;
+    case 'r': result = test_realloc(size); break;
+    case 'y': result = test_reallocarray(4, size / 4); break;
+    case 's': result = test_strdup(size); break;
+    case 'n': result = test_strndup(size); break;
+    case 'a': result = test_asprintf(size); break;
+    case 'v': result = test_vasprintf(size); break;
     default:  die("Unknown mode %c", argv[1][0]);
     }
     /* clang-format on */
 
-    exit(1);
+    if (retry && retry_count != 1)
+        result = 0;
+    exit(result ? willfail : 1);
 }

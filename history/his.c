@@ -56,7 +56,7 @@
 #include "inn/timer.h"
 
 #include "hisinterface.h"
-#include "hismethods.h"
+#include "history/hismethods.h"
 
 struct hiscache {
     HASH Hash;  /* Hash value of the message-id using Hash() */
@@ -168,6 +168,7 @@ HISopen(const char *path, const char *method, int flags)
     h->stats = nullhist;
     h->sub = (*h->methods->open)(path, flags, h);
     if (h->sub == NULL) {
+        free((void *) h->error);
         free(h);
         h = NULL;
     }

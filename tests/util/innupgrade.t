@@ -12,7 +12,7 @@ printcount() {
 
 # Run innupgrade with the given arguments and expect it to succeed.
 run() {
-    perl -Tw ${innupgrade} "$@"
+    "${PERL:-perl}" -Tw ${innupgrade} "$@"
     if [ $? = 0 ]; then
         printcount "ok"
     else
@@ -44,7 +44,7 @@ innupgrade="../../scripts/innupgrade"
 dirs='../data data tests/data'
 for dir in $dirs; do
     if [ -r "$dir/upgrade/inn.conf" ]; then
-        cd $dir
+        cd "$dir" || exit 1
         break
     fi
 done

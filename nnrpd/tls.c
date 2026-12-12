@@ -17,8 +17,6 @@
 
 #include "inn/innconf.h"
 #include "nnrpd.h"
-
-/* Outside the ifdef so that make depend works even ifndef HAVE_OPENSSL. */
 #include "tls.h"
 
 #ifdef HAVE_OPENSSL

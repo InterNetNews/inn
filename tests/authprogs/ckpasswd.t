@@ -13,7 +13,7 @@ printcount() {
 # Run ckpasswd, expecting it to succeed.  Takes a username, a password, any
 # additional options, and the expected output string.
 runsuccess() {
-    output=$($ckpasswd -u "$1" -p "$2" $3 >output 2>&1)
+    $ckpasswd -u "$1" -p "$2" $3 >output 2>&1
     status=$?
     printf '%s\r\n' "$4" >wanted
     if test $status = 0 && diff wanted output; then
@@ -28,11 +28,11 @@ runsuccess() {
 # that nnrpd would.  Takes a username, a password, any additional options, and
 # the expected output string.
 runpipe() {
-    output=$( (
+    (
         echo ClientAuthname: $1
         echo ClientPassword: $2
     ) \
-        | $ckpasswd $3 >output 2>&1)
+        | $ckpasswd $3 >output 2>&1
     status=$?
     printf '%s\r\n' "$4" >wanted
     if test $status = 0 && diff wanted output; then
@@ -64,13 +64,16 @@ runfailure() {
 # relies on crypt(3).
 crypt_supported() {
     hash=$(sed -n 's/^foo:\([^:]*\).*/\1/p' "$1")
-    perl -e 'exit(crypt($ARGV[0], $ARGV[1]) eq $ARGV[1] ? 0 : 1)' \
+    "${PERL:-perl}" -e 'exit(crypt($ARGV[0], $ARGV[1]) eq $ARGV[1] ? 0 : 1)' \
         foopass "$hash" >/dev/null 2>&1
 }
 
 # Make sure we're in the right directory.
 for dir in ../data data tests/data; do
-    test -f "$dir/etc/passwd" && cd $dir
+    if test -f "$dir/etc/passwd"; then
+        cd "$dir" || exit 1
+        break
+    fi
 done
 ckpasswd=../../authprogs/ckpasswd
 

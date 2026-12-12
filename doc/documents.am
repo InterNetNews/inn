@@ -1,0 +1,96 @@
+##  Generated manuals are shipped so installing a release does not require POD tools.
+
+# bmake can return a VPATH source name in $@ when rebuilding a shipped manual.
+doc_output = $(@:$(srcdir)/%=%)
+make_doc_dir = $(MKDIR_P) "$$(dirname "$(doc_output)")"
+pod_to_text = pod2text $(POD2TEXT_OPTION) -s -l
+pod_to_man = pod2man $(POD2TEXT_OPTION) -c 'InterNetNews Documentation' -r 'INN $(VERSION)'
+
+text_documents = HACKING INSTALL NEWS README doc/checklist \
+    doc/external-auth doc/hook-perl doc/hook-python
+pod_man1 = doc/man/convdate.1 doc/man/fastrm.1 doc/man/gencancel.1 \
+    doc/man/getlist.1 doc/man/grephistory.1 doc/man/inews.1 \
+    doc/man/innconfval.1 doc/man/innmail.1 doc/man/nntpget.1 doc/man/pullnews.1 \
+    doc/man/rnews.1 doc/man/shrinkfile.1 doc/man/simpleftp.1
+pod_man3 = doc/man/libinn.3 doc/man/libinnauth.3 doc/man/libinnhist.3 \
+    doc/man/libinnstorage.3 doc/man/libinn_clientlib.3 doc/man/libinn_dbz.3 \
+    doc/man/libinn_inndcomm.3 doc/man/libinn_list.3 doc/man/libinn_qio.3 \
+    doc/man/libinn_tst.3 doc/man/libinn_uwildmat.3
+pod_man5 = doc/man/active.5 doc/man/active.times.5 \
+    doc/man/buffindexed.conf.5 doc/man/control.ctl.5 doc/man/cycbuff.conf.5 \
+    doc/man/distrib.pats.5 doc/man/distributions.5 doc/man/expire.ctl.5 \
+    doc/man/history.5 doc/man/incoming.conf.5 \
+    doc/man/inn.conf.5 doc/man/innfeed.conf.5 doc/man/innreport.conf.5 \
+    doc/man/inn-secrets.conf.5 doc/man/innwatch.ctl.5 doc/man/moderators.5 \
+    doc/man/motd.news.5 doc/man/newsfeeds.5 doc/man/newsgroups.5 \
+    doc/man/newslog.5 doc/man/nnrpd.track.5 doc/man/nntpsend.ctl.5 \
+    doc/man/ovdb.5 doc/man/ovsqlite.5 doc/man/passwd.nntp.5 \
+    doc/man/inn-radius.conf.5 doc/man/readers.conf.5 doc/man/storage.conf.5 \
+    doc/man/subscriptions.5
+pod_man8 = doc/man/actmerge.8 doc/man/actsync.8 doc/man/archive.8 \
+    doc/man/auth_krb5.8 doc/man/batcher.8 doc/man/buffchan.8 doc/man/ckpasswd.8 \
+    doc/man/cnfsheadconf.8 doc/man/cnfsstat.8 doc/man/controlbatch.8 \
+    doc/man/controlchan.8 doc/man/ctlinnd.8 doc/man/cvtbatch.8 \
+    doc/man/docheckgroups.8 doc/man/domain.8 doc/man/expire.8 \
+    doc/man/expireover.8 doc/man/expirerm.8 \
+    doc/man/ident.8 doc/man/innbind.8 \
+    doc/man/inncheck.8 doc/man/innd.8 doc/man/inndf.8 doc/man/innfeed.8 \
+    doc/man/innreport.8 doc/man/innstat.8 doc/man/innupgrade.8 \
+    doc/man/innwatch.8 doc/man/innxbatch.8 doc/man/innxmit.8 doc/man/makedbz.8 \
+    doc/man/makehistory.8 doc/man/mod-active.8 doc/man/news.daily.8 \
+    doc/man/news2mail.8 doc/man/ninpaths.8 doc/man/nnrpd.8 doc/man/nntpsend.8 \
+    doc/man/ovdb_init.8 doc/man/ovdb_monitor.8 doc/man/ovdb_server.8 \
+    doc/man/ovdb_stat.8 doc/man/overchan.8 doc/man/ovsqlite-server.8 \
+    doc/man/ovsqlite-util.8 doc/man/procbatch.8 doc/man/prunehistory.8 \
+    doc/man/radius.8 doc/man/rc.news.8 doc/man/scanlogs.8 doc/man/scanspool.8 \
+    doc/man/send-ihave.8 doc/man/sendinpaths.8 doc/man/shlock.8 doc/man/sm.8 \
+    doc/man/tally.control.8 doc/man/tdx-util.8 doc/man/tinyleaf.8 \
+    doc/man/writelog.8
+
+HACKING: $(srcdir)/doc/pod/hacking.pod
+INSTALL: $(srcdir)/doc/pod/install.pod
+NEWS: $(srcdir)/doc/pod/news.pod
+README: $(srcdir)/readme.pod
+doc/checklist: $(srcdir)/doc/pod/checklist.pod
+doc/external-auth: $(srcdir)/doc/pod/external-auth.pod
+doc/hook-perl: $(srcdir)/doc/pod/hook-perl.pod
+doc/hook-python: $(srcdir)/doc/pod/hook-python.pod
+$(text_documents):
+	$(make_doc_dir)
+	$(pod_to_text) "$?" > "$(doc_output)"
+
+$(pod_man1) $(pod_man3) $(pod_man5) $(pod_man8):
+	$(make_doc_dir)
+	@page=$@; page=$${page##*/}; section=$${page##*.}; name=$${page%.*}; \
+	set --; if test "$$section" = 3; then set -- -n "$$name"; fi; \
+	$(pod_to_man) -s "$$section" "$$@" "$(srcdir)/doc/pod/$$name.pod" > "$(doc_output)"
+doc/man/delayer.8: $(srcdir)/backends/delayer.in
+	$(make_doc_dir)
+	$(pod_to_man) -s 8 -n "DELAYER" "$?" > "$(doc_output)"
+doc/man/send-uucp.8: $(srcdir)/backends/send-uucp.in
+	$(make_doc_dir)
+	$(pod_to_man) -s 8 -n "SEND-UUCP" "$?" > "$(doc_output)"
+doc/man/perl-nocem.8: $(srcdir)/control/perl-nocem.in
+	$(make_doc_dir)
+	$(pod_to_man) -s 8 -n "PERL-NOCEM" "$?" > "$(doc_output)"
+doc/man/pgpverify.1: $(srcdir)/control/pgpverify.in
+	$(make_doc_dir)
+	$(pod_to_man) -s 1 -n "PGPVERIFY" "$?" > "$(doc_output)"
+doc/man/mailpost.8: $(srcdir)/frontends/mailpost.in
+	$(make_doc_dir)
+	$(pod_to_man) -s 8 -n "MAILPOST" "$?" > "$(doc_output)"
+doc/man/INN__Config.3pm: $(srcdir)/perl/INN/Config.pm.in
+	$(make_doc_dir)
+	$(pod_to_man) -s 3pm -n "INN::Config" "$?" > "$(doc_output)"
+doc/man/INN__Utils__Shlock.3pm: $(srcdir)/perl/INN/Utils/Shlock.pm.in
+	$(make_doc_dir)
+	$(pod_to_man) -s 3pm -n "INN::Utils::Shlock" "$?" > "$(doc_output)"
+doc/man/INN__ovsqlite_client.3pm: $(srcdir)/perl/INN/ovsqlite_client.pm
+	$(make_doc_dir)
+	$(pod_to_man) -s 3pm -n "INN::ovsqlite_client" "$?" > "$(doc_output)"
+
+embedded_manuals = doc/man/delayer.8 doc/man/send-uucp.8 \
+    doc/man/perl-nocem.8 doc/man/pgpverify.1 doc/man/mailpost.8 \
+    doc/man/INN__Config.3pm doc/man/INN__Utils__Shlock.3pm \
+    doc/man/INN__ovsqlite_client.3pm
+documents = $(text_documents) $(pod_man1) $(pod_man3) $(pod_man5) $(pod_man8) $(embedded_manuals)

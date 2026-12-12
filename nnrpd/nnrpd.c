@@ -18,6 +18,7 @@
 #if HAVE_GETSPNAM
 #    include <shadow.h>
 #endif
+#include <sys/stat.h>
 #include <sys/wait.h>
 
 /* Needed on AIX 4.1 to get fd_set and friends. */
@@ -204,6 +205,8 @@ ExitWithStats(int x, bool readconf)
     double usertime;
     double systime;
 
+    /* A failed write during shutdown must not reenter ExitWithStats. */
+    xsignal(SIGPIPE, SIG_IGN);
     line_free(&NNTPline);
     fflush(stdout);
     STATfinish = TMRnow_double();
@@ -263,7 +266,7 @@ ExitWithStats(int x, bool readconf)
 #endif /* HAVE_SASL */
 
 #if defined(HAVE_ZLIB)
-    if (compression_layer_on) {
+    if (compression_layer_on && !tls_compression_on) {
         inflateEnd(zstream_in);
         free(zstream_in);
         free(zbuf_in);
@@ -273,10 +276,11 @@ ExitWithStats(int x, bool readconf)
     }
 #endif /* HAVE_ZLIB */
 
+    /* Standard input is the client socket in both daemon and inetd mode.
+       Shut it down before hook cleanup can flush output or wait for threads.
+       This also disconnects any duplicates of the socket. */
+    shutdown(STDIN_FILENO, SHUT_RDWR);
     if (DaemonMode) {
-        shutdown(STDIN_FILENO, 2);
-        shutdown(STDOUT_FILENO, 2);
-        shutdown(STDERR_FILENO, 2);
         close(STDIN_FILENO);
         close(STDOUT_FILENO);
         close(STDERR_FILENO);
@@ -694,7 +698,7 @@ write_buffer(const char *buff, ssize_t len)
     p = buff;
 
 #if defined(HAVE_ZLIB)
-    if (compression_layer_on) {
+    if (compression_layer_on && !tls_compression_on) {
         int r;
 
         zstream_out->next_in = (unsigned char *) p;
@@ -801,28 +805,40 @@ write_buffer(const char *buff, ssize_t len)
 static void __attribute__((__format__(printf, 1, 0)))
 VPrintf(const char *fmt, va_list args, int dotrace)
 {
-    char buff[2048], *p;
+    char buff[2048], *output, *p;
+    va_list args_copy;
+    int status;
     ssize_t len;
 
-    len = vsnprintf(buff, sizeof(buff), fmt, args);
-    if (len < 0)
+    va_copy(args_copy, args);
+    status = vsnprintf(buff, sizeof(buff), fmt, args_copy);
+    va_end(args_copy);
+    output = buff;
+    if (status < 0) {
+        buff[0] = '\0';
         len = 0;
-    else if ((size_t) len >= sizeof(buff))
-        len = sizeof(buff) - 1;
-    write_buffer(buff, len);
+    } else if ((size_t) status >= sizeof(buff)) {
+        xvasprintf(&output, fmt, args);
+        len = status;
+    } else {
+        len = status;
+    }
+    write_buffer(output, len);
 
     if (dotrace && Tracing) {
         int oerrno = errno;
 
-        /* Copy output, but strip trailing CR-LF.  Note we're assuming here
-         * that no output line can ever be longer than 2045 characters. */
-        p = buff + strlen(buff) - 1;
-        while (p >= buff && (*p == '\n' || *p == '\r'))
-            *p-- = '\0';
-        syslog(L_TRACE, "%s > %s", Client.host, buff);
+        /* Strip trailing CR-LF from the output copied to the trace. */
+        p = output + len;
+        while (p > output && (p[-1] == '\n' || p[-1] == '\r'))
+            p--;
+        *p = '\0';
+        syslog(L_TRACE, "%s > %s", Client.host, output);
 
         errno = oerrno;
     }
+    if (output != buff)
+        free(output);
 }
 
 
@@ -999,6 +1015,7 @@ main(int argc, char *argv[])
 
     int respawn = 0;
 
+    umask(NEWSUMASK);
     setproctitle_init(argc, argv);
 
     /* Parse arguments.  Must xstrdup() optarg if used because setproctitle

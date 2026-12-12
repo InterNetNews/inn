@@ -40,9 +40,10 @@
 #    include "inn/libinn.h"
 #    include "inn/storage.h"
 #    include "inn/xmalloc.h"
+#    include "sqlite-helper.h"
 
-#    include "sql-init.h"
-#    include "sql-main.h"
+#    include "storage/ovsqlite/sql-init.h"
+#    include "storage/ovsqlite/sql-main.h"
 
 #    define OVSQLITE_DB_FILE           "ovsqlite.db"
 #    define OVSQLITE_BUSY_TIMEOUT_MS   999999999
@@ -120,16 +121,19 @@ static sql_main_t sql_main;
 
 static bool use_compression;
 static bool use_wal;
+static bool wal_active; /* SQLite really switched to WAL mode. */
 static unsigned long pagesize;
 static unsigned long cachesize;
 static unsigned long mmapsize;
 static struct timeval transaction_time_limit = {10, 0};
+static const struct timeval transaction_idle_limit = {0, 250000};
 static unsigned long transaction_row_limit = 10000;
 static unsigned long wal_checkpoint_threshold = 1000;
 
 static bool in_transaction;
 static unsigned int transaction_rowcount;
 static struct timeval next_commit;
+static struct timeval next_idle_commit;
 static int wal_pages;
 
 
@@ -497,7 +501,7 @@ unpack_length(z_stream *stream)
     walk = stream->next_in;
     c = *walk++;
     lenlen = 1;
-    while (c & (1U << (8 - lenlen)))
+    while (lenlen <= 5 && (c & (1U << (8 - lenlen))))
         lenlen++;
     if (lenlen > 5 || lenlen > stream->avail_in)
         return ~0U;
@@ -560,6 +564,72 @@ checkpoint_wal(void)
              connection ? sqlite3_errmsg(connection) : sqlite3_errstr(rc),
              wal_pages);
     }
+}
+
+/* Ask SQLite to switch to WAL mode.  Where it cannot (a VFS without shared
+   memory such as unix-none, or Debian GNU/Hurd), the pragma succeeds but
+   keeps the previous journal mode and returns its name.  wal_active is set
+   only when the statement completed and returned "wal".  Return false if
+   the pragma failed. */
+static bool
+enable_wal(void)
+{
+    sqlite3_stmt *stmt;
+    char mode[32];
+    bool have_mode = false;
+    int status;
+
+    status = sqlite3_prepare_v2(connection, "pragma journal_mode = 'WAL';", -1,
+                                &stmt, NULL);
+    if (status != SQLITE_OK) {
+        warn("cannot enable WAL mode: %s", sqlite3_errmsg(connection));
+        return false;
+    }
+    status = sqlite3_step(stmt);
+    if (status == SQLITE_ROW) {
+        const char *text = (const char *) sqlite3_column_text(stmt, 0);
+
+        if (text != NULL) {
+            snprintf(mode, sizeof mode, "%s", text);
+            have_mode = true;
+        }
+        /* The statement is complete only after its single row. */
+        status = sqlite3_step(stmt);
+    }
+    if (status != SQLITE_DONE) {
+        warn("cannot enable WAL mode: %s", sqlite3_errmsg(connection));
+        sqlite3_finalize(stmt);
+        return false;
+    }
+    status = sqlite3_finalize(stmt);
+    if (status != SQLITE_OK) {
+        warn("cannot enable WAL mode: %s", sqlite3_errmsg(connection));
+        return false;
+    }
+    if (!have_mode)
+        warn("cannot enable WAL mode: no journal mode returned");
+    else if (strcmp(mode, "wal") == 0)
+        wal_active = true;
+    else
+        warn("WAL mode not available: journal mode is %s; readers will use"
+             " the server instead of the database",
+             mode);
+    return true;
+}
+
+/* Check that WAL mode works beside the database before switching it to WAL
+   mode (see sqlite_helper_wal_probe). */
+static bool
+wal_probe(void)
+{
+    char reason[1024];
+    bool ok;
+
+    ok = sqlite_helper_wal_probe(connection, reason, sizeof reason);
+    if (!ok)
+        warn("cannot use WAL mode for %s (%s); using a rollback journal",
+             sqlite3_db_filename(connection, "main"), reason);
+    return ok;
 }
 
 static void
@@ -633,6 +703,7 @@ open_db(void)
         if (sqlite3_db_readonly(connection, "main"))
             die("cannot get write access to the database");
     }
+    free(path);
     status =
         sqlite_helper_init(&sql_main_helper, (sqlite3_stmt **) &sql_main,
                            connection, SQLITE_PREPARE_PERSISTENT, &errmsg);
@@ -706,14 +777,23 @@ open_db(void)
             sqlite3_free(errmsg);
         }
     }
+    /* Never switch the real database to WAL mode where WAL does not work:
+       it would be left unreadable.  Use a rollback journal there, as with
+       walmode set to false.  A database already in WAL mode has just been
+       read through its shared memory and is used as before; this check
+       cannot repair one left in WAL mode where WAL does not work. */
+    if (use_wal && !sqlite_helper_in_wal(connection) && !wal_probe())
+        use_wal = false;
     if (use_wal) {
-        status = sqlite3_exec(connection,
-                              "pragma journal_mode = 'WAL';"
-                              "pragma synchronous = 'NORMAL';",
-                              0, NULL, &errmsg);
-        if (status != SQLITE_OK) {
-            warn("cannot enable WAL mode: %s", errmsg);
-            sqlite3_free(errmsg);
+        /* As before, leave the synchronous setting alone when the journal
+           mode pragma itself failed. */
+        if (enable_wal()) {
+            status = sqlite3_exec(connection, "pragma synchronous = 'NORMAL';",
+                                  0, NULL, &errmsg);
+            if (status != SQLITE_OK) {
+                warn("cannot set synchronous mode: %s", errmsg);
+                sqlite3_free(errmsg);
+            }
         }
         sqlite3_wal_hook(connection, wal_hook, NULL);
     } else {
@@ -751,9 +831,22 @@ close_db(void)
                    checkpointed, wal_frames);
         }
     } else {
+        const char *mode;
         int status;
 
+        /* The pragma returns the journal mode in effect as a row first.
+           SQLite keeps the old mode without an error when it cannot change
+           it. */
         status = sqlite3_step(sql_main.delete_journal);
+        if (status == SQLITE_ROW) {
+            mode =
+                (const char *) sqlite3_column_text(sql_main.delete_journal, 0);
+            if (mode == NULL || strcmp(mode, "delete") != 0)
+                notice("failed to delete the rollback journal: journal mode"
+                       " is %s",
+                       mode != NULL ? mode : "unknown");
+            status = sqlite3_step(sql_main.delete_journal);
+        }
         if (status != SQLITE_DONE)
             notice("failed to delete the rollback journal: %s",
                    sqlite3_errmsg(connection));
@@ -835,9 +928,18 @@ begin_transaction(void)
     struct timeval now;
     int status;
 
-    if (in_transaction)
+    if (in_transaction && !wal_active)
         return;
     gettimeofday(&now, NULL);
+    /* WAL readers use separate connections and cannot see this transaction.
+       Keep batching while write requests arrive, but commit after a short
+       write-idle interval.  Read-only requests must not postpone this
+       deadline.  Without WAL mode readers go through this server, so the
+       batching is unchanged. */
+    if (wal_active)
+        next_idle_commit = timeval_sum(now, transaction_idle_limit);
+    if (in_transaction)
+        return;
     next_commit = timeval_sum(now, transaction_time_limit);
     status = sqlite3_step(sql_main.begin);
     if (status != SQLITE_DONE)
@@ -2123,18 +2225,30 @@ handle_read(client_t *client)
     unsigned int code;
 
     for (;;) {
-        bool have_size;
         size_t left, want;
         ssize_t got;
         size_t request_size;
 
         left = client->request->left;
-        have_size = left >= 4;
-        if (have_size) {
-            request_size = *(uint32_t *) (void *) client->request->data;
-            want = request_size - left;
+        if (left < sizeof(uint32_t)) {
+            want = sizeof(uint32_t) - left;
         } else {
-            want = 5 - left;
+            uint32_t encoded_size;
+
+            memcpy(&encoded_size, client->request->data, sizeof(encoded_size));
+            request_size = encoded_size;
+            if (request_size < 5) {
+                simple_response(client, response_bad_request);
+                return;
+            }
+            if (request_size >= 0x100000) {
+                simple_response(client, response_oversized);
+                return;
+            }
+            if (left >= request_size)
+                break;
+            buffer_resize(client->request, request_size);
+            want = request_size - left;
         }
         got = read(client->sock, client->request->data + left, want);
         if (got == -1) {
@@ -2154,20 +2268,6 @@ handle_read(client_t *client)
         client->request->left = left += got;
         if ((size_t) got < want)
             return;
-        if (have_size)
-            break;
-        request_size = *(uint32_t *) (void *) client->request->data;
-        if (request_size < 5) {
-            simple_response(client, response_bad_request);
-            return;
-        }
-        if (request_size >= 0x100000) {
-            simple_response(client, response_oversized);
-            return;
-        }
-        if (left >= request_size)
-            break;
-        buffer_resize(client->request, request_size);
     }
     FD_CLR(client->sock, &read_fds);
     code = start_request(client);
@@ -2198,6 +2298,12 @@ handle_accept(void)
     sock = accept(listensock, (struct sockaddr *) &sa, &salen);
     if (sock == -1)
         return;
+    /* Accepted sockets need not inherit the listener's nonblocking mode. */
+    if (!fdflag_nonblocking(sock, true)) {
+        syswarn("cannot set client socket nonblocking");
+        close(sock);
+        return;
+    }
     add_client(sock);
 }
 
@@ -2215,6 +2321,15 @@ mainloop(void)
 
             gettimeofday(&now, NULL);
             delta = timeval_difference(next_commit, now);
+            if (wal_active) {
+                struct timeval idle_delta;
+
+                idle_delta = timeval_difference(next_idle_commit, now);
+                if (idle_delta.tv_sec < delta.tv_sec
+                    || (idle_delta.tv_sec == delta.tv_sec
+                        && idle_delta.tv_usec < delta.tv_usec))
+                    delta = idle_delta;
+            }
             if (delta.tv_sec < 0 || delta.tv_usec < 0
                 || transaction_rowcount >= transaction_row_limit) {
                 commit_transaction();
@@ -2262,6 +2377,7 @@ main(int argc, char **argv)
 {
     bool debug = false;
 
+    umask(NEWSUMASK);
     setproctitle_init(argc, argv);
     message_program_name = "ovsqlite-server";
     for (;;) {

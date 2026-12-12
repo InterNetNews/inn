@@ -206,7 +206,6 @@ StripOffHeaders(char *article)
 
     /* Scan through buffer, a header field at a time. */
     for (p = article;;) {
-
         /* See if it's a known header field name. */
         c = islower((unsigned char) *p) ? toupper((unsigned char) *p) : *p;
         for (hp = Table; hp < ARRAY_END(Table); hp++) {
@@ -280,7 +279,10 @@ CheckControl(char *ctrl)
     *p = '\0';
 
     if (strcasecmp(ctrl, "cancel") == 0) {
-        for (q = p + 1; ISWHITE(*q); q++)
+        q = p;
+        if (save != '\0')
+            q++;
+        for (; ISWHITE(*q); q++)
             continue;
         if (*q == '\0')
             return "Message-ID missing in cancel";
@@ -1502,19 +1504,16 @@ ARTpost(char *article, char *idbuff, bool *permanent)
 
     /* Tracking. */
     if (PERMaccessconf->readertrack) {
-        TrackID = concat(innconf->pathlog, "/trackposts/track.",
-                         HDR(HDR__MESSAGEID), (char *) 0);
-        if ((ftd = fopen(TrackID, "w")) == NULL) {
-            DirTrackID = concatpath(innconf->pathlog, "trackposts");
-            MakeDirectory(DirTrackID, false);
-            free(DirTrackID);
-        }
-        if (ftd == NULL && (ftd = fopen(TrackID, "w")) == NULL) {
+        DirTrackID = concatpath(innconf->pathlog, "trackposts");
+        ftd = TrackPostOpen(DirTrackID, HDR(HDR__MESSAGEID), &TrackID);
+        if (ftd == NULL) {
             syslog(L_ERROR, "%s (%s) open %s: %m", Client.host, Username,
                    TrackID);
             free(TrackID);
+            free(DirTrackID);
             return NULL;
         }
+        free(DirTrackID);
         for (hp = Table; hp < ARRAY_END(Table); hp++)
             if (hp->Value) {
                 q = xstrndup(hp->Value, hp->Body - hp->Value + hp->Len);

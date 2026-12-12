@@ -36,8 +36,8 @@
 
 #    include "../ovinterface.h"
 
-#    include "sql-read.h"
 #    include "sqlite-helper.h"
+#    include "storage/ovsqlite/sql-read.h"
 #    include <sqlite3.h>
 
 #    ifdef HAVE_ZLIB
@@ -113,7 +113,7 @@ reader_unpack_length(z_stream *stream)
     walk = stream->next_in;
     c = *walk++;
     lenlen = 1;
-    while (c & (1U << (8 - lenlen)))
+    while (lenlen <= 5 && (c & (1U << (8 - lenlen))))
         lenlen++;
     if (lenlen > 5 || lenlen > stream->avail_in)
         return ~0U;
@@ -181,9 +181,12 @@ reader_decompress(uint8_t const *overview, uint32_t overview_len,
             (char *) reader_inflation.next_out - reader_flate->data;
         reader_inflation.next_in = NULL;
         reader_inflation.avail_in = 0;
-        if (status != Z_STREAM_END || reader_inflation.avail_out > 0)
+        if (status != Z_STREAM_END || reader_inflation.avail_out > 0) {
+            inflateReset(&reader_inflation);
             return NULL;
-        inflateReset(&reader_inflation);
+        }
+        if (inflateReset(&reader_inflation) != Z_OK)
+            return NULL;
         *out_len = reader_flate->left;
         return (uint8_t *) reader_flate->data;
     } else {
@@ -277,7 +280,6 @@ direct_open(void)
     path = concatpath(innconf->pathoverview, OVSQLITE_DB_FILE);
     status =
         sqlite3_open_v2(path, &read_connection, SQLITE_OPEN_READONLY, NULL);
-    free(path);
     if (status != SQLITE_OK) {
         if (status != SQLITE_CANTOPEN)
             warn("ovsqlite: cannot open database for reading: %s",
@@ -285,6 +287,7 @@ direct_open(void)
                                  : sqlite3_errstr(status));
         sqlite3_close_v2(read_connection);
         read_connection = NULL;
+        free(path);
         return false;
     }
     sqlite3_extended_result_codes(read_connection, 1);
@@ -294,6 +297,38 @@ direct_open(void)
      * created without WAL, fall back to the server path. */
     status = sqlite3_exec(read_connection, "pragma journal_mode;",
                           pragma_callback, &journal_mode, NULL);
+
+    /* Some SQLite builds, like the one shipped with macOS, cannot read a
+     * WAL-mode database through a read-only connection when its -wal file
+     * does not exist, which is the case once the last connection to the
+     * database has been closed (for instance after ovsqlite-server or
+     * ovsqlite-util has exited).  The first access then fails with
+     * SQLITE_CANTOPEN.  Other builds create the -wal file in that case; do
+     * the same by briefly opening a read-write connection, and retry with a
+     * new read-only connection.  The read-write connection is closed only
+     * after the read-only one has accessed the database, as closing the
+     * last connection to the database would remove the -wal file again. */
+    if ((status & 0xff) == SQLITE_CANTOPEN) {
+        sqlite3 *wal_connection = NULL;
+
+        sqlite3_close_v2(read_connection);
+        read_connection = NULL;
+        status = sqlite3_open_v2(path, &wal_connection, SQLITE_OPEN_READWRITE,
+                                 NULL);
+        if (status == SQLITE_OK)
+            status = sqlite3_exec(wal_connection, "pragma journal_mode;", 0,
+                                  NULL, NULL);
+        if (status == SQLITE_OK)
+            status = sqlite3_open_v2(path, &read_connection,
+                                     SQLITE_OPEN_READONLY, NULL);
+        if (status == SQLITE_OK) {
+            sqlite3_extended_result_codes(read_connection, 1);
+            status = sqlite3_exec(read_connection, "pragma journal_mode;",
+                                  pragma_callback, &journal_mode, NULL);
+        }
+        sqlite3_close_v2(wal_connection);
+    }
+    free(path);
     if (status != SQLITE_OK || !journal_mode
         || strcmp(journal_mode, "wal") != 0) {
         free(journal_mode);
@@ -1523,7 +1558,7 @@ expire_one(char const *group, int *low, struct history *h)
                     delete = true;
                 }
             } else {
-                delete = !OVhisthasmsgid(h, overview);
+                delete = !OVhisthasmsgid(h, overview, overview_len);
             }
             if (!delete && innconf->groupbaseexpiry) {
                 delete = OVgroupbasedexpire(token, group, overview,

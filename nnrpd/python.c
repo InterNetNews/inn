@@ -38,11 +38,6 @@
  *  headers on some systems). */
 #    include "Python.h"
 
-/*  Define Py_ssize_t when it does not exist (Python < 2.5.0). */
-#    if PY_VERSION_HEX < 0x02050000
-typedef int Py_ssize_t;
-#    endif
-
 #    if PY_MAJOR_VERSION >= 3
 #        define PyInt_AS_LONG      PyLong_AS_LONG
 #        define PyInt_Check        PyLong_Check
@@ -95,7 +90,6 @@ static PyObject *PYAuthObject = NULL;
 
 /*  Dictionary of params to pass to authentication methods. */
 static PyObject *PYauthinfo = NULL;
-static PyObject **PYauthitem = NULL;
 
 /*  Forward declaration. */
 static PyObject *PY_set_auth_hook(PyObject *dummy, PyObject *args);
@@ -122,6 +116,19 @@ static struct hash *files;
 static char *dynamic_file;
 
 
+/* Convert a Python string without leaving an encoding exception pending. */
+static const char *
+PYstring(PyObject *object)
+{
+    const char *string;
+
+    string = PyString_AsString(object);
+    if (string == NULL)
+        PyErr_Clear();
+    return string;
+}
+
+
 /*
 **  Authenticate connecting host by username&password.
 **
@@ -133,6 +140,7 @@ PY_authenticate(char *file, char *User, char *Password, int *code,
                 char *errorstring, char *newUser)
 {
     PyObject *result, *item, *proc;
+    PyObject *PYauthitem[_PY_MAX_AUTH_ITEM];
     int authnum;
     int i;
     const char *temp;
@@ -228,11 +236,16 @@ PY_authenticate(char *file, char *User, char *Password, int *code,
     }
 
     /* Store error string. */
-    temp = PyString_AS_STRING(item);
+    temp = PYstring(item);
+    if (temp == NULL) {
+        syslog(L_ERROR,
+               "python authenticate method returned bad error string");
+        Reply("%d Internal error (2).  Goodbye!\r\n", NNTP_FAIL_TERMINATING);
+        ExitWithStats(1, true);
+    }
     strlcpy(errorstring, temp, BIG_BUFFER);
 
     if (PyTuple_Size(result) == 3) {
-
         /* Get the username string. */
         item = PyTuple_GetItem(result, 2);
 
@@ -246,9 +259,18 @@ PY_authenticate(char *file, char *User, char *Password, int *code,
         }
 
         /* Store user string. */
-        temp = PyString_AS_STRING(item);
+        temp = PYstring(item);
+        if (temp == NULL) {
+            syslog(L_ERROR,
+                   "python authenticate method returned bad username string");
+            Reply("%d Internal error (2).  Goodbye!\r\n",
+                  NNTP_FAIL_TERMINATING);
+            ExitWithStats(1, true);
+        }
         strlcpy(newUser, temp, BIG_BUFFER);
     }
+
+    Py_DECREF(result);
 
     /* Clean up the dictionary object. */
     PyDict_Clear(PYauthinfo);
@@ -279,6 +301,8 @@ PY_access(char *file, struct vector *access_vec, char *User)
 {
     PyObject *result, *key, *value, *proc;
     char *buffer;
+    PyObject *PYauthitem[_PY_MAX_AUTH_ITEM];
+    const char *key_string, *value_string;
     int authnum;
     int i;
     Py_ssize_t pos;
@@ -370,15 +394,28 @@ PY_access(char *file, struct vector *access_vec, char *User)
             ExitWithStats(1, false);
         }
 
-        strlcpy(buffer, PyString_AsString(key), BIG_BUFFER);
+        key_string = PYstring(key);
+        value_string = PYstring(value);
+        if (key_string == NULL || value_string == NULL) {
+            syslog(L_ERROR,
+                   "python access method returned a string that cannot be "
+                   "encoded as UTF-8");
+            Reply("%d Internal error (2).  Goodbye!\r\n",
+                  NNTP_FAIL_TERMINATING);
+            ExitWithStats(1, false);
+        }
+
+        strlcpy(buffer, key_string, BIG_BUFFER);
         strlcat(buffer, ": \"", BIG_BUFFER);
-        strlcat(buffer, PyString_AsString(value), BIG_BUFFER);
+        strlcat(buffer, value_string, BIG_BUFFER);
         strlcat(buffer, "\"\n", BIG_BUFFER);
 
         vector_add(access_vec, buffer);
     }
 
     free(buffer);
+
+    Py_DECREF(result);
 
     /* Clean up the dictionary object. */
     PyDict_Clear(PYauthinfo);
@@ -424,6 +461,7 @@ PY_dynamic(char *User, char *NewsGroup, int PostFlag, char **reply_message)
     PyObject *result, *proc;
     char *string;
     const char *temp;
+    PyObject *PYauthitem[_PY_MAX_AUTH_ITEM];
     int authnum;
     int i;
 
@@ -499,9 +537,20 @@ PY_dynamic(char *User, char *NewsGroup, int PostFlag, char **reply_message)
     if (result == Py_None) {
         string = NULL;
     } else {
-        temp = PyString_AS_STRING(result);
+        temp = PYstring(result);
+        if (temp == NULL) {
+            syslog(L_ERROR,
+                   "python dynamic method (%s access) returned a string that "
+                   "cannot be encoded as UTF-8",
+                   PostFlag ? "post" : "read");
+            Reply("%d Internal error (2).  Goodbye!\r\n",
+                  NNTP_FAIL_TERMINATING);
+            ExitWithStats(1, false);
+        }
         string = xstrdup(temp);
     }
+
+    Py_DECREF(result);
 
     /* Clean up the dictionary object. */
     PyDict_Clear(PYauthinfo);
@@ -540,9 +589,18 @@ PY_close_python(void)
         hash_free(files);
         files = NULL;
     }
-    if (dynamic_file != NULL) {
-        free(dynamic_file);
-        dynamic_file = NULL;
+    free(dynamic_file);
+    dynamic_file = NULL;
+    PY_use_dynamic = false;
+
+    if (PythonLoaded) {
+        PyObject *hook = PYAuthObject;
+        PYAuthObject = NULL;
+        Py_XDECREF(hook);
+        Py_XDECREF(PYauthinfo);
+        PYauthinfo = NULL;
+        Py_Finalize();
+        PythonLoaded = false;
     }
 }
 
@@ -721,7 +779,6 @@ PY_load_python(void)
         ** recreating them.
         */
         PYauthinfo = PyDict_New();
-        PYauthitem = xcalloc(_PY_MAX_AUTH_ITEM, sizeof(PyObject *));
 
         /* Create hash to store file attributes. */
         files = hash_create(4, hash_string, file_key, file_equal, file_free);
@@ -815,39 +872,65 @@ PYdefmethods(PyFile *fp, int realtype)
 }
 
 
+/* Log the pending import exception through syslog.  The client socket may
+   also be the reader's standard error. */
+static void
+log_import_error(const char *file)
+{
+    PyObject *exception, *description;
+    const char *text;
+
+#    if PY_VERSION_HEX >= 0x030c0000
+    exception = PyErr_GetRaisedException();
+#    else
+    PyObject *type, *traceback;
+
+    PyErr_Fetch(&type, &exception, &traceback);
+    PyErr_NormalizeException(&type, &exception, &traceback);
+    Py_XDECREF(type);
+    Py_XDECREF(traceback);
+#    endif
+    description = exception != NULL ? PyObject_Repr(exception) : NULL;
+    text = description != NULL ? PyString_AsString(description) : NULL;
+    syslog(L_ERROR, "cannot import Python hook %s: %s", file,
+           text != NULL ? text : "unknown exception");
+    Py_XDECREF(description);
+    Py_XDECREF(exception);
+    /* Formatting an exception can itself raise an exception. */
+    PyErr_Clear();
+}
+
+
 /*
 **  Called when a python hook is needed -- this gets the scripts hooked in.
 */
 PyObject *
 PY_setup(int type, int method, char *file)
 {
-    int i;
     PyFile *fp;
     PyObject *result;
 
     /* Check to see if this file is in files. */
     if ((fp = hash_lookup(files, file)) == NULL) {
-        fp = xmalloc(sizeof(PyFile));
-        fp->file = xstrdup(file);
-
-        for (i = 1; i < PYTHONtypes_max; i++) {
-            fp->loaded[i] = false;
-        }
-
-        /* Load up external module. */
-        (void) PyImport_ImportModule(file);
-
-        /* See if nnrpd auth object is defined in auth module. */
-        if (PYAuthObject == NULL) {
-            syslog(L_ERROR, "python auth object is not defined");
+        /* The interpreter retains the imported module in sys.modules. */
+        PyObject *module = PyImport_ImportModule(file);
+        if (module == NULL || PYAuthObject == NULL) {
+            if (module == NULL)
+                log_import_error(file);
+            else {
+                syslog(L_ERROR, "Python hook %s did not register an object",
+                       file);
+                Py_DECREF(module);
+            }
             Reply("%d Internal error (3).  Goodbye!\r\n",
                   NNTP_FAIL_TERMINATING);
-            PY_close_python();
             ExitWithStats(1, false);
-        } else {
-            /* Set up pointers to known Python methods. */
-            PYdefmethods(fp, type);
         }
+        Py_DECREF(module);
+
+        fp = xcalloc(1, sizeof(*fp));
+        fp->file = xstrdup(file);
+        PYdefmethods(fp, type);
         hash_insert(files, file, fp);
 
         if ((!fp->loaded[type]) && (fp->procs[type][PYTHONinit] != NULL)) {

@@ -1,0 +1,21 @@
+#!/bin/sh
+
+# Build the static MIT Kerberos client libraries used by auth_krb5.
+set -eu
+
+archive=krb5-1.22.3
+sha256=fe90af8441ad9fa9b064b8e53077cefb782a96f8a68276b031dc54af1789ff0b
+cd "$RUNNER_TEMP"
+curl -fsSL --retry 3 -o "$archive.tar.gz" \
+    "https://kerberos.org/dist/krb5/1.22/$archive.tar.gz"
+echo "$sha256  $archive.tar.gz" | sha256sum -c -
+tar -xzf "$archive.tar.gz"
+cd "$archive/src"
+# Its KDB utilities still use tentative definitions in multiple objects.
+CFLAGS="$CFLAGS -fcommon" \
+    ./configure --disable-shared --enable-static --disable-pkinit \
+    --disable-rpath --without-keyutils --without-libedit --without-lmdb \
+    --without-spake-openssl --with-crypto-impl=builtin --with-tls-impl=no \
+    --prefix="$RUNNER_TEMP/msan-krb5" --libdir="$RUNNER_TEMP/msan-krb5/lib"
+make -j"$(nproc)"
+make install

@@ -92,7 +92,10 @@ C<User: aidan>.  If a domain is provided, it would for instance be
 C<User:aidan@domain>.
 
 Note that B<nnrpd> implements a five-second timeout for the receipt
-of this line.
+of this line.  If the program writes nothing for five seconds, B<nnrpd>
+kills it with C<SIGTERM> and considers that it failed, even if it already
+sent a C<User> line and then exits with status 0; the next resolver or
+authenticator, if any, is then tried.
 
 =head1 Error Messages
 

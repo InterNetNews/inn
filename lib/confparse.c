@@ -1076,6 +1076,7 @@ parse_include(struct config_group *group, struct config_file *file)
     filename = file->token.string;
     token = token_next(file);
     if (token != TOKEN_RANGLE) {
+        free(filename);
         error_unexpected_token(file, "'>'");
         return false;
     }

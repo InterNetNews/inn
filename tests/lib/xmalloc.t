@@ -48,7 +48,7 @@ ok_xmalloc () {
     status=$?
     if [ $status = $w_status ] && [ x"$output" = x"$w_output" ] ; then
         ok "$desc" true
-    elif [ $status = 2 ] ; then
+    elif [ "$status" = 2 ] && [ "$3" != fail ] ; then
         diag "$output"
         skip "no data limit support"
     else
@@ -88,68 +88,35 @@ ok_xmalloc "asprintf large"     0 "" "a" "30000000" "0"
 ok_xmalloc "vasprintf small"    0 "" "v" "24"       "0"
 ok_xmalloc "vasprintf large"    0 "" "v" "30000000" "0"
 
-# Now limit our memory to 30MB and then try the large ones again, all of
-# which should fail.
-#
-# The exact memory limits used here are essentially black magic.  They need to
-# be large enough to allow the program to be loaded and do small allocations,
-# but not so large that we can't reasonably expect to allocate that much
-# memory normally.  The amount of memory required varies a lot based on what
-# shared libraries are loaded, and if it's too small, all memory allocations
-# fail.  30MB seems to work reasonably well on both Solaris and Linux, even
-# when the program is linked with additional libraries.
-#
-# We assume that there are enough miscellaneous allocations that an allocation
-# exactly as large as the limit will always fail.
-ok_xmalloc "malloc fail" 1 \
-    "failed to malloc 30000000 bytes at xmalloc.c line 42" \
-    "m" "30000000" "30000000"
-ok_xmalloc "realloc fail" 1 \
-    "failed to realloc 30000000 bytes at xmalloc.c line 71" \
-    "r" "30000000" "30000000"
-ok_xmalloc "reallocarray fail" 1 \
-    "failed to reallocarray 30000000 bytes at xmalloc.c line 100" \
-    "y" "30000000" "30000000"
-ok_xmalloc "strdup fail" 1 \
-    "failed to strdup 30000000 bytes at xmalloc.c line 131" \
-    "s" "30000000" "30000000"
-ok_xmalloc "strndup fail" 1 \
-    "failed to strndup 30000000 bytes at xmalloc.c line 177" \
-    "n" "30000000" "30000000"
-ok_xmalloc "calloc fail" 1 \
-    "failed to calloc 30000000 bytes at xmalloc.c line 201" \
-    "c" "30000000" "30000000"
-ok_xmalloc "asprintf fail" 1 \
-    "failed to asprintf 30000000 bytes at xmalloc.c line 225" \
-    "a" "30000000" "30000000"
-ok_xmalloc "vasprintf fail" 1 \
-    "failed to vasprintf 30000000 bytes at xmalloc.c line 244" \
-    "v" "30000000" "30000000"
+# Fail the allocation inside each wrapper after its input is ready. Check
+# the default and custom handlers, including the size and caller location.
+check_failure () {
+    local name lower upper line
+    name=$1
+    lower=$2
+    upper=$3
+    line=$4
+    ok_xmalloc "$name fail" 1 "failed to $name 32 bytes at xmalloc.c line $line" \
+        "$lower" 32 fail
+    ok_xmalloc "$name custom" 1 "$name 32 xmalloc.c $line" "$upper" 32 fail
+}
 
-# Check our custom error handler.
-ok_xmalloc "malloc custom"       1 "malloc 30000000 xmalloc.c 42" \
-    "M" "30000000" "30000000"
-ok_xmalloc "realloc custom"      1 "realloc 30000000 xmalloc.c 71" \
-    "R" "30000000" "30000000"
-ok_xmalloc "reallocarray custom" 1 "reallocarray 30000000 xmalloc.c 100" \
-    "Y" "30000000" "30000000"
-ok_xmalloc "strdup custom"       1 "strdup 30000000 xmalloc.c 131" \
-    "S" "30000000" "30000000"
-ok_xmalloc "strndup custom"      1 "strndup 30000000 xmalloc.c 177" \
-    "N" "30000000" "30000000"
-ok_xmalloc "calloc custom"       1 "calloc 30000000 xmalloc.c 201" \
-    "C" "30000000" "30000000"
-ok_xmalloc "asprintf custom"     1 "asprintf 30000000 xmalloc.c 225" \
-    "A" "30000000" "30000000"
-ok_xmalloc "vasprintf custom"    1 "vasprintf 30000000 xmalloc.c 244" \
-    "V" "30000000" "30000000"
+check_failure malloc m M 43
+check_failure realloc r R 73
+check_failure reallocarray y Y 103
+check_failure strdup s S 135
+check_failure strndup n N 182
+check_failure calloc c C 207
+check_failure asprintf a A 232
+check_failure vasprintf v V 252
 
-# Check the smaller ones again just for grins.
-ok_xmalloc "malloc retry"       0 "" "m" "21" "30000000"
-ok_xmalloc "realloc retry"      0 "" "r" "32" "30000000"
-ok_xmalloc "reallocarray retry" 0 "" "y" "32" "30000000"
-ok_xmalloc "strdup retry"       0 "" "s" "64" "30000000"
-ok_xmalloc "strndup retry"      0 "" "n" "20" "30000000"
-ok_xmalloc "calloc retry"       0 "" "c" "24" "30000000"
-ok_xmalloc "asprintf retry"     0 "" "a" "30" "30000000"
-ok_xmalloc "vasprintf retry"    0 "" "v" "35" "30000000"
+# Check that each wrapper retries after a returning error handler.
+ok_xmalloc "malloc retry"       0 "malloc 21 xmalloc.c 43" "m" 21 retry
+ok_xmalloc "realloc retry"      0 "realloc 32 xmalloc.c 73" "r" 32 retry
+ok_xmalloc "reallocarray retry" 0 "reallocarray 32 xmalloc.c 103" \
+    "y" 32 retry
+ok_xmalloc "strdup retry" 0 "strdup 64 xmalloc.c 135" "s" 64 retry
+ok_xmalloc "strndup retry" 0 "strndup 20 xmalloc.c 182" "n" 20 retry
+ok_xmalloc "calloc retry" 0 "calloc 24 xmalloc.c 207" "c" 24 retry
+ok_xmalloc "asprintf retry" 0 "asprintf 30 xmalloc.c 232" "a" 30 retry
+ok_xmalloc "vasprintf retry" 0 "vasprintf 35 xmalloc.c 252" "v" 35 retry

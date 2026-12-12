@@ -2,7 +2,126 @@
 
 The files in this directory are used for continuous integration testing.
 `ci/install` installs the prerequisite packages (run as root on a Debian
-derivative), and `ci/test` runs the tests.
+derivative), and `ci/test` runs the Linux build and test configurations.
+The GCC jobs run the same suite natively on `ubuntu-latest` (x86-64)
+and `ubuntu-24.04-arm` (arm64).
+
+On pull requests, the formatting job runs clang-format, Black, perltidy,
+and shfmt on the changed files each tool handles. It checks whole files
+and prints a diff if formatting is needed. To apply the same fixes locally,
+run `python3 ci/reformat.py "$(git merge-base origin/main HEAD)"` from the
+repository root with the relevant formatters installed.
+
+Add `--lint` to run codespell, Perl::Critic, perltidy's warning checks,
+ShellCheck for shell scripts, and actionlint for workflow files. CI checks
+shell warnings and errors, including in workflow steps. It installs the
+Perl::Critic policies referenced by `.perlcriticrc` and a perltidy version
+that supports the project's warning options.
+
+The portability jobs run the suite with SQLite enabled. FreeBSD and NetBSD
+also test Cancel-Lock. All three BSDs and macOS exercise the Berkeley DB
+overview backend and build with Cyrus SASL. The BSDs install DBD::SQLite
+for the history and overview utility tests and Test::Pod for documentation
+checks. NetBSD also checks the minimum supported Perl version. FreeBSD builds
+with embedded Perl and Python, NetBSD with embedded Perl, and illumos
+(OmniOS) with embedded Python.
+
+To reproduce a portability job, run `ci/portable` from the repository root
+on the target OS. It installs that job's packages and runs
+`ci/test --portable` with its configure options.
+
+The native x86-64 Linux Clang job runs the test suite with AddressSanitizer,
+LeakSanitizer, and UndefinedBehaviorSanitizer.  It enables the optional
+libraries installed by `ci/install`, along with embedded Perl and Python, to
+cover as much of the native build as practical.  It also compiles automatic
+keyword generation and tagged-hash history support.  It collects reports from
+child processes even when a test redirects their standard error or overlooks
+their exit status.  Any sanitizer report fails the job.  Leak detection starts
+after configure so allocations in Autoconf probes do not change feature
+detection.  The replacement setenv test is the only leak suppression because
+putenv can retain its argument.  Author testing is enabled.  The xmalloc
+retry tests inject one allocation failure instead of limiting the address
+space, so they remain compatible with sanitizer shadow mappings.
+
+The x86-64 Linux MemorySanitizer job builds INN, SQLite, zlib, Berkeley DB,
+libcanlock, OpenSSL, Cyrus SASL, MIT Kerberos, and libxcrypt with origin
+tracking and uses Ubuntu's system libc.  It links static archives into INN to
+exercise compressed SQLite, ovdb overview, Cancel-Lock, TLS, SASL and
+Kerberos authentication failures, and password hashing.  Berkeley DB is
+built with `--enable-umrw` so it initializes unused record fields and lock
+request timeouts that its instrumented code reads.  Each library has a
+separate cache keyed by its pinned source and build recipe, Clang and glibc
+versions, target architecture, and compiler flags.  A cache key also includes
+the recipe fingerprints of libraries consumed by that build; the Cyrus SASL
+key includes Berkeley DB.  On a cache hit the job restores the library and
+headers.  A recipe change rebuilds that dependency and its consumers.  Other
+optional libraries are disabled.
+
+This configuration uses PIE and disables fortification so calls such as
+gethostname reach the corresponding MemorySanitizer interceptors.  It builds
+INN's strlcpy and strlcat replacements with instrumentation.  The linker
+wrappers in `ci/msan/services.c` describe the fields glibc fills in for
+getservent, getservbyname and getservbyport.  All enabled tests run, and a
+report from any test process fails the job.  The log groups repeated
+summaries and the artifact retains the full reports.
+
+The Fil-C job builds on x86-64 Linux with Berkeley DB, Cyrus SASL, embedded
+Perl and Python, SQLite, OpenSSL, zlib, Kerberos, PAM, libxcrypt, and keyword
+generation. Each job resolves the current Filnix HEAD once, logs and validates
+its 40-character revision, and uses that exact revision for every flake
+evaluation. This makes one job reproducible while allowing later jobs to pick
+up a newer Filnix revision. On x86-64 Linux,
+`nix develop ./ci/fil-c --no-write-lock-file` opens the current build
+environment.
+
+CI uses both Filnix public binary caches and caches the Berkeley DB and Cyrus
+SASL builds in GitHub Actions. The cache key is derived from their Nix
+derivations, so it changes whenever either build changes rather than whenever
+the Filnix revision changes. Before restoring that cache, the job requires the
+resolved Fil-C toolchain to be available from the public binary caches. It
+disables local builds for this check, so an expired toolchain fails promptly
+instead of consuming the job timeout by compiling Fil-C.
+
+The job runs `make test` with author tests enabled. The xmalloc tests
+inject allocation failures so Fil-C exercises INN's default and custom
+error handlers for all eight wrappers. The TAP harness redirects test
+programs' standard error, so the job also collects Fil-C's reports in
+`/var/filc/panics`. Any report produced during the suite is printed to
+the job log and fails the check, including a panic in a child whose exit
+status the test overlooked.
+
+The `nnrpd/auth-program` test connects to nnrpd over loopback. It checks
+accepted and rejected credentials for each configured authentication
+backend and verifies the live process title on Linux and native FreeBSD.
+The SASL cases use a temporary password database and need `saslpasswd2`
+and the PLAIN and sasldb plugins.
 
 Tests are run automatically via GitHub Actions workflows using these
 scripts and the configuration in the `.github/workflows` directory.
+
+The `codeql` workflow runs GitHub's CodeQL static analysis on pushes to
+`main`, on pull requests, and once a week so that new queries are applied
+to unchanged code. It analyzes the C sources, the Python scripts, and the
+workflows with the `security-extended` query suite. CodeQL does not support
+Perl or shell. The C analysis traces a GCC build with keyword generation,
+embedded Perl and Python, Berkeley DB, Cancel-Lock, Kerberos, OpenSSL, Cyrus
+SASL, SQLite, and zlib enabled, and also builds the optional frontends and
+contrib. The test suite is not built or analyzed. Alerts for a branch are
+listed in the repository's Security tab for people with write access. An
+alert introduced by a pull request is also reported on that pull request.
+
+The GCC coverage job runs alongside the optimized build. It compiles at
+`-O0` and runs the full suite with shared libraries, Perl, and Python
+enabled. The Actions run summary covers authprogs, backends, contrib,
+control, expire, frontends, history, innd, innfeed, lib, nnrpd, and
+storage. Expand a component to see line, function, and branch coverage
+by file. Select a filename to open the tested source on GitHub. For line
+execution counts and individual branch outcomes, download and extract the
+`gcc-coverage` artifact, then open the component's HTML report (for example,
+`history.html`).
+
+The out-of-tree Linux jobs exercise GNU make and bmake. Each builds one
+executable from a clean tree, removes generated headers, and runs the full
+suite. They check that changing an included header rebuilds the associated
+objects, stage an installation, and create a release archive. FreeBSD,
+NetBSD, and OpenBSD run the suite with their native make.

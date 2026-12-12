@@ -65,7 +65,7 @@ PushIOvHelper(struct iovec *vec, int *countp)
     TMRstart(TMR_NNTPWRITE);
 
 #if defined(HAVE_ZLIB)
-    if (compression_layer_on) {
+    if (compression_layer_on && !tls_compression_on) {
         int i;
 
         for (i = 0; i < *countp; i++) {
@@ -473,13 +473,37 @@ ARTopenbyid(char *msg_id, ARTNUM *ap, bool final)
 }
 
 /*
+**  Find the folding whitespace after the Xref server name.  The field body
+**  ends at end (exclusive), before its terminating CRLF.
+*/
+static const char *
+xref_separator(const char *p, const char *end)
+{
+    while (p < end && isspace((unsigned char) *p))
+        p++;
+    for (; p < end; p++) {
+        if (ISWHITE(*p))
+            return p;
+        if (*p == '\r' || *p == '\n') {
+            if (end - p >= 3 && *p == '\r' && p[1] == '\n' && ISWHITE(p[2]))
+                return p;
+            if (end - p >= 2 && ISWHITE(p[1]))
+                return p;
+            break;
+        }
+    }
+    return NULL;
+}
+
+
+/*
 **  Send a (part of) a file to stdout, doing newline and dot conversion.
 */
 static void
 ARTsendmmap(SENDTYPE what)
 {
     const char *p, *q, *r;
-    const char *s, *path, *xref, *endofpath;
+    const char *s, *path, *xref, *endofpath, *endofxref;
     char lastchar;
 
     ARTcount++;
@@ -532,34 +556,37 @@ ARTsendmmap(SENDTYPE what)
                 return;
             }
         }
-        endofpath = wire_endheader(path, ARThandle->data + ARThandle->len - 1);
-        if (endofpath == NULL) {
+        /* The scan selecting the part to send also defines the valid range
+         * for all rewrite pointers.  In particular, do not mix its bare-LF
+         * boundary with wire_findheader()'s CRLF boundary. */
+        if (path >= p || xref >= p) {
             SendIOv(".\r\n", 3);
             ARTgetsize += 3;
             PushIOv();
             ARTget++;
             return;
         }
-        if ((r = memchr(xref, ' ', p - xref)) == NULL || r == p) {
+        endofpath = wire_endheader(path, p - 1);
+        endofxref = wire_endheader(xref, p - 1);
+        if (endofpath == NULL || endofxref == NULL) {
             SendIOv(".\r\n", 3);
             ARTgetsize += 3;
             PushIOv();
             ARTget++;
             return;
         }
-        /* r points to the first space in the Xref header field body. */
-
-        for (s = path, lastchar = '\0'; s + VirtualPathlen + 1 < endofpath;
-             lastchar = *s++) {
-            if ((lastchar != '\0' && lastchar != '!') || *s != *VirtualPath
-                || strncasecmp(s, VirtualPath, VirtualPathlen - 1) != 0)
-                continue;
-            if (*(s + VirtualPathlen - 1) != '\0'
-                && *(s + VirtualPathlen - 1) != '!')
-                continue;
-            break;
+        /* wire_endheader returns the LF of the terminating CRLF. */
+        r = xref_separator(xref, endofxref - 1);
+        if (r == NULL) {
+            SendIOv(".\r\n", 3);
+            ARTgetsize += 3;
+            PushIOv();
+            ARTget++;
+            return;
         }
-        if (s + VirtualPathlen + 1 < endofpath) {
+        s = ARTfindvirtualpath(path, endofpath - 1, VirtualPath,
+                               VirtualPathlen);
+        if (s != NULL) {
             if (xref > path) {
                 SendIOv(q, path - q);
                 SendIOv(s, xref - s);
@@ -619,21 +646,22 @@ char *
 GetHeader(const char *header, bool stripspaces)
 {
     const char *p, *q, *r, *s, *t;
-    char *w, *wnew, prevchar;
+    char *w, *wnew;
     /* Bogus value here to make sure that it isn't initialized to \n. */
     char lastchar = ' ';
     const char *limit;
     const char *cmplimit;
     static char *retval = NULL;
     static size_t retlen = 0;
-    int headerlen;
+    size_t headerlen;
     bool pathheader = false;
     bool xrefheader = false;
 
-    limit = ARThandle->data + ARThandle->len;
-    cmplimit = ARThandle->data + ARThandle->len - strlen(header) - 1;
-
     headerlen = strlen(header);
+    if (headerlen >= ARThandle->len)
+        return NULL;
+    limit = ARThandle->data + ARThandle->len;
+    cmplimit = limit - headerlen - 1;
     for (p = ARThandle->data; p < cmplimit; p++) {
         if (*p == '\r')
             continue;
@@ -645,8 +673,11 @@ GetHeader(const char *header, bool stripspaces)
              * dot-stuffed, so skip the first char in the search (all the
              * articles are read in wire format when accessed by the storage
              * manager). */
-            if (*header == '.' && *p == '.')
+            if (*header == '.' && *p == '.') {
                 p++;
+                if (p >= cmplimit)
+                    break;
+            }
             if (strncasecmp(p, header, headerlen) == 0 && p[headerlen] == ':'
                 && ISWHITE(p[headerlen + 1])) {
                 p += headerlen + 2;
@@ -664,22 +695,18 @@ GetHeader(const char *header, bool stripspaces)
                                 if (t == limit)
                                     break;
                             }
-                            if ((*t == '\t' || *t == ' ')) {
-                                for (; (t < limit) && ISWHITE(*t); t++)
-                                    ;
-                                q = t;
-                            } else {
+                            if (*t != '\t' && *t != ' ')
                                 break;
-                            }
+                            q = t;
                         } else {
                             break;
                         }
                     }
                 if (q == limit)
                     return NULL;
-                if (strncasecmp("Path", header, headerlen) == 0)
+                if (headerlen == 4 && strcasecmp("Path", header) == 0)
                     pathheader = true;
-                else if (strncasecmp("Xref", header, headerlen) == 0)
+                else if (headerlen == 4 && strcasecmp("Xref", header) == 0)
                     xrefheader = true;
                 if (retval == NULL) {
                     /* Possibly add '!' (a second one) at the end of the
@@ -693,26 +720,8 @@ GetHeader(const char *header, bool stripspaces)
                     }
                 }
                 if (pathheader && (VirtualPathlen > 0)) {
-                    const char *endofpath;
-                    const char *endofarticle;
-
-                    endofarticle = ARThandle->data + ARThandle->len - 1;
-                    endofpath = wire_endheader(p, endofarticle);
-                    if (endofpath == NULL)
-                        return NULL;
-                    for (s = p, prevchar = '\0';
-                         s + VirtualPathlen + 1 < endofpath; prevchar = *s++) {
-                        if ((prevchar != '\0' && prevchar != '!')
-                            || *s != *VirtualPath
-                            || strncasecmp(s, VirtualPath, VirtualPathlen - 1)
-                                   != 0)
-                            continue;
-                        if (*(s + VirtualPathlen - 1) != '\0'
-                            && *(s + VirtualPathlen - 1) != '!')
-                            continue;
-                        break;
-                    }
-                    if (s + VirtualPathlen + 1 < endofpath) {
+                    s = ARTfindvirtualpath(p, q, VirtualPath, VirtualPathlen);
+                    if (s != NULL) {
                         memcpy(retval, s, q - s);
                         *(retval + (int) (q - s)) = '\0';
                     } else {
@@ -722,7 +731,8 @@ GetHeader(const char *header, bool stripspaces)
                         *(retval + (int) (q - p) + VirtualPathlen + 1) = '\0';
                     }
                 } else if (xrefheader && (VirtualPathlen > 0)) {
-                    if ((r = memchr(p, ' ', q - p)) == NULL)
+                    r = xref_separator(p, q);
+                    if (r == NULL)
                         return NULL;
                     for (; (r < q) && isspace((unsigned char) *r); r++)
                         ;
@@ -730,8 +740,9 @@ GetHeader(const char *header, bool stripspaces)
                         return NULL;
                     /* Copy the virtual path without its final '!'. */
                     memcpy(retval, VirtualPath, VirtualPathlen - 1);
-                    memcpy(retval + VirtualPathlen - 1, r - 1, q - r + 1);
-                    *(retval + (int) (q - r) + VirtualPathlen) = '\0';
+                    retval[VirtualPathlen - 1] = ' ';
+                    memcpy(retval + VirtualPathlen, r, q - r);
+                    retval[VirtualPathlen + (q - r)] = '\0';
                 } else {
                     memcpy(retval, p, q - p);
                     *(retval + (int) (q - p)) = '\0';
@@ -1417,9 +1428,15 @@ CMDpat(int ac, char *av[])
                 hdr ? NNTP_OK_HDR : NNTP_OK_HEAD, av[1]);
 
             if ((text = GetHeader(av[1], false)) != NULL
-                && (!pattern || uwildmat_simple(text, pattern)))
-                Printf("%s %s\r\n", hdr ? "0" : p, text);
-            else if (hdr) {
+                && (!pattern || uwildmat_simple(text, pattern))) {
+                const char *number = hdr ? "0" : p;
+
+                SendIOv(number, strlen(number));
+                SendIOv(" ", 1);
+                SendIOv(text, strlen(text));
+                SendIOv("\r\n", 2);
+                PushIOv();
+            } else if (hdr) {
                 /* We always have to answer something with HDR. */
                 Printf("0 \r\n");
             }

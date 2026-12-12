@@ -36,14 +36,11 @@
  *  headers on some systems). */
 #    include "Python.h"
 
-/*  Define Py_ssize_t when it does not exist (Python < 2.5.0). */
-#    if PY_VERSION_HEX < 0x02050000
-typedef int Py_ssize_t;
-#    endif
-
 #    if PY_MAJOR_VERSION >= 3
 #        define PyInt_FromLong             PyLong_FromLong
 #        define PyString_AS_STRING         PyUnicode_AsUTF8
+#        define PyString_AsString          PyUnicode_AsUTF8
+#        define PyString_Check             PyUnicode_Check
 #        define PyString_FromStringAndSize PyBytes_FromStringAndSize
 #        define PyString_InternFromString  PyUnicode_InternFromString
 #        define PYBUFF_FROMMEMORY(str, len) \
@@ -72,6 +69,26 @@ static PyObject *art_method = NULL;
 static PyObject *mode_method = NULL;
 static PyObject *pre_reload_method = NULL;
 static PyObject *close_method = NULL;
+
+
+/* Convert a filter return value to a string without leaving a Python
+ * exception pending or passing NULL to a C string function. */
+static const char *
+PYstring(PyObject *object, const char *method)
+{
+    const char *string;
+
+    if (!PyString_Check(object)) {
+        syslog(L_ERROR, "python %s method returned a non-string", method);
+        return NULL;
+    }
+    string = PyString_AsString(object);
+    if (string == NULL) {
+        PyErr_Clear();
+        syslog(L_ERROR, "python %s method returned an invalid string", method);
+    }
+    return string;
+}
 
 
 /*
@@ -121,6 +138,8 @@ PYartfilter(const ARTDATA *data, char *artBody, long artLen, int lines)
     const HDRCONTENT *hc = data->HdrContent;
     int hdrnum;
     int i;
+    int truth;
+    const char *string;
     static char buf[256];
     PyObject *result;
 
@@ -151,10 +170,24 @@ PYartfilter(const ARTDATA *data, char *artBody, long artLen, int lines)
 
     /* Now see if the filter likes it. */
     result = PyObject_CallFunction(art_method, (char *) "O", PYheaders);
-    if ((result != NULL) && PyObject_IsTrue(result))
-        strlcpy(buf, PyString_AS_STRING(result), sizeof(buf));
-    else
-        *buf = '\0';
+    *buf = '\0';
+    if (result != NULL && result != Py_None) {
+        truth = PyObject_IsTrue(result);
+        if (truth > 0) {
+            string = PYstring(result, "filter_art");
+            if (string != NULL)
+                strlcpy(buf, string, sizeof(buf));
+            else
+                strlcpy(buf, "Python filter returned an invalid result",
+                        sizeof(buf));
+        } else if (truth < 0) {
+            PyErr_Clear();
+            syslog(L_ERROR,
+                   "python filter_art method returned an invalid value");
+            strlcpy(buf, "Python filter returned an invalid result",
+                    sizeof(buf));
+        }
+    }
     Py_XDECREF(result);
 
     /* Clean up after ourselves. */
@@ -178,17 +211,33 @@ char *
 PYmidfilter(char *messageID, int msglen)
 {
     static char buf[256];
+    int truth;
+    const char *string;
     PyObject *result;
 
     if (!PythonFilterActive || PYFilterObject == NULL || msgid_method == NULL)
         return NULL;
 
-    result =
-        PyObject_CallFunction(msgid_method, (char *) "s#", messageID, msglen);
-    if ((result != NULL) && PyObject_IsTrue(result))
-        strlcpy(buf, PyString_AS_STRING(result), sizeof(buf));
-    else
-        *buf = '\0';
+    result = PyObject_CallFunction(msgid_method, (char *) "s#", messageID,
+                                   (Py_ssize_t) msglen);
+    *buf = '\0';
+    if (result != NULL && result != Py_None) {
+        truth = PyObject_IsTrue(result);
+        if (truth > 0) {
+            string = PYstring(result, "filter_messageid");
+            if (string != NULL)
+                strlcpy(buf, string, sizeof(buf));
+            else
+                strlcpy(buf, "Python filter returned an invalid result",
+                        sizeof(buf));
+        } else if (truth < 0) {
+            PyErr_Clear();
+            syslog(L_ERROR,
+                   "python filter_messageid method returned an invalid value");
+            strlcpy(buf, "Python filter returned an invalid result",
+                    sizeof(buf));
+        }
+    }
     Py_XDECREF(result);
 
     if (*buf != '\0')
@@ -517,8 +566,9 @@ PY_hashstring(PyObject *self UNUSED, PyObject *args)
         wpos = p;
 
         /* And trailing. */
-        for (p = &wpos[worksize]; worksize > 0 && isspace((unsigned char) *p);
-             p--) {
+        for (p = wpos + worksize;
+             worksize > 0 && isspace((unsigned char) p[-1]);) {
+            p--;
             if (*p == '\n')
                 lines--;
             worksize--;
@@ -527,9 +577,11 @@ PY_hashstring(PyObject *self UNUSED, PyObject *args)
         /* Chop last 3 lines if we have >= 5.  From above chop the
          * last line which has no CR so we use 1 less here. */
         if (lines >= 4) {
-            for (i = 0, p = wpos + worksize; i < 2; p--)
+            for (i = 0, p = wpos + worksize; i < 2 && p > wpos;) {
+                p--;
                 if (*p == '\n')
                     i++;
+            }
             worksize = p - wpos;
         }
 
@@ -627,12 +679,38 @@ PyInit_INN(void)
 void
 PYclose(void)
 {
+    const size_t hdrcount = ARRAY_END(ARTheaders) - ARTheaders;
     PyObject *result;
+    size_t i;
+
+    if (!Py_IsInitialized())
+        return;
 
     if (close_method != NULL) {
         result = PyObject_CallFunction(close_method, NULL);
         Py_XDECREF(result);
     }
+
+    Py_CLEAR(close_method);
+    Py_CLEAR(pre_reload_method);
+    Py_CLEAR(mode_method);
+    Py_CLEAR(art_method);
+    Py_CLEAR(msgid_method);
+    Py_CLEAR(PYFilterObject);
+    Py_CLEAR(PYFilterModule);
+    Py_CLEAR(PYheaders);
+    if (PYheadkey != NULL) {
+        for (i = 0; i < hdrcount; i++)
+            Py_CLEAR(PYheadkey[i]);
+    }
+    Py_CLEAR(PYlineskey);
+    Py_CLEAR(PYbodykey);
+    free(PYheaditem);
+    PYheaditem = NULL;
+    free(PYheadkey);
+    PYheadkey = NULL;
+    PythonFilterActive = false;
+    Py_Finalize();
 }
 
 

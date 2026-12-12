@@ -179,6 +179,7 @@ main(int argc, char *argv[])
     struct bloom_filter *bloom = NULL;
     struct bloom_filter *null_bloom = NULL;
 
+    umask(NEWSUMASK);
     /* First thing, set up logging and our identity. */
     openlog("expireover", L_OPENLOG_FLAGS | LOG_PID, LOG_INN_PROG);
     message_program_name = "expireover";

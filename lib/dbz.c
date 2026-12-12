@@ -75,6 +75,7 @@
 #include <ctype.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <netinet/in.h>
 #include <sys/stat.h>
 #ifdef HAVE_SYS_TIME_H
@@ -116,9 +117,8 @@ static int dbzversion = 6; /* for validating .dir file format */
 #endif
 
 #ifdef DO_TAGGED_HASH
-#    define SOF      (sizeof(of_t))
-#    define NOTFOUND ((of_t) - 1)
-#    include <limits.h>
+#    define SOF            (sizeof(of_t))
+#    define NOTFOUND       ((of_t) - 1)
 
 /* MAXDROPBITS is the maximum number of bits dropped from the offset value.
    The least significant bits are dropped.  The space is used to
@@ -551,6 +551,15 @@ dbzsize(off_t contents)
 bool
 dbzagain(const char *name, const char *oldname)
 {
+    return dbzagain_prepare(name, oldname, NULL);
+}
+
+/* A caller replacing old output files must wait until we have read the
+   sizing information.  Different pathnames may name the same index. */
+bool
+dbzagain_prepare(const char *name, const char *oldname,
+                 void (*prepare)(const char *))
+{
     char *fn;
     dbzconfig c;
     bool result;
@@ -626,6 +635,9 @@ dbzagain(const char *name, const char *oldname)
     newsize = dbzsize(top);
     if (!newtable || newsize > c.tsize) /* don't shrink new table */
         c.tsize = newsize;
+
+    if (prepare != NULL)
+        prepare(name);
 
     /* write it out */
     fn = concat(name, dir, (char *) 0);
@@ -1134,6 +1146,13 @@ static bool
 getconf(FILE *df, dbzconfig *cp)
 {
     int i;
+    const uintmax_t maxbytes = LONG_MAX < SIZE_MAX ? LONG_MAX : SIZE_MAX;
+#ifdef DO_TAGGED_HASH
+    const size_t record_size = SOF;
+#else
+    const size_t record_size =
+        sizeof(of_t) > sizeof(erec) ? sizeof(of_t) : sizeof(erec);
+#endif
 
     /* empty file, no configuration known */
 #ifdef DO_TAGGED_HASH
@@ -1191,11 +1210,19 @@ getconf(FILE *df, dbzconfig *cp)
         return false;
     }
 #endif /* DO_TAGGED_HASH */
+    if (cp->tsize < 2) {
+        warn("dbz: invalid table size (%ld)", cp->tsize);
+        return false;
+    }
+    if ((uintmax_t) cp->tsize > maxbytes / record_size) {
+        warn("dbz: table size is too large (%ld)", cp->tsize);
+        return false;
+    }
     debug("size %ld", cp->tsize);
 
     /* second line, the usages */
     for (i = 0; i < NUSEDS; i++)
-        if (!fscanf(df, "%ld", &cp->used[i])) {
+        if (fscanf(df, "%ld", &cp->used[i]) != 1) {
             warn("dbz: bad usage value in .dir history file");
             return false;
         }
@@ -1204,7 +1231,7 @@ getconf(FILE *df, dbzconfig *cp)
 #ifdef DO_TAGGED_HASH
     /* third line, the text usages */
     for (i = 0; i < NUSEDS; i++)
-        if (!fscanf(df, "%ld", &cp->vused[i])) {
+        if (fscanf(df, "%ld", &cp->vused[i]) != 1) {
             warn("dbz: bad text usage value in .dir history file");
             return false;
         }

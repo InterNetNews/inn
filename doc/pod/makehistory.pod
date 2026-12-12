@@ -133,8 +133,9 @@ buffindexed, the B<overchan> program is invoked to write overview.
 
 =item B<-f> I<filename>
 
-Rather than writing directly to I<pathdb>/history, instead write to
-I<filename>, also in I<pathdb>.
+Use I<filename> in place of the default history name.  A bare filename is
+relative to I<pathdb>.  If I<filename> includes a directory, a relative
+path is resolved from the directory in which B<makehistory> was invoked.
 
 =item B<-I>
 
