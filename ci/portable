@@ -13,11 +13,13 @@ case "$os" in
 Alpine)
     MAKE='make'
     apk add --no-cache autoconf automake bison build-base flex linux-headers \
-        db-dev openssl openssl-dev sqlite-dev zlib-dev \
-        perl perl-dev perl-dbd-sqlite perl-test-pod python3-dev \
+        cyrus-sasl cyrus-sasl-dev db-dev gdbm-dev krb5-dev krb5-server \
+        linux-pam-dev openssl openssl-dev sqlite-dev zlib-dev \
+        perl perl-dev perl-dbd-sqlite perl-mime-tools perl-test-pod python3-dev \
         procps-ng tzdata
-    set -- --with-bdb --with-openssl --with-sqlite3 --with-zlib \
-        --with-perl --with-python
+    set -- --enable-keywords --enable-tagged-hash \
+        --with-bdb --with-krb5 --with-openssl --with-perl --with-python \
+        --with-sasl --with-sqlite3 --with-zlib
     ;;
 Darwin)
     brew install autoconf automake make berkeley-db cyrus-sasl openssl@3
