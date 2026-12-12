@@ -170,7 +170,7 @@ clobber realclean distclean:
 	    cd $$D && $(MAKE) $(FLAGS) distclean || exit 1 ; cd .. ; \
 	done
 	@echo ''
-	rm -f LIST.* Makefile.global config.cache config.log
+	rm -f LIST.* Makefile.global site/rules.mk config.cache config.log
 	rm -f config.status libtool support/fixconfig support/fixscript
 	rm -f config.status.lineno configure.lineno
 
@@ -183,7 +183,7 @@ maintclean:
 	    cd $$D && $(MAKE) $(FLAGS) maintclean || exit 1 ; cd .. ; \
 	done
 	@echo ''
-	rm -f LIST.* Makefile.global config.cache config.log
+	rm -f LIST.* Makefile.global site/rules.mk config.cache config.log
 	rm -f config.status libtool support/fixconfig support/fixscript
 	rm -f config.status.lineno configure.lineno
 	rm -f inn*.tar.gz configure include/config.h.in
