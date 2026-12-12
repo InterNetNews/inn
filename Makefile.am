@@ -124,16 +124,15 @@ storage/ovsqlite/sqlite-helper-gen: $(srcdir)/storage/ovsqlite/sqlite-helper-gen
 	$(SHELL) support/fixscript -i "$(srcdir)/storage/ovsqlite/sqlite-helper-gen.in" "$@"
 
 sql_stamps = $(sql_inputs:%.sql=.inn-gen/%.stamp)
-$(sql_stamps): storage/ovsqlite/sqlite-helper-gen
+$(sql_stamps): storage/ovsqlite/sqlite-helper-gen $(srcdir)/Makefile.am
 	$(MKDIR_P) "$(@D)"
-	$(PERL) storage/ovsqlite/sqlite-helper-gen --output-dir "$(@D)" "$(srcdir)/$(@:.inn-gen/%.stamp=%.sql)"
+	(cd "$(srcdir)" && $(PERL) "$(abs_builddir)/storage/ovsqlite/sqlite-helper-gen" \
+	    --output-dir "$(abs_builddir)/$(@D)" "$(@:.inn-gen/%.stamp=%.sql)")
 	touch "$@"
 
-cached_outputs = $(storage_tables) $(history_tables) innfeed/config_y.c \
-    innfeed/config_y.h $(sql_inputs:.sql=.c) $(sql_inputs:.sql=.h)
-$(cached_outputs):
+$(distributed_sources):
 	$(MKDIR_P) "$(@D)"
-	cp ".inn-gen/$@" "$@.tmp" && mv "$@.tmp" "$@"
+	cp -f ".inn-gen/$@" "$@.tmp" && mv -f "$@.tmp" "$@"
 
 .PHONY: clean-generated-cache
 clean-generated-cache:
