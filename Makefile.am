@@ -54,8 +54,10 @@ history_libinnhist_la_LDFLAGS = -rpath $(libdir) -version-info $(libinnhist_vers
 history_libinnhist_la_LIBADD = storage/libinnstorage.la lib/libinn.la $(storage_libs)
 
 # The storage and history APIs refer to one another when linked statically.
-inn_libraries = $(storage_library) $(history_library) $(storage_library) \
-    $(inn_library) $(storage_libs)
+# Keep the storage search paths with these libraries.  A database prefix
+# may contain unrelated libraries that would otherwise override LDFLAGS.
+inn_libraries = $(storage_ldflags) $(storage_library) $(history_library) \
+    $(storage_library) $(inn_library) $(storage_libs)
 # Tools under profile/<component>/ need the profiling linker flags.
 # Keep duplicate libraries for executable links (static storage/history),
 # but let Libtool deduplicate dependencies recorded in .la files.
@@ -67,7 +69,7 @@ link_area = $(@D:profile/%=profile)
 AM_LIBTOOLFLAGS = $(if $(filter-out %.la,$@),--preserve-dup-deps)
 endif
 extra_ldflags_profile = $(PROF_LDFLAGS)
-AM_LDFLAGS = $(storage_ldflags) $(extra_ldflags_$(link_area))
+AM_LDFLAGS = $(extra_ldflags_$(link_area))
 
 include support/programs.am
 include support/daemons.am

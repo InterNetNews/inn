@@ -6,7 +6,7 @@ innd_common_sources = innd/art.c innd/cc.c innd/icd.c innd/keywords.c \
 innd_sources = $(innd_common_sources) innd/chan.c innd/nc.c
 innd_common_objects = $(innd_common_sources:.c=.o)
 innd_objects = $(innd_common_objects) innd/chan.o innd/nc.o
-innd_ldflags = $(storage_ldflags) $(CANLOCK_LDFLAGS)
+innd_ldflags = $(CANLOCK_LDFLAGS)
 innd_libs = lib/canlock.o lib/perl.o $(inn_libraries) $(SYSTEMD_LIBS) \
     $(CANLOCK_LIBS) $(PYTHON_LIBS) $(REGEX_LIBS) $(PERL_LIBS)
 innd_innd_SOURCES = innd/innd.c $(innd_sources)
@@ -21,7 +21,7 @@ nnrpd_nnrpd_SOURCES = nnrpd/article.c nnrpd/auth-ext.c nnrpd/cache.c \
     nnrpd/newnews.c nnrpd/nnrpd.c nnrpd/perl.c nnrpd/perm.c nnrpd/post.c \
     nnrpd/python.c nnrpd/sasl.c nnrpd/tls.c nnrpd/track.c nnrpd/trackpost.c \
     nnrpd/virtual-path.c nnrpd/zlib.c
-nnrpd_nnrpd_LDFLAGS = $(storage_ldflags) $(CANLOCK_LDFLAGS) \
+nnrpd_nnrpd_LDFLAGS = $(CANLOCK_LDFLAGS) \
     $(OPENSSL_LDFLAGS) $(SASL_LDFLAGS) $(BLOCKLIST_LDFLAGS)
 nnrpd_nnrpd_LDADD = lib/canlock.o lib/perl.o $(inn_libraries) \
     $(CANLOCK_LIBS) $(OPENSSL_LIBS) $(CRYPTO_LIBS) $(SASL_LIBS) \
@@ -35,7 +35,7 @@ innfeed_sources = innfeed/article.c innfeed/buffer.c innfeed/config_l.c \
 innfeed_innfeed_SOURCES = $(innfeed_sources) innfeed/connection.c
 innfeed_innfeed_LDADD = $(inn_libraries)
 innfeed_imapfeed_SOURCES = $(innfeed_sources) innfeed/imap_connection.c
-innfeed_imapfeed_LDFLAGS = $(storage_ldflags) $(SASL_LDFLAGS)
+innfeed_imapfeed_LDFLAGS = $(SASL_LDFLAGS)
 innfeed_imapfeed_LDADD = $(inn_libraries) $(SASL_LIBS)
 innfeed/config_l.o: innfeed/config_y.h
 
