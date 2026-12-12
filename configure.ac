@@ -206,7 +206,7 @@ AC_ARG_ENABLE([tagged-hash],
         [DO_DBZ_TAGGED_HASH=DO
          inn_enable_tagged_hash=yes
          AC_DEFINE([DO_TAGGED_HASH], [1],
-             [Define to use tagged hash for the history file.])])])
+            [Define to use tagged hash for the history file.])])])
 AC_SUBST([DO_DBZ_TAGGED_HASH])
 
 dnl Whether to enable the keyword generation code in innd.  Use of this code
@@ -254,7 +254,7 @@ AC_ARG_WITH([perl],
         [yes],
             [DO_PERL=DO
              AC_DEFINE([DO_PERL], [1],
-                 [Define to compile in Perl script support.])],
+                [Define to compile in Perl script support.])],
         [no],
             [DO_PERL=DONT],
         [AC_MSG_ERROR([invalid argument to --with-perl])])],
@@ -283,12 +283,12 @@ AS_IF([test x"$DO_PERL" = xDO],
 dnl Support for embedded Python.
 AC_ARG_WITH([python],
     [AS_HELP_STRING([--with-python],
-                    [Embedded Python module support @<:@no@:>@])],
+        [Embedded Python module support @<:@no@:>@])],
     [AS_CASE([$withval],
         [yes],
             [DO_PYTHON=DO
              AC_DEFINE([DO_PYTHON], [1],
-                 [Define to compile in Python module support.])],
+                [Define to compile in Python module support.])],
         [no],
             [DO_PYTHON=DONT],
         [AC_MSG_ERROR([invalid argument to --with-python])])],
@@ -305,7 +305,7 @@ AS_IF([test x"$DO_PYTHON" = xDO],
 
 dnl Set some configuration file defaults from the machine hostname.
 HOSTNAME=`hostname 2> /dev/null || uname -n`
-AC_SUBST(HOSTNAME)
+AC_SUBST([HOSTNAME])
 
 dnl Checks whether pod2text supports the --guesswork option (available in
 dnl podlators 5.01 and above).  If that's the case, pod2man also supports it
@@ -318,7 +318,7 @@ AS_IF([`AS_ECHO(["=head1 test"]) | pod2text --guesswork=none > /dev/null 2>&1`],
     [POD2TEXT_OPTION="--guesswork=none"
      AC_MSG_RESULT([yes])],
     [AC_MSG_RESULT([no])])
-AC_SUBST(POD2TEXT_OPTION)
+AC_SUBST([POD2TEXT_OPTION])
 
 dnl Checks for programs.
 AC_PROG_LEX([noyywrap])
@@ -407,9 +407,9 @@ GPG_HAS_ALLOW_WEAK_DIGEST_ALGOS_FLAG=0
 AS_IF([test x"$GPG" != x],
     [AC_MSG_CHECKING([if GnuPG recognizes the --allow-weak-digest-algos flag])
      AS_IF(["$GPG" --allow-weak-digest-algos --version >/dev/null 2>&1],
-         [GPG_HAS_ALLOW_WEAK_DIGEST_ALGOS_FLAG=1
-          AC_MSG_RESULT([yes])],
-         [AC_MSG_RESULT([no])])])
+        [GPG_HAS_ALLOW_WEAK_DIGEST_ALGOS_FLAG=1
+         AC_MSG_RESULT([yes])],
+        [AC_MSG_RESULT([no])])])
 AC_SUBST([GPG_HAS_ALLOW_WEAK_DIGEST_ALGOS_FLAG])
 
 dnl Look for a program that takes a FTP or an HTTP(S) URL as a command line
@@ -433,12 +433,12 @@ AC_SEARCH_LIBS([setproctitle], [util],
     [AC_LIBOBJ([setproctitle])
      AC_CHECK_FUNCS([pstat])
      AC_CACHE_CHECK([for zsetproctitle in stdfil.h], [inn_cv_zsetproctitle],
-         [AC_LINK_IFELSE([AC_LANG_PROGRAM([[#include <stdfil.h>]],
-              [[zsetproctitle("inn");]])],
-              [inn_cv_zsetproctitle=yes], [inn_cv_zsetproctitle=no])])
+        [AC_LINK_IFELSE([AC_LANG_PROGRAM([[#include <stdfil.h>]],
+            [[zsetproctitle("inn");]])],
+            [inn_cv_zsetproctitle=yes], [inn_cv_zsetproctitle=no])])
      AS_IF([test x"$inn_cv_zsetproctitle" = xyes],
-         [AC_DEFINE([HAVE_ZSETPROCTITLE], [1],
-             [Define if stdfil.h provides zsetproctitle.])])])
+        [AC_DEFINE([HAVE_ZSETPROCTITLE], [1],
+            [Define if stdfil.h provides zsetproctitle.])])])
 
 dnl The rat's nest of networking libraries.  The common cases are not to
 dnl need any extra libraries, or to need -lsocket -lnsl.  We need to avoid
@@ -503,9 +503,9 @@ dnl The dbm libraries are a special case.  If we're building with Berkeley DB,
 dnl just use the ndbm support provided by it.
 AS_IF([test x"$inn_cv_lib_bdb_ndbm" != xyes],
     [INN_SEARCH_AUX_LIBS([dbm_open], [ndbm dbm gdbm "gdbm_compat -lgdbm"],
-         [DBM_LIBS],
-         [AC_DEFINE([HAVE_DBM], [1],
-              [Define if you have a dbm library.])])
+        [DBM_LIBS],
+        [AC_DEFINE([HAVE_DBM], [1],
+            [Define if you have a dbm library.])])
      DBM_CPPFLAGS=],
     [DBM_CPPFLAGS="$BDB_CPPFLAGS"
      DBM_LIBS="$BDB_LDFLAGS $BDB_LIBS"
@@ -528,9 +528,9 @@ dnl Special checks for header files.
 AC_HEADER_STDBOOL
 
 dnl Generic checks for header files.
-AC_CHECK_HEADERS([crypt.h inttypes.h \
-                  stdint.h strings.h sys/bitypes.h sys/filio.h sys/loadavg.h \
-                  sys/select.h sys/time.h sys/uio.h syslog.h unistd.h])
+AC_CHECK_HEADERS([crypt.h inttypes.h stdint.h strings.h sys/bitypes.h \
+    sys/filio.h sys/loadavg.h sys/select.h sys/time.h sys/uio.h syslog.h \
+    unistd.h])
 
 dnl Some Linux systems have db1/ndbm.h instead of ndbm.h.  Others have
 dnl gdbm/ndbm.h or gdbm-ndbm.h.  Detecting the last two ones is not
@@ -543,12 +543,12 @@ AS_UNSET([ac_cv_header_gdbm_ndbm_h])
 AC_CHECK_HEADER([gdbm/ndbm.h])
 AS_IF([test x"$ac_cv_header_gdbm_ndbm_h" != xno],
     [AC_DEFINE([HAVE_GDBM_SLASH_NDBM_H], [1],
-         [Define if you have the <gdbm/ndbm.h> header file.])],
+        [Define if you have the <gdbm/ndbm.h> header file.])],
     [AS_UNSET([ac_cv_header_gdbm_ndbm_h])
      AC_CHECK_HEADER([gdbm-ndbm.h])
      AS_IF([test x"$ac_cv_header_gdbm_ndbm_h" != xno],
-         [AC_DEFINE([HAVE_GDBM_HYPHEN_NDBM_H], [1],
-              [Define if you have the <gdbm-ndbm.h> header file.])])])
+        [AC_DEFINE([HAVE_GDBM_HYPHEN_NDBM_H], [1],
+            [Define if you have the <gdbm-ndbm.h> header file.])])])
 
 dnl Check for whether various symbols are declared.
 AC_CHECK_DECLS([pread, pwrite, reallocarray, snprintf, setproctitle, strlcat,
@@ -628,10 +628,8 @@ INN_FUNC_INET_NTOA
 INN_FUNC_SNPRINTF
 
 dnl Check for various other functions.
-AC_CHECK_FUNCS(explicit_bzero getloadavg getrusage getspnam \
-               setbuffer sigaction \
-               setgroups setrlimit setsid socketpair strncasecmp \
-               sysconf)
+AC_CHECK_FUNCS([explicit_bzero getloadavg getrusage getspnam setbuffer \
+    sigaction setgroups setrlimit setsid socketpair strncasecmp sysconf])
 
 dnl Find a way to get the file descriptor limit.
 AC_CHECK_FUNCS([getrlimit getdtablesize ulimit], [break])
@@ -640,18 +638,15 @@ dnl Probe for the appropriate stat functions.
 AC_CHECK_FUNCS([statvfs], [],
     [AC_CHECK_FUNCS([statfs])
      AC_CHECK_HEADERS([sys/vfs.h sys/param.h])
-     AC_CHECK_HEADERS(sys/mount.h, [], [],
-         [#ifdef HAVE_SYS_PARAM_H
-          # include <sys/param.h>
-          #endif
-         ])
-    ])
+     AC_CHECK_HEADERS([sys/mount.h], [], [],
+        [#ifdef HAVE_SYS_PARAM_H
+         # include <sys/param.h>
+         #endif])])
 
 dnl If we can't find any of the following, we have replacements for them.
-AC_REPLACE_FUNCS(asprintf daemon getaddrinfo getnameinfo getpagesize \
-                 inet_aton inet_ntop mkstemp pread pwrite reallocarray \
-                 setenv seteuid strcasecmp \
-                 strlcat strlcpy strspn strtok symlink)
+AC_REPLACE_FUNCS([asprintf daemon getaddrinfo getnameinfo getpagesize
+    inet_aton inet_ntop mkstemp pread pwrite reallocarray setenv seteuid
+    strcasecmp strlcat strlcpy strspn strtok symlink])
 
 dnl Probe for fseeko and ftello, which take off_t instead of int.
 dnl The logic in portable/system.h is based on the presence of fseeko,
@@ -772,8 +767,7 @@ dnl -Wstack-protector (for gcc, but many false positives from small buffers)
 dnl -Wimplicit-int-conversion, -Wshorten-64-to-32 (for Clang)
 dnl -fstrict-overflow (for Clang, but -fwrapv used by embedded Perl causes an
 dnl error of "argument unused during compilation" in clang-11)
-m4_foreach_w(
-    [flag],
+m4_foreach_w([flag],
     [-fstrict-aliasing -fstrict-flex-arrays=3
      -g -O3 -DDEBUG=1 -Werror -Wall -Wextra -Wdouble-promotion -Wformat=2
      -Wformat-overflow=2 -Wformat-signedness -Wformat-truncation=1
@@ -813,7 +807,7 @@ dnl The -Wno-nrvo option is recognized by GCC but then produces a warning that
 dnl it is valid for C++/ObjC++ but not for C.  Let's check for it only with
 dnl Clang.
 AS_IF([test x"$CLANG" = xyes],
-    [INN_PROG_CC_FLAG(-Wno-nrvo,
+    [INN_PROG_CC_FLAG([-Wno-nrvo],
         [CC_WARNINGS="${CC_WARNINGS} -Wno-nrvo"], [])])
 
 dnl On OpenBSD, the system headers contain many redundant declarations.
@@ -827,26 +821,27 @@ dnl to be passed to the linker.  And we assume that if the linker does not
 dnl accept -fstack-protector-strong, the build is likely to fail (like on AIX
 dnl where libssp_nonshared may not be present).
 AS_IF([test x"$inn_enable_hardening_flags" = xyes],
-    [INN_PROG_CC_FLAG([-fPIE], [CFLAGS="${CFLAGS} -fPIE"
-                                CC_WARNINGS="${CC_WARNINGS} -fPIE"
-                                INN_PROG_LD_FLAG([-pie],
-                                    [LDFLAGS="${LDFLAGS} -pie"], [])])
+    [INN_PROG_CC_FLAG([-fPIE],
+        [CFLAGS="${CFLAGS} -fPIE"
+         CC_WARNINGS="${CC_WARNINGS} -fPIE"
+         INN_PROG_LD_FLAG([-pie], [LDFLAGS="${LDFLAGS} -pie"], [])])
      INN_PROG_CC_FLAG([-D_FORTIFY_SOURCE=2],
-                      [CFLAGS="${CFLAGS} -D_FORTIFY_SOURCE=2"
-                       CC_WARNINGS="${CC_WARNINGS} -D_FORTIFY_SOURCE=2"],
-                      [])
+        [CFLAGS="${CFLAGS} -D_FORTIFY_SOURCE=2"
+         CC_WARNINGS="${CC_WARNINGS} -D_FORTIFY_SOURCE=2"],
+        [])
      INN_PROG_CC_FLAG([-fstack-protector-strong],
-                      [CFLAGS="${CFLAGS} -fstack-protector-strong"
-                       CC_WARNINGS="${CC_WARNINGS} -fstack-protector-strong"],
-                      [])
+        [CFLAGS="${CFLAGS} -fstack-protector-strong"
+         CC_WARNINGS="${CC_WARNINGS} -fstack-protector-strong"],
+        [])
      INN_PROG_LD_FLAG([-fstack-protector-strong],
-                      [LDFLAGS="${LDFLAGS} -fstack-protector-strong"],
-                      [CFLAGS=`AS_ECHO(["${CFLAGS}"]) | sed 's/ -fstack-protector-strong//'`
-                       CC_WARNINGS=`AS_ECHO(["${CC_WARNINGS}"]) | sed 's/ -fstack-protector-strong//'`])
+        [LDFLAGS="${LDFLAGS} -fstack-protector-strong"],
+        [CFLAGS=`AS_ECHO(["${CFLAGS}"]) | sed 's/ -fstack-protector-strong//'`
+         CC_WARNINGS=`AS_ECHO(["${CC_WARNINGS}"]) \
+             | sed 's/ -fstack-protector-strong//'`])
      INN_PROG_LD_FLAG([-Wl,-z,relro],
-                      [LDFLAGS="${LDFLAGS} -Wl,-z,relro"], [])
+        [LDFLAGS="${LDFLAGS} -Wl,-z,relro"], [])
      INN_PROG_LD_FLAG([-Wl,-z,now],
-                      [LDFLAGS="${LDFLAGS} -Wl,-z,now"], [])])
+        [LDFLAGS="${LDFLAGS} -Wl,-z,now"], [])])
 
 dnl Some profiling startup objects, such as FreeBSD's gcrt1.o, cannot
 dnl be linked into a PIE. Keep PIE wherever the normal profiled link works.
@@ -857,9 +852,9 @@ LDFLAGS="$LDFLAGS -pg"
 AC_LINK_IFELSE([AC_LANG_PROGRAM([], [])], [AC_MSG_RESULT([none needed])],
     [LDFLAGS="$LDFLAGS -Wl,-no-pie"
      AC_LINK_IFELSE([AC_LANG_PROGRAM([], [])],
-         [PROF_LDFLAGS=-Wl,-no-pie
-          AC_MSG_RESULT([$PROF_LDFLAGS])],
-         [AC_MSG_RESULT([profiling unavailable])])])
+        [PROF_LDFLAGS=-Wl,-no-pie
+         AC_MSG_RESULT([$PROF_LDFLAGS])],
+        [AC_MSG_RESULT([profiling unavailable])])])
 LDFLAGS=$inn_save_LDFLAGS
 AC_SUBST([PROF_LDFLAGS])
 
@@ -868,11 +863,12 @@ LIBS=`AS_ECHO(["$LIBS"]) | sed 's/^  *//' | sed 's/   */ /g' | sed 's/  *$//'`
 
 dnl Configure our output files.  Try to keep this as limited as possible,
 dnl since it directly affects how long it takes configure to complete.
-AC_CONFIG_FILES([Makefile Makefile.global include/inn/paths.h site/rules.mk support/flags.mk])
+AC_CONFIG_FILES([Makefile Makefile.global include/inn/paths.h site/rules.mk
+    support/flags.mk])
 dnl Preserve the operator's pause and reload settings across configure runs.
 AC_CONFIG_COMMANDS([site-makefile], [
     AS_IF([test ! -f site/Makefile],
-          [cp "$srcdir/site/Makefile" site/Makefile || exit 1])
+        [cp "$srcdir/site/Makefile" site/Makefile || exit 1])
 ])
 dnl The subdirectory entry points forward goals to the single top-level graph.
 m4_foreach_w([inn_dir],
@@ -899,8 +895,7 @@ dnl Generate the configure output.
 AC_OUTPUT
 
 dnl Print out some additional information on what to check.
-cat <<EOM
-
+AS_ECHO(["
 Please check the following files before running make, to ensure that
 everything was set correctly.
 
@@ -909,21 +904,19 @@ everything was set correctly.
         include/inn/options.h
         include/inn/paths.h
         innfeed/innfeed.h
-
-EOM
+"])
 
 dnl Write a warning for missing Perl modules at the end of the output.
 dnl $inn_perl_mod_warn already has a leading space.
 AS_IF([test x"$inn_perl_mod_warn" != x],
-    [echo "Missing Perl module(s): $inn_perl_mod_warn."
-     echo "You should install them for these programs to work fine."])
+    [AS_ECHO(["Missing Perl module(s): $inn_perl_mod_warn."])
+     AS_ECHO(["You should install them for these programs to work fine."])])
 
 dnl Finally, double-check the configured temporary directory.  Some people
 dnl point this at the system temporary directories or at other world-writeable
 dnl directories, which can be a local security hole.
 AS_IF([! "$PERL" -e 'exit((stat shift)[[2]] & 0002)' -- "$PATH_TMP"],
-    [cat <<EOM
-
+    [AS_ECHO(["
 WARNING WARNING WARNING WARNING WARNING WARNING WARNING WARNING WARNING WARNING
 
   The temporary directory you have configured is world-writeable.  It is
@@ -939,6 +932,4 @@ WARNING WARNING WARNING WARNING WARNING WARNING WARNING WARNING WARNING WARNING
   INN's exclusive use, one which is not world-writeable.  You can do this
   either with --with-tmp-dir or by setting --prefix to something other than
   /usr or /.
-
-EOM
-])
+"])])
