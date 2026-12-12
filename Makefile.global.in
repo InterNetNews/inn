@@ -1,6 +1,4 @@
-##  This file is meant to be the central Makefile that configure works with
-##  and that all other Makefiles include.  No Makefile other than this one
-##  should have to be a configure substitution target.
+##  Installation and site settings shared by the configured makefiles.
 ##
 ##  For installation paths, see the bottom of this file.
 
@@ -22,166 +20,10 @@
 VERSION		= 2.8.0
 VERSION_EXTRA	= prerelease
 
-##  The absolute path to the top of the build directory, used to find the
-##  libraries built as part of INN.  Using relative paths confuses libtool
-##  when linking the test suite.
-
-abs_builddir	= @abs_builddir@
-
-##  Basic compiler settings.  COPT is the variable to override on the make
-##  command line to change the optimization or add warning flags (such as
-##  -Wall).  All of INN is built with the large file support flags if provided.
-
-CC		= @CC@
-COPT		= @CFLAGS@
-GCFLAGS		= $(COPT) -I$(top)/include @CPPFLAGS@
-
-LDFLAGS		= @LDFLAGS@
-LIBS		= @LIBS@
-
-# Profiled libraries are plain archives, including in shared-only builds.
-PROF		= -pg
-PROF_LDFLAGS	= @PROF_LDFLAGS@
-PROFSUFFIX	= _p
-MAKEPROFILING	= $(MAKE) COPT="$(COPT) $(PROF)" \
-			  LDFLAGS="$(LDFLAGS) $(PROF) $(PROF_LDFLAGS)" \
-			  LIBSUFFIX=$(PROFSUFFIX) EXTLIB=a LIBCC="$(CC)"
-
-# Programs profiled in place use the same object names in both modes.
-# Recompile on entry and discard the objects even if the submake fails.
-PROFILE_PROGRAMS = trap 'rm -f $(SOURCES:.c=.o)' 0; \
-                   rm -f $(SOURCES:.c=.o) && $(MAKEPROFILING) all
-
-##  Used to support non-recursive make.  This variable is set to the necessary
-##  options to the compiler to create an object file in a subdirectory.  It
-##  should be used instead of -c -o $@ $< and may be replaced with code that
-##  calls mv, if the compiler doesn't support -c with -o.
-
-CCOUTPUT	= @CCOUTPUT@
-
-##  Warnings to use when building INN with "make warnings"
-
-WARNINGS	= @CC_WARNINGS@
-
-##  libtool support.  Note that INN does not use Automake (and that
-##  retrofitting Automake is likely more work than it's worth), so
-##  libtool-aware rules have to be written by hand.
-
-LIBTOOL		= @LIBTOOL@
-LIBTOOLCC	= @LIBTOOLCC@
-LIBTOOLINST	= @LIBTOOLINST@
-LIBTOOLLD	= @LIBTOOLLD@
-LIBTOOLLDDEPS	= @LIBTOOLLDDEPS@
-EXTOBJ		= @EXTOBJ@
-EXTLIB		= @EXTLIB@
-
-LIBCC		= $(LIBTOOLCC) $(CC)
-LIBLD		= $(LIBTOOLLD) $(CC)
-LIBLDDEPS	= $(LIBTOOLLDDEPS) $(CC)
-
-##  zlib support.  Additional flags and libraries used when compiling or
-##  linking code that contains compression support.
-
-ZLIB_CPPFLAGS	= @ZLIB_CPPFLAGS@
-ZLIB_LDFLAGS	= @ZLIB_LDFLAGS@
-ZLIB_LIBS	= @ZLIB_LIBS@
-
-##  Berkeley DB support.  If this support is configured, anything linking
-##  against libinnstorage also needs to link against BDB_LDFLAGS and BDB_LIBS.
-
-BDB_CPPFLAGS   = @BDB_CPPFLAGS@ $(ZLIB_CPPFLAGS)
-BDB_LDFLAGS    = @BDB_LDFLAGS@ $(ZLIB_LDFLAGS)
-BDB_LIBS       = @BDB_LIBS@ $(ZLIB_LIBS)
-
-##  SQLite support.  Additional flags and libraries used when compiling or
-##  linking code that contains SQLite support.  zlib is bundled in because
-##  ovsqlite direct readers need decompression support.
-
-SQLITE3_CPPFLAGS = @SQLITE3_CPPFLAGS@ $(ZLIB_CPPFLAGS)
-SQLITE3_LDFLAGS  = @SQLITE3_LDFLAGS@ $(ZLIB_LDFLAGS)
-SQLITE3_LIBS     = @SQLITE3_LIBS@ $(ZLIB_LIBS)
-
-##  INN libraries.  Nearly all INN programs are linked with libinn, and any
-##  INN program that reads from or writes to article storage or overview is
-##  linked against libinnstorage.  STORAGE_LIBS is for external libraries
-##  needed by libinnstorage.
-
-LIBINN		= $(abs_builddir)/lib/libinn$(LIBSUFFIX).$(EXTLIB)
-LIBHIST		= $(abs_builddir)/history/libinnhist$(LIBSUFFIX).$(EXTLIB)
-LIBSTORAGE	= $(abs_builddir)/storage/libinnstorage$(LIBSUFFIX).$(EXTLIB)
-STORAGE_LIBS	= $(BDB_LDFLAGS) $(BDB_LIBS) $(SQLITE3_LDFLAGS) $(SQLITE3_LIBS)
-
-DBM_CPPFLAGS	= @DBM_CPPFLAGS@
-DBM_LIBS	= @DBM_LIBS@
-
-CRYPT_LIBS	= @CRYPT_LIBS@
-PAM_LIBS	= @PAM_LIBS@
-REGEX_LIBS	= @REGEX_LIBS@
-SHADOW_LIBS	= @SHADOW_LIBS@
-
-##  Embedding support.  Additional flags and libraries used when compiling
-##  or linking portions of INN that support embedded interpreters, set by
-##  configure based on what interpreter embeddings are selected.
-
-PERL_CPPFLAGS	= @PERL_CPPFLAGS@
-PERL_LIBS	= $(abs_builddir)/lib/perl$(LIBSUFFIX).o @PERL_LIBS@
-
-PYTHON_CPPFLAGS = @PYTHON_CPPFLAGS@
-PYTHON_LIBS	= @PYTHON_LIBS@
-
-##  OpenSSL support.  Additional flags and libraries used when compiling or
-##  linking code that contains OpenSSL support, and the path to the OpenSSL
-##  binaries.
-
-SSL_CPPFLAGS	= @OPENSSL_CPPFLAGS@
-SSL_LDFLAGS	= @OPENSSL_LDFLAGS@
-SSL_LIBS	= @OPENSSL_LIBS@
-CRYPTO_LIBS	= @CRYPTO_LIBS@
-
-SSLBIN		= @SSLBIN@
-
-##  SASL support.  Additional flags and libraries used when compiling or
-##  linking code that contains SASL support.
-
-SASL_CPPFLAGS	= @SASL_CPPFLAGS@
-SASL_LDFLAGS	= @SASL_LDFLAGS@
-SASL_LIBS	= @SASL_LIBS@
-
-##  Kerberos support.  Additional flags and libraries used when compiling or
-##  linking code that contains Kerberos support.  If Kerberos libraries were
-##  compiled, KRB5_AUTH is also set to the name of the Kerberos v5
-##  authenticator that should be compiled and installed.
-
-KRB5_AUTH	= @KRB5_AUTH@
-KRB5_CPPFLAGS	= @KRB5_CPPFLAGS@
-KRB5_LDFLAGS	= @KRB5_LDFLAGS@
-KRB5_LIBS	= @KRB5_LIBS@
-
-##  Systemd support.  Additional flags and libraries used when compiling or
-##  linking code that contains systemd support.
-
-SYSTEMD_CFLAGS	= @SYSTEMD_CFLAGS@
-SYSTEMD_LIBS	= @SYSTEMD_LIBS@
-
-##  libcanlock support.  Additional flags and libraries used when compiling or
-##  linking code that contains Cancel-Lock support.
-
-CANLOCK_CPPFLAGS= @CANLOCK_CPPFLAGS@
-CANLOCK_LDFLAGS	= @CANLOCK_LDFLAGS@
-CANLOCK_LIBS	= $(abs_builddir)/lib/canlock$(LIBSUFFIX).o @CANLOCK_LIBS@
-
-##  blocklistd support.  Additional flags and libraries needed to add support
-##  for FreeBSD's and NetBSD's blocklistd daemon.
-
-BLOCKLIST_CPPFLAGS	= @BLOCKLIST_CPPFLAGS@
-BLOCKLIST_LDFLAGS	= @BLOCKLIST_LDFLAGS@
-BLOCKLIST_LIBS		= @BLOCKLIST_LIBS@
-
-##  Missing functions.  If non-empty, configure detected that your system
-##  was missing some standard functions, and INN will be providing its own
-##  replacements from the lib directory.
-
-LIBOBJS		= @LIBOBJS@
+##  Helpers shared with the operator's site makefile and installation rules.
+LIBTOOLINST     = $(SHELL) $(top)/libtool --mode=install
+SSLBIN          = @SSLBIN@
+KRB5_AUTH       = @KRB5_AUTH@
 
 ##  Paths to various standard programs used during the build process.
 ##  Changes to this file will *not* be reflected in the paths compiled into
@@ -211,8 +53,6 @@ WHOAMI		= (whoami || /usr/ucb/whoami || $(PERLWHOAMI)) 2> /dev/null
 
 ##  Paths and command lines for programs used only by the maintainers to
 ##  regenerate dependencies, documentation, and the like.
-
-MAKEDEPEND	= $(SHELL) $(top)/support/makedepend
 
 POD2MAN		= pod2man @POD2TEXT_OPTION@ -c 'InterNetNews Documentation' -r 'INN $(VERSION)'
 POD2TEXT	= pod2text @POD2TEXT_OPTION@ -s -l

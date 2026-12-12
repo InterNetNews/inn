@@ -15,7 +15,7 @@ if [ "${1:-}" = --portable ]; then
     # The test suite does not send mail. Some VM images omit the MTA.
     ./configure --with-sendmail=/usr/sbin/sendmail "$@"
     export AUTHOR_TESTING=1 C_TAP_VERBOSE=1
-    exec gmake -j2 test
+    exec "${MAKE:-make}" -j2 test
 fi
 
 # Default to gcc if no compiler was specified.
@@ -32,9 +32,6 @@ test_shared() {
     (cd tests && make warnings benchmarks)
     (cd tests && make warnings && make)
     make check-manifest
-    if [ "${CHECK_DEPENDS:-false}" = true ]; then
-        python3 ci/check-dependencies.py
-    fi
     make test
 }
 

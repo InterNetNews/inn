@@ -1,0 +1,69 @@
+##  The news server, reader and feeder.
+
+innd_common_sources = innd/art.c innd/cc.c innd/icd.c innd/keywords.c \
+    innd/lc.c innd/newsfeeds.c innd/ng.c innd/perl.c innd/proc.c \
+    innd/python.c innd/rc.c innd/site.c innd/status.c innd/util.c innd/wip.c
+innd_sources = $(innd_common_sources) innd/chan.c innd/nc.c
+innd_common_objects = $(innd_common_sources:.c=.o)
+innd_objects = $(innd_common_objects) innd/chan.o innd/nc.o
+innd_ldflags = $(storage_ldflags) $(CANLOCK_LDFLAGS)
+innd_libs = lib/canlock.o lib/perl.o $(inn_libraries) $(SYSTEMD_LIBS) \
+    $(CANLOCK_LIBS) $(PYTHON_LIBS) $(REGEX_LIBS) $(PERL_LIBS)
+innd_innd_SOURCES = innd/innd.c $(innd_sources)
+EXTRA_innd_innd_SOURCES = lib/canlock.c lib/perl.c
+innd_innd_LDFLAGS = $(innd_ldflags)
+innd_innd_LDADD = $(innd_libs)
+innd_tinyleaf_SOURCES = innd/tinyleaf.c
+innd_tinyleaf_LDADD = $(inn_library)
+
+nnrpd_nnrpd_SOURCES = nnrpd/article.c nnrpd/auth-ext.c nnrpd/cache.c \
+    nnrpd/commands.c nnrpd/group.c nnrpd/line.c nnrpd/list.c nnrpd/misc.c \
+    nnrpd/newnews.c nnrpd/nnrpd.c nnrpd/perl.c nnrpd/perm.c nnrpd/post.c \
+    nnrpd/python.c nnrpd/sasl.c nnrpd/tls.c nnrpd/track.c nnrpd/trackpost.c \
+    nnrpd/virtual-path.c nnrpd/zlib.c
+nnrpd_nnrpd_LDFLAGS = $(storage_ldflags) $(CANLOCK_LDFLAGS) \
+    $(OPENSSL_LDFLAGS) $(SASL_LDFLAGS) $(BLOCKLIST_LDFLAGS)
+nnrpd_nnrpd_LDADD = lib/canlock.o lib/perl.o $(inn_libraries) \
+    $(CANLOCK_LIBS) $(OPENSSL_LIBS) $(CRYPTO_LIBS) $(SASL_LIBS) \
+    $(BLOCKLIST_LIBS) $(PYTHON_LIBS) $(PERL_LIBS)
+nnrpd_cppflags = $(OPENSSL_CPPFLAGS) $(SASL_CPPFLAGS) $(ZLIB_CPPFLAGS) \
+    $(BLOCKLIST_CPPFLAGS)
+
+innfeed_sources = innfeed/article.c innfeed/buffer.c innfeed/config_l.c \
+    innfeed/config_y.c innfeed/endpoint.c innfeed/host.c innfeed/innlistener.c \
+    innfeed/main.c innfeed/misc.c innfeed/tape.c innfeed/template.c
+innfeed_innfeed_SOURCES = $(innfeed_sources) innfeed/connection.c
+innfeed_innfeed_LDADD = $(inn_libraries)
+innfeed_imapfeed_SOURCES = $(innfeed_sources) innfeed/imap_connection.c
+innfeed_imapfeed_LDFLAGS = $(storage_ldflags) $(SASL_LDFLAGS)
+innfeed_imapfeed_LDADD = $(inn_libraries) $(SASL_LIBS)
+innfeed/config_l.o: innfeed/config_y.h
+
+# A release ships the parser.  Seed the cache from up-to-date distributed
+# outputs so building it requires yacc only after a grammar change.
+.inn-gen/innfeed/parser.stamp: $(srcdir)/innfeed/configfile.y
+	$(MKDIR_P) "$(@D)"
+	(cd "$(srcdir)/innfeed" && \
+	    if test -f config_y.c && test -f config_y.h \
+	        && test ! configfile.y -nt config_y.c && test ! configfile.y -nt config_y.h; then \
+	        cp config_y.c config_y.h "$(abs_builddir)/$(@D)/"; \
+	    else cd "$(abs_builddir)/$(@D)" && $(YACC) -d "$(abs_srcdir)/innfeed/configfile.y" \
+	        && mv y.tab.h config_y.h && mv y.tab.c config_y.c; fi)
+	touch "$@"
+innfeed/config_y.c innfeed/config_y.h: .inn-gen/innfeed/parser.stamp
+
+innfeed/config_l.c: $(srcdir)/innfeed/configfile.l
+	$(MKDIR_P) innfeed
+	if test "$(abs_builddir)" != "$(abs_srcdir)" \
+	    && test -f "$(srcdir)/innfeed/config_l.c" \
+	    && test ! "$(srcdir)/innfeed/configfile.l" -nt "$(srcdir)/innfeed/config_l.c"; then \
+	    cp "$(srcdir)/innfeed/config_l.c" "$@.tmp" && mv "$@.tmp" "$@"; \
+	else (cd innfeed && $(LEX) "$(abs_srcdir)/innfeed/configfile.l" \
+	    && mv lex.yy.c config_l.c); fi
+
+# Standalone parser exerciser used while working on the innfeed grammar.
+innfeed_tst_SOURCES = innfeed/config_l.c innfeed/config_y.c
+innfeed_tst_CPPFLAGS = $(AM_CPPFLAGS) -I$(srcdir)/innfeed -I$(builddir)/innfeed \
+    -DWANT_MAIN
+innfeed_tst_LDADD = $(inn_library)
+$(innfeed_tst_OBJECTS): innfeed/config_y.h

@@ -1,0 +1,16 @@
+history_hissqlite_hissqlite_convert_SOURCES = history/hissqlite/hissqlite-convert.c
+history_hissqlite_hissqlite_convert_LDADD = $(inn_libraries)
+sql_hissqlite = history/hissqlite/hissqlite-init.sql \
+    history/hissqlite/hissqlite-main.sql history/hissqlite/hissqlite-read.sql
+sql_inputs += $(sql_hissqlite)
+$(hissqlite_header_objects): $(header_order) $(sql_hissqlite:.sql=.h)
+
+.inn-gen/history/hissqlite/hissqlite-init.stamp: $(srcdir)/history/hissqlite/hissqlite-init.sql
+history/hissqlite/hissqlite-init.c history/hissqlite/hissqlite-init.h: \
+    .inn-gen/history/hissqlite/hissqlite-init.stamp
+.inn-gen/history/hissqlite/hissqlite-main.stamp: $(srcdir)/history/hissqlite/hissqlite-main.sql
+history/hissqlite/hissqlite-main.c history/hissqlite/hissqlite-main.h: \
+    .inn-gen/history/hissqlite/hissqlite-main.stamp
+.inn-gen/history/hissqlite/hissqlite-read.stamp: $(srcdir)/history/hissqlite/hissqlite-read.sql
+history/hissqlite/hissqlite-read.c history/hissqlite/hissqlite-read.h: \
+    .inn-gen/history/hissqlite/hissqlite-read.stamp

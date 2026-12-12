@@ -28,17 +28,15 @@ can't read the data structures written by INN compiled without that flag,
 and vice versa).  If you don't remember what options you used but you have
 your old build tree, look at the beginning of F<config.log>.
 
-If you are building INN from a Git clone of the development tree rather than
-a snapshot or standard release, you first need to (re)generate the autoconf
-files so as to pick up possible changes since the last pull of the Git tree.
-This can be done by running the following commands:
+When building INN from a fresh Git checkout, run C<./autogen> to generate
+the build files.  To regenerate them after updating a previously configured
+checkout, run:
 
     make maintclean
     ./autogen
 
-before building INN with C<./configure> (followed by the wanted configure
-options) and C<make>.  You may then also want to run the test suite with
-C<make tests>.
+Then run C<./configure> with the desired options, followed by C<make>.
+C<make tests> runs the test suite.
 
 If you made B<ckpasswd> setuid root so that you could use system passwords,
 you'll have to do that again after C<make update>.  (It's much better to use
@@ -132,12 +130,10 @@ fetched from the release tarball.
 
 =item *
 
-The INN Makefiles use the syntax C<include FILE>, rather than the syntax
-expected by some BSDish systems of C<.include E<lt>FILEE<gt>>.  If your
-system expects the latter syntax, the recommended solution is to install
-GNU B<make> from L<https://ftp.gnu.org/gnu/make/>.  You may have GNU B<make>
-already installed as B<gmake>, in which case using B<gmake> rather than
-B<make> to build INN should be sufficient.
+INN builds with GNU B<make>, B<bmake>, or OpenBSD B<make>.  On FreeBSD,
+NetBSD, and OpenBSD, B<configure> selects the system B<make> by default.
+To use GNU make there, run C<MAKE=gmake ./configure> and use C<gmake>
+for the build, tests, and installation.
 
 =item *
 
@@ -231,9 +227,9 @@ You can also clone the INN Git repository at
 L<https://github.com/InterNetNews/inn>.  The C<main> branch is the current
 development branch, and the branch named after the latest major release
 (for instance C<2.7>) is the stable branch.  A Git checkout needs
-S<Autoconf 2.69> or later.  Run C<./autogen> before C<configure>, as
-explained in F<HACKING>.  (Note that the downloading, configuring, and
-compiling steps can be done while logged in as any user.)
+S<Autoconf 2.69> or later and S<Automake 1.16> or later.  Run
+C<./autogen> before C<configure>, as explained in F<HACKING>.  You can
+download, configure, and compile INN as any user.
 
 The distribution is in gzip compressed tar archive format.  To extract it,
 execute:

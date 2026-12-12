@@ -4,10 +4,11 @@
 
 set -eux
 
+MAKE=gmake
 os=$(uname -s)
 case "$os" in
 Darwin)
-    brew install autoconf make berkeley-db cyrus-sasl openssl@3
+    brew install autoconf automake make berkeley-db cyrus-sasl openssl@3
     sasl_prefix=$(brew --prefix cyrus-sasl)
     export PATH="$sasl_prefix/sbin:$PATH"
     set -- --with-sqlite3 \
@@ -16,7 +17,8 @@ Darwin)
         --with-openssl="$(brew --prefix openssl@3)"
     ;;
 FreeBSD)
-    sudo pkg install -y autoconf gmake perl5 python3 sqlite3 \
+    MAKE='make'
+    sudo pkg install -y autoconf automake perl5 python3 sqlite3 \
         libcanlock db18 cyrus-sasl p5-DBD-SQLite p5-Test-Pod
     set -- --with-sqlite3=/usr/local --with-canlock=/usr/local \
         --with-bdb --with-bdb-include=/usr/local/include/db18 \
@@ -24,8 +26,9 @@ FreeBSD)
         --with-perl --with-python
     ;;
 NetBSD)
+    MAKE='make'
     export PATH="/usr/pkg/bin:/usr/pkg/sbin:$PATH"
-    sudo /usr/pkg/bin/pkgin -y install autoconf gmake perl libcanlock \
+    sudo /usr/pkg/bin/pkgin -y install autoconf automake perl libcanlock \
         db5 cyrus-sasl cy2-plain p5-DBD-SQLite p5-Test-Pod \
         p5-Test-MinimumVersion
     # INN links with -ldb. The pkgsrc db5 package names the library libdb5.
@@ -37,14 +40,15 @@ NetBSD)
         --with-bdb-lib="$bdb_libdir" --with-sasl=/usr/pkg --with-perl
     ;;
 OpenBSD)
-    sudo pkg_add -I autoconf%2.72 gmake sqlite3 db%v4 cyrus-sasl-- \
+    MAKE='make'
+    sudo pkg_add -I autoconf%2.72 automake%1.16 sqlite3 db%v4 cyrus-sasl-- \
         p5-DBD-SQLite p5-Test-Pod
-    export AUTOCONF_VERSION=2.72
+    export AUTOCONF_VERSION=2.72 AUTOMAKE_VERSION=1.16
     set -- --with-sqlite3=/usr/local --with-bdb=/usr/local \
         --with-bdb-include=/usr/local/include/db4 --with-sasl=/usr/local
     ;;
 SunOS)
-    sudo pkg install build-essential system/header database/sqlite-3 \
+    sudo pkg install build-essential developer/build/automake system/header database/sqlite-3 \
         library/security/openssl-3 runtime/python-313
     export PATH="/usr/xpg4/bin:$PATH"
     export CC="gcc -m64" PYTHON=/usr/bin/python3.13
@@ -58,4 +62,5 @@ SunOS)
     ;;
 esac
 
+export MAKE
 exec ci/test --portable "$@"

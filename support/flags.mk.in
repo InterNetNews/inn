@@ -1,0 +1,88 @@
+# Select warning flags once for the entire invocation.  Parallel goals must
+# share one graph even when a component requests both warnings and optional
+# programs.  Preserve compiler flags passed on the make command line.
+@BMAKE_TRUE@.if make(warnings) || make(*-warnings) || make(frontends-optional)
+@BMAKE_TRUE@warning_cflags := ${CFLAGS} ${WARNINGS}
+@BMAKE_TRUE@.MAKEFLAGS: CFLAGS=${warning_cflags:Q}
+@BMAKE_TRUE@.endif
+# Automake's recursive check-am invocation sees the names of the test
+# binaries as its goals. Give it the flags selected by the outer make.
+@BMAKE_FALSE@ifneq ($(origin inn_warning_cflags),undefined)
+@BMAKE_FALSE@override CFLAGS := $(value inn_warning_cflags)
+@BMAKE_FALSE@else ifneq ($(filter warnings %-warnings frontends-optional,$(MAKECMDGOALS)),)
+@BMAKE_FALSE@override CFLAGS += $(WARNINGS)
+@BMAKE_FALSE@export inn_warning_cflags := $(CFLAGS)
+@BMAKE_FALSE@endif
+
+##  Optional headers and embedding flags needed by specific directories and
+##  translation units.  The latter also apply to their profiled objects.
+##  The compile rule looks up the directory and object using $(@D) and $@.
+##  Keep database include paths off unrelated compiles. A database prefix
+##  may also contain a different version of another library's headers.
+cppflags_storage/ovdb = $(BDB_CPPFLAGS) $(ZLIB_CPPFLAGS)
+cppflags_storage/ovsqlite = -I$(builddir)/storage/ovsqlite $(SQLITE3_CPPFLAGS) $(ZLIB_CPPFLAGS)
+cppflags_history/hissqlite = -I$(builddir)/history/hissqlite $(SQLITE3_CPPFLAGS)
+cppflags_innfeed = -I$(srcdir)/innfeed -I$(builddir)/innfeed
+cppflags_innd = $(SYSTEMD_CFLAGS)
+cppflags_nnrpd = $(nnrpd_cppflags)
+
+cppflags_authprogs/auth_krb5.$(OBJEXT) = $(KRB5_CPPFLAGS)
+cppflags_authprogs/profile_authprogs_auth_krb5-auth_krb5.$(OBJEXT) = $(KRB5_CPPFLAGS)
+cppflags_authprogs/ckpasswd.$(OBJEXT) = $(DBM_CPPFLAGS)
+cppflags_authprogs/profile_authprogs_ckpasswd-ckpasswd.$(OBJEXT) = $(DBM_CPPFLAGS)
+cppflags_control/gencancel.$(OBJEXT) = $(CANLOCK_CPPFLAGS)
+cppflags_control/profile_control_gencancel-gencancel.$(OBJEXT) = $(CANLOCK_CPPFLAGS)
+cppflags_frontends/ovdb_init.$(OBJEXT) = $(BDB_CPPFLAGS)
+cppflags_frontends/ovdb_monitor.$(OBJEXT) = $(BDB_CPPFLAGS)
+cppflags_frontends/ovdb_server.$(OBJEXT) = $(BDB_CPPFLAGS)
+cppflags_frontends/ovdb_stat.$(OBJEXT) = $(BDB_CPPFLAGS)
+cppflags_frontends/profile_frontends_ovdb_init-ovdb_init.$(OBJEXT) = $(BDB_CPPFLAGS)
+cppflags_frontends/profile_frontends_ovdb_monitor-ovdb_monitor.$(OBJEXT) = $(BDB_CPPFLAGS)
+cppflags_frontends/profile_frontends_ovdb_server-ovdb_server.$(OBJEXT) = $(BDB_CPPFLAGS)
+cppflags_frontends/profile_frontends_ovdb_stat-ovdb_stat.$(OBJEXT) = $(BDB_CPPFLAGS)
+cppflags_innfeed/imap_connection.$(OBJEXT) = $(SASL_CPPFLAGS)
+cppflags_lib/canlock.$(OBJEXT) = $(CANLOCK_CPPFLAGS)
+cppflags_lib/libinnextra_p_a-canlock.$(OBJEXT) = $(CANLOCK_CPPFLAGS)
+cppflags_lib/sqlite-helper.lo = $(SQLITE3_CPPFLAGS)
+cppflags_lib/sqlite-helper.$(OBJEXT) = $(SQLITE3_CPPFLAGS)
+cppflags_lib/libinn_p_a-sqlite-helper.$(OBJEXT) = $(SQLITE3_CPPFLAGS)
+
+cppflags_tests/lib/hissqlite-t.$(OBJEXT) = $(SQLITE3_CPPFLAGS)
+cppflags_tests/overview/ovsqlite-damage-t.$(OBJEXT) = $(SQLITE3_CPPFLAGS)
+cppflags_tests/overview/ovsqlite-t.$(OBJEXT) = $(SQLITE3_CPPFLAGS)
+cppflags_tests/overview/ovsqlite-write-t.$(OBJEXT) = $(SQLITE3_CPPFLAGS)
+
+cppflags_innd/perl.$(OBJEXT) = $(PERL_CPPFLAGS)
+cppflags_innd/inndp-perl.$(OBJEXT) = $(PERL_CPPFLAGS)
+cppflags_lib/perl.$(OBJEXT) = $(PERL_CPPFLAGS)
+cppflags_lib/libinnextra_p_a-perl.$(OBJEXT) = $(PERL_CPPFLAGS)
+cppflags_nnrpd/perl.$(OBJEXT) = $(PERL_CPPFLAGS)
+cppflags_nnrpd/nnrpdp-perl.$(OBJEXT) = $(PERL_CPPFLAGS)
+cppflags_innd/python.$(OBJEXT) = $(PYTHON_CPPFLAGS)
+cppflags_innd/inndp-python.$(OBJEXT) = $(PYTHON_CPPFLAGS)
+cppflags_nnrpd/python.$(OBJEXT) = $(PYTHON_CPPFLAGS)
+cppflags_nnrpd/nnrpdp-python.$(OBJEXT) = $(PYTHON_CPPFLAGS)
+
+# Automake lists the dependency file for every compiler output, including
+# per-program objects and the portability replacements chosen by configure.
+# Map dir/.deps/name.Po and dir/.deps/name.Plo to their actual object names.
+@BMAKE_FALSE@dep_objects := $(subst /$(DEPDIR)/,/,$(am__depfiles_remade:.Po=.$(OBJEXT)))
+@BMAKE_FALSE@header_objects := $(dep_objects:.Plo=.lo)
+@BMAKE_FALSE@@AMDEP_TRUE@header_order = |
+@BMAKE_FALSE@storage_header_objects = $(filter storage/%,$(header_objects))
+@BMAKE_FALSE@history_header_objects = $(filter history/%,$(header_objects))
+@BMAKE_FALSE@ovsqlite_header_objects = $(filter storage/ovsqlite/%,$(header_objects))
+@BMAKE_FALSE@hissqlite_header_objects = $(filter history/hissqlite/%,$(header_objects))
+
+# With bmake, add the bootstrap headers only for the first compile. After
+# that the compiler records the actual dependencies. Keep the full set if
+# dependency tracking was disabled at configure time.
+@BMAKE_TRUE@.for obj in ${am__depfiles_remade:S,/${DEPDIR}/,/,g:S/.Po$/.${OBJEXT}/:S/.Plo$/.lo/}
+@BMAKE_TRUE@@AMDEP_TRUE@.if !exists(${obj})
+@BMAKE_TRUE@header_objects += ${obj}
+@BMAKE_TRUE@@AMDEP_TRUE@.endif
+@BMAKE_TRUE@.endfor
+@BMAKE_TRUE@storage_header_objects = ${header_objects:Mstorage/*}
+@BMAKE_TRUE@history_header_objects = ${header_objects:Mhistory/*}
+@BMAKE_TRUE@ovsqlite_header_objects = ${header_objects:Mstorage/ovsqlite/*}
+@BMAKE_TRUE@hissqlite_header_objects = ${header_objects:Mhistory/hissqlite/*}
