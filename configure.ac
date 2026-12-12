@@ -732,11 +732,22 @@ dnl and then for large file support, so keep that order here too.
 AC_FUNC_FSEEKO
 if test x"$inn_enable_largefiles" = xyes ; then
     AC_CHECK_DECLS([fseeko, ftello])
-    if test x"$ac_cv_sys_largefile_source" = xunknown ; then
+    dnl AC_FUNC_FSEEKO defines HAVE_FSEEKO when the system provides them.
+    AC_PREPROC_IFELSE([AC_LANG_SOURCE([[
+#if !HAVE_FSEEKO
+# error "Missing fseeko or ftello"
+#endif
+]])], [], [
+        AC_CHECK_FUNC([fseeko],
+            [AC_DEFINE([RENAME_FSEEKO], 1,
+                [Define if the fseeko replacement would hide a system symbol.])])
+        AC_CHECK_FUNC([ftello],
+            [AC_DEFINE([RENAME_FTELLO], 1,
+                [Define if the ftello replacement would hide a system symbol.])])
         INN_TYPE_FPOS_T_LARGE
         AC_LIBOBJ([fseeko])
         AC_LIBOBJ([ftello])
-    fi
+    ])
 fi
 
 dnl Probe for mmap properties.
