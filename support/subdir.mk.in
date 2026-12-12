@@ -15,7 +15,7 @@ forward-goals:
 	        realclean|depend) set -- "$$@" "$$goal";; \
 	        all|build|install|install-root|update|bootstrap|programs|library|\
 clean|clobber|distclean|maintclean|install-man1|install-man3|install-man3pm|\
-install-man5|install-man8|optional|test|tests|check|warnings|profiled) \
+install-man5|install-man8|optional|benchmarks|benchmark-history|test|tests|check|warnings|profiled) \
 	            set -- "$$@" "$$prefix-$$goal";; \
 	        *) set -- "$$@" "$$area/$$goal";; \
 	    esac; \

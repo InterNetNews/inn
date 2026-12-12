@@ -38,6 +38,7 @@ compiled_tests = tests/authprogs/ident.t tests/authprogs/ident-response.t \
     tests/lib/xmalloc tests/overview/ovsqlite-damage.t \
     tests/overview/ovsqlite-read.t tests/overview/ovsqlite-write.t
 check_PROGRAMS += $(compiled_tests)
+EXTRA_PROGRAMS += tests/lib/history-bench
 
 check_LIBRARIES = tests/tap/libtap.a tests/lib/libportable-test.a \
     tests/innd/libchan-test.a tests/innd/libxbatch-test.a \
@@ -462,13 +463,19 @@ tests_overview_ovsqlite_write_t_LDFLAGS = $(storage_ldflags)
 tests_overview_ovsqlite_write_t_LIBTOOLFLAGS = --preserve-dup-deps
 tests_overview_ovsqlite_write_t_LDADD = $(test_storage_libs)
 
+tests_lib_history_bench_SOURCES = tests/lib/history-bench.c
+tests_lib_history_bench_LDFLAGS = $(storage_ldflags)
+tests_lib_history_bench_LIBTOOLFLAGS = --preserve-dup-deps
+tests_lib_history_bench_LDADD = $(test_storage_libs)
+
 tests_nnrpd_auth_ext_t_DEPENDENCIES = nnrpd/auth-ext.o $(test_libs) tests/nnrpd/auth-test
 test_scripts = tests/authprogs/krb5.t tests/clients/server-list tests/docs/pod.t \
     tests/nnrpd/auth-program.t tests/nnrpd/auth-test tests/nnrpd/protocol.t \
     tests/nnrpd/tls.t tests/nnrpd/virtual-path.t \
     tests/perl/minimum-version.t
 
-.PHONY: test tests tests-all tests-test tests-build tests-warnings
+.PHONY: test tests tests-all tests-test tests-build tests-benchmarks \
+    tests-benchmark-history tests-warnings
 test tests tests-all tests-test: check
 check-local: tests-build
 	cd tests && PERL="$(PERL)" ./runtests -l "$(abs_top_srcdir)/tests/TESTS"
@@ -487,4 +494,7 @@ test-fixtures: $(build_fixtures)
 # running individual tests after "make -C tests build".
 tests-build: test-fixtures $(compiled_tests) $(test_scripts) production \
     frontends/pullnews samples/inn.conf scripts/innupgrade
+tests-benchmarks: tests/lib/history-bench
+tests-benchmark-history: tests-benchmarks
+	tests/lib/history-bench -n 100M
 tests-warnings: tests-build

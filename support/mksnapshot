@@ -74,6 +74,7 @@ else
     "$make_cmd" warnings optional
     cd ../tests
     "$make_cmd" warnings
+    "$make_cmd" warnings benchmarks
     "$make_cmd"
     cd ..
     "$make_cmd" check-manifest
