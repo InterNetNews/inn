@@ -24,7 +24,7 @@ if ! cd "$test_root"; then
     exit 1
 fi
 
-util_source="../history/hissqlite/hissqlite-util.in"
+util_source="${C_TAP_SOURCE:-.}/../history/hissqlite/hissqlite-util.in"
 
 # Skip if SQLite support was not compiled in.
 if ! grep -q '^#define HAVE_SQLITE3' ../include/config.h 2>/dev/null; then

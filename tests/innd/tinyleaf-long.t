@@ -5,7 +5,7 @@ srcdir=${C_TAP_SOURCE:-.}
 . "$srcdir/tap/libtap.sh"
 plan 2
 
-tinyleaf=${TINYLEAF:-../../innd/tinyleaf}
+tinyleaf=${TINYLEAF:-${C_TAP_BUILD:-..}/../innd/tinyleaf}
 dirs='. innd tests/innd'
 for dir in $dirs; do
     if [ -r "$dir/tinyleaf-long.t" ]; then

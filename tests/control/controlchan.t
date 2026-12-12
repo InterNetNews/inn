@@ -20,7 +20,8 @@ use POSIX ();
 $| = 1;
 
 my $top;
-for my $dir ('..', '../..', '.') {
+my $source = $ENV{C_TAP_SOURCE} || '.';
+for my $dir ("$source/..", '..', '../..', '.') {
     if (-r "$dir/control/controlchan.in") {
         $top = $dir;
         last;

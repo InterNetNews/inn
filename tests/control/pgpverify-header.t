@@ -1,7 +1,7 @@
 #! /bin/sh
 # Check duplicate signed-header detection in pgpverify.
 
-for dir in ../control ../../control control; do
+for dir in "${C_TAP_SOURCE:-.}/../control" ../control ../../control control; do
     if test -r "$dir/pgpverify.in"; then
         pgpverify="$dir/pgpverify.in"
         break

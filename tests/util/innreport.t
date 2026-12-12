@@ -25,7 +25,8 @@ if ! cd "$test_root"; then
     exit 1
 fi
 
-innreport="../scripts/innreport.in"
+scripts="${C_TAP_SOURCE:-.}/../scripts"
+innreport="$scripts/innreport.in"
 data="data/innreport"
 perl=${PERL:-perl}
 if [ ! -r "$innreport" ] || [ ! -r "$data/news.notice" ]; then
@@ -48,6 +49,12 @@ case $? in
     ;;
 esac
 
+config=$(mktemp "${TMPDIR:-/tmp}/innreport-config.XXXXXXXX") || exit 1
+trap 'rm -f "$config"' 0
+awk -v scripts="$scripts" \
+    '/^ *libpath / { print "    libpath \"" scripts "\";"; next } { print }' \
+    "$data/innreport.conf" >"$config" || exit 1
+
 run_innreport() {
     "$perl" -e '
         $INN::Config::version = "INN test suite";
@@ -55,7 +62,7 @@ run_innreport() {
         my $script = shift;
         do $script;
         die $@ if $@;
-    ' "$innreport" -f "$data/innreport.conf" -notdaily "$1"
+    ' "$innreport" -f "$config" -notdaily "$1"
 }
 
 echo 1..17
@@ -337,14 +344,14 @@ fi
 lib="innreport.lib"
 rm -rf "$lib"
 mkdir "$lib"
-cp ../scripts/innreport-display.conf "$lib/"
+cp "$scripts/innreport-display.conf" "$lib/"
 "$perl" -ne '
     $skip = 1 if /^# collect_session:/;
     if ($skip) { $skip = 0 if /^}/; next }
     print;
     print "    die \"collect got \" . \@_ . \" arguments\\n\" if \@_ != 6;\n"
       if /^sub collect\(/;
-' ../scripts/innreport_inn.pm >"$lib/innreport_inn.pm"
+' "$scripts/innreport_inn.pm" >"$lib/innreport_inn.pm"
 sed 's|^\( *libpath *\)"[^"]*";|\1"'"$lib"'";|' "$data/innreport.conf" \
     >"$lib/innreport.conf"
 if ! grep '^sub collect_session' "$lib/innreport_inn.pm" >/dev/null \

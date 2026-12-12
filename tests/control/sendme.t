@@ -10,7 +10,8 @@ use warnings;
 use File::Temp qw(tempdir);
 
 my $module;
-for my $dir ('..', '../..', '.') {
+my $source = $ENV{C_TAP_SOURCE} || '.';
+for my $dir ("$source/..", '..', '../..', '.') {
     if (-r "$dir/control/modules/sendme.pl") {
         $module = "$dir/control/modules/sendme.pl";
         last;
