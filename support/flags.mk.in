@@ -91,6 +91,7 @@ cppflags_nnrpd/nnrpdp-python.$(OBJEXT) = $(PYTHON_CPPFLAGS)
 # Map dir/.deps/name.Po and dir/.deps/name.Plo to their actual object names.
 @BMAKE_FALSE@dep_objects := $(subst /$(DEPDIR)/,/,$(am__depfiles_remade:.Po=.$(OBJEXT)))
 @BMAKE_FALSE@header_objects := $(dep_objects:.Plo=.lo)
+@BMAKE_FALSE@test_objects = $(foreach obj,$(header_objects),$(if $(filter tests_%,$(notdir $(obj))),$(obj)))
 @BMAKE_FALSE@@AMDEP_TRUE@header_order = |
 @BMAKE_FALSE@storage_header_objects = $(filter storage/%,$(header_objects))
 @BMAKE_FALSE@history_header_objects = $(filter history/%,$(header_objects))
@@ -100,6 +101,9 @@ cppflags_nnrpd/nnrpdp-python.$(OBJEXT) = $(PYTHON_CPPFLAGS)
 # that the compiler records the actual dependencies. Keep the full set if
 # dependency tracking was disabled at configure time.
 @BMAKE_TRUE@.for obj in ${am__depfiles_remade:S,/${DEPDIR}/,/,g:S/.Po$/.${OBJEXT}/:S/.Plo$/.lo/}
+@BMAKE_TRUE@.if "${obj:T:Mtests_*}" != ""
+@BMAKE_TRUE@test_objects += ${obj}
+@BMAKE_TRUE@.endif
 @BMAKE_TRUE@@AMDEP_TRUE@.if !exists(${obj})
 @BMAKE_TRUE@header_objects += ${obj}
 @BMAKE_TRUE@@AMDEP_TRUE@.endif
