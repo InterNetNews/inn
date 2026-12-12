@@ -470,5 +470,8 @@ DISTCLEANFILES += $(build_fixtures)
 endif
 test-fixtures: $(build_fixtures)
 
-tests-build: test-fixtures $(compiled_tests) $(test_scripts) production
+# Inputs used by clients/pullnews, lib/innconf, and util/innupgrade when
+# running individual tests after "make -C tests build".
+tests-build: test-fixtures $(compiled_tests) $(test_scripts) production \
+    frontends/pullnews samples/inn.conf scripts/innupgrade
 tests-warnings: tests-build
