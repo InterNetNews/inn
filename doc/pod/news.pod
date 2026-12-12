@@ -9,6 +9,11 @@ intervention may be needed:
 
 =item *
 
+Building from a Git checkout now requires S<Autoconf 2.69> or later.
+Releases and nightly snapshots include the generated F<configure> script.
+
+=item *
+
 The minimum supported SQLite version is now 3.24.0, released in June 2018.
 Older versions are no longer accepted at configure time.
 

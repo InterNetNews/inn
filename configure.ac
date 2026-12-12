@@ -33,7 +33,7 @@ dnl in 1998-2018, 2020-2026.
 
 AC_INIT([INN], [2.8.0], [inn-workers@lists.isc.org],
     [inn], [https://www.isc.org/othersoftware/])
-AC_PREREQ([2.64])
+AC_PREREQ([2.69])
 AC_CONFIG_AUX_DIR([support])
 
 dnl Mention dependencies at the beginning of the configure output so that
