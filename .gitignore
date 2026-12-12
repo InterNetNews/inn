@@ -177,6 +177,7 @@
 /site/*
 !/site/Makefile
 !/site/getsafe.sh
+!/site/rules.mk.in
 /storage/Make.methods
 /storage/buildconfig
 /storage/methods.c

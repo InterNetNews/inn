@@ -942,7 +942,12 @@ LIBS=`AS_ECHO(["$LIBS"]) | sed 's/^  *//' | sed 's/   */ /g' | sed 's/  *$//'`
 
 dnl Configure our output files.  Try to keep this as limited as possible,
 dnl since it directly affects how long it takes configure to complete.
-AC_CONFIG_FILES([Makefile.global include/inn/paths.h])
+AC_CONFIG_FILES([Makefile.global include/inn/paths.h site/rules.mk])
+dnl Preserve the operator's pause and reload settings across configure runs.
+AC_CONFIG_COMMANDS([site-makefile], [
+    AS_IF([test ! -f site/Makefile],
+          [cp "$srcdir/site/Makefile" site/Makefile || exit 1])
+])
 AC_CONFIG_FILES([scripts/innshellvars scripts/innshellvars.tcl])
 AC_CONFIG_FILES([perl/INN/Config.pm scripts/innshellvars.pl])
 AC_CONFIG_FILES([support/fixconfig], [chmod +x support/fixconfig])

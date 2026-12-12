@@ -275,6 +275,7 @@ site/ovsqlite.conf
 site/passwd.nntp
 site/profiled
 site/readers.conf
+site/rules.mk
 site/send-uucp.cf
 site/startup_innd.pl
 site/storage.conf
