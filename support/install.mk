@@ -16,16 +16,26 @@ INSTDIRS      = $(PATHNEWS) $(PATHBIN) $(PATHAUTH) $(PATHAUTHRESOLV) \
 		$(PATHINBAD) $(PATHTAPE) $(PATHOVERVIEW) $(PATHOUTGOING) \
 		$(PATHLOG) $(PATHLOGOLD) $(PATHINCLUDE)
 
-directories:
-	@set -e; for dir in $(INSTDIRS) $(PATHINCLUDE)/inn; do \
-	    $(SHELL) $(srcdir)/support/install-sh $(OWNER) -m 0755 -d "$(DESTDIR)$$dir"; \
+# install-sh -d can change the group and mode of an existing directory.
+# On updates and partial installs only create missing directories.  Sort
+# parents before children so install-sh gives each parent its own mode
+# and group even when, for example, PATHTMP is below PATHRUN.
+.PHONY: directories update-directories
+directories update-directories:
+	@set -e; dirs=$$(printf '%s\n' $(INSTDIRS) $(PATHINCLUDE)/inn $(PATHRUN) \
+	    | LC_ALL=C sort -u); \
+	for dir in $$dirs; do \
+	    if test "$@" = update-directories && test -d "$(DESTDIR)$$dir"; then \
+	        continue; \
+	    fi; \
+	    mode=0755; if test "$$dir" = "$(PATHRUN)"; then mode=0750; fi; \
+	    $(SHELL) $(srcdir)/support/install-sh $(OWNER) -m $$mode -d "$(DESTDIR)$$dir"; \
 	done
-	$(SHELL) $(srcdir)/support/install-sh $(OWNER) -m 0750 -d "$(DESTDIR)$(PATHRUN)"
 
 # Libraries must be installed before libtool relinks dependent executables.
 program_areas = lib storage history authprogs backends control expire \
     frontends innd innfeed nnrpd scripts
-install-programs: directories
+install-programs:
 	@set -e; for area in $(program_areas); do \
 	    $(MAKE) -f Makefile.global -f "$(srcdir)/support/install.mk" install-$$area; \
 	done
@@ -134,7 +144,7 @@ install-root:
 
 # Each release has both generated and checked-in headers and documentation.
 # Prefer the build copy when a source release also supplies the generated file.
-install-data: directories install-include install-perl install-doc install-control-data install-scripts-data
+install-data: install-include install-perl install-doc install-control-data install-scripts-data
 
 install-include:
 	@set -e; for h in "$(srcdir)"/include/inn/*.h include/inn/*.h; do echo "$${h##*/}"; done \

@@ -104,6 +104,7 @@ uninstall-local:
 	@echo "INN does not support make uninstall." >&2; exit 1
 
 install-exec-local: all-am
+	$(install_driver) directories
 	$(install_driver) install-programs
 install-data-local: install-exec-local
 	$(install_driver) install-data
@@ -113,6 +114,7 @@ install-data-local: install-exec-local
 directories install-root cert:
 	$(install_driver) $@
 update: all-am
+	$(install_driver) update-directories
 	$(install_driver) update
 
 install_areas = authprogs backends control expire frontends history include \
@@ -121,18 +123,18 @@ area_install_targets = $(install_areas:=-install)
 .PHONY: $(area_install_targets)
 $(area_install_targets):
 	+@set -e; goal=$@; area=$${goal%-install}; $(MAKE) "$$area-all"; \
-	$(install_driver) directories; set -- "install-$$area"; \
+	$(install_driver) update-directories; set -- "install-$$area"; \
 	case $$area in control|scripts) set -- "$$@" "install-$$area-data";; esac; \
 	$(install_driver) "$$@"
 backends-install-root: backends/innbind
 	$(install_driver) install-root
 doc-man-install: $(documents)
-	$(install_driver) directories
+	$(install_driver) update-directories
 	$(install_driver) install-manuals
 man_install_sections = doc-man-install-man1 doc-man-install-man3 \
     doc-man-install-man3pm doc-man-install-man5 doc-man-install-man8
 $(man_install_sections): $(documents)
-	$(install_driver) directories
+	$(install_driver) update-directories
 	+@goal=$@; $(install_driver) "$${goal#doc-man-}"
 samples-install: samples-all
 doc-man-bootstrap: $(documents)
