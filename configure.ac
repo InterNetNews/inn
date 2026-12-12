@@ -920,13 +920,13 @@ AS_IF([test x"$inn_perl_mod_warn" != x],
 dnl Finally, double-check the configured temporary directory.  Some people
 dnl point this at the system temporary directories or at other world-writeable
 dnl directories, which can be a local security hole.
-AS_IF([$PERL -e "exit((stat('$PATH_TMP'))[[2]] & 2)" > /dev/null], [],
+AS_IF([! "$PERL" -e 'exit((stat shift)[[2]] & 0002)' -- "$PATH_TMP"],
     [cat <<EOM
 
 WARNING WARNING WARNING WARNING WARNING WARNING WARNING WARNING WARNING WARNING
 
   The temporary directory you have configured is world-writeable.  It is
-  currently set to $tmpdir.
+  currently set to $PATH_TMP.
 
   This directory is used by INN for temporary files and should only be
   writeable by the news user.  INN does not go to great lengths to prevent
