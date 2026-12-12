@@ -791,7 +791,7 @@ m4_foreach_w([flag],
      -Wno-disabled-macro-expansion -Wno-excess-padding -Wno-extra-semi-stmt
      -Wno-implicit-int-conversion -Wno-implicit-void-ptr-cast
      -Wno-packed -Wno-padded
-     -Wno-poison-system-directories -Wno-pre-c11-compat -Wno-pre-c23-compat
+     -Wno-pre-c11-compat -Wno-pre-c23-compat
      -Wno-pre-c2x-compat
      -Wno-reserved-id-macro -Wno-reserved-identifier -Wno-shorten-64-to-32
      -Wno-sign-conversion -Wno-stack-protector-purecap-ignored
@@ -801,6 +801,17 @@ m4_foreach_w([flag],
      -Wno-unsafe-buffer-usage
      -Wno-unused-macros -Wno-used-but-marked-unused],
     [INN_PROG_CC_FLAG(flag, [CC_WARNINGS="${CC_WARNINGS} flag"], [])])
+
+dnl -Wno-poison-system-directories: check the compiler, then the linker.  GCC
+dnl silently accepts an unknown -Wno-* option, so only the compiler check (of
+dnl the positive form) shows the warning is real.  Alpine's GCC adds it but
+dnl forwards --no-poison-system-directories to GNU ld, which rejects it, and
+dnl CC_WARNINGS is used when linking; see the Alpine patch for the forwarding.
+dnl https://github.com/alpinelinux/aports/blob/3.24-stable/main/gcc/0002-gcc-poison-system-directories.patch
+INN_PROG_CC_FLAG([-Wno-poison-system-directories],
+    [INN_PROG_LD_FLAG([-Wno-poison-system-directories],
+        [CC_WARNINGS="${CC_WARNINGS} -Wno-poison-system-directories"], [])],
+    [])
 AC_SUBST([CC_WARNINGS])
 
 dnl The -Wno-nrvo option is recognized by GCC but then produces a warning that
