@@ -29,6 +29,9 @@ inn_library = lib/libinn.la
 storage_library = storage/libinnstorage.la
 history_library = history/libinnhist.la
 noinst_LTLIBRARIES = $(inn_library) $(storage_library) $(history_library)
+# A version change alone must relink the libraries.
+$(noinst_LTLIBRARIES): $(srcdir)/Makefile.libs
+
 lib_libinn_la_LDFLAGS = -rpath $(libdir) -version-info $(libinn_version) \
     $(SQLITE3_LDFLAGS) $(ZLIB_LDFLAGS)
 # sqlite-helper.c uses SQLite. Record that dependency in libinn so Libtool
