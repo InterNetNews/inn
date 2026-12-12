@@ -289,6 +289,10 @@ again, as was already the case for IHAVE.
 
 =item *
 
+Update the bundled GNU Libtool from 2.5.4 to 2.6.2.
+
+=item *
+
 Two new options have been added to B<ovsqlite-util>.  The B<-s> option reports
 SQLite storage utilization, database and journal file sizes, and counts of
 active and deleted newsgroups, their articles, and orphaned article records.
