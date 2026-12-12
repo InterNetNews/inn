@@ -194,11 +194,19 @@ __BODY__
       or die "$path: close: $!\n";
 }
 
+# By default each pair of outputs goes next to its input.  A separate build
+# tree supplies the destination directory instead.
+my $outdir;
+if (@ARGV && $ARGV[0] eq '--output-dir') {
+    shift;
+    $outdir = shift // die "--output-dir requires a directory\n";
+}
 foreach my $src (@ARGV) {
     my ($dir, $base, $name, %state);
 
     ($dir, $base) = $src =~ m,^((?:.*/)?)([-_a-zA-Z][-_a-zA-Z0-9]*)[^/]*$,
       or die "$src: Bad input filename\n";
+    $dir = "$outdir/" if defined($outdir);
     $name = $base;
     $name =~ tr/-/_/;
     $state{name} = $name;

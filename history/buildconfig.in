@@ -169,7 +169,7 @@ sub write_makefile {
 
 my %history;
 if (!-d 'hisv6') {
-    if (-d 'history/cnfs') {
+    if (-d 'history/hisv6') {
         chdir 'history' or die "Can't chdir to history: $!\n";
     } else {
         die "Can't find history directory (looking for history/hisv6)\n";
@@ -181,6 +181,11 @@ for my $dir (@dirs) {
     if (-e "$dir/hismethod.config") {
         parse_config($dir, 'hismethod.config', \%history);
     }
+}
+# In a separate build directory the method descriptors stay in the source
+# tree, while the generated registration tables belong in the build tree.
+if (@ARGV) {
+    chdir $ARGV[0] or die "Can't chdir to $ARGV[0]: $!\n";
 }
 write_history(\%history);
 @dirs = sort values %{ $history{method} };
