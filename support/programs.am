@@ -1,0 +1,124 @@
+##  Compiled utilities. Contributed and optional tools are built on demand.
+
+authprogs_programs = authprogs/ckpasswd authprogs/domain authprogs/ident \
+    authprogs/radius
+if BUILD_AUTH_KRB5
+authprogs_programs += authprogs/auth_krb5
+endif
+# Authentication libraries may call portability functions provided by libinn.
+ckpasswd_libs = $(CRYPT_LIBS) $(SHADOW_LIBS) $(PAM_LIBS) $(DBM_LIBS)
+authprogs_ckpasswd_SOURCES = authprogs/ckpasswd.c authprogs/libinnauth.c
+authprogs_ckpasswd_LDADD = $(ckpasswd_libs) $(inn_library)
+authprogs_domain_SOURCES = authprogs/domain.c authprogs/libinnauth.c
+authprogs_domain_LDADD = $(inn_library)
+authprogs_ident_SOURCES = authprogs/ident.c authprogs/libinnauth.c
+authprogs_ident_LDADD = $(inn_library)
+authprogs_radius_SOURCES = authprogs/radius.c authprogs/libinnauth.c
+authprogs_radius_LDADD = $(inn_library)
+authprogs_auth_krb5_SOURCES = authprogs/auth_krb5.c authprogs/libinnauth.c
+authprogs_auth_krb5_LDADD = $(KRB5_LIBS) $(inn_library)
+authprogs_auth_krb5_LDFLAGS = $(KRB5_LDFLAGS)
+
+backends_programs = backends/actsync backends/archive backends/batcher \
+    backends/buffchan backends/cvtbatch backends/innbind backends/inndf \
+    backends/innxbatch backends/innxmit backends/ninpaths backends/nntpget \
+    backends/overchan backends/shlock backends/shrinkfile
+backends_actsync_SOURCES = backends/actsync.c
+backends_actsync_LDADD = $(inn_library)
+backends_buffchan_SOURCES = backends/buffchan.c
+backends_buffchan_LDADD = $(inn_library)
+backends_innbind_SOURCES = backends/innbind.c
+backends_innbind_LDADD = $(inn_library)
+backends_innxbatch_SOURCES = backends/innxbatch.c
+backends_innxbatch_LDADD = $(inn_library)
+backends_shlock_SOURCES = backends/shlock.c
+backends_shlock_LDADD = $(inn_library)
+backends_shrinkfile_SOURCES = backends/shrinkfile.c
+backends_shrinkfile_LDADD = $(inn_library)
+backends_archive_SOURCES = backends/archive.c
+backends_archive_LDADD = $(inn_libraries)
+backends_batcher_SOURCES = backends/batcher.c
+backends_batcher_LDADD = $(inn_libraries)
+backends_cvtbatch_SOURCES = backends/cvtbatch.c
+backends_cvtbatch_LDADD = $(inn_libraries)
+backends_inndf_SOURCES = backends/inndf.c
+backends_inndf_LDADD = $(inn_libraries)
+backends_innxmit_SOURCES = backends/innxmit.c
+backends_innxmit_LDADD = $(inn_libraries)
+backends_nntpget_SOURCES = backends/nntpget.c
+backends_nntpget_LDADD = $(inn_libraries)
+backends_overchan_SOURCES = backends/overchan.c
+backends_overchan_LDADD = $(inn_libraries)
+backends_ninpaths_SOURCES = backends/ninpaths.c
+
+frontends_programs = frontends/ctlinnd frontends/decode frontends/encode \
+    frontends/getlist frontends/inews frontends/innconfval \
+    frontends/ovdb_init frontends/ovdb_monitor frontends/ovdb_server \
+    frontends/ovdb_stat frontends/rnews frontends/sm
+frontends_ctlinnd_SOURCES = frontends/ctlinnd.c
+frontends_ctlinnd_LDADD = $(inn_library)
+frontends_decode_SOURCES = frontends/decode.c
+frontends_decode_LDADD = $(inn_library)
+frontends_getlist_SOURCES = frontends/getlist.c
+frontends_getlist_LDADD = $(inn_library)
+frontends_inews_SOURCES = frontends/inews.c
+frontends_inews_LDADD = $(inn_library)
+frontends_innconfval_SOURCES = frontends/innconfval.c
+frontends_innconfval_LDADD = $(inn_library)
+frontends_ovdb_init_SOURCES = frontends/ovdb_init.c
+frontends_ovdb_init_LDADD = $(inn_libraries)
+frontends_ovdb_monitor_SOURCES = frontends/ovdb_monitor.c
+frontends_ovdb_monitor_LDADD = $(inn_libraries)
+frontends_ovdb_server_SOURCES = frontends/ovdb_server.c
+frontends_ovdb_server_LDADD = $(inn_libraries)
+frontends_ovdb_stat_SOURCES = frontends/ovdb_stat.c
+frontends_ovdb_stat_LDADD = $(inn_libraries)
+frontends_rnews_SOURCES = frontends/rnews.c
+frontends_rnews_LDADD = $(inn_libraries)
+frontends_sm_SOURCES = frontends/sm.c
+frontends_sm_LDADD = $(inn_libraries)
+frontends_encode_SOURCES = frontends/encode.c
+
+expire_programs = expire/convdate expire/expire expire/expireover \
+    expire/fastrm expire/grephistory expire/makedbz expire/makehistory \
+    expire/prunehistory
+expire_convdate_SOURCES = expire/convdate.c
+expire_convdate_LDADD = $(inn_library)
+expire_makedbz_SOURCES = expire/makedbz.c
+expire_makedbz_LDADD = $(inn_library)
+expire_expire_SOURCES = expire/expire.c
+expire_expire_LDADD = $(inn_libraries)
+expire_expireover_SOURCES = expire/expireover.c
+expire_expireover_LDADD = $(inn_libraries)
+expire_fastrm_SOURCES = expire/fastrm.c
+expire_fastrm_LDADD = $(inn_libraries)
+expire_grephistory_SOURCES = expire/grephistory.c
+expire_grephistory_LDADD = $(inn_libraries)
+expire_makehistory_SOURCES = expire/makehistory.c
+expire_makehistory_LDADD = $(inn_libraries)
+expire_prunehistory_SOURCES = expire/prunehistory.c
+expire_prunehistory_LDADD = $(inn_libraries)
+
+contrib_programs = contrib/auth_pass contrib/expirectl contrib/mlockfile \
+    contrib/newsresp contrib/pullart contrib/reset-cnfs contrib/respool
+contrib_auth_pass_SOURCES = contrib/auth_pass.c
+contrib_auth_pass_LDADD = $(inn_library) $(CRYPT_LIBS)
+contrib_pullart_SOURCES = contrib/pullart.c
+contrib_pullart_LDADD = $(inn_library)
+contrib_respool_SOURCES = contrib/respool.c
+contrib_respool_LDADD = $(inn_libraries)
+contrib_expirectl_SOURCES = contrib/expirectl.c
+contrib_mlockfile_SOURCES = contrib/mlockfile.c
+contrib_newsresp_SOURCES = contrib/newsresp.c
+contrib_reset_cnfs_SOURCES = contrib/reset-cnfs.c
+
+control_programs = control/gencancel
+control_gencancel_SOURCES = control/gencancel.c
+control_gencancel_LDADD = lib/canlock.o $(inn_libraries) $(CANLOCK_LIBS)
+control_gencancel_LDFLAGS = $(storage_ldflags) $(CANLOCK_LDFLAGS)
+
+frontends_optional = frontends/feedone frontends/sys2nf
+frontends_feedone_SOURCES = frontends/feedone.c
+frontends_feedone_LDADD = $(inn_library)
+frontends_sys2nf_SOURCES = frontends/sys2nf.c
+frontends_sys2nf_LDADD = $(inn_library)

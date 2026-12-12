@@ -1,0 +1,3 @@
+storage_buffindexed_buffindexed_d_SOURCES = storage/buffindexed/buffindexed.c
+storage_buffindexed_buffindexed_d_CPPFLAGS = $(AM_CPPFLAGS) -DBUFF_DEBUG
+storage_buffindexed_buffindexed_d_LDADD = $(inn_libraries)

@@ -6,8 +6,12 @@
 
 =item *
 
-Building from a Git checkout now requires S<Autoconf 2.69> or later.
-Releases and nightly snapshots include the generated F<configure> script.
+INN can now be built with GNU B<make>, B<bmake>, or OpenBSD B<make>.
+On FreeBSD, NetBSD, and OpenBSD, B<configure> selects the system
+B<make> by default.  To use GNU make there, run C<MAKE=gmake ./configure>
+and use C<gmake> for the build.  A Git checkout requires S<Autoconf 2.69>
+or later and S<Automake 1.16> or later.  Releases and nightly snapshots
+include the generated build files.
 
 =item *
 

@@ -5,10 +5,8 @@
 #include "portable/system.h"
 
 #include "inn/messages.h"
-#include "nnrpd.h"
-
-/* Outside the ifdef so that make depend works even ifndef HAVE_OPENSSL. */
 #include "inn/ov.h"
+#include "nnrpd.h"
 #include "tls.h"
 
 

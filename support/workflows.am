@@ -1,0 +1,235 @@
+##  Scripts, configuration examples and release documentation.
+
+backends_scripts = backends/actmerge backends/actsyncd backends/delayer \
+    backends/mod-active backends/news2mail backends/nntpsend \
+    backends/send-ihave backends/send-uucp backends/sendinpaths \
+    backends/sendxbatches
+contrib_scripts = contrib/analyze-traffic contrib/archivegz \
+    contrib/authmysql contrib/backlogstat contrib/cleannewsgroups \
+    contrib/count_overview contrib/findreadgroups contrib/fixhist \
+    contrib/innconfcheck contrib/makeexpctl contrib/makestorconf contrib/mkbuf \
+    contrib/nnrp.access2readers.conf contrib/ovsqlite-dump \
+    contrib/ovsqlite-undump contrib/stathist contrib/thdexpire contrib/tunefeed
+control_scripts = control/controlbatch control/controlchan \
+    control/docheckgroups control/perl-nocem control/pgpverify
+expire_scripts = expire/expirerm
+frontends_scripts = frontends/cnfsheadconf frontends/cnfsstat \
+    frontends/mailpost frontends/pullnews frontends/scanspool
+history_scripts = $(history_method_scripts)
+innfeed_scripts = innfeed/procbatch
+perl_scripts = perl/INN/Utils/Shlock.pm
+samples_scripts = samples/nnrpd_access.pl samples/nnrpd_auth.pl
+scripts_scripts = scripts/inncheck scripts/innmail scripts/innreport \
+    scripts/innstat scripts/innupgrade scripts/innwatch scripts/news.daily \
+    scripts/rc.news scripts/scanlogs scripts/simpleftp scripts/tally.control \
+    scripts/writelog
+storage_scripts = $(storage_method_scripts)
+
+interpreter_only = backends/delayer contrib/analyze-traffic \
+    contrib/archivegz contrib/authmysql contrib/count_overview contrib/fixhist \
+    contrib/innconfcheck contrib/mkbuf contrib/nnrp.access2readers.conf \
+    contrib/stathist contrib/tunefeed scripts/innupgrade \
+    scripts/simpleftp
+production_scripts = $(backends_scripts) \
+    $(control_scripts) $(expire_scripts) $(frontends_scripts) \
+    $(history_scripts) $(innfeed_scripts) $(perl_scripts) \
+    $(samples_scripts) $(scripts_scripts) $(storage_scripts)
+
+configured_scripts = $(production_scripts) $(contrib_scripts)
+
+sample_configs = samples/buffindexed.conf samples/inn.conf \
+    samples/innreport.conf samples/newsfeeds
+unbatch_scripts = frontends/bunbatch frontends/c7unbatch frontends/gunbatch
+
+# The manifest supplies the individual template and test-data prerequisites.
+include support/file-rules.am
+$(srcdir)/support/file-rules.am: $(srcdir)/support/file-rules.awk $(srcdir)/MANIFEST
+	$(AWK) -f "$(srcdir)/support/file-rules.awk" "$(srcdir)/MANIFEST" > "$@.tmp" && mv "$@.tmp" "$@"
+
+$(configured_scripts) $(test_scripts): support/fixscript
+	$(MKDIR_P) "$(@D)"
+	@case " $(interpreter_only) $(test_scripts) " in *" $@ "*) opt=-i;; *) opt=;; esac; \
+	$(SHELL) support/fixscript $$opt "$(srcdir)/$@.in" "$@"
+
+$(sample_configs): support/fixconfig
+	$(MKDIR_P) "$(@D)"
+	$(SHELL) support/fixconfig "$(srcdir)/$@.in" "$@"
+
+$(unbatch_scripts): Makefile
+	$(MKDIR_P) "$(@D)"
+	@case $@ in \
+	    */bunbatch) cmd='exec $(BZIP2) -d -c';; \
+	    */c7unbatch) cmd='decode | $(UNCOMPRESS)';; \
+	    */gunbatch) cmd='exec $(GZIP) -d -c';; \
+	esac; printf '%s\n' '#! $(SHELL)' "$$cmd" > "$@"
+	chmod 755 "$@"
+
+include doc/documents.am
+
+all-local: $(production_scripts) $(unbatch_scripts) \
+    $(sample_configs) $(documents) site-config
+bootstrap: $(generated_sources) $(documents)
+contrib-all: $(contrib_scripts)
+frontends-all: $(frontends_scripts) $(unbatch_scripts)
+samples-all: $(sample_configs) $(samples_scripts)
+perl-all: $(perl_scripts)
+scripts-all: $(scripts_scripts)
+doc-all doc-pod-all doc-man-all: $(documents)
+site-config: samples-all
+	$(MAKE) -C site all
+
+CLEANFILES += $(configured_scripts) $(test_scripts) $(unbatch_scripts) $(sample_configs)
+MAINTAINERCLEANFILES += $(documents)
+.PHONY: bootstrap site-config directories update install-root cert release snapshot \
+    check-manifest reformat code-check
+# Run the site cleanup while its configured makefile and settings still exist.
+clean-local:
+	+@case " $(MAKECMDGOALS) $(.TARGETS) " in \
+	    *" distclean "*|*" clobber "*|*" realclean "*|*" maintclean "*|*" maintainer-clean "*) goal=clobber;; \
+	    *) goal=clean;; esac; $(MAKE) -C site "$$goal"
+remove_configured = distclean-generic
+$(remove_configured): clean-local
+if SEPARATE_BUILD
+distclean-local: clean-local
+	@if cmp -s "$(srcdir)/site/Makefile" site/Makefile; then rm -f site/Makefile; fi
+endif
+
+# install sets up a new site.  update upgrades an existing installation
+# and preserves local configuration.  install-root installs the privileged
+# innbind helper after an install by the news user.
+install_driver = $(MAKE) -f Makefile.global -f "$(abs_top_srcdir)/support/install.mk" srcdir="$(abs_top_srcdir)" \
+    storage_method_programs="$(storage_method_programs) $(storage_method_scripts)" \
+    history_method_programs="$(history_method_programs) $(history_method_scripts)"
+uninstall-local:
+	@echo "INN does not support make uninstall." >&2; exit 1
+
+install-exec-local: all-am
+	$(install_driver) install-programs
+install-data-local: install-exec-local
+	$(install_driver) install-data
+	$(MAKE) -C site D="$(DESTDIR)" install
+	@echo 'For a first-time installation, see "Configuring INN" and'
+	@echo '"Setting Up the Cron Jobs" in INSTALL.'
+directories install-root cert:
+	$(install_driver) $@
+update: all-am
+	$(install_driver) update
+
+install_areas = authprogs backends control expire frontends history include \
+    innd innfeed lib nnrpd perl scripts storage doc
+area_install_targets = $(install_areas:=-install)
+.PHONY: $(area_install_targets)
+$(area_install_targets):
+	+@set -e; goal=$@; area=$${goal%-install}; $(MAKE) "$$area-all"; \
+	$(install_driver) directories; set -- "install-$$area"; \
+	case $$area in control|scripts) set -- "$$@" "install-$$area-data";; esac; \
+	$(install_driver) "$$@"
+backends-install-root: backends/innbind
+	$(install_driver) install-root
+doc-man-install: $(documents)
+	$(install_driver) directories
+	$(install_driver) install-manuals
+man_install_sections = doc-man-install-man1 doc-man-install-man3 \
+    doc-man-install-man3pm doc-man-install-man5 doc-man-install-man8
+$(man_install_sections): $(documents)
+	$(install_driver) directories
+	+@goal=$@; $(install_driver) "$${goal#doc-man-}"
+samples-install: samples-all
+doc-man-bootstrap: $(documents)
+tests-check tests-tests: check
+
+.PHONY: dist
+dist: release
+
+# The distribution is defined by MANIFEST, including the prebuilt POD and parser.
+release snapshot: bootstrap
+	$(MAKE) -f Makefile.global -f "$(abs_top_srcdir)/support/distribution.mk" srcdir="$(abs_top_srcdir)" $@
+check-manifest:
+	$(MAKE) -f Makefile.global -f "$(abs_top_srcdir)/support/distribution.mk" srcdir="$(abs_top_srcdir)" $@
+
+# Run maintainer tools from the source root so they pick up the project's
+# configuration. Prune nested builds and virtual environments before
+# descending into them. Automake installs its own copies of four helpers.
+find_sources = find . -type d \( -name .git -o -name .inn-gen -o -name .libs \
+    -o -name .deps -o -name autom4te.cache \
+    -o \( ! -name . -exec $(SHELL) -c \
+        'test -f "$$1/config.status" || test -f "$$1/pyvenv.cfg"' sh {} \; \) \
+    \) -prune -o -type f ! -path ./config.status ! -path ./config.log \
+    ! -path ./config.cache ! -path ./support/ar-lib ! -path ./support/compile \
+    ! -path ./support/depcomp ! -path ./support/missing
+# Perl and shell templates share the .in suffix. Match the interpreter
+# in the shebang so comments in other templates cannot select a formatter.
+uses_interpreter = $(PERL) -e 'my $$lang = shift; exit 1 unless -T $$ARGV[0]; \
+    my $$line = <> // ""; exit !($$line =~ m{^\#!.*[/\s](?:$$lang)(?:\s|$$)}i)'
+find_perl_sources = $(find_sources) ! -path './site/*' \
+    ! -path ./perl/INN/Config.pm ! -path ./perl/INN/Utils/Shlock.pm \
+    ! -path ./samples/nnrpd_access.pl ! -path ./samples/nnrpd_auth.pl \
+    ! -path ./scripts/innshellvars.pl \
+    \( -name '*.pl' -o -name '*.pm' -o -name '*.pl.in' -o -name '*.pm.in' \
+    -o -path ./support/mkmanifest -o -path ./tests/data/overview/munge-data \
+    -o \( -name '*.in' -exec $(uses_interpreter) perl {} \; \) \)
+
+# codespell's skip patterns use bare names for top-level files (such as
+# NEWS) and paths beginning with ./ for files in subdirectories.
+code-check:
+	@set -e; cd "$(srcdir)"; \
+	if command -v codespell >/dev/null 2>&1; then \
+	    echo "Running codespell to check misspelled words..." ; \
+	    $(find_sources) ! -path '*/.*' -exec $(PERL) -e \
+	        's{^\./([^/]+)\z}{$$1} for @ARGV; exec "codespell", "--", @ARGV or die $$!' {} + ; \
+	else \
+	    echo "Skipping misspelled words checking (codespell not found)" ; \
+	fi ; \
+	if command -v perlcritic >/dev/null 2>&1; then \
+	    echo "Running perlcritic to check Perl code..." ; \
+	    $(find_perl_sources) -exec perlcritic --quiet {} + ; \
+	else \
+	    echo "Skipping Perl code checking (perlcritic not found)" ; \
+	fi ; \
+	if command -v perltidy >/dev/null 2>&1; then \
+	    echo "Running perltidy to check Perl code..." ; \
+	    $(find_perl_sources) ! -path ./control/pgpverify.in \
+	        -exec perltidy -se -wlt=1 -wma -wmauc=0 -wmr -wnt -wuk \
+	        -wvt='c p r u' -wvxl='*_unused' {} + ; \
+	else \
+	    echo "Skipping Perl code checking (perltidy not found)" ; \
+	fi
+
+# The lexer and grammar mix C and yacc and need manual formatting.
+# clang-format also treats paths.h.in as C++, so only select .c and .h.
+reformat:
+	@set -e; cd "$(srcdir)"; \
+	if command -v black >/dev/null 2>&1; then \
+	    echo "Running black to reformat Python code..." ; \
+	    $(find_sources) \( -name '*.py' -o -path ./contrib/mm_ckpasswd \) \
+	        -exec black --line-length 79 --quiet {} + ; \
+	else \
+	    echo "Skipping Python code reformatting (black not found)" ; \
+	fi ; \
+	if command -v clang-format >/dev/null 2>&1; then \
+	    echo "Running clang-format to reformat C code..." ; \
+	    $(find_sources) -name '*.[ch]' ! -path ./include/config.h \
+	        ! -path ./include/inn/paths.h $(generated_sources:%=! -path ./%) \
+	        -exec clang-format --style=file -i {} + ; \
+	else \
+	    echo "Skipping C code reformatting (clang-format not found)" ; \
+	fi ; \
+	if command -v perltidy >/dev/null 2>&1; then \
+	    echo "Running perltidy to reformat Perl code..." ; \
+	    $(find_perl_sources) ! -path ./control/pgpverify.in -exec perltidy {} + ; \
+	else \
+	    echo "Skipping Perl code reformatting (perltidy not found)" ; \
+	fi ; \
+	if command -v shfmt >/dev/null 2>&1; then \
+	    echo "Running shfmt to reformat shell code..." ; \
+	    $(find_sources) ! -name install-sh ! -name ltmain.sh ! -name xmalloc.t \
+	        \( -path ./samples/innshellvars.local \
+	        -o \( \( -name '*.in' -o -name '*.t' \) \
+	            -exec $(uses_interpreter) '(ba|da|m?k|z)?sh|bats|[@]SHELL[@]' {} \; \) \
+	        -o \( \( -path ./autogen -o -path './ci/*' -o -path './site/*' \
+	            -o -path './support/*' -o -path './tests/tap/*' \) \
+	            -exec $(SHELL) -c 'test -n "$$(shfmt -f "$$1")"' sh {} \; \) \) \
+	        -exec shfmt -w -s -ln=posix -i 4 -bn {} + ; \
+	else \
+	    echo "Skipping shell code reformatting (shfmt not found)" ; \
+	fi

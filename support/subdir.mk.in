@@ -1,0 +1,23 @@
+# Compatibility entry point for work from an individual build directory.
+# Forward all requested goals together so one make owns the dependency graph.
+top_builddir = @top_builddir@
+goals = $(MAKECMDGOALS) $(.TARGETS)
+
+# On case-insensitive file systems, make -C tests tests can match tests/TESTS.
+.PHONY: default $(goals) forward-goals
+default $(goals): forward-goals ;
+forward-goals:
+	@set -e; root=`cd "$(top_builddir)" && pwd`; here=`pwd`; \
+	area=$${here#"$$root"/}; prefix=`echo "$$area" | tr / -`; \
+	set --; for goal in $(goals); do \
+	    case $$goal in \
+	        default) set -- "$$@" "$$prefix-all";; \
+	        realclean|depend) set -- "$$@" "$$goal";; \
+	        all|build|install|install-root|update|bootstrap|programs|library|\
+clean|clobber|distclean|maintclean|install-man1|install-man3|install-man3pm|\
+install-man5|install-man8|optional|test|tests|check|warnings|profiled) \
+	            set -- "$$@" "$$prefix-$$goal";; \
+	        *) set -- "$$@" "$$area/$$goal";; \
+	    esac; \
+	done; test "$$#" -gt 0 || set -- "$$prefix-all"; \
+	exec $(MAKE) -C "$(top_builddir)" "$$@"

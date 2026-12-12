@@ -1,7 +1,17 @@
 #!/bin/sh
-# autogen -- Run the appropriate commands to bootstrap a Git checkout.
+# autogen -- Generate the configure script, build rules and helpers for Git.
 
 set -e
+for dir in storage history; do
+    (cd "$dir" && perl buildconfig.in --automake) >"$dir/methods.am.$$"
+    mv "$dir/methods.am.$$" "$dir/methods.am"
+done
+awk -f support/file-rules.awk MANIFEST >support/file-rules.am.$$
+mv support/file-rules.am.$$ support/file-rules.am
+aclocal
 autoconf
 autoheader
+# autoheader preserves the old timestamp when the header is unchanged.
+touch include/config.h.in
+automake --add-missing --copy
 rm -rf autom4te.cache

@@ -1,0 +1,2 @@
+storage_tradindexed_tdx_util_SOURCES = storage/tradindexed/tdx-util.c
+storage_tradindexed_tdx_util_LDADD = $(inn_libraries)
