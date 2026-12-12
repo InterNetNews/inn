@@ -791,7 +791,7 @@ m4_foreach_w([flag],
      -Wno-disabled-macro-expansion -Wno-excess-padding -Wno-extra-semi-stmt
      -Wno-implicit-int-conversion -Wno-implicit-void-ptr-cast
      -Wno-packed -Wno-padded
-     -Wno-poison-system-directories -Wno-pre-c11-compat -Wno-pre-c23-compat
+     -Wno-pre-c11-compat -Wno-pre-c23-compat
      -Wno-pre-c2x-compat
      -Wno-reserved-id-macro -Wno-reserved-identifier -Wno-shorten-64-to-32
      -Wno-sign-conversion -Wno-stack-protector-purecap-ignored
@@ -801,6 +801,14 @@ m4_foreach_w([flag],
      -Wno-unsafe-buffer-usage
      -Wno-unused-macros -Wno-used-but-marked-unused],
     [INN_PROG_CC_FLAG(flag, [CC_WARNINGS="${CC_WARNINGS} flag"], [])])
+
+dnl -Wno-poison-system-directories needs a separate check.  Some compilers accept
+dnl -Wpoison-system-directories when compiling a source file but then pass the negated
+dnl option on to the linker, which does not always recognize it: GNU ld as shipped on
+dnl musl systems rejects --no-poison-system-directories and fails the link.  CC_WARNINGS
+dnl is also used when linking, so only add the flag when it works for linking too.
+INN_PROG_LD_FLAG([-Wno-poison-system-directories],
+    [CC_WARNINGS="${CC_WARNINGS} -Wno-poison-system-directories"], [])
 AC_SUBST([CC_WARNINGS])
 
 dnl The -Wno-nrvo option is recognized by GCC but then produces a warning that
