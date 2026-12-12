@@ -9,7 +9,7 @@ To do this, run:
     ./configure
     make bootstrap
 
-You will need to have Autoconf 2.64 or later, Perl 5.12.0 or later, yacc
+You will need to have Autoconf 2.69 or later, Perl 5.12.0 or later, yacc
 (or Bison) and lex (or flex), a make that supports the "include FILE"
 syntax (such as GNU make), and a C compiler installed.  This should
 generate, among other things, the README and HACKING files, which you can

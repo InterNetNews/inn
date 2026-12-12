@@ -17,8 +17,8 @@ or browse the current development source on GitHub at:
 
     <https://github.com/InterNetNews/inn>
 
-You will need S<autoconf 2.64> or later to use the development tree.  After
-checking out the tree, run C<./autogen> to generate the necessary autoconf
+You will need S<Autoconf 2.69> or later to use the development tree.  After
+checking out the tree, run C<./autogen> to generate the necessary Autoconf
 files.
 
 Pull requests must complete an automatic build/test cycle with warnings
@@ -67,8 +67,6 @@ both, you can run C<./autogen>.  Please don't include patches to either
 F<configure> or F<include/config.h.in> when sending patches to INN;
 instead, note in your patch that those files must be regenerated.  These
 (and all other) generated files should not be checked into Git.
-
-At the time of this writing, S<autoconf 2.64> or later is required.
 
 The supporting files for B<autoconf> are in the F<support>
 subdirectory, including the files F<config.guess> and F<config.sub>

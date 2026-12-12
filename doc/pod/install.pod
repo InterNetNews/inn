@@ -231,7 +231,7 @@ You can also clone the INN Git repository at
 L<https://github.com/InterNetNews/inn>.  The C<main> branch is the current
 development branch, and the branch named after the latest major release
 (for instance C<2.7>) is the stable branch.  A Git checkout needs
-S<autoconf 2.64> or later: run C<./autogen> before C<configure>, as
+S<Autoconf 2.69> or later.  Run C<./autogen> before C<configure>, as
 explained in F<HACKING>.  (Note that the downloading, configuring, and
 compiling steps can be done while logged in as any user.)
 
