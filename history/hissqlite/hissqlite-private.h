@@ -22,9 +22,9 @@
 **  sqlite-helper.{c,h} and sqlite-helper-gen are shared with the ovsqlite
 **  overview backend (lib/ and include/inn/).
 */
-#include "hissqlite-init.h"
-#include "hissqlite-main.h"
-#include "hissqlite-read.h"
+#include "history/hissqlite/hissqlite-init.h"
+#include "history/hissqlite/hissqlite-main.h"
+#include "history/hissqlite/hissqlite-read.h"
 
 #define HISSQLITE_SCHEMA_VERSION  1
 

@@ -20,7 +20,7 @@
 
 #include "configfile.h"
 
-#include "config_y.h"
+#include "innfeed/config_y.h"
 #include "misc.h"
 
 #if !defined (FLEX_SCANNER)

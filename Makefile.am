@@ -12,6 +12,9 @@ include Makefile.libs
 include storage/methods.am
 include history/methods.am
 
+# Automake searches the build root before the source root.  Qualify
+# generated header names with their directory so a quoted include in
+# a source file cannot find a shipped copy beside it first.
 AM_CPPFLAGS = -I$(builddir)/include -I$(srcdir)/include \
     -I$(builddir)/storage -I$(srcdir)/storage -I$(builddir)/history \
     -I$(srcdir)/history -I$(srcdir)/tests \

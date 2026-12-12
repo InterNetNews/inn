@@ -21,7 +21,7 @@
 #include "inn/paths.h"
 #include "inn/wire.h"
 #include "interface.h"
-#include "methods.h"
+#include "storage/methods.h"
 
 typedef enum {
     INIT_NO,
