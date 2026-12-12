@@ -77,6 +77,13 @@ samples-warnings: samples-all
 scripts-warnings: scripts-all
 storage-warnings: storage-all
 
+# Automake puts test copies of production objects beside their sources.
+# Only the copies have a tests_ prefix.  Keep shared production objects.
+.PHONY: clean-test-objects
+tests-clean tests-distclean tests-clobber tests-maintclean: clean-test-objects
+clean-test-objects:
+	rm -f $(test_objects)
+
 # Keep the component entry point so that a subsequent local build can use it.
 area_clean = $(areas:=-clean) $(areas:=-distclean) $(areas:=-clobber) $(areas:=-maintclean)
 .PHONY: $(area_clean)
