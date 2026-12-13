@@ -140,10 +140,9 @@ Subject: 1.2. What is the current version?
 
 The most recently released version of INN is 2.7.4.
 
-INN development proceeds in two branches, as with many other free software
-projects.  The STABLE branch is maintenance of the most recently released
-stable version, and only bug fixes are added to it.  The CURRENT branch is
-the development version of the next release of INN.
+The next major release of INN is developed on the CURRENT branch.  The
+STABLE branch tracks the latest major release and receives bug fixes,
+security fixes and selected enhancements backported from CURRENT.
 
 As mentioned in the next section, when installing a new INN server, you
 may wish to download the latest snapshot of the STABLE branch rather than
@@ -167,12 +166,10 @@ INN Usenix paper) in the extra-docs subdirectory.
 Nightly snapshots are attached to the "nightly" pre-release at
 <https://github.com/InterNetNews/inn/releases/tag/nightly>.  The snapshots
 of the last seven successful builds of each branch are kept, each with a
-.sha256 checksum file; a new snapshot is only made when its branch has
-changed.  The snapshots with STABLE in the name are the latest versions of
-the STABLE branch and may have some additional bug fixes over the current
-released version.  The snapshots with CURRENT in the name are of the
-current development version.  The development tree itself is available
-with Git from <https://github.com/InterNetNews/inn>.
+.sha256 checksum file.  A new snapshot is only made when its branch has
+changed.  The file name includes STABLE or CURRENT to identify the branch.
+The development tree itself is available with Git
+from <https://github.com/InterNetNews/inn>.
 
 Please note: There is no guarantee that a snapshot will even compile, let
 alone function well as a news server.  In particular, the CURRENT branch
