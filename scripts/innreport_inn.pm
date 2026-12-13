@@ -1749,8 +1749,9 @@ sub collect($$$$$$;$) {
     ########
     ## nnrpd, nnrpd-ssl, nnrpd-tls
     if ($prog =~ /^nnrpd(?:-(?:ssl|tls))?$/) {
-        # bad_history at num for <ref>
-        return 1 if $left =~ /bad_history at \d+ for /o;
+        # Older versions of nnrpd logged bad_history after the host name.
+        # The same text can occur in AUTHINFO GENERIC arguments.
+        return 1 if $left =~ /^\S+ bad_history at \d+ for /o;
         # timeout short
         return 1 if $left =~ /\S+ timeout short$/o;
         # < or > + (blablabla)
