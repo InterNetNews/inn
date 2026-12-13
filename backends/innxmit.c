@@ -797,10 +797,10 @@ CATCHalarm(int s UNUSED)
 static bool
 check(int i)
 {
-    char buff[NNTP_MAXLEN_COMMAND];
+    char buff[NNTP_MAXLEN_COMMAND] = "CHECK ";
 
     /* Send "CHECK <mid>" to the other system. */
-    snprintf(buff, sizeof(buff), "CHECK %s", stbuf[i].st_id);
+    strlcat(buff, stbuf[i].st_id, sizeof(buff));
     if (!REMwrite(buff, (int) strlen(buff), false)) {
         syswarn("cannot check article");
         return true;
@@ -829,7 +829,7 @@ check(int i)
 static bool
 takethis(int i)
 {
-    char buff[NNTP_MAXLEN_COMMAND];
+    char buff[NNTP_MAXLEN_COMMAND] = "TAKETHIS ";
 
     if (!stbuf[i].st_art) {
         warn("internal error: null article for %s in takethis",
@@ -837,7 +837,7 @@ takethis(int i)
         return true;
     }
     /* Send "TAKETHIS <mid>" to the other system. */
-    snprintf(buff, sizeof(buff), "TAKETHIS %s", stbuf[i].st_id);
+    strlcat(buff, stbuf[i].st_id, sizeof(buff));
     if (!REMwrite(buff, (int) strlen(buff), false)) {
         syswarn("cannot send TAKETHIS");
         return true;
