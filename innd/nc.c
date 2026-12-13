@@ -761,21 +761,22 @@ NCihave(CHANNEL *cp)
 static bool
 NCstorebatch(CHANNEL *cp, char *reply, size_t reply_size)
 {
-    char *temporary, *batch;
+    char *temporary, *batch = NULL;
     const char *operation = NULL;
     int fd, error = 0;
-    time_t now = time(NULL);
 
-    xasprintf(&temporary, "%s/%lu%d.tmp", innconf->pathincoming,
-              (unsigned long) now, cp->fd);
-    xasprintf(&batch, "%s/%lu%d.x", innconf->pathincoming, (unsigned long) now,
-              cp->fd);
-    fd = open(temporary, O_WRONLY | O_CREAT | O_EXCL, ARTFILE_MODE);
+    /* rnews -U skips hidden files and strips the last six characters of
+       each visible name to get the host for its offered log entries. */
+    temporary = concatpath(innconf->pathincoming, ".xbatchXXXXXX");
+    fd = mkstemp(temporary);
     if (fd < 0) {
         operation = "create";
         error = errno;
     } else {
-        if (xwrite(fd, cp->In.data, cp->XBatchSize) < 0) {
+        if (fchmod(fd, BATCHFILE_MODE) < 0) {
+            operation = "set mode on";
+            error = errno;
+        } else if (xwrite(fd, cp->In.data, cp->XBatchSize) < 0) {
             operation = "write";
             error = errno;
         }
@@ -783,17 +784,23 @@ NCstorebatch(CHANNEL *cp, char *reply, size_t reply_size)
             operation = "close";
             error = errno;
         }
-        if (operation == NULL && rename(temporary, batch) < 0) {
-            operation = "rename";
-            error = errno;
+        if (operation == NULL) {
+            /* Skip the slash and leading dot.  A link cannot replace an
+               existing batch if the temporary name has been reused. */
+            batch =
+                concatpath(innconf->pathincoming, strrchr(temporary, '/') + 2);
+            if (link(temporary, batch) < 0) {
+                operation = "deliver";
+                error = errno;
+            }
         }
-        if (operation != NULL && unlink(temporary) < 0)
+        if (unlink(temporary) < 0)
             syslog(L_ERROR, "%s cant unlink %s: %m", CHANname(cp), temporary);
     }
 
     if (operation != NULL) {
         syslog(L_ERROR, "%s cant %s XBATCH file %s: %s", CHANname(cp),
-               operation, temporary, strerror(error));
+               operation, batch != NULL ? batch : temporary, strerror(error));
         snprintf(reply, reply_size,
                  "%d XBATCH failed -- cant %s batch file: %s",
                  NNTP_FAIL_XBATCH, operation, strerror(error));
@@ -1709,9 +1716,7 @@ NCproc(CHANNEL *cp)
             break;
 
         case CSgetxbatch:
-            /* if the batch is complete, write it out into the in.coming
-             * directory with an unique timestamp, and start rnews on it.
-             */
+            /* Store the completed batch in pathincoming for rnews -U. */
             if (Tracing || cp->Tracing)
                 syslog(L_TRACE, "%s CSgetxbatch: now %lu of %d bytes",
                        CHANname(cp), (unsigned long) bp->used, cp->XBatchSize);
