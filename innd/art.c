@@ -81,25 +81,6 @@ static void ARTparsebody(CHANNEL *cp);
 
 
 /*
-**  Trim '\r' from buffer.
-*/
-static void
-buffer_trimcr(struct buffer *bp)
-{
-    char *p, *q;
-    int trimmed = 0;
-
-    for (p = q = bp->data; p < bp->data + bp->left; p++) {
-        if (*p == '\r' && p + 1 < bp->data + bp->left && p[1] == '\n') {
-            trimmed++;
-            continue;
-        }
-        *q++ = *p;
-    }
-    bp->left -= trimmed;
-}
-
-/*
 **  Mark that the site gets this article.
 */
 static void
@@ -285,6 +266,23 @@ ARTclose(void)
     ARTfreetree(ARTheadertree);
 }
 
+/* Copy a field to the news log, masking control characters. */
+static void
+ARTlogfield(char *dest, size_t size, const char *source, size_t length)
+{
+    size_t i;
+
+    if (length >= size)
+        length = size - 1;
+    for (i = 0; i < length; i++) {
+        unsigned char c = source[i];
+
+        dest[i] = (c < ' ' || c == 0x7f) ? '?' : c;
+    }
+    dest[length] = '\0';
+}
+
+
 /*
 **  Start a log message about an article.
 */
@@ -292,6 +290,9 @@ static void
 ARTlog(const ARTDATA *data, char code, const char *text)
 {
     const HDRCONTENT *hc = data->HdrContent;
+    const HDRCONTENT *mid = &hc[HDR__MESSAGE_ID];
+    char messageid[MED_BUFFER];
+    char reason[MED_BUFFER];
     int i;
     bool Done;
     time_t t;
@@ -301,20 +302,24 @@ ARTlog(const ARTDATA *data, char code, const char *text)
      * but who really wants to log at the Microsec level? */
     Done = code == ART_ACCEPT || code == ART_JUNK;
     t = Now.tv_sec;
-    if (text)
+    if (mid->Value == NULL || mid->Length <= 0) {
+        strlcpy(messageid, "(null)", sizeof(messageid));
+    } else {
+        ARTlogfield(messageid, sizeof(messageid), mid->Value,
+                    (size_t) mid->Length);
+    }
+    if (text) {
+        ARTlogfield(reason, sizeof(reason), text, strlen(text));
         i = fprintf(Log, "%.15s.%03d %c %s %s %s%s", ctime(&t) + 4,
                     (int) (Now.tv_usec / 1000), code,
                     data->Feedsite != NULL ? data->Feedsite : "(null)",
-                    HDR_FOUND(HDR__MESSAGE_ID) ? HDR(HDR__MESSAGE_ID)
-                                               : "(null)",
-                    text, Done ? "" : "\n");
-    else
+                    messageid, reason, Done ? "" : "\n");
+    } else {
         i = fprintf(Log, "%.15s.%03d %c %s %s%s", ctime(&t) + 4,
                     (int) (Now.tv_usec / 1000), code,
                     data->Feedsite != NULL ? data->Feedsite : "(null)",
-                    HDR_FOUND(HDR__MESSAGE_ID) ? HDR(HDR__MESSAGE_ID)
-                                               : "(null)",
-                    Done ? "" : "\n");
+                    messageid, Done ? "" : "\n");
+    }
     if (i == EOF || (Done && !BufferedLogs && fflush(Log)) || ferror(Log)) {
         i = errno;
         syslog(L_ERROR, "%s cant write log_start %m", LogName);
@@ -650,8 +655,6 @@ ARTstore(CHANNEL *cp, bool filtered)
         else
             buffer_append(headers, iov[i].iov_base, iov[i].iov_len);
     }
-    buffer_trimcr(headers);
-
     return result;
 }
 

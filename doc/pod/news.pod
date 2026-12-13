@@ -52,6 +52,15 @@ L</Upgrading from 2.6 to 2.7> as well.
 
 =item *
 
+B<innd> now unfolds header fields when writing single-line items to feeds
+configured in F<newsfeeds>.  Folded Newsgroups, Distribution, Path and Xref
+header fields could previously split a feed record across multiple lines.
+B<innd> also prevents bare CR and LF characters from creating extra feed
+records or extra lines in the news log.  Article parsing, acceptance and
+storage are unchanged.
+
+=item *
+
 A new history storage method based on SQLite has been added, named
 C<hissqlite>, selectable instead of C<hisv6> via the I<hismethod>
 parameter in F<inn.conf> when INN is built with SQLite support.  The

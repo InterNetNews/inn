@@ -328,6 +328,64 @@ SITEwrite(SITE *sp, const char *text)
 }
 
 
+/* Unfold a single-line W item by removing the CRLF before continuation
+   whitespace.  Replace other runs of CR or LF with one space so adjacent
+   words stay separate. */
+static void
+SITEappendfield(struct buffer *bp, const char *text, size_t length)
+{
+    size_t i, start;
+
+    for (i = 0, start = 0; i < length;) {
+        if (text[i] != '\r' && text[i] != '\n') {
+            i++;
+            continue;
+        }
+        if (i > start)
+            buffer_append(bp, text + start, i - start);
+        if (text[i] == '\r' && i + 2 < length && text[i + 1] == '\n'
+            && ISWHITE(text[i + 2])) {
+            i += 2;
+        } else {
+            do {
+                i++;
+            } while (i < length && (text[i] == '\r' || text[i] == '\n'));
+            buffer_append(bp, " ", 1);
+        }
+        start = i;
+    }
+    if (i > start)
+        buffer_append(bp, text + start, i - start);
+}
+
+
+/* Append an article header block for the W flag's H item.  Valid header
+   boundaries are CRLF pairs and become the native LF framing of the feed.
+   Bare CR or LF bytes must not create a new header line or the blank line
+   that terminates the record. */
+static void
+SITEappendheaders(struct buffer *bp, const char *text, size_t length)
+{
+    size_t i, start;
+
+    for (i = 0, start = 0; i < length; i++) {
+        if (text[i] != '\r' && text[i] != '\n')
+            continue;
+        if (i > start)
+            buffer_append(bp, text + start, i - start);
+        if (text[i] == '\r' && i + 1 < length && text[i + 1] == '\n') {
+            buffer_append(bp, "\n", 1);
+            i++;
+        } else {
+            buffer_append(bp, " ", 1);
+        }
+        start = i + 1;
+    }
+    if (i > start)
+        buffer_append(bp, text + start, i - start);
+}
+
+
 /*
 **  Send the desired data about an article down a channel.
 */
@@ -381,23 +439,24 @@ SITEwritefromflags(SITE *sp, ARTDATA *Data)
         case FEED_HDR_DISTRIB:
             if (Dirty)
                 buffer_append(bp, ITEMSEP, strlen(ITEMSEP));
-            buffer_append(bp, HDR(HDR__DISTRIBUTION),
-                          HDR_LEN(HDR__DISTRIBUTION));
+            SITEappendfield(bp, HDR(HDR__DISTRIBUTION),
+                            HDR_LEN(HDR__DISTRIBUTION));
             break;
         case FEED_HDR_NEWSGROUP:
             if (Dirty)
                 buffer_append(bp, ITEMSEP, strlen(ITEMSEP));
-            buffer_append(bp, HDR(HDR__NEWSGROUPS), HDR_LEN(HDR__NEWSGROUPS));
+            SITEappendfield(bp, HDR(HDR__NEWSGROUPS),
+                            HDR_LEN(HDR__NEWSGROUPS));
             break;
         case FEED_HEADERS:
             if (Dirty)
                 buffer_append(bp, NL, strlen(NL));
-            buffer_append(bp, Data->Headers.data, Data->Headers.left);
+            SITEappendheaders(bp, Data->Headers.data, Data->Headers.left);
             break;
         case FEED_OVERVIEW:
             if (Dirty)
                 buffer_append(bp, ITEMSEP, strlen(ITEMSEP));
-            buffer_append(bp, Data->Overview.data, Data->Overview.left);
+            SITEappendfield(bp, Data->Overview.data, Data->Overview.left);
             break;
         case FEED_PATH:
             if (Dirty)
@@ -410,15 +469,15 @@ SITEwritefromflags(SITE *sp, ARTDATA *Data)
                     buffer_append(bp, Pathalias.data, Pathalias.used);
             }
             if (Data->Hassamecluster)
-                buffer_append(bp, HDR(HDR__PATH) + Pathcluster.used,
-                              HDR_LEN(HDR__PATH) - Pathcluster.used);
+                SITEappendfield(bp, HDR(HDR__PATH) + Pathcluster.used,
+                                HDR_LEN(HDR__PATH) - Pathcluster.used);
             else
-                buffer_append(bp, HDR(HDR__PATH), HDR_LEN(HDR__PATH));
+                SITEappendfield(bp, HDR(HDR__PATH), HDR_LEN(HDR__PATH));
             break;
         case FEED_REPLIC:
             if (Dirty)
                 buffer_append(bp, ITEMSEP, strlen(ITEMSEP));
-            buffer_append(bp, Data->Replic, Data->ReplicLength);
+            SITEappendfield(bp, Data->Replic, Data->ReplicLength);
             break;
         case FEED_STOREDGROUP:
             if (Dirty)
@@ -450,7 +509,8 @@ SITEwritefromflags(SITE *sp, ARTDATA *Data)
         case FEED_MESSAGEID:
             if (Dirty)
                 buffer_append(bp, ITEMSEP, strlen(ITEMSEP));
-            buffer_append(bp, HDR(HDR__MESSAGE_ID), HDR_LEN(HDR__MESSAGE_ID));
+            SITEappendfield(bp, HDR(HDR__MESSAGE_ID),
+                            HDR_LEN(HDR__MESSAGE_ID));
             break;
         case FEED_FNLNAMES:
             if (sp->FNLnames.left != 0) {
