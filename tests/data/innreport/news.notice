@@ -19,7 +19,7 @@ Dec  6 02:30:44 news nnrpd[100]: reader1.example.com group news.software.nntp 12
 Dec  6 02:30:50 news nnrpd[100]: reader1.example.com group comp.os.linux.misc 300
 Dec  6 02:31:40 news nnrpd[100]: reader1.example.com post ok <p1@example.com>
 Dec  6 02:31:41 news nnrpd[100]: reader1.example.com artstats get 12 time 4 size 40960
-Dec  6 02:31:41 news nnrpd[100]: reader1.example.com overstats count 3 hit 450 miss 2 time 5 size -1594967296 dbz 0 seek 0 get 0 artcheck 0
+Dec  6 02:31:41 news nnrpd[100]: reader1.example.com overstats count 3 hit 450 miss 2 time -3 size -1594967296 dbz 0 seek 0 get 0 artcheck 0
 Dec  6 02:31:41 news nnrpd[100]: reader1.example.com exit articles 12 groups 2
 Dec  6 02:31:41 news nnrpd[100]: reader1.example.com posts received 1 rejected 0
 Dec  6 02:31:41 news nnrpd[100]: reader1.example.com times user 0.050 system 0.020 idle 0.000 elapsed 61.000
@@ -27,7 +27,7 @@ Dec  6 02:45:00 news nnrpd[101]: reader2.example.org (2001:db8::17) connect - po
 Dec  6 02:45:01 news nnrpd[101]: starttls: TLSv1.2 with cipher ECDHE-ECDSA-AES256-GCM-SHA384 (256/256 bits) no authentication
 Dec  6 02:45:02 news nnrpd[101]: reader2.example.org user bad_auth
 Dec  6 02:45:02 news nnrpd[101]: reader2.example.org group alt.test 5
-Dec  6 02:46:02 news nnrpd[101]: reader2.example.org overstats count 1 hit 40 miss 0 time 1 size 2048 dbz 0 seek 0 get 0 artcheck 0
+Dec  6 02:46:02 news nnrpd[101]: reader2.example.org overstats count 1 hit 40 miss 0 time 1 size 2048 dbz 0 seek 0 get 0 artcheck -2
 Dec  6 02:46:02 news nnrpd[101]: reader2.example.org exit articles 3 groups 1
 Dec  6 02:46:02 news nnrpd[101]: reader2.example.org times user 0.010 system 0.010 idle 0.000 elapsed 62.000
 Dec  6 03:05:00 news nnrpd[102]: reader4.example.net (192.0.2.50) connect - port 119
