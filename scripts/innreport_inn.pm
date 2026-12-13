@@ -2020,8 +2020,10 @@ sub collect($$$$$$;$) {
         # auth <user> (<log record> -> <auth string>), successful AUTHINFO
         # GENERIC, counted like an AUTHINFO USER login.  The log record is
         # the command as the client sent it, starting with AUTHINFO GENERIC
-        # in any case; the user name itself can contain " (".
-        if ($left =~ /^\S+ auth (.+?) \((?i:AUTHINFO GENERIC) .* -> .*\)$/o) {
+        # in any case.  The user name itself can contain " (", so match
+        # through the command name.  Syslog may truncate the rest of the
+        # line, particularly when the list of newsgroups is long.
+        if ($left =~ /^\S+ auth (.+?) \((?i:AUTHINFO GENERIC) /o) {
             my $user = $1;
             $nnrpd_auth{$user}++;
             return 1;

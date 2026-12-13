@@ -10,11 +10,11 @@ Dec  6 03:10:22 news nnrpd[104]: 203.0.113.40 auth: program error: ckpasswd: pam
 
 Log entries by program:
 Program name                                     Lines  %Lines      Size  %Size
-nnrpd                                             1075   98.4%   81.8 KB  97.9%
+nnrpd                                             1076   98.4%   82.0 KB  97.9%
 innd                                                12    1.1%    1.4 KB   1.7%
 inn                                                  5    0.5%    0.4 KB   0.5%
 
-TOTAL: 3                                          1092  100.0%   83.6 KB 100.0%
+TOTAL: 3                                          1093  100.0%   83.7 KB 100.0%
 
 History cache:
 Reason                                                         Count     %Count
@@ -103,11 +103,12 @@ NNRP auth users [Top 20]:
 User                                                                       Conn
 Alice (staff)@realm.example                                                   1
 alice                                                                         1
+alice@example.org                                                             1
 bad_auth                                                                      1
 connect                                                                       1
 victim.example.com group alt.test 7                                           1
 
-TOTAL: 5                                                                      5
+TOTAL: 6                                                                      6
 
 NNRP total resource statistics [Top 20]:
 System                                   User(ms) System(ms)  Idle(ms)  Elapsed
