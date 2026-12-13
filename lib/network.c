@@ -555,8 +555,10 @@ connect_wait(socket_type fd, time_t timeout)
  * errno.
  */
 socket_type
-network_connect(const struct addrinfo *ai, const char *source, time_t timeout)
+network_connect(const struct addrinfo *addresses, const char *source,
+                time_t timeout)
 {
+    const struct addrinfo *ai = addresses;
     socket_type fd = INVALID_SOCKET;
     int oerrno, status;
 
