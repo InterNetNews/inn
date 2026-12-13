@@ -15,7 +15,7 @@ if [ "${1:-}" = --portable ]; then
     # The test suite does not send mail. Some VM images omit the MTA.
     ./configure --with-sendmail=/usr/sbin/sendmail "$@"
     export AUTHOR_TESTING=1 C_TAP_VERBOSE=1
-    exec "${MAKE:-make}" -j2 test
+    exec "${MAKE:-make}" -j2 warnings test WARNINGS="${CI_WARNINGS:--Werror}"
 fi
 
 # Default to gcc if no compiler was specified.
@@ -37,16 +37,14 @@ test_shared() {
 
 test_static() {
     ./configure CC="$COMPILER" --disable-shared
-    make warnings
-    make test
+    make warnings test
 }
 
 test_minimal() {
     ./configure CC="$COMPILER" --enable-keywords --without-bdb \
         --without-blocklist --without-canlock --without-krb5 --without-openssl \
         --without-sasl --without-sqlite3 --without-zlib
-    make warnings
-    make test
+    make warnings test
 }
 
 configuration="${1:-all}"

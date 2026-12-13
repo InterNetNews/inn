@@ -65,9 +65,7 @@ jobs:
           ./configure --enable-keywords \
             --with-bdb --with-canlock --with-krb5 --with-openssl \
             --with-perl --with-python --with-sasl --with-sqlite3 --with-zlib
-          make -j"$(nproc)"
-          make -C frontends -j"$(nproc)" optional WARNINGS=
-          make -C contrib -j"$(nproc)"
+          make -j"$(nproc)" warnings optional contrib-all WARNINGS=-Werror
       - name: Analyze
         uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:

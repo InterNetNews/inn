@@ -73,14 +73,13 @@ jobs:
             --disable-shared --enable-keywords --enable-tagged-hash \
             --with-bdb --with-canlock --with-krb5 --with-openssl \
             --with-perl --with-python --with-sasl --with-sqlite3 --with-zlib
-          make -j"$(nproc)"
-          make -C tests -j"$(nproc)" build
+          make -j"$(nproc)" warnings tests-build WARNINGS=-Werror
       - name: Run the test suite
         env:
           ASAN_OPTIONS: detect_leaks=1:strict_string_checks=1:log_path=${{ runner.temp }}/sanitizer
           LSAN_OPTIONS: suppressions=${{ github.workspace }}/.github/lsan.supp:print_suppressions=0
           UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1:report_error_type=1:log_path=${{ runner.temp }}/sanitizer
-        run: make -j"$(nproc)" test
+        run: make -j"$(nproc)" warnings test WARNINGS=-Werror
       - name: Check for sanitizer reports from test processes
         if: ${{ !cancelled() }}
         run: |
@@ -156,7 +155,7 @@ jobs:
       - name: Build with MemorySanitizer
         run: |
           ./autogen
-          clang -fsanitize=memory -c ci/msan/services.c -o "$RUNNER_TEMP/services.o"
+          clang -Werror -fsanitize=memory -c ci/msan/services.c -o "$RUNNER_TEMP/services.o"
           ./configure \
             LDFLAGS="-pie -Wl,--wrap=getservent,--wrap=getservbyname \
               -Wl,--wrap=getservbyport $RUNNER_TEMP/services.o" \
@@ -169,8 +168,7 @@ jobs:
             --with-openssl="$RUNNER_TEMP/msan-openssl" --without-perl --without-python \
             --with-sasl="$RUNNER_TEMP/msan-sasl" \
             --with-sqlite3="$RUNNER_TEMP/msan-sqlite" --with-zlib="$RUNNER_TEMP/msan-zlib"
-          make -j"$(nproc)"
-          make -C tests -j"$(nproc)" build
+          make -j"$(nproc)" warnings tests-build WARNINGS=-Werror
           nm storage/ovsqlite/ovsqlite-server | grep ' T sqlite3_open$'
           nm storage/ovsqlite/ovsqlite-server | grep ' T deflate$'
           nm frontends/ovdb_init | grep ' T db_create$'
@@ -184,7 +182,7 @@ jobs:
         env:
           MSAN_OPTIONS: halt_on_error=1:exit_code=86:log_path=${{ runner.temp }}/msan
           SASLPASSWD2: ${{ runner.temp }}/msan-sasl/sbin/saslpasswd2
-        run: make -j"$(nproc)" test
+        run: make -j"$(nproc)" warnings test WARNINGS=-Werror
       - name: Upload MemorySanitizer reports
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
@@ -292,13 +290,13 @@ jobs:
             ./configure --enable-keywords --with-bdb --with-sasl \
               --with-sqlite3 --with-openssl --with-zlib --with-krb5 \
               --with-perl --with-python --with-sendmail=/usr/sbin/sendmail
-            make -j"$(nproc)"
+            make -j"$(nproc)" warnings WARNINGS=-Werror
           '
       - name: Run the INN suite
         run: |
           nix develop ./ci/fil-c --no-write-lock-file \
             --override-input filnix "$FILNIX_INPUT" \
-            --command make -j"$(nproc)" test
+            --command make -j"$(nproc)" warnings test WARNINGS=-Werror
       - name: Check for Fil-C panics
         if: ${{ !cancelled() }}
         run: |
@@ -380,26 +378,28 @@ jobs:
       - name: Check a partial build, the full suite, and a staged installation
         run: |
           ./autogen
+          # The warnings target would build all programs before the partial build.
+          build=("$MAKE" inn_warnings=yes WARNINGS=-Werror)
           mkdir "$RUNNER_TEMP/inn-build"
           cd "$RUNNER_TEMP/inn-build"
           "$GITHUB_WORKSPACE/configure" --with-sqlite3 \
             --with-sendmail=/usr/sbin/sendmail
-          "$MAKE" -j"$(nproc)" frontends/sm
+          "${build[@]}" -j"$(nproc)" frontends/sm
           # Each generator must replace a missing header on an incremental build.
           rm storage/methods.h history/hissqlite/hissqlite-read.h
-          "$MAKE" -j"$(nproc)" check
+          "${build[@]}" -j"$(nproc)" check
           header="$GITHUB_WORKSPACE/storage/buffindexed/shmem.h"
           touch "$header"
-          "$MAKE" -j"$(nproc)" frontends/sm storage/buffindexed/buffindexed_d
+          "${build[@]}" -j"$(nproc)" frontends/sm storage/buffindexed/buffindexed_d
           test storage/buffindexed/buffindexed.lo -nt "$header"
           test storage/buffindexed/buffindexed_d-buffindexed.o -nt "$header"
-          "$MAKE" frontends/encode.o
+          "${build[@]}" frontends/encode.o
           header="$GITHUB_WORKSPACE/include/portable/socket.h"
           touch "$header"
-          "$MAKE" -j"$(nproc)" lib/network.lo frontends/encode.o
+          "${build[@]}" -j"$(nproc)" lib/network.lo frontends/encode.o
           test lib/network.lo -nt "$header"
           test frontends/encode.o -ot "$header"
-          "$MAKE" install DESTDIR="$RUNNER_TEMP/stage" OWNER= ROWNER=
+          "${build[@]}" install DESTDIR="$RUNNER_TEMP/stage" OWNER= ROWNER=
           test -x "$RUNNER_TEMP/stage/usr/local/news/bin/nnrpd"
           grep -E '^\.TH "?libinn"? "?3"? ' doc/man/libinn.3
           "$MAKE" release
@@ -409,7 +409,7 @@ jobs:
           cd "$RUNNER_TEMP/release-build"
           ../release-src/configure --with-sendmail=/usr/sbin/sendmail
           "$MAKE" -C frontends -j"$(nproc)" warnings optional
-          "$MAKE" -j"$(nproc)" YACC=false LEX=false innfeed/innfeed
+          "${build[@]}" -j"$(nproc)" YACC=false LEX=false innfeed/innfeed
           log="$RUNNER_TEMP/inn-warnings.log"
           if ! "$MAKE" -j"$(nproc)" V=1 YACC=false LEX=false warnings >"$log" 2>&1; then
             tail -100 "$log"
@@ -451,6 +451,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Install dependencies, build and test
+        # Match the macOS SDK exception in configure.ac.
+        env:
+          CI_WARNINGS: -Werror -Wno-deprecated-declarations
         run: ci/portable
 
   unix:
