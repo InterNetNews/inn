@@ -351,10 +351,13 @@ users, and users failing to authenticate with an external program no
 longer are.  Articles read before STARTTLS or AUTHINFO SASL are no
 longer counted twice in the NNRP readership and domain statistics.
 
-A denied B<nnrpd> connection no longer removes from the NNRP readership
-and domain statistics the articles read on other connections of the same
-client, and a connection logging several C<bad_auth> records now counts
-as one denied connection.
+When the log gives both the server name and the process ID of B<nnrpd>,
+B<innreport> can distinguish connections from the same client.  A denied
+connection then no longer removes articles read on other connections
+from the NNRP readership and domain statistics.  If the log includes the
+C<connect> record, repeated C<bad_auth> denials on that connection count
+as one denied connection.  Without a process ID, each denial record
+counts as a separate denied connection.
 
 =item *
 
@@ -448,8 +451,21 @@ rejection of invalid storage classes in F<expire.ctl>, validation of corrupt
 OVDB records and search handles, a more robust configuration parser, the
 reset of timecaf resources after failed operations, and the detection of
 malformed Xref records stored with tradspool and of corrupt history records.
-The overview and storage backends also validate more structures before using
-them.  Many thanks to Kevin Bowling for the patches.
+
+INN also checks bounds when encoding data in hexadecimal, parsing batch
+files in B<innxmit>, listener commands in B<innfeed>, Xref header fields
+in B<overchan> and dumps in B<ninpaths>, and trimming whitespace in
+B<actsync> and B<innfeed>.  Further checks cover the growth of the file
+list in B<fastrm>, the allocation of the reader tracking log path in
+B<nnrpd> and size conversions when reading whole files into memory,
+converting articles to wire format and accessing tradindexed overview
+data.
+
+The timecaf storage method validates the metadata of CAF files, retries
+partial writes and removes temporary files if creation fails.  The
+buffindexed overview method validates its F<group.index> file and no
+longer frees memory twice when mapping overview data fails.  Many thanks
+to Kevin Bowling for the patches.
 
 =item *
 
