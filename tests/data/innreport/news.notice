@@ -13,7 +13,7 @@ Dec  6 03:00:31 news innd: peer1.example.net:21 checkpoint seconds 1200 accepted
 Dec  6 02:30:40 news nnrpd[100]: reader1.example.com (192.0.2.10) connect - port 119
 Dec  6 02:30:41 news nnrpd[100]: starttls: TLSv1.3 with cipher TLS_AES_256_GCM_SHA384 (256/256 bits) no authentication
 Dec  6 02:30:42 news nnrpd[100]: reader1.example.com user alice
-Dec  6 02:30:43 news nnrpd[111]: generic.example.com auth Alice (staff)@realm.example (Authinfo Generic authprog token -> realm.example:R:Alice (staff)::*)
+Dec  6 02:30:43 news nnrpd[111]: generic.example.com auth Alice (staff)@realm.example (Authinfo Generic authprog bad_history at 42 for alice -> realm.example:R:Alice (staff)::*)
 Dec  6 02:30:43 news nnrpd[112]: reader.example.org auth alice@example.org (AUTHINFO GENERIC check -> example.org:R:alice::local.test
 Dec  6 02:30:44 news nnrpd[100]: reader1.example.com group news.software.nntp 120
 Dec  6 02:30:50 news nnrpd[100]: reader1.example.com group comp.os.linux.misc 300
@@ -58,11 +58,12 @@ Dec  6 03:10:22 news nnrpd[104]: 203.0.113.40 bad_auth
 Dec  6 03:10:30 news nnrpd[104]: 203.0.113.40 timeout short
 Dec  6 03:10:30 news nnrpd[104]: 203.0.113.40 times user 0.001 system 0.001 idle 0.000 elapsed 25.000
 Dec  6 03:12:00 news nnrpd[106]: 198.51.100.99 (198.51.100.99) connect - port 119
-Dec  6 03:12:01 news nnrpd[106]: 198.51.100.99 bad_auth <none> (AUTHINFO GENERIC authprog bob)
+Dec  6 03:12:01 news nnrpd[106]: 198.51.100.99 bad_auth <none> (AUTHINFO GENERIC authprog bad_history at 42 for bob)
 Dec  6 03:12:01 news nnrpd[106]: 198.51.100.99 bad_auth <none> (Authinfo Generic check user carol
 Dec  6 03:12:02 news nnrpd[106]: 198.51.100.99 times user 0.001 system 0.001 idle 0.000 elapsed 2.000
 Dec  6 03:20:00 news nnrpd[105]: reader1.example.com (192.0.2.10) connect - port 119
 Dec  6 03:20:01 news nnrpd[105]: starttls: TLSv1.3 with cipher TLS_AES_256_GCM_SHA384 (256/256 bits) no authentication
+Dec  6 03:20:01 news nnrpd[105]: reader1.example.com bad_history at 42 for 0123456789ABCDEF0123456789ABCDEF in bad record
 Dec  6 03:20:02 news nnrpd[105]: reader1.example.com group news.software.nntp 120
 Dec  6 03:21:02 news nnrpd[105]: reader1.example.com exit articles 4 groups 1
 Dec  6 03:21:02 news nnrpd[105]: reader1.example.com times user 0.020 system 0.010 idle 0.000 elapsed 62.000
