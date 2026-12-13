@@ -2299,12 +2299,13 @@ sub collect($$$$$$;$) {
         # true): count is the number of OVER and XOVER commands, hit and miss
         # the number of overview records found and skipped (empty, or the
         # article is no longer in storage when nnrpdcheckart is true).
-        # nnrpd logs size as a signed long.  A negative byte count does
-        # not affect the command and record counts used in the report.
+        # Some versions of nnrpd logged size as a signed long.  A clock
+        # adjustment can also make time or artcheck negative.  Only the
+        # command and record counts are used in the report.
         if (
             $left =~ /^(\S+)\ overstats\ count\ (\d+)\ hit\ (\d+)
-                       \ miss\ (\d+)\ time\ \d+\ size\ -?\d+\ dbz\ \d+
-                       \ seek\ \d+\ get\ \d+\ artcheck\ \d+
+                       \ miss\ (\d+)\ time\ -?\d+\ size\ -?\d+\ dbz\ -?\d+
+                       \ seek\ -?\d+\ get\ -?\d+\ artcheck\ -?\d+
                        $/ox
         ) {
             my ($cust, $count, $hit, $miss) = ($1, $2, $3, $4);
