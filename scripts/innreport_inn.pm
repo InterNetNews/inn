@@ -2011,7 +2011,10 @@ sub collect($$$$$$;$) {
         # is a bytes string); not counted as a no permission client because
         # the client may retry in the same session.  The user name is not
         # kept: authentication failures are only reported by client.
-        if ($left =~ /^(\S+) bad_auth .+ \(.*\)$/o) {
+        # Match through the command name as for a successful login below.
+        # A truncated argument list containing " user " could otherwise
+        # be mistaken for an AUTHINFO USER login.
+        if ($left =~ /^(\S+) bad_auth .+ \((?i:AUTHINFO GENERIC) /o) {
             my $cust = $1;
             $cust = lc $cust unless $CASE_SENSITIVE;
             $nnrpd_auth_failure{$cust}++;
