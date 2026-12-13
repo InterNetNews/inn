@@ -135,6 +135,8 @@ jobs:
           ls -l inn-*.tar.gz*
         env:
           TREE: ${{ matrix.tree }}
+          # Keep warning mode for test objects built by a later make test.
+          inn_warnings: "yes"
       - name: Build and install the generated archive
         if: steps.check.outputs.build == 'true'
         run: |
@@ -144,8 +146,9 @@ jobs:
               (
                   cd "$work/${archive%.tar.gz}"
                   ./configure
-                  make -j2
-                  CHOWNPROG=set CHGRPPROG=set make DESTDIR="$work/stage" install
+                  make -j2 inn_warnings=yes WARNINGS=-Werror
+                  CHOWNPROG=set CHGRPPROG=set make inn_warnings=yes WARNINGS=-Werror \
+                      DESTDIR="$work/stage" install
                   test -x "$work/stage/usr/local/news/bin/innd"
                   test -s "$work/stage/usr/local/news/etc/inn.conf"
               )
