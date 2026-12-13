@@ -10,11 +10,11 @@ Dec  6 03:10:22 news nnrpd[104]: 203.0.113.40 auth: program error: ckpasswd: pam
 
 Log entries by program:
 Program name                                     Lines  %Lines      Size  %Size
-nnrpd                                             1077   98.4%   82.1 KB  97.9%
+nnrpd                                             1078   98.4%   82.2 KB  97.9%
 innd                                                12    1.1%    1.4 KB   1.7%
 inn                                                  5    0.5%    0.4 KB   0.5%
 
-TOTAL: 3                                          1094  100.0%   83.8 KB 100.0%
+TOTAL: 3                                          1095  100.0%   84.0 KB 100.0%
 
 History cache:
 Reason                                                         Count     %Count
