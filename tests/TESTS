@@ -19,6 +19,7 @@ expire/tombstone-hisexpire
 innd/artparse
 innd/chan
 innd/discard
+innd/feedline
 innd/hooks
 innd/maxartsize
 innd/peer-limit
