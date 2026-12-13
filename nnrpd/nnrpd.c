@@ -238,13 +238,13 @@ ExitWithStats(int x, bool readconf)
         }
     }
     if (ARTget)
-        syslog(L_NOTICE, "%s artstats get %ld time %ld size %ld", Client.host,
-               ARTget, ARTgettime, ARTgetsize);
+        syslog(L_NOTICE, "%s artstats get %llu time %ld size %llu",
+               Client.host, ARTget, ARTgettime, ARTgetsize);
     if (!readconf && PERMaccessconf && PERMaccessconf->nnrpdoverstats
         && OVERcount)
         syslog(L_NOTICE,
-               "%s overstats count %ld hit %ld miss %ld time %ld size %ld dbz "
-               "%ld seek %ld get %ld artcheck %ld",
+               "%s overstats count %llu hit %llu miss %llu time %ld "
+               "size %llu dbz %ld seek %ld get %ld artcheck %ld",
                Client.host, OVERcount, OVERhit, OVERmiss, OVERtime, OVERsize,
                OVERdbz, OVERseek, OVERget, OVERartcheck);
 

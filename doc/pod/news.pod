@@ -116,6 +116,13 @@ the new one.
 
 =item *
 
+On systems with a 32-bit C<long>, B<nnrpd> could log incorrect byte counts
+in C<artstats> and C<overstats> when either total reached S<2 GiB> in one
+session.  B<nnrpd> now uses wider counters for bytes, articles, overview
+commands and overview records.
+
+=item *
+
 Support for old insecure OpenSSL and LibreSSL versions has been dropped.
 You will have to use at least S<OpenSSL 1.1.1> or S<LibreSSL 2.8.0>.  Thanks
 to Roman Donchenko for the code simplification and cleaning.
