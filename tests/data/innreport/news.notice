@@ -59,6 +59,7 @@ Dec  6 03:10:30 news nnrpd[104]: 203.0.113.40 timeout short
 Dec  6 03:10:30 news nnrpd[104]: 203.0.113.40 times user 0.001 system 0.001 idle 0.000 elapsed 25.000
 Dec  6 03:12:00 news nnrpd[106]: 198.51.100.99 (198.51.100.99) connect - port 119
 Dec  6 03:12:01 news nnrpd[106]: 198.51.100.99 bad_auth <none> (AUTHINFO GENERIC authprog bob)
+Dec  6 03:12:01 news nnrpd[106]: 198.51.100.99 bad_auth <none> (Authinfo Generic check user carol
 Dec  6 03:12:02 news nnrpd[106]: 198.51.100.99 times user 0.001 system 0.001 idle 0.000 elapsed 2.000
 Dec  6 03:20:00 news nnrpd[105]: reader1.example.com (192.0.2.10) connect - port 119
 Dec  6 03:20:01 news nnrpd[105]: starttls: TLSv1.3 with cipher TLS_AES_256_GCM_SHA384 (256/256 bits) no authentication
