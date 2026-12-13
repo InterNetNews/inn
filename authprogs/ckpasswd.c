@@ -161,13 +161,13 @@ auth_pam(const char *username, char *password)
 */
 #if !(defined(HAVE_DBM) || defined(HAVE_BDB_NDBM))
 static char *
-password_dbm(char *user UNUSED, const char *file UNUSED)
+password_dbm(char *user UNUSED, char *file UNUSED)
 {
     return NULL;
 }
 #else
 static char *
-password_dbm(char *name, const char *file)
+password_dbm(char *name, char *file)
 {
     datum key, value;
     DBM *database;
@@ -326,7 +326,7 @@ main(int argc, char *argv[])
     const char *hash;
     enum authtype type = AUTH_NONE;
     bool wantgroup = false;
-    const char *filename = NULL;
+    char *filename = NULL;
     struct auth_info args = {0};
     struct auth_info *authinfo = &args;
     int status = 1;
