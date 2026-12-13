@@ -65,7 +65,7 @@ run_innreport() {
     ' "$innreport" -f "$config" -notdaily "$1"
 }
 
-echo 1..23
+echo 1..26
 
 # Generate a session large enough to exercise the walker bitmap instead of
 # storing a thousand group lines in the fixture.
@@ -424,6 +424,42 @@ else
     printcount "not ok" "- denial with a PID and articles without one"
     cat "$output"
 fi
+
+# Now only news-b logs process IDs.  A denial on news-a must not remove
+# the same client's connection or articles on news-b, even when one of the
+# sessions began before the log or news-a logged more than one denial.
+for starts in news-b news-a both; do
+    a='news-a nnrpd: reader.example.org'
+    b='news-b nnrpd[31]: reader.example.org'
+    connections=0
+    {
+        echo "Dec  6 03:00:00 news-a innd: SERVER cancelled +id"
+        if [ "$starts" != news-b ]; then
+            echo "Dec  6 03:00:01 $a (192.0.2.11) connect - port 119"
+        fi
+        echo "Dec  6 03:00:02 $a bad_auth"
+        if [ "$starts" = both ]; then
+            echo "Dec  6 03:00:03 $a bad_auth"
+        fi
+        if [ "$starts" != news-a ]; then
+            echo "Dec  6 03:00:04 $b (192.0.2.11) connect - port 119"
+            connections=1
+        fi
+        echo "Dec  6 03:01:00 $b group alt.test 100"
+        echo "Dec  6 03:01:01 $b exit articles 100 groups 1"
+        echo "Dec  6 03:01:02 $b times user 0.001 system 0.001 idle 0.0 elapsed 58.0"
+    } >"$log"
+    if run_innreport "$log" >"$output" 2>&1 && awk -v n="$connections" '
+        $1 == "reader.example.org" && $2 == n && $3 == 100 { reader = 1 }
+        $1 == "*.example.org" && $2 == n && $3 == 100 { domain = 1 }
+        END { exit !(reader && domain) }
+    ' "$output"; then
+        printcount "ok" "- denial without a PID, connect on $starts"
+    else
+        printcount "not ok" "- denial without a PID, connect on $starts"
+        cat "$output"
+    fi
+done
 
 # Two clients of a domain: y reads ten articles in one session and is denied
 # in another; x is denied three times in its only session.  Only x is pruned.

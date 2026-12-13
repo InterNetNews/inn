@@ -52,13 +52,13 @@ my %nnrpd_client_articles;
 # and %nnrpd_session_denied those denied.
 # %nnrpd_denied counts the denied sessions of each client whose connect line
 # is in the log, and %nnrpd_denied_articles the articles they read.
-# %nnrpd_denied_no_session marks the clients with a denial line that has no
-# session identifier, such as a log line without a process ID.
+# %nnrpd_no_session counts connections, denials and articles separately
+# for records without a session identifier, by client.
 my %nnrpd_session_connect;
 my %nnrpd_session_denied;
 my %nnrpd_denied;
 my %nnrpd_denied_articles;
-my %nnrpd_denied_no_session;
+my %nnrpd_no_session;
 
 my %ctlinnd = (
     'a' => 'addhist',
@@ -1916,6 +1916,8 @@ sub collect($$$$$$;$) {
             if (defined $session) {
                 $nnrpd_session_connect{$session} = 1;
                 delete($nnrpd_session_denied{$session});
+            } else {
+                $nnrpd_no_session{$cust}{connect}++;
             }
             # Connections by hour of day ("02" for 02:00 to 02:59).
             my ($h) = $hour =~ /^(\d+)/;
@@ -2095,8 +2097,11 @@ sub collect($$$$$$;$) {
                 $nnrpd_articles{$cust} += $articles;
                 $nnrpd_dom_articles{$dom} += $articles;
                 $nnrpd_client_articles{$cust} += $articles;
-                $nnrpd_denied_articles{$cust} += $articles
-                  if (defined $session && $nnrpd_session_denied{$session});
+                if (!defined $session) {
+                    $nnrpd_no_session{$cust}{articles} += $articles;
+                } elsif ($nnrpd_session_denied{$session}) {
+                    $nnrpd_denied_articles{$cust} += $articles;
+                }
                 # Articles by hour of day, counted when the session ends.
                 my ($h) = $hour =~ /^(\d+)/;
                 $nnrpd_hour_articles{$h} += $articles;
@@ -2698,14 +2703,20 @@ sub collect($$$$$$;$) {
 sub adjust($$) {
     my ($first_date, $last_date) = @_;
 
-    # A denial line without a session identifier cannot be matched to the
-    # session that read articles, so all the articles of its client are taken
-    # as read by denied sessions, as before session identifiers were used.
-    # Such a client is pruned with all its articles once its connections in
-    # the log are used up by denials, and its articles do not keep its domain
-    # in the report unless it has no connect line in the log.
-    $nnrpd_denied_articles{$_} = $nnrpd_articles{$_} || 0
-      foreach keys(%nnrpd_denied_no_session);
+    # A combined log can contain records both with and without process IDs
+    # for the same client.  Apply the old rule only to the latter.  Each
+    # denial uses up one such connection, up to the number logged.  Keep
+    # articles from sessions already in progress if no start was logged.
+    foreach my $serv (keys(%nnrpd_no_session)) {
+        my $counts = $nnrpd_no_session{$serv};
+        next unless $counts->{denied} && $counts->{connect};
+        my $denied = $counts->{denied};
+        if ($denied >= $counts->{connect}) {
+            $denied = $counts->{connect};
+            $nnrpd_denied_articles{$serv} += $counts->{articles} || 0;
+        }
+        $nnrpd_denied{$serv} += $denied;
+    }
 
     # Keep domains with article activity from sessions that started before
     # this report, or from sessions that were not denied, even if all their
@@ -2739,29 +2750,20 @@ sub adjust($$) {
                 }
             }
 
-            # After the check for curious readers, as the number of
-            # connections is modified.
-            # Subtract the denied sessions, not the denial lines: "bad_auth"
-            # can occur more than once per session.  The denied sessions can
-            # outnumber the connections of the client, as when denial lines
-            # have no session identifier; subtract from its domain at most
-            # the connections of the client, or the domain would lose those
-            # of its other clients and could be dropped with their figures.
-            # The client's own count still loses all its denied sessions.
+            # Subtract denied connections after checking for curious
+            # readers.  Even if session identifiers collide, a client
+            # cannot use up another client's connections in the domain.
             if ($nnrpd_denied{$serv}) {
                 my $denied = $nnrpd_denied{$serv};
                 $denied = $nnrpd_connect{$serv}
                   if ($denied > $nnrpd_connect{$serv});
-                $nnrpd_connect{$serv} -= $nnrpd_denied{$serv};
+                $nnrpd_connect{$serv} -= $denied;
                 $nnrpd_dom_connect{$dom} -= $denied
                   if (exists($nnrpd_dom_connect{$dom}));
             }
 
-            # Perl considers negative values to be true.  Previously
-            # the hash entry was deleted only if the value was
-            # exactly 0.  When all the connections in the log were denied,
-            # keep the client if sessions that started before the log read
-            # articles, as for the clients without any connection start.
+            # When all recorded connections were denied, keep articles
+            # from sessions that started before the log.
             if (
                 (
                     $nnrpd_connect{$serv} <= 0
@@ -2832,11 +2834,6 @@ sub adjust($$) {
                   if (exists($nnrpd_times{$serv}));
 
                 $c--;
-            } elsif ($nnrpd_connect{$serv} < 0) {
-                # Possible only if session identifiers collide, as with two
-                # news servers logging under the same host name, or if log
-                # lines are lost.
-                $nnrpd_connect{$serv} = 0;
             }
         }
         undef(%nnrpd_connect) unless ($c);
@@ -3195,15 +3192,13 @@ sub configure($) {
 
 # nnrpd_deny: Record a denial line of a client in the nnrpd session with the
 # given session identifier.  Each session is counted once, and only if its
-# connect line is in the log.  Without a session identifier, each line counts
-# as a session, and adjust() takes all the articles of the client as read by
-# denied sessions.
+# connect line is in the log.  Without a session identifier, leave the
+# count of denial lines for adjust() to match against connection starts.
 sub nnrpd_deny($$) {
     my ($cust, $session) = @_;
 
     unless (defined $session) {
-        $nnrpd_denied{$cust}++;
-        $nnrpd_denied_no_session{$cust} = 1;
+        $nnrpd_no_session{$cust}{denied}++;
         return;
     }
     return if $nnrpd_session_denied{$session};
