@@ -372,7 +372,12 @@ main(int ac, char *av[])
     char *path;
     bool flag;
     static char WHEN[] = "PID file";
-    int i;
+    int fdlimit, i, tablesize;
+#ifdef FD_SETSIZE
+    const int selectlimit = FD_SETSIZE;
+#else
+    const int selectlimit = sizeof(fd_set) * CHAR_BIT;
+#endif
     size_t j;
     char buff[SMBUF];
     FILE *F;
@@ -658,55 +663,30 @@ main(int ac, char *av[])
     Log = stdout;
     Errlog = stderr;
 
-    /* Initialize overview if necessary. */
-    if (innconf->enableoverview && !OVopen(OV_WRITE))
-        die("SERVER cant open overview method");
-
-    /* Attempt to increase the number of open file descriptors. */
-    if (innconf->rlimitnofile > 0) {
+    /* rlimitnofile is a count, so it may equal the select limit. */
+    if (innconf->rlimitnofile > selectlimit) {
+        syslog(
+            LOG_WARNING,
+            "%s rlimitnofile %ld in inn.conf exceeds the select limit of %d",
+            LogName, innconf->rlimitnofile, selectlimit);
+    } else if (innconf->rlimitnofile > 0) {
         if (setfdlimit(innconf->rlimitnofile) < 0)
             syswarn("SERVER cant set file descriptor limit");
     }
 
-    /* Get number of open channels. */
-    i = getfdlimit();
-    if (i < 0)
+    fdlimit = getfdlimit();
+    if (fdlimit < 0)
         sysdie("SERVER cant get file descriptor limit");
+    tablesize = CHANtablesize(fdlimit, selectlimit);
 
-    if (!isvalidfd(i)) {
-        /* Only log a warning if rlimitnofile has been set
-         * to a value different than the default setting of letting
-         * the system set the number of file descriptors. */
-        if (innconf->rlimitnofile > 0) {
-            syslog(LOG_WARNING,
-                   "%s number of file descriptors (%d) larger than the system "
-                   "supports (rlimitnofile too high in inn.conf)",
-                   LogName, i);
-        }
-#if defined(FD_SETSIZE)
-        i = FD_SETSIZE - 1;
-#else
-        i = sizeof(fd_set) * CHAR_BIT - 1;
-#endif
-    }
+    /* tradindexed sizes its cache using the process descriptor limit. */
+    if (innconf->enableoverview && !OVopen(OV_WRITE))
+        die("SERVER cant open overview method");
 
-    /* There is no file descriptor limit on some hosts; for those, cap at
-       MaxOutgoing plus maxconnections plus 20, or 5000, whichever is larger.
-       Otherwise, we use insane amounts of memory for the channel table.
-       FIXME: Get rid of this hard-coded constant.
-       (TODO: Consider implementing libevent.) */
-    if (i > 5000) {
-        unsigned long max;
-
-        max = innconf->maxconnections + MaxOutgoing + 20;
-        if (max < 5000)
-            max = 5000;
-        i = max;
-    }
-    syslog(L_NOTICE, "%s descriptors %d", LogName, i);
+    syslog(L_NOTICE, "%s descriptors %d", LogName, tablesize);
     if (MaxOutgoing == 0) {
-        /* getfdlimit() - (stdio + dbz + cc + lc + rc + art + fudge) */
-        MaxOutgoing = i - (3 + 3 + 2 + 1 + 1 + 1 + 2);
+        /* Reserve descriptors for stdio, dbz, cc, lc, rc, art and overhead. */
+        MaxOutgoing = tablesize - (3 + 3 + 2 + 1 + 1 + 1 + 2);
         syslog(L_NOTICE, "%s outgoing %d", LogName, MaxOutgoing);
     }
 
@@ -736,7 +716,7 @@ main(int ac, char *av[])
        so call RCsetup before NCsetup.  RCsetup calls innbind and waits for
        it, so call PROCsetup after RCsetup to not interpose a signal
        handler. */
-    CHANsetup(i);
+    CHANsetup(tablesize);
     if (Mode == OMrunning)
         InndHisOpen();
     CCsetup();
