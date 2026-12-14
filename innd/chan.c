@@ -48,7 +48,7 @@ struct channels {
     fd_set read_set;
     fd_set sleep_set;
     fd_set write_set;
-    int64_t next_hold; /* Earliest pending peer hold deadline. */
+    int64_t next_hold; /* Earliest peer hold or listener retry deadline. */
     int sleep_count;   /* Number of sleeping channels. */
     int max_fd;        /* Max fd in read_set or write_set. */
     int max_sleep_fd;  /* Max fd in sleep_set. */
@@ -335,7 +335,7 @@ CHANtracing(CHANNEL *cp, bool flag)
 }
 
 
-/* Milliseconds since the epoch, for peer hold deadlines. */
+/* Return the current time in milliseconds for channel hold deadlines. */
 static int64_t
 CHANnow_ms(void)
 {
@@ -1149,6 +1149,37 @@ CHANdiagnose(void)
 }
 
 
+/* Limit the next select timeout even if no other channel is active. */
+static void
+CHANhold(CHANNEL *cp, int seconds)
+{
+    cp->HoldUntil = CHANnow_ms() + (int64_t) seconds * 1000;
+    if (channels.next_hold == 0 || cp->HoldUntil < channels.next_hold)
+        channels.next_hold = cp->HoldUntil;
+}
+
+
+/* A queued connection can keep the listener readable when accept runs
+   out of resources.  Pause just this listener for one second. */
+void
+CHANacceptfailed(CHANNEL *cp, const char *reader)
+{
+    int error = errno;
+
+    /* Avoid -Wlogical-op warnings if EWOULDBLOCK == EAGAIN. */
+    if (error == EWOULDBLOCK)
+        return;
+    if (error == EAGAIN)
+        return;
+    syslog(L_ERROR, "%s cant accept %s %m", LogName, reader);
+    if (error == EMFILE || error == ENFILE || error == ENOBUFS
+        || error == ENOMEM) {
+        RCHANremove(cp);
+        CHANhold(cp, 1);
+    }
+}
+
+
 /* Decide admission once, before sending the greeting. Keep a copy of the
    peer label since reloading incoming.conf frees the configuration entries. */
 bool
@@ -1160,45 +1191,60 @@ CHANadmit(CHANNEL *cp, const char *label, int maximum, int hold)
     if (CHANactive(label) >= maximum) {
         if (hold == 0)
             return false;
-        cp->HoldUntil = CHANnow_ms() + (int64_t) hold * 1000;
-        if (channels.next_hold == 0 || cp->HoldUntil < channels.next_hold)
-            channels.next_hold = cp->HoldUntil;
+        CHANhold(cp, hold);
     }
     cp->PeerLabel = xstrdup(label);
     return true;
 }
 
 
-/* Close expired holds independently of socket activity and of the read and
-   write descriptor bounds. A released hold may leave an early wakeup. */
-static void
+/* Close expired peers and resume paused listeners independently of socket
+   activity.  Return true if a listener resumed and all channels should
+   be checked for inactivity. */
+static bool
 CHANholdtimeout(struct timeval *tv)
 {
     int64_t now = CHANnow_ms();
     int64_t left;
+    bool resumed = false;
     CHANNEL *cp;
     int i = 0;
 
     if (channels.next_hold <= now) {
         channels.next_hold = 0;
-        while ((cp = CHANiter(&i, CTnntp)) != NULL) {
+        while ((cp = CHANiter(&i, CTany)) != NULL) {
             if (cp->HoldUntil == 0)
                 continue;
-            if (cp->HoldUntil <= now)
-                CHANclose(cp, CHANname(cp));
-            else if (channels.next_hold == 0
-                     || cp->HoldUntil < channels.next_hold)
+            if (cp->HoldUntil <= now) {
+                if (cp->Type == CTnntp)
+                    CHANclose(cp, CHANname(cp));
+                else {
+                    cp->HoldUntil = 0;
+                    RCHANadd(cp);
+                    resumed = true;
+                }
+            } else if (channels.next_hold == 0
+                       || cp->HoldUntil < channels.next_hold)
                 channels.next_hold = cp->HoldUntil;
         }
     }
+    /* A prioritized listener may consume the only ready descriptor.
+       Poll once and check all idle channels so they can free resources
+       even if accept fails again. */
+    if (resumed) {
+        tv->tv_sec = 0;
+        tv->tv_usec = 0;
+        return true;
+    }
     if (channels.next_hold == 0)
-        return;
+        return false;
     left = channels.next_hold - now;
     if (left / 1000 < tv->tv_sec
         || (left / 1000 == tv->tv_sec && (left % 1000) * 1000 < tv->tv_usec)) {
         tv->tv_sec = left / 1000;
         tv->tv_usec = (left % 1000) * 1000;
     }
+    return false;
 }
 
 
@@ -1326,6 +1372,8 @@ CHANreadloop(void)
     last_sync = Now.tv_sec;
 
     while (1) {
+        bool scan_all;
+
         /* See if any processes died. */
         PROCscan();
 
@@ -1343,8 +1391,7 @@ CHANreadloop(void)
             }
         }
 
-        if (channels.next_hold != 0)
-            CHANholdtimeout(&tv);
+        scan_all = channels.next_hold != 0 && CHANholdtimeout(&tv);
         rdfds = channels.read_set;
         wrfds = channels.write_set;
 
@@ -1405,7 +1452,7 @@ CHANreadloop(void)
         if (count == 0) {
             if (Mode == OMrunning)
                 ICDwrite();
-            if (channels.sleep_count == 0)
+            if (!scan_all && channels.sleep_count == 0)
                 continue;
         }
 
@@ -1513,7 +1560,7 @@ CHANreadloop(void)
                FIXME: Do we really want to keep going until sleep_count is
                zero?  That means that when there are sleeping channels, we do
                a full traversal every time through the select loop. */
-            if (count == 0 && channels.sleep_count == 0)
+            if (!scan_all && count == 0 && channels.sleep_count == 0)
                 break;
         } while (fd != startpoint);
     }

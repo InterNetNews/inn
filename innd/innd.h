@@ -751,6 +751,7 @@ extern void CHANsetup(int count);
 extern void CHANshutdown(void);
 extern int CHANtablesize(int fdlimit, int selectlimit);
 extern void CHANtracing(CHANNEL *cp, bool flag);
+extern void CHANacceptfailed(CHANNEL *cp, const char *reader);
 extern bool CHANadmit(CHANNEL *cp, const char *label, int maximum, int hold);
 
 extern void RCHANadd(CHANNEL *cp);
