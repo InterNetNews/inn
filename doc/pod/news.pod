@@ -271,7 +271,10 @@ error before closing a connection when a hook returns a string that cannot
 be encoded as UTF-8.  Embedded Python 2 support now requires S<Python 2.5.0>
 or later; the minimum Python 3 version remains S<3.3.0>.  B<innd> now
 releases references owned by the embedded interpreter and finalizes Python
-during shutdown.
+during shutdown.  If C<filter_art>, C<filter_messageid> or C<filter_mode>
+raises an uncaught exception, B<innd> logs it and disables Python filtering.
+As with Perl filters, the article or offer that triggered the exception
+continues through the remaining checks.
 
 =item *
 
