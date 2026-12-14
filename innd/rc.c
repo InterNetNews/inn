@@ -463,10 +463,7 @@ RCreader(CHANNEL *cp)
     /* Get the connection. */
     size = sizeof remote;
     if ((fd = accept(cp->fd, (struct sockaddr *) &remote, &size)) < 0) {
-        /* Avoid -Wlogical-op warnings if EWOULDBLOCK == EAGAIN. */
-        if (errno != EWOULDBLOCK)
-            if (errno != EAGAIN)
-                syslog(L_ERROR, "%s cant accept RCreader %m", LogName);
+        CHANacceptfailed(cp, "RCreader");
         return;
     }
 
