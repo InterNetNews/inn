@@ -7,17 +7,6 @@
 
 set -eux
 
-# Generate Autotools files.
-./autogen
-
-if [ "${1:-}" = --portable ]; then
-    shift
-    # The test suite does not send mail. Some VM images omit the MTA.
-    ./configure --with-sendmail=/usr/sbin/sendmail "$@"
-    export AUTHOR_TESTING=1 C_TAP_VERBOSE=1
-    exec "${MAKE:-make}" -j2 warnings test WARNINGS="${CI_WARNINGS:--Werror}"
-fi
-
 # Default to gcc if no compiler was specified.
 COMPILER="${COMPILER:-gcc}"
 
@@ -48,7 +37,19 @@ test_minimal() {
 }
 
 configuration="${1:-all}"
+# Release tarballs already contain the generated Autotools files.
+if [ "$configuration" != --release ]; then
+    ./autogen
+fi
+
 case "$configuration" in
+--portable | --release)
+    shift
+    # The test suite does not send mail. Some VM images omit the MTA.
+    ./configure --with-sendmail=/usr/sbin/sendmail "$@"
+    export AUTHOR_TESTING=1 C_TAP_VERBOSE=1
+    exec "${MAKE:-make}" -j2 warnings test WARNINGS="${CI_WARNINGS:--Werror}"
+    ;;
 all)
     test_shared
     make distclean
@@ -60,7 +61,7 @@ shared) test_shared ;;
 static) test_static ;;
 minimal) test_minimal ;;
 *)
-    echo "Usage: $0 [--portable | shared | static | minimal]" >&2
+    echo "Usage: $0 [--portable | --release | shared | static | minimal]" >&2
     exit 1
     ;;
 esac

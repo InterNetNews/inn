@@ -45,13 +45,8 @@ NetBSD)
     sudo /usr/pkg/bin/pkgin -y install autoconf automake perl libcanlock \
         db5 cyrus-sasl cy2-plain p5-DBD-SQLite p5-Test-Pod \
         p5-Test-MinimumVersion
-    # INN links with -ldb. The pkgsrc db5 package names the library libdb5.
-    bdb_libdir=$(mktemp -d /tmp/inn-db5.XXXXXX)
-    ln -s /usr/pkg/lib/libdb5.so "$bdb_libdir/libdb.so"
-    export LDFLAGS="-Wl,-rpath,/usr/pkg/lib"
-    set -- --with-sqlite3=/usr --with-canlock=/usr/pkg \
-        --with-bdb --with-bdb-include=/usr/pkg/include/db5 \
-        --with-bdb-lib="$bdb_libdir" --with-sasl=/usr/pkg --with-perl
+    set -- --with-sqlite3=/usr
+    . ./ci/netbsd.sh
     ;;
 OpenBSD)
     MAKE='make'
