@@ -736,6 +736,7 @@ extern void ARTreject(Reject_type, CHANNEL *);
 extern bool CHANreading(CHANNEL *cp);
 extern bool CHANsleeping(CHANNEL *cp);
 extern bool CHANsystemdsa(CHANNEL *cp);
+extern bool CHANaccept(int fd, const char *where);
 extern CHANNEL *CHANcreate(int fd, enum channel_type type,
                            enum channel_state state, innd_callback_func reader,
                            innd_callback_func write_done);
@@ -747,6 +748,7 @@ extern void CHANclose(CHANNEL *cp, const char *name);
 extern void CHANreadloop(void) __attribute__((__noreturn__));
 extern void CHANsetup(int count);
 extern void CHANshutdown(void);
+extern int CHANtablesize(int fdlimit, int selectlimit);
 extern void CHANtracing(CHANNEL *cp, bool flag);
 extern bool CHANadmit(CHANNEL *cp, const char *label, int maximum, int hold);
 

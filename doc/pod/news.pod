@@ -140,6 +140,15 @@ storage are unchanged.
 
 =item *
 
+B<innd> now allocates the last channel table entry when the process file
+descriptor limit is C<FD_SETSIZE> or higher.  Previously, the highest
+descriptor supported by select(2) could address one entry beyond the
+table.  B<innd> preserves higher inherited limits for ordinary files and
+child processes.  On builds with a large descriptor range, it enforces
+the channel table's memory cap when accepting connections.
+
+=item *
+
 XBATCH transfers now use unique spool file names.  Previously, two batches
 completed in the same second on one connection received successful responses,
 but the second batch replaced the first before it could be processed.

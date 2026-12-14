@@ -2162,10 +2162,10 @@ CCsetup(void)
     }
 #endif /* defined(HAVE_UNIX_DOMAIN_SOCKETS) */
 
-    if (!isvalidfd(i)) {
+    if (CHANfromdescriptor(i) == NULL) {
         syslog(L_FATAL,
-               "%s cant CHANcreate %s: file descriptor %d too high (see "
-               "rlimitnofile in inn.conf)",
+               "%s cant CHANcreate %s: file descriptor %d outside channel "
+               "table",
                LogName, CCpath, i);
         exit(1);
     }
