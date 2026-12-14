@@ -34,7 +34,7 @@ LCreader(CHANNEL *cp)
     }
 
     if ((fd = accept(cp->fd, NULL, NULL)) < 0) {
-        syslog(L_ERROR, "%s cant accept CCreader %m", LogName);
+        CHANacceptfailed(cp, "LCreader");
         return;
     }
 

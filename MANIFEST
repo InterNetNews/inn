@@ -1013,6 +1013,7 @@ tests/innd/maxartsize-t.c             Tests for oversized articles in innd
 tests/innd/peer-limit-t.c             Tests for incoming peer connection limits
 tests/innd/program-feed-t.c           Tests for program feed commands in innd
 tests/innd/rcident-t.c                Tests for identd checks of peers in innd
+tests/innd/retry-accept-t.c           Tests for listener retries in innd
 tests/innd/takethis-fail-t.c          Tests for innd storage and history failures
 tests/innd/tinyleaf-long.t            Tests for tinyleaf on overlong lines
 tests/innd/xbatch-io.h                File operation overrides for the XBATCH test
