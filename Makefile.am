@@ -1,11 +1,6 @@
 ##  All paths are relative to the top-level build or source directory.
-##  A command-line CFLAGS overrides COPT for both compilation and linking.
-configured_cflags = @CFLAGS@
-COPT = $(configured_cflags)
-CFLAGS = $(default_cflags) $(object_cflags)
 WARNINGS = $(CC_WARNINGS)
 sql_inputs =
-
 
 @am__include@ @am__quote@support/flags.mk@am__quote@
 
@@ -19,7 +14,7 @@ include history/methods.am
 AM_CPPFLAGS = -I$(builddir)/include -I$(srcdir)/include \
     -I$(builddir)/storage -I$(srcdir)/storage -I$(builddir)/history \
     -I$(srcdir)/history -I$(srcdir)/tests \
-    $(cppflags_$(@D)) $(cppflags_$@)
+    $(object_cppflags)
 
 # Both SQLite and Berkeley DB storage may use compression.
 storage_ldflags = $(BDB_LDFLAGS) $(SQLITE3_LDFLAGS) $(ZLIB_LDFLAGS)
@@ -55,18 +50,9 @@ history_libinnhist_la_LIBADD = storage/libinnstorage.la lib/libinn.la $(storage_
 # may contain unrelated libraries that would otherwise override LDFLAGS.
 inn_libraries = $(storage_ldflags) $(storage_library) $(history_library) \
     $(storage_library) $(inn_library) $(storage_libs)
-# Tools under profile/<component>/ need the profiling linker flags.
-# Keep duplicate libraries for executable links (static storage/history),
-# but let Libtool deduplicate dependencies recorded in .la files.
-if BMAKE
-link_area = ${@:H:H}
-AM_LIBTOOLFLAGS = ${@:N*.la:S,$@,--preserve-dup-deps,}
-else
-link_area = $(@D:profile/%=profile)
-AM_LIBTOOLFLAGS = $(if $(filter-out %.la,$@),--preserve-dup-deps)
-endif
-extra_ldflags_profile = $(PROF_LDFLAGS)
-AM_LDFLAGS = $(extra_ldflags_$(link_area))
+
+AM_LIBTOOLFLAGS = $(program_libtoolflags)
+AM_LDFLAGS = $(profile_link_flags)
 
 include support/programs.am
 include support/daemons.am

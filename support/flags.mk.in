@@ -7,6 +7,12 @@
 @BMAKE_FALSE@export inn_warnings = yes
 @BMAKE_FALSE@endif
 
+# A command-line CFLAGS takes precedence over COPT.  Append the object
+# flags last so warning builds retain their optimization and Perl flags.
+configured_cflags = @CFLAGS@
+COPT = $(configured_cflags)
+CFLAGS = $(default_cflags) $(object_cflags)
+
 # Automake uses CFLAGS for both compilation and linking.  Honor the
 # historical COPT override only for ordinary and Libtool objects.
 @BMAKE_TRUE@object_type = ${@:E:M${OBJEXT}}${@:E:Mlo}
@@ -55,11 +61,23 @@ object_cflags = $(object_warnings) $(perl_cflags)
 @BMAKE_FALSE@endif
 @BMAKE_FALSE@endif
 
+# Keep duplicate libraries for executable links (static storage/history),
+# but let Libtool deduplicate dependencies recorded in .la files.
+@BMAKE_TRUE@program_libtoolflags = ${@:N*.la:S,$@,--preserve-dup-deps,}
+@BMAKE_FALSE@program_libtoolflags = $(if $(filter-out %.la,$@),--preserve-dup-deps)
+
+# Tools under profile/<component>/ need the profiling linker flags.
+@BMAKE_TRUE@link_area = ${@:H:H}
+@BMAKE_FALSE@link_area = $(@D:profile/%=profile)
+extra_ldflags_profile = $(PROF_LDFLAGS)
+profile_link_flags = $(extra_ldflags_$(link_area))
+
 ##  Optional headers and embedding flags needed by specific directories and
 ##  translation units.  The latter also apply to their profiled objects.
 ##  The compile rule looks up the directory and object using $(@D) and $@.
 ##  Keep database include paths off unrelated compiles. A database prefix
 ##  may also contain a different version of another library's headers.
+object_cppflags = $(cppflags_$(@D)) $(cppflags_$@)
 cppflags_storage/ovdb = $(BDB_CPPFLAGS) $(ZLIB_CPPFLAGS)
 cppflags_storage/ovsqlite = -I$(builddir)/storage/ovsqlite -I$(srcdir)/storage/ovsqlite $(SQLITE3_CPPFLAGS) $(ZLIB_CPPFLAGS)
 cppflags_innfeed = -I$(srcdir)/innfeed -I$(builddir)/innfeed
