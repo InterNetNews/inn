@@ -201,14 +201,15 @@ EXTERN ARTNUM ARTlow;          /* Current low number for group. */
 EXTERN unsigned long ARTcount; /* Number of articles in group. */
 EXTERN long MaxBytesPerSecond; /* Maximum bytes per sec a client can use,
                                   defaults to 0. */
-EXTERN long ARTget;
+
+EXTERN unsigned long long ARTget;     /* ARTICLE, HEAD and BODY responses. */
+EXTERN unsigned long long ARTgetsize; /* Article bytes with terminators. */
+EXTERN unsigned long long OVERcount;  /* Number of (X)OVER commands. */
+EXTERN unsigned long long OVERhit;    /* Overview records found. */
+EXTERN unsigned long long OVERmiss;   /* Overview records skipped. */
+EXTERN unsigned long long OVERsize;   /* Bytes in overview records found. */
 EXTERN long ARTgettime;
-EXTERN long ARTgetsize;
-EXTERN long OVERcount;    /* Number of (X)OVER commands. */
-EXTERN long OVERhit;      /* Number of (X)OVER records found in overview. */
-EXTERN long OVERmiss;     /* Number of (X)OVER records found in articles. */
 EXTERN long OVERtime;     /* Number of ms spent sending (X)OVER data. */
-EXTERN long OVERsize;     /* Number of bytes of (X)OVER data sent. */
 EXTERN long OVERdbz;      /* Number of ms spent reading dbz data. */
 EXTERN long OVERseek;     /* Number of ms spent seeking history. */
 EXTERN long OVERget;      /* Number of ms spent reading history. */

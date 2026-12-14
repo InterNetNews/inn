@@ -94,6 +94,13 @@ before upgrading.
 
 =item *
 
+On systems with a 32-bit C<long>, B<nnrpd> could log incorrect byte counts
+in C<artstats> and C<overstats> when either total reached S<2 GiB> in one
+session.  B<nnrpd> now uses wider counters for bytes, articles, overview
+commands and overview records.
+
+=item *
+
 B<innfeed>, B<nnrpd>, B<ovsqlite-server>, B<makehistory>, B<makedbz>,
 B<expireover>, B<expirectl>, B<sm>, B<tdx-util> and B<tinyleaf> now apply
 INN's configured umask when invoked directly, rather than relying on a parent
