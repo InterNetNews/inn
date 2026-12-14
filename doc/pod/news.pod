@@ -94,6 +94,12 @@ before upgrading.
 
 =item *
 
+XBATCH transfers now use unique spool file names.  Previously, two batches
+completed in the same second on one connection received successful responses,
+but the second batch replaced the first before it could be processed.
+
+=item *
+
 On systems with a 32-bit C<long>, B<nnrpd> could log incorrect byte counts
 in C<artstats> and C<overstats> when either total reached S<2 GiB> in one
 session.  B<nnrpd> now uses wider counters for bytes, articles, overview
