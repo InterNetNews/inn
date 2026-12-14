@@ -138,10 +138,38 @@ CHANshutdown(void)
 
 
 /*
+**  Size the channel table for every descriptor that select can use.  Other
+**  files and child processes can still use descriptors above that range.
+**
+**  On systems with a very large descriptor range, limit the allocation to
+**  the expected number of channels, with a minimum of 5000.  Descriptors at
+**  or above this bound remain available to files and child processes but
+**  cannot be used for channels.
+*/
+int
+CHANtablesize(int fdlimit, int selectlimit)
+{
+    int count = fdlimit < selectlimit ? fdlimit : selectlimit;
+    unsigned long estimate;
+
+    if (count <= 5000 || innconf->maxconnections >= (unsigned long) count)
+        return count;
+
+    estimate = innconf->maxconnections + MaxOutgoing + 20;
+    if (estimate < 5000)
+        estimate = 5000;
+    if (estimate >= (unsigned long) count)
+        return count;
+
+    return (int) estimate;
+}
+
+
+/*
 **  Initialize the global I/O channel state and prepare for creation of new
 **  channels.  Takes the number of channels to pre-create, which currently
-**  must be as large as the largest file descriptor that will be used for a
-**  channel.
+**  must be larger than the largest file descriptor that will be used for a
+**  channel, as the channel table is indexed by file descriptor.
 */
 void
 CHANsetup(int count)
@@ -189,16 +217,13 @@ CHANcreate(int fd, enum channel_type type, enum channel_state state,
     struct buffer in = {0, 0, 0, NULL};
     struct buffer out = {0, 0, 0, NULL};
 
-    /* Last time to ensure the file descriptor is not too high.  Callers have
-       normally already handled that case before and not called CHANcreate().
-       Note that the channel table, created in CHANsetup(), is known to have
-       enough room. */
-    if (!isvalidfd(fd)) {
-        /* Go on without returning NULL, in case a caller is not prepared to
-           receive such a response. */
-        syswarn("%s file descriptor %d too high in CHANcreate (see "
-                "rlimitnofile in inn.conf)",
-                LogName, fd);
+    /* Last chance to ensure that the channel table has room for the file
+       descriptor.  Callers check this before creating a channel, but enforce
+       that invariant here as well so that a missed path cannot corrupt
+       memory. */
+    if (fd < 0 || fd >= channels.table_size) {
+        die("%s file descriptor %d outside channel table of size %d", LogName,
+            fd, channels.table_size);
     }
 
     /* Currently, we do no dynamic allocation, but instead assume that the
@@ -598,6 +623,23 @@ CHANfromdescriptor(int fd)
     if (fd < 0 || fd >= channels.table_size)
         return NULL;
     return &channels.table[fd];
+}
+
+
+/* Enforce the channel table bound on a newly accepted socket.  The process
+   limit may be higher so that ordinary files and child processes can use
+   descriptors that cannot be represented in the channel table. */
+bool
+CHANaccept(int fd, const char *where)
+{
+    if (CHANfromdescriptor(fd) != NULL)
+        return true;
+    syslog(L_ERROR,
+           "%s cant accept %s: file descriptor %d outside channel table of "
+           "size %d",
+           LogName, where, fd, channels.table_size);
+    close(fd);
+    return false;
 }
 
 

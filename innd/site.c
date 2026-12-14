@@ -63,10 +63,9 @@ SITEspool(SITE *sp, CHANNEL *cp)
     }
     if (togo != NULL)
         free(togo);
-    if (!isvalidfd(i)) {
+    if (CHANfromdescriptor(i) == NULL) {
         syslog(L_ERROR,
-               "%s cant SITEspool: file descriptor %d too high (see "
-               "rlimitnofile in inn.conf)",
+               "%s cant SITEspool: file descriptor %d outside channel table",
                sp->Name, i);
         close(i);
         return false;
@@ -245,10 +244,8 @@ SITEflushcheck(SITE *sp, struct buffer *bp)
             return;
         while (SITEcount >= MaxOutgoing)
             SITEbufferoldest();
-        if (!SITEsetup(sp) || sp->Buffered) {
-            syslog(L_ERROR, "%s cant unbuffer %m", sp->Name);
+        if (!SITEsetup(sp) || sp->Buffered)
             return;
-        }
         WCHANsetfrombuffer(sp->Channel, bp);
         WCHANadd(sp->Channel);
         /* Reset buffer; data has been moved. */
@@ -704,10 +701,9 @@ SITEstartprocess(SITE *sp)
     }
 #endif
 
-    if (!isvalidfd(pan[PIPE_WRITE])) {
+    if (CHANfromdescriptor(pan[PIPE_WRITE]) == NULL) {
         syslog(L_ERROR,
-               "%s cant pipe: file descriptor %d too high (see rlimitnofile "
-               "in inn.conf)",
+               "%s cant pipe: file descriptor %d outside channel table",
                sp->Name, pan[PIPE_WRITE]);
         close(pan[PIPE_WRITE]);
         close(pan[PIPE_READ]);
@@ -767,6 +763,9 @@ SITEbuffer(SITE *sp)
 {
     struct buffer *bp;
 
+    /* A retry may still be unable to get a channel.  Keep queued records. */
+    if (sp->Buffered)
+        return;
     SITEunlink(sp);
     sp->Buffered = true;
     sp->Channel = NULL;
@@ -820,11 +819,10 @@ SITEsetup(SITE *sp)
         if (SITEcount >= MaxOutgoing)
             SITEbuffer(sp);
         else {
-            sp->Buffered = false;
             fd =
                 open(sp->Param, O_APPEND | O_CREAT | O_WRONLY, BATCHFILE_MODE);
             if (fd < 0) {
-                if (errno == EMFILE) {
+                if (errno == EMFILE || errno == ENFILE) {
                     syslog(L_ERROR, "%s cant open %s %m", sp->Name, sp->Param);
                     SITEbuffer(sp);
                     break;
@@ -834,17 +832,19 @@ SITEsetup(SITE *sp)
                 IOError("site file", oerrno);
                 return false;
             }
-            if (!isvalidfd(fd)) {
+            if (CHANfromdescriptor(fd) == NULL) {
                 syslog(L_ERROR,
-                       "%s cant open %s: file descriptor %d too high (see "
-                       "rlimitnofile in inn.conf)",
+                       "%s cant open %s: file descriptor %d outside channel "
+                       "table",
                        sp->Name, sp->Param, fd);
                 close(fd);
-                return false;
+                SITEbuffer(sp);
+                break;
             }
             SITEmovetohead(sp);
             sp->Channel =
                 CHANcreate(fd, CTfile, CSwriting, SITEreader, SITEwritedone);
+            sp->Buffered = false;
             syslog(L_NOTICE, "%s opened %s", sp->Name, CHANname(sp->Channel));
             WCHANset(sp->Channel, "", 0);
         }
@@ -926,7 +926,6 @@ SITEflush(SITE *sp, const bool Restart)
 {
     CHANNEL *cp;
     struct buffer *out;
-    int count;
 
     if (sp->Name == NULL)
         return;
@@ -960,13 +959,17 @@ SITEflush(SITE *sp, const bool Restart)
          * we're buffered we HACK and pretend we have no sites
          * for a moment. */
         if (sp->Buffered) {
-            count = SITEcount;
+            int count = SITEcount;
+            bool opened;
+
             SITEcount = 0;
-            if (!SITEsetup(sp) || sp->Buffered)
-                syslog(L_ERROR, "%s cant unbuffer to flush", sp->Name);
-            else
-                buffer_swap(&sp->Buffer, &sp->Channel->Out);
+            opened = SITEsetup(sp);
             SITEcount += count;
+            if (!opened || sp->Buffered) {
+                syslog(L_ERROR, "%s cant unbuffer to flush", sp->Name);
+                return;
+            }
+            buffer_swap(&sp->Buffer, &sp->Channel->Out);
         }
         break;
     }
