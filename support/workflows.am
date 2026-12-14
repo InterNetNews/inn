@@ -161,8 +161,9 @@ find_sources = find . -type d \( -name .git -o -name .inn-gen -o -name .libs \
     ! -path ./support/depcomp ! -path ./support/missing
 # Perl and shell templates share the .in suffix. Match the interpreter
 # in the shebang so comments in other templates cannot select a formatter.
+# Use a Perl escape for the hash to avoid make comment syntax.
 uses_interpreter = $(PERL) -e 'my $$lang = shift; exit 1 unless -T $$ARGV[0]; \
-    my $$line = <> // ""; exit !($$line =~ m{^\#!.*[/\s](?:$$lang)(?:\s|$$)}i)'
+    my $$line = <> // ""; exit !($$line =~ m{^\x23!.*[/\s](?:$$lang)(?:\s|$$)}i)'
 find_perl_sources = $(find_sources) ! -path './site/*' \
     ! -path ./perl/INN/Config.pm ! -path ./perl/INN/Utils/Shlock.pm \
     ! -path ./samples/nnrpd_access.pl ! -path ./samples/nnrpd_auth.pl \

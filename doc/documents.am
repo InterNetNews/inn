@@ -1,7 +1,7 @@
 ##  Generated manuals are shipped so installing a release does not require POD tools.
 
 # bmake can return a VPATH source name in $@ when rebuilding a shipped manual.
-doc_output = $(@:$(srcdir)/%=%)
+doc_output = $(@:@srcdir@/%=%)
 make_doc_dir = $(MKDIR_P) "$$(dirname "$(doc_output)")"
 pod_to_text = pod2text $(POD2TEXT_OPTION) -s -l
 pod_to_man = pod2man $(POD2TEXT_OPTION) -c 'InterNetNews Documentation' -r 'INN $(VERSION)'
