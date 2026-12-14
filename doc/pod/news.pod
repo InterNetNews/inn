@@ -108,6 +108,12 @@ I<virtualhost> is not set.
 
 =item *
 
+XBATCH transfers now use unique spool file names.  Previously, two batches
+completed in the same second on one connection received successful responses,
+but the second batch replaced the first before it could be processed.
+
+=item *
+
 The LIST OVERVIEW.FMT command now advertises the byte count and line count
 metadata in their preferred format (C<:bytes> and C<:lines>) to news clients
 which have previously sent a CAPABILITIES command.  Other news clients still
