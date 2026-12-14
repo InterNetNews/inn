@@ -7,13 +7,25 @@
 
 set -eux
 
-# Install apt packages.
-apt-get update
-set --
+case ${1:-} in
+--release)
+    # Release tests use minimal containers and need no Autotools or MTA.
+    export DEBIAN_FRONTEND=noninteractive
+    set -- --no-install-recommends build-essential krb5-admin-server \
+        krb5-kdc libdb-dev pkg-config procps tzdata
+    ;;
+'') set -- automake default-mta libdb5.3-dev ;;
+*)
+    echo "Usage: $0 [--release]" >&2
+    exit 1
+    ;;
+esac
+
 while IFS= read -r package; do
     case "$package" in
     '' | '#'*) continue ;;
     esac
     set -- "$@" "$package"
 done <ci/apt-packages
+apt-get update
 apt-get install -y "$@"

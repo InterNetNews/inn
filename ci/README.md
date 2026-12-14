@@ -45,7 +45,9 @@ NetBSD with embedded Perl, and illumos (OmniOS) with embedded Python.
 To reproduce a portability job, run `ci/portable` from the repository root
 on the target OS (as root in a fresh container for Alpine). It installs
 that job's packages and runs `ci/test --portable` with its configure
-options.
+options. From an unpacked release tarball, use `ci/test --release` with
+the same options to skip `./autogen`. Both modes run the author tests
+and treat compiler warnings as errors.
 
 The native x86-64 Linux Clang job runs the test suite with AddressSanitizer,
 LeakSanitizer, and UndefinedBehaviorSanitizer.  It enables the optional
