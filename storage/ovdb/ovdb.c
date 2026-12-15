@@ -290,7 +290,10 @@ crecv(void *data, int n)
         if (r <= 0) {
             if (r < 0 && errno == EINTR)
                 continue;
-            syswarn("OVDB: rc: cant read");
+            if (r == 0)
+                warn("OVDB: rc: server closed connection during reply");
+            else
+                syswarn("OVDB: rc: cant read");
             clientfd = -1;
             exit(1);
         }
@@ -376,7 +379,13 @@ client_connect(void)
         if (r <= 0) {
             if (r < 0 && errno == EINTR)
                 continue;
-            syswarn("OVDB: rc: cant read");
+            if (r < 0)
+                syswarn("OVDB: rc: cant read");
+            else if (p != 0)
+                warn("OVDB: rc: incomplete server banner");
+            else
+                notice("OVDB: rc: server closed connection before banner,"
+                       " trying direct database access");
             close(clientfd);
             clientfd = -1;
             return -1;
