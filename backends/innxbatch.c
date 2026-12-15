@@ -28,6 +28,7 @@
 */
 
 #include "portable/system.h"
+#include "portable/clock.h"
 
 #include "portable/socket.h"
 #include <ctype.h>
@@ -52,7 +53,6 @@
 #include "inn/libinn.h"
 #include "inn/messages.h"
 #include "inn/nntp.h"
-#include "inn/timer.h"
 
 /*
 **  Global variables.
@@ -127,7 +127,7 @@ ExitWithStats(int x)
 
     REMwrite(ToServer, QUIT);
 
-    STATend = TMRnow_double();
+    STATend = inn_deadline_seconds();
     if (GetResourceUsage(&usertime, &systime) < 0) {
         usertime = 0;
         systime = 0;
@@ -468,7 +468,7 @@ main(int ac, char *av[])
     }
 
     /* Start timing. */
-    STATbegin = TMRnow_double();
+    STATbegin = inn_deadline_seconds();
 
     /* main loop over all specified files */
     for (XBATCHname = *argv; argc && (XBATCHname = *argv); argv++, argc--) {

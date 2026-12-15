@@ -46,13 +46,28 @@ inn_deadline_remaining(struct inn_deadline_state *state, time_t timeout,
 /* Single-threaded callers sharing a common origin in this process. */
 struct timeval inn_deadline_now(void);
 
-/* Subtract before rounding, including across a second boundary. */
+/* Seconds and fractional seconds for elapsed-time statistics. */
+static inline double
+inn_deadline_seconds(void)
+{
+    struct timeval now = inn_deadline_now();
+
+    return (double) now.tv_sec + (double) now.tv_usec / 1000000;
+}
+
+/* Accumulate short intervals before rounding to milliseconds. */
 static inline int64_t
-inn_elapsed_msec(struct timeval start, struct timeval end)
+inn_elapsed_usec(struct timeval start, struct timeval end)
 {
     int64_t usec = (int64_t) (end.tv_sec - start.tv_sec) * 1000000;
 
-    return (usec + end.tv_usec - start.tv_usec) / 1000;
+    return usec + end.tv_usec - start.tv_usec;
+}
+
+static inline int64_t
+inn_elapsed_msec(struct timeval start, struct timeval end)
+{
+    return inn_elapsed_usec(start, end) / 1000;
 }
 
 END_DECLS

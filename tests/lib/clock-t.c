@@ -10,6 +10,7 @@
 
 #define LIBTEST_NEW_FORMAT 1
 #include "tap/basic.h"
+#include "tap/float.h"
 
 static struct timeval wall = {1000, 900000};
 
@@ -110,15 +111,19 @@ main(void)
 #ifdef HAVE_CLOCK_MONOTONIC
     struct timeval now;
 
-    plan(21);
+    plan(23);
     initial_failure();
 #else
-    plan(17);
+    plan(19);
 #endif
     ok(inn_elapsed_msec((struct timeval) {1, 999500},
                         (struct timeval) {2, 1000})
            == 1,
        "subtract before rounding to milliseconds");
+    is_int(600,
+           inn_elapsed_usec((struct timeval) {1, 999900},
+                            (struct timeval) {2, 500}),
+           "statistics retain sub-millisecond intervals");
     check_time(0, 0, "first reading sets the origin");
     check_time(0, 0, "identical readings leave the clock unchanged");
 #ifdef HAVE_CLOCK_MONOTONIC
@@ -142,6 +147,8 @@ main(void)
     wall.tv_sec++;
     wall.tv_usec = 150000;
     check_time(1, 250000, "the fallback clock advances immediately");
+    is_double(1.25, inn_deadline_seconds(), 1e-9,
+              "statistics keep fractional seconds");
     wall.tv_usec = 900000;
     check_time(2, 0, "the fallback stays on the same clock");
     check_time(2, 0, "the fallback ignores a repeated reading");

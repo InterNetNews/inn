@@ -8,6 +8,7 @@
 */
 
 #include "portable/system.h"
+#include "portable/clock.h"
 
 #include "portable/socket.h"
 #include <ctype.h>
@@ -39,7 +40,6 @@
 #include "inn/paths.h"
 #include "inn/qio.h"
 #include "inn/storage.h"
-#include "inn/timer.h"
 #include "inn/wire.h"
 
 #define OUTPUT_BUFFER_SIZE (16 * 1024)
@@ -355,7 +355,7 @@ ExitWithStats(int x)
         REMwrite(QUIT, strlen(QUIT), false);
         REMflush();
     }
-    STATend = TMRnow_double();
+    STATend = inn_deadline_seconds();
     if (GetResourceUsage(&usertime, &systime) < 0) {
         usertime = 0;
         systime = 0;
@@ -1257,7 +1257,7 @@ main(int ac, char *av[])
     REMbuffptr = REMbuffer;
 
     /* Start timing. */
-    STATbegin = TMRnow_double();
+    STATbegin = inn_deadline_seconds();
 
     if (!Purging) {
         /* Open a connection to the remote server. */

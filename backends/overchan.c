@@ -10,6 +10,7 @@
 */
 
 #include "portable/system.h"
+#include "portable/clock.h"
 
 #include <errno.h>
 #include <sys/stat.h>
@@ -30,7 +31,7 @@
 /* Statistics kept while overchan is running. */
 struct statistics {
     unsigned long articles;
-    unsigned long busy;
+    int64_t busy; /* Microseconds spent adding overview data. */
 };
 
 
@@ -94,7 +95,7 @@ static void
 write_overview(struct overview *overview, struct overview_data *data,
                struct statistics *statistics)
 {
-    struct timeval start, end;
+    struct timeval start;
     const char *p;
     const char *xref = NULL;
 
@@ -112,12 +113,10 @@ write_overview(struct overview *overview, struct overview_data *data,
         warn("no Xref found in overview data %s", data->overview);
         return;
     }
-    gettimeofday(&start, NULL);
+    start = inn_deadline_now();
     if (!overview_add_xref(overview, xref, data))
         warn("cannot write overview data for %s", TokenToText(data->token));
-    gettimeofday(&end, NULL);
-    statistics->busy += (end.tv_sec - start.tv_sec) * 1000;
-    statistics->busy += (end.tv_usec - start.tv_usec) / 1000;
+    statistics->busy += inn_elapsed_usec(start, inn_deadline_now());
 }
 
 
@@ -163,7 +162,7 @@ process_file(struct overview *overview, const char *file,
 int
 main(int argc, char *argv[])
 {
-    struct timeval start, end;
+    struct timeval start;
     struct statistics statistics;
     struct overview *overview;
     unsigned long total;
@@ -196,7 +195,7 @@ main(int argc, char *argv[])
     overview = overview_open(OV_WRITE);
     if (overview == NULL)
         die("cannot open overview");
-    gettimeofday(&start, NULL);
+    start = inn_deadline_now();
 
     /* Process the files. */
     if (argc == 0)
@@ -205,10 +204,8 @@ main(int argc, char *argv[])
         for (; *argv != NULL; argv++)
             process_file(overview, *argv, &statistics);
     overview_close(overview);
-    gettimeofday(&end, NULL);
-    total = (end.tv_sec - start.tv_sec) * 1000;
-    total += (end.tv_usec - start.tv_usec) / 1000;
-    notice("timings %lu arts %lu of %lu ms", statistics.articles,
-           statistics.busy, total);
+    total = inn_elapsed_msec(start, inn_deadline_now());
+    notice("timings %lu arts %lld of %lu ms", statistics.articles,
+           (long long) (statistics.busy / 1000), total);
     exit(0);
 }
