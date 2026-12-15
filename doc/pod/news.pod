@@ -316,6 +316,17 @@ L</Upgrading to 2.7.5>.
 
 =item *
 
+B<innd> now uses elapsed time for channel inactivity, connection limits,
+feed retries and the I<wipcheck> and I<wipexpire> intervals for incoming
+articles.  B<innfeed> uses it for queued timers, deferred article retries,
+peer address lookups and backlog rotation.  Both daemons use it to
+schedule status updates.  B<innfeed> also measures connection and peer
+statistics and their reset interval by elapsed time.  On systems with a
+monotonic clock, adjusting the system clock no longer changes these
+intervals or the reported durations.
+
+=item *
+
 When a peer's I<port-number> changes on reload, B<innfeed> now discards
 its cached addresses.  Previously, new connections could still use the
 old port until the next DNS refresh.
