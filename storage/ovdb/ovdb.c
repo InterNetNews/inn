@@ -310,8 +310,8 @@ client_connect(void)
 {
     ssize_t r;
     size_t p = 0;
-    char *path;
 #    ifdef HAVE_UNIX_DOMAIN_SOCKETS
+    char *path;
     struct sockaddr_un sa;
 #    else
     struct sockaddr_in sa;

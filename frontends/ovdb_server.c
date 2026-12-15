@@ -689,8 +689,9 @@ int
 main(int argc, char *argv[])
 {
     int i, ret;
-    char *path, *pidfile;
+    char *pidfile;
 #    ifdef HAVE_UNIX_DOMAIN_SOCKETS
+    char *path;
     struct sockaddr_un sa;
 #    else
     struct sockaddr_in sa;
