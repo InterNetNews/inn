@@ -1803,7 +1803,7 @@ PERMgetpermissions(void)
 
             vector_free(access_vec);
         } else {
-            syslog(L_ERROR, "No script specified in perl_access method.\n");
+            syslog(L_ERROR, "No script specified in perl_access method.");
             Reply("%d NNTP server unavailable.  Try later!\r\n",
                   NNTP_FAIL_TERMINATING);
             ExitWithStats(1, true);
@@ -1834,7 +1834,7 @@ PERMgetpermissions(void)
 
             vector_free(access_vec);
         } else {
-            syslog(L_ERROR, "No script specified in python_access method.\n");
+            syslog(L_ERROR, "No script specified in python_access method.");
             Reply("%d NNTP server unavailable.  Try later!\r\n",
                   NNTP_FAIL_TERMINATING);
             ExitWithStats(1, true);

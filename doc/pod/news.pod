@@ -258,6 +258,13 @@ Support for old insecure OpenSSL and LibreSSL versions has been dropped.
 You will have to use at least S<OpenSSL 1.1.1> or S<LibreSSL 2.8.0>.  Thanks
 to Roman Donchenko for the code simplification and cleaning.
 
+=item *
+
+INN no longer sends a trailing newline to syslog in a few messages, such as
+the B<innd> status lines.  Depending on its configuration, B<rsyslog> wrote
+either a literal C<#012> or an empty line after them.  Messages already
+written by older versions are unchanged.
+
 =back
 
 =head1 Upgrading to 2.7.5

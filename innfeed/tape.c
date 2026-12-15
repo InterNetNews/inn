@@ -609,7 +609,7 @@ tapeTakeArticle(Tape tape, Article article)
         if (fstat(fileno(tape->outFp), &sb) != 0)
             syswarn("ME oserr fstat %s", tape->outputFilename);
         else if (sb.st_size != tape->outputSize)
-            syslog(LOG_ERR, "fstat and ftello do not agree: %ld %ld for %s\n",
+            syslog(LOG_ERR, "fstat and ftello do not agree: %ld %ld for %s",
                    (long) sb.st_size, tape->outputSize, tape->outputFilename);
     }
 

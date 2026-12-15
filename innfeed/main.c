@@ -131,7 +131,7 @@ main(int argc, char **argv)
     openlog(message_program_name, (int) (L_OPENLOG_FLAGS | LOG_PID),
             LOG_INN_PROG);
     if (!innconf_read(NULL)) {
-        syslog(LOG_ERR, "cant read inn.conf\n");
+        syslog(LOG_ERR, "cant read inn.conf");
         exit(1);
     }
 
@@ -289,7 +289,7 @@ main(int argc, char **argv)
 
     val = true;
     if (!SMsetup(SM_PREOPEN, (void *) &val)) {
-        syslog(LOG_ERR, "cant setup the storage subsystem\n");
+        syslog(LOG_ERR, "cant setup the storage subsystem");
         exit(1);
     }
     if (!SMinit()) {
