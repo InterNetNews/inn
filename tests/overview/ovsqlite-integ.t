@@ -135,13 +135,18 @@ EOF
 INNCONF="$tmpdir/inn.conf"
 export INNCONF
 
+# TCP listeners publish their address in a port file.
+server_ready() {
+    [ -S "$1/ovsqlite.sock" ] || [ -s "$1/ovsqlite.port" ]
+}
+
 # Test 1: start ovsqlite-server in debug/foreground mode.
 $server -d >"$tmpdir/server.log" 2>&1 &
 server_pid=$!
 
-# Wait for socket file (up to 5 seconds).
+# Wait for the listener (up to 5 seconds).
 waited=0
-while [ ! -S "$tmpdir/ovsqlite.sock" ] && [ $waited -lt 50 ]; do
+while ! server_ready "$tmpdir" && [ $waited -lt 50 ]; do
     # Check if server died.
     if ! kill -0 $server_pid 2>/dev/null; then
         echo "# Server exited prematurely, log:"
@@ -154,10 +159,10 @@ while [ ! -S "$tmpdir/ovsqlite.sock" ] && [ $waited -lt 50 ]; do
     waited=$(expr $waited + 1)
 done
 
-if [ -S "$tmpdir/ovsqlite.sock" ]; then
+if server_ready "$tmpdir"; then
     printcount "ok" "# server started"
 else
-    echo "# Server socket not found after 5s, log:"
+    echo "# Server listener not found after 5s, log:"
     sed 's/^/# /' "$tmpdir/server.log"
     printcount "not ok" "# server started"
     kill $server_pid 2>/dev/null
@@ -166,7 +171,9 @@ else
 fi
 
 # Test 2: a malformed short frame is rejected without an oversized read.
-if perl -MIO::Socket::UNIX -MSocket=SOCK_STREAM -e '
+if [ -s "$tmpdir/ovsqlite.port" ]; then
+    printcount "ok" "# skip requires a Unix domain socket"
+elif perl -MIO::Socket::UNIX -MSocket=SOCK_STREAM -e '
     alarm 10;
     my $socket = IO::Socket::UNIX->new(
         Type => SOCK_STREAM,
@@ -190,7 +197,9 @@ fi
 
 # Test 3: a client that pauses after its length prefix does not block another
 # client, and the first request completes after its body arrives.
-if perl -MIO::Socket::UNIX -MSocket=SOCK_STREAM -e '
+if [ -s "$tmpdir/ovsqlite.port" ]; then
+    printcount "ok" "# skip requires a Unix domain socket"
+elif perl -MIO::Socket::UNIX -MSocket=SOCK_STREAM -e '
     sub write_all {
         my ($socket, $data) = @_;
         my $offset = 0;
@@ -405,10 +414,11 @@ fi
 # Simulate INN restart: start a new server against the existing WAL database,
 # shut it down, verify the reader can still read all data.  This is the
 # scenario where nnrpd outlives a server restart cycle.
+rm -f "$tmpdir/ovsqlite.sock" "$tmpdir/ovsqlite.port"
 $server -d >"$tmpdir/server2.log" 2>&1 &
 server_pid=$!
 waited=0
-while [ ! -S "$tmpdir/ovsqlite.sock" ] && [ $waited -lt 50 ]; do
+while ! server_ready "$tmpdir" && [ $waited -lt 50 ]; do
     if ! kill -0 $server_pid 2>/dev/null; then
         echo "# Server restart failed, log:"
         sed 's/^/# /' "$tmpdir/server2.log"
@@ -421,7 +431,7 @@ while [ ! -S "$tmpdir/ovsqlite.sock" ] && [ $waited -lt 50 ]; do
     sleep 0.1
     waited=$(expr $waited + 1)
 done
-if [ -S "$tmpdir/ovsqlite.sock" ]; then
+if server_ready "$tmpdir"; then
     printcount "ok" "# server restart"
 else
     printcount "not ok" "# server restart"
@@ -449,18 +459,18 @@ fi
 # connection checks that nothing is committed during the burst and that the
 # commit follows once the writes stop, even with read requests arriving.
 # This is done last because the burst changes the database.
-rm -f "$tmpdir/ovsqlite.sock"
+rm -f "$tmpdir/ovsqlite.sock" "$tmpdir/ovsqlite.port"
 $server -d >"$tmpdir/server3.log" 2>&1 &
 server_pid=$!
 waited=0
-while [ ! -S "$tmpdir/ovsqlite.sock" ] && [ $waited -lt 50 ]; do
+while ! server_ready "$tmpdir" && [ $waited -lt 50 ]; do
     if ! kill -0 $server_pid 2>/dev/null; then
         break
     fi
     sleep 0.1
     waited=$(expr $waited + 1)
 done
-if [ -S "$tmpdir/ovsqlite.sock" ] && kill -0 $server_pid 2>/dev/null; then
+if server_ready "$tmpdir" && kill -0 $server_pid 2>/dev/null; then
     printcount "ok" "# server start for the burst"
     burst_output=$($writer burst 2>&1)
     burst_rc=$?
@@ -529,7 +539,7 @@ export INNCONF
 # database, which a probe that runs removes.  Wait up to 30 seconds: a new
 # database can take several seconds on a slow system.
 start_fallback_server() {
-    rm -f "$fbdir/ovsqlite.sock"
+    rm -f "$fbdir/ovsqlite.sock" "$fbdir/ovsqlite.port"
     # The shell replaces itself with the server, so $$ is the server's pid.
     sh -c 'if [ "$3" = stale ]; then
             : >"$1/ovsqlite.db-probe-$$"
@@ -538,14 +548,14 @@ start_fallback_server() {
         fi && exec "$2" -d' sh "$fbdir" "$server" "$2" >"$fbdir/$1" 2>&1 &
     server_pid=$!
     waited=0
-    while [ ! -S "$fbdir/ovsqlite.sock" ] && [ $waited -lt 300 ]; do
+    while ! server_ready "$fbdir" && [ $waited -lt 300 ]; do
         if ! kill -0 $server_pid 2>/dev/null; then
             break
         fi
         sleep 0.1
         waited=$(expr $waited + 1)
     done
-    [ -S "$fbdir/ovsqlite.sock" ] && kill -0 $server_pid 2>/dev/null
+    server_ready "$fbdir" && kill -0 $server_pid 2>/dev/null
 }
 
 # Stop the server; return 0 if it exited normally or on SIGTERM.  A server
