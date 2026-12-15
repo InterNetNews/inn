@@ -40,8 +40,9 @@
 #define RADIUS_MAX_ATTR     255
 #define RADIUS_MAX_PASSWORD 128
 
-/* Number of seconds to wait for a reply to each request sent. */
-#define RADIUS_TIMEOUT      6
+/* nnrpd stops a helper after five seconds without output.  Report each
+   timeout before then so that retries and failover can proceed. */
+#define RADIUS_TIMEOUT      4
 
 /* Number of packets discarded during a wait that are reported one by one. */
 #define RADIUS_DISCARD_WARN 3U
