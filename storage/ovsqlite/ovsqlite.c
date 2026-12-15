@@ -13,9 +13,11 @@
 **  by eliminating the IPC round-trip and server serialization bottleneck.
 */
 
-#include "ovsqlite.h"
+#include "portable/system.h"
+
 #include "inn/messages.h"
 #include "ovsqlite-private.h"
+#include "ovsqlite.h"
 
 #ifdef HAVE_SQLITE3
 
