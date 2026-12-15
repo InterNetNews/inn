@@ -43,7 +43,8 @@ innfeed-bootstrap: $(parser_sources)
 backends-bootstrap: $(backend_manuals)
 control-bootstrap: $(control_manuals)
 frontends-bootstrap: doc/man/mailpost.8
-perl-bootstrap: doc/man/INN__Config.3pm doc/man/INN__Utils__Shlock.3pm
+perl-bootstrap: doc/man/INN__Config.3pm doc/man/INN__Utils__Shlock.3pm \
+    doc/man/INN__Utils__Syslog.3pm
 doc-bootstrap doc-pod-bootstrap: $(documents)
 include-profiled: include-all
 perl-profiled: perl-all

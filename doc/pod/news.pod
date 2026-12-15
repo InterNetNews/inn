@@ -156,6 +156,14 @@ the B<innd> status lines.  Depending on its configuration, B<rsyslog> wrote
 either a literal C<#012> or an empty line after them.  Messages already
 written by older versions are unchanged.
 
+=item *
+
+On illumos systems, the Perl scripts shipped with INN (such as B<controlchan>
+and B<pgpverify>) no longer send two newlines at the end of each message
+logged through syslog.  With its default settings, B<rsyslog> wrote a
+literal C<#012> at the end of these lines.  The scripts use the new
+INN::Utils::Syslog Perl module for that.
+
 =back
 
 =head1 Upgrading to 2.7.5
