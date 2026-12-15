@@ -20,6 +20,7 @@
 #endif
 #include <sys/stat.h>
 #include <sys/wait.h>
+#include <time.h>
 
 /* Needed on AIX 4.1 to get fd_set and friends. */
 #if HAVE_SYS_SELECT_H
@@ -922,6 +923,7 @@ CatchPipe(int s UNUSED)
 static void
 WaitChild(int s NO_SIGACTION_UNUSED)
 {
+    int saved_errno = errno;
     int pid;
 
     for (;;) {
@@ -932,6 +934,43 @@ WaitChild(int s NO_SIGACTION_UNUSED)
 #ifndef HAVE_SIGACTION
     xsignal(s, WaitChild);
 #endif
+    errno = saved_errno;
+}
+
+
+/* Both daemon modes wait here before this process has a client to serve.
+   A resource shortage can leave a connection queued and the socket readable,
+   so wait a second before trying again in that case. */
+static int
+AcceptConnection(const int *fds, unsigned int count, const fd_set *listeners,
+                 int maxfd)
+{
+    unsigned int i;
+    int fd;
+
+    for (;;) {
+        fd_set ready = *listeners;
+
+        if (select(maxfd + 1, &ready, NULL, NULL, NULL) <= 0)
+            continue;
+        for (i = 0; i < count; i++) {
+            if (fds[i] < 0 || !FD_ISSET(fds[i], &ready))
+                continue;
+            fd = accept(fds[i], NULL, NULL);
+            if (fd >= 0)
+                return fd;
+            if (errno == EMFILE || errno == ENFILE || errno == ENOBUFS
+                || errno == ENOMEM) {
+                struct timespec delay = {1, 0};
+
+                syslog(L_ERROR, "can't accept (waiting): %m");
+                /* A child exiting must not shorten the retry delay. */
+                while (nanosleep(&delay, &delay) < 0 && errno == EINTR)
+                    ;
+                break;
+            }
+        }
+    }
 }
 
 
@@ -1004,9 +1043,8 @@ main(int argc, char *argv[])
     char *ListenAddr = NULL;
     char *ListenAddr6 = NULL;
     int *lfds;
-    fd_set lfdset, lfdsetread;
+    fd_set lfdset;
     unsigned int lfdcount;
-    int lfdreadcount;
     bool lfdokay;
     int lfdmax = 0;
     int fd = -1;
@@ -1260,28 +1298,7 @@ main(int argc, char *argv[])
                     --respawn;
                     pid = fork();
                     if (pid == 0) {
-                        do {
-                            fd = -1;
-
-                            /* Copy the master set because lfdsetread
-                             * will be modified. */
-                            lfdsetread = lfdset;
-                            lfdreadcount = select(lfdmax + 1, &lfdsetread,
-                                                  NULL, NULL, NULL);
-
-                            if (lfdreadcount > 0) {
-                                for (j = 0; j < lfdcount; j++) {
-                                    if (FD_ISSET(lfds[j], &lfdsetread)) {
-                                        fd = accept(lfds[j], NULL, NULL);
-                                        /* Only handle the first match.  Future
-                                         * calls to select() will handle
-                                         * possible other matches. */
-                                        if (fd >= 0)
-                                            break;
-                                    }
-                                }
-                            }
-                        } while (fd < 0);
+                        fd = AcceptConnection(lfds, lfdcount, &lfdset, lfdmax);
                         break;
                     }
                 }
@@ -1298,27 +1315,7 @@ main(int argc, char *argv[])
         } else {
             /* Fork on demand. */
             do {
-                fd = -1;
-
-                /* Copy the master set because lfdsetread will be modified. */
-                lfdsetread = lfdset;
-                lfdreadcount =
-                    select(lfdmax + 1, &lfdsetread, NULL, NULL, NULL);
-
-                if (lfdreadcount > 0) {
-                    for (j = 0; j < lfdcount; j++) {
-                        if (FD_ISSET(lfds[j], &lfdsetread)) {
-                            fd = accept(lfds[j], NULL, NULL);
-                            /* Only handle the first match.  Future calls
-                             * to select() will handle possible other matches.
-                             */
-                            if (fd >= 0)
-                                break;
-                        }
-                    }
-                }
-                if (fd < 0)
-                    continue;
+                fd = AcceptConnection(lfds, lfdcount, &lfdset, lfdmax);
 
                 for (j = 0; j <= innconf->maxforks && (pid = fork()) < 0;
                      j++) {

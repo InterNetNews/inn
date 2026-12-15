@@ -439,6 +439,13 @@ each article processed by an overview channel.
 
 =item *
 
+In standalone daemon mode, B<nnrpd> now logs an error and waits one
+second before retrying when it lacks the file descriptors, socket
+buffers or memory to accept a connection.  Previously, it could keep
+retrying immediately without logging the problem.
+
+=item *
+
 B<nnrpd> now preserves long formatted data lines, such as responses to LIST
 NEWSGROUPS and XGTITLE, instead of truncating them and possibly omitting their
 line ending.  Long HDR, XHDR and XPAT fields requested by Message-ID are also
