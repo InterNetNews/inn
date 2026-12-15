@@ -426,6 +426,13 @@ way remain unreadable and may be removed by B<expireover>.
 
 =item *
 
+B<ovsqlite-server> now waits one second before retrying a connection
+when it runs out of file descriptors, socket buffers or memory.  It
+continues to serve existing clients and commit transactions during the
+wait.
+
+=item *
+
 When SQLite uses WAL mode, B<ovsqlite-server> now commits a transaction after
 250 milliseconds without another modifying request, while retaining the
 existing row and transaction-time limits.  This shortens the delay before
