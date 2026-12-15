@@ -494,6 +494,27 @@ wait_for_io(int nfds, fd_set *readfds, fd_set *writefds)
     return select(nfds, readfds, writefds, NULL, &tv);
 }
 
+/* The parent listens only while every worker is full.  A worker may
+   have freed a slot between the signal check and select, or while the
+   listener was becoming readable.  Give it the queued connection. */
+static void
+handle_overflow(void)
+{
+    fd_set reads;
+    int fd;
+
+    FD_ZERO(&reads);
+    FD_SET(listensock, &reads);
+    if (wait_for_io(listensock + 1, &reads, NULL) != 1 || signalled)
+        return;
+    choose_listener();
+    if (wholistens == -2) {
+        fd = accept_client();
+        if (fd >= 0)
+            close(fd);
+    }
+}
+
 static pid_t
 serverproc(int me)
 {
@@ -674,7 +695,6 @@ main(int argc, char *argv[])
 #    else
     struct sockaddr_in sa;
 #    endif
-    fd_set rdset;
     sigset_t waitset, oldset;
 
     setproctitle_init(argc, argv);
@@ -779,15 +799,7 @@ main(int argc, char *argv[])
         choose_listener();
 
         if (wholistens == -2) {
-            FD_ZERO(&rdset);
-            FD_SET(listensock, &rdset);
-            ret = wait_for_io(listensock + 1, &rdset, NULL);
-
-            if (ret == 1 && wholistens == -2) {
-                ret = accept_client();
-                if (ret >= 0)
-                    close(ret);
-            }
+            handle_overflow();
         } else {
             /* Block the signals while checking whether one has arrived since
                the beginning of the loop, and unblock them atomically while
