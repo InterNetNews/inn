@@ -815,7 +815,7 @@ RCreadfile(REMOTEHOST_DATA **data, REMOTEHOST **list, int *count,
     REMOTEHOST default_params;
     bool flag, bit, toolong;
 #ifndef HAVE_UNIX_DOMAIN_SOCKETS
-    struct addrinfo hints, *ai;
+    struct addrinfo local_hints, *ai;
     int ret;
 #endif
 
@@ -856,10 +856,10 @@ RCreadfile(REMOTEHOST_DATA **data, REMOTEHOST **list, int *count,
     rp = *list = xmalloc(sizeof(REMOTEHOST));
 
 #if !defined(HAVE_UNIX_DOMAIN_SOCKETS)
-    memset(&hints, 0, sizeof(hints));
-    hints.ai_family = AF_INET;
-    hints.ai_flags = AI_NUMERICHOST;
-    ret = getaddrinfo("127.0.0.1", NULL, &hints, &ai);
+    memset(&local_hints, 0, sizeof(local_hints));
+    local_hints.ai_family = AF_INET;
+    local_hints.ai_flags = AI_NUMERICHOST;
+    ret = getaddrinfo("127.0.0.1", NULL, &local_hints, &ai);
     if (ret != 0)
         die("%s cant getaddrinfo 127.0.0.1: %s", LogName, gai_strerror(ret));
     memcpy(&rp->Address, ai->ai_addr, ai->ai_addrlen);
