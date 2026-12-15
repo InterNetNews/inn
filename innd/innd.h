@@ -382,12 +382,13 @@ typedef struct _CHANNEL {
     unsigned long BadReads;
     unsigned long BlockedWrites;
     unsigned int BadCommands;
-    time_t LastActive;
+    time_t LastActive;     /* Wall time for status output. */
+    time_t LastActiveTick; /* Elapsed seconds for inactivity checks. */
     time_t NextLog;
     struct sockaddr_storage Address;
     innd_callback_func Reader;
     innd_callback_func WriteDone;
-    time_t Waketime;
+    time_t WakeTick;
     time_t Started;
     time_t Started_checkpoint;
     innd_callback_func Waker;
@@ -745,6 +746,9 @@ extern CHANNEL *CHANiter(int *ip, enum channel_type type);
 extern CHANNEL *CHANfromdescriptor(int fd);
 extern char *CHANname(CHANNEL *cp);
 extern int CHANreadtext(CHANNEL *cp);
+extern void CHANactivity(CHANNEL *cp);
+extern time_t CHANidle(const CHANNEL *cp);
+extern time_t CHANwaketime(const CHANNEL *cp);
 extern void CHANclose(CHANNEL *cp, const char *name);
 extern void CHANreadloop(void) __attribute__((__noreturn__));
 extern void CHANsetup(int count);
@@ -757,7 +761,7 @@ extern bool CHANadmit(CHANNEL *cp, const char *label, int maximum, int hold);
 extern void RCHANadd(CHANNEL *cp);
 extern void RCHANremove(CHANNEL *cp);
 
-extern void SCHANadd(CHANNEL *cp, time_t wake, void *event,
+extern void SCHANadd(CHANNEL *cp, time_t delay, void *event,
                      innd_callback_func waker, void *arg);
 extern void SCHANremove(CHANNEL *cp);
 extern void SCHANwakeup(void *event);

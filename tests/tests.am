@@ -82,10 +82,11 @@ tests_lib_libportable_test_a_SOURCES = lib/asprintf.c lib/daemon.c \
 tests_lib_libportable_test_a_DEPENDENCIES = Makefile
 tests_lib_libportable_test_a_CPPFLAGS = $(AM_CPPFLAGS) -DTESTING
 
-# Exercise a channel buffer that moves and inject I/O failures into XBATCH.
+# Control the channel clock and buffer relocation, and inject XBATCH errors.
 tests_innd_libchan_test_a_SOURCES = innd/chan.c
 tests_innd_libchan_test_a_CPPFLAGS = $(AM_CPPFLAGS) $(SYSTEMD_CFLAGS) \
-    -Dx_realloc=chan_test_realloc
+    -Dx_realloc=chan_test_realloc -Dinn_deadline_now=chan_test_now
+$(tests_innd_libchan_test_a_OBJECTS): Makefile
 tests_innd_libxbatch_test_a_SOURCES = innd/nc.c
 tests_innd_libxbatch_test_a_CPPFLAGS = $(AM_CPPFLAGS) $(SYSTEMD_CFLAGS) \
     -DXBATCH_TEST_IO -include $(srcdir)/tests/innd/xbatch-io.h

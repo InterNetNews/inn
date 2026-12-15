@@ -300,7 +300,7 @@ SITEflushcheck(SITE *sp, struct buffer *bp)
             WCHANadd(cp);
     }
 
-    cp->LastActive = Now.tv_sec;
+    CHANactivity(cp);
 
     /* If we're a channel that's getting big, see if we need to spool. */
     if (sp->Type == FTfile || sp->StartSpooling == 0 || i < sp->StartSpooling)
@@ -328,7 +328,7 @@ SITEwrite(SITE *sp, const char *text)
     else {
         if (sp->Channel == NULL)
             return;
-        sp->Channel->LastActive = Now.tv_sec;
+        CHANactivity(sp->Channel);
         bp = &sp->Channel->Out;
     }
     buffer_append(bp, PREFIX, strlen(PREFIX));
@@ -763,8 +763,7 @@ SITEstartprocess(SITE *sp)
     syslog(L_ERROR, "%s cant spawn spooling %m", sp->Name);
     ip = xmalloc(sizeof(int));
     *ip = sp - Sites;
-    SCHANadd(sp->Channel, Now.tv_sec + innconf->chanretrytime, NULL,
-             SITEspoolwake, ip);
+    SCHANadd(sp->Channel, innconf->chanretrytime, NULL, SITEspoolwake, ip);
     return true;
 }
 
@@ -925,8 +924,8 @@ SITEchanclose(CHANNEL *cp)
             WCHANadd(sp->Channel);
             ip = xmalloc(sizeof(int));
             *ip = sp - Sites;
-            SCHANadd(sp->Channel, Now.tv_sec + innconf->chanretrytime, NULL,
-                     SITEspoolwake, ip);
+            SCHANadd(sp->Channel, innconf->chanretrytime, NULL, SITEspoolwake,
+                     ip);
             break;
         }
 }
@@ -1270,6 +1269,20 @@ SITEdrop(SITE *sp)
 }
 
 
+/* Show the local month, day and time to the minute in ctlinnd output. */
+static void
+SITEinfotime(struct buffer *bp, const char *label, time_t when)
+{
+    struct tm tm;
+    char stamp[32];
+
+    if (localtime_r(&when, &tm) == NULL
+        || strftime(stamp, sizeof(stamp), "%b %e %H:%M", &tm) == 0)
+        strlcpy(stamp, "unknown", sizeof(stamp));
+    buffer_append_sprintf(bp, "%s%s", label, stamp);
+}
+
+
 /*
 **  Append info about the current state of the site to the buffer
 */
@@ -1360,13 +1373,13 @@ SITEinfo(struct buffer *bp, SITE *sp, const bool Verbose)
             buffer_append_sprintf(bp, "\tSpooling to \"%s\"\n", sp->SpoolName);
         cp = sp->Channel;
         if (cp != NULL) {
-            buffer_append_sprintf(bp, "\tChannel created %.12s",
-                                  ctime(&cp->Started) + 4);
-            buffer_append_sprintf(bp, ", last active %.12s\n",
-                                  ctime(&cp->LastActive) + 4);
-            if (cp->Waketime > Now.tv_sec)
-                buffer_append_sprintf(bp, "\tSleeping until %.12s\n",
-                                      ctime(&cp->Waketime) + 4);
+            time_t wake = CHANwaketime(cp);
+
+            SITEinfotime(bp, "\tChannel created ", cp->Started);
+            SITEinfotime(bp, ", last active ", cp->LastActive);
+            if (wake != 0)
+                SITEinfotime(bp, "\n\tSleeping until ", wake);
+            buffer_append(bp, "\n", 1);
         }
     }
 }
