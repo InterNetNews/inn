@@ -20,6 +20,10 @@ static unsigned long tick;
 static pid_t notified;
 static int failure;
 static long wait_ms;
+static bool attempted;
+static int readers_after_wait = -1;
+
+static void update_readers(int);
 
 static int
 notify_child(pid_t pid, int sig UNUSED)
@@ -31,6 +35,7 @@ notify_child(pid_t pid, int sig UNUSED)
 static int
 fail_accept(int fd UNUSED, struct sockaddr *addr UNUSED, socklen_t *len UNUSED)
 {
+    attempted = true;
     errno = failure;
     return -1;
 }
@@ -40,6 +45,10 @@ interrupt_wait(int nfds UNUSED, fd_set *reads UNUSED, fd_set *writes UNUSED,
                fd_set *except UNUSED, struct timeval *tv)
 {
     wait_ms = tv->tv_sec * 1000 + tv->tv_usec / 1000;
+    if (readers_after_wait >= 0) {
+        update_readers(readers_after_wait);
+        return 1;
+    }
     errno = EINTR;
     return -1;
 }
@@ -59,6 +68,14 @@ int server_main(int, char **);
 #    undef kill
 #    undef select
 #    undef accept
+
+/* Simulate a worker notification just as select reports a connection. */
+static void
+update_readers(int count)
+{
+    children[0].num = count;
+    childsig(SIGUSR1);
+}
 
 static void
 check_wait(bool worker, bool listen, long ms, const char *message)
@@ -120,7 +137,7 @@ main(void)
 {
     static struct child table[2];
 
-    plan(17);
+    plan(19);
     message_handlers_warn(0);
     children = table;
     children[0].pid = 123;
@@ -130,8 +147,19 @@ main(void)
     wholistens = -1;
     choose_listener();
     ok(wholistens == -2 && notified == 0, "parent handles a full worker");
-    children[0].num = 0;
-    choose_listener();
+    listensock = 3;
+    failure = EAGAIN;
+    readers_after_wait = 1;
+    handle_overflow();
+    ok(attempted, "parent accepts when the worker is still full");
+
+    attempted = false;
+    updated = 0;
+    readers_after_wait = 0;
+    handle_overflow();
+    readers_after_wait = -1;
+    updated = 0;
+    ok(!attempted, "parent leaves the queued connection for the worker");
     ok(wholistens == 0 && notified == 123, "worker resumes when a slot opens");
     children[0].num = 1;
     wholistens = -1;
@@ -139,7 +167,6 @@ main(void)
     choose_listener();
     ok(wholistens == 0, "zero means unlimited");
 
-    listensock = 3;
     check_retry(false);
     check_retry(true);
     return 0;
