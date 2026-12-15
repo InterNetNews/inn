@@ -1051,6 +1051,7 @@ tests/innfeed                         Test suite for innfeed (Directory)
 tests/innfeed/article-t.c             Tests for reading innfeed articles
 tests/innfeed/buffer-limits-t.c       Tests for size checks in innfeed Buffers
 tests/innfeed/buffer-t.c              Tests for the innfeed Buffer class
+tests/innfeed/defer-t.c               Tests for deferred innfeed articles
 tests/innfeed/endpoint-t.c            Tests for innfeed endpoint reads
 tests/innfeed/hostaddr-t.c            Tests for innfeed peer address list
 tests/innfeed/options.t               Tests for innfeed option checks

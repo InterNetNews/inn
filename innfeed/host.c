@@ -72,7 +72,7 @@ typedef struct proc_q_elem {
     Article article;
     struct proc_q_elem *next;
     struct proc_q_elem *prev;
-    time_t whenToRequeue;
+    time_t whenToRequeue; /* Deadline in elapsed seconds */
 } *ProcQElem;
 
 typedef struct host_param_s {
@@ -2149,7 +2149,7 @@ hostArticleDeferred(Host host, Connection cxn, Article article)
     if (!amClosing(host)) {
         Article extraRef;
         int deferTimeout = 5; /* XXX - should be tunable */
-        time_t now = theTime();
+        time_t now = inn_deadline_now().tv_sec;
 
         extraRef = artTakeRef(article);  /* hold a reference until requeued */
         articleGone(host, cxn, article); /* drop from the queue */
@@ -3507,7 +3507,7 @@ static void
 hostDeferredArtCbk(TimeoutId tid UNUSED, void *data)
 {
     Host host = (Host) data;
-    time_t now = theTime();
+    time_t now = inn_deadline_now().tv_sec;
     Article article;
 
     ASSERT(tid == host->deferredId);
