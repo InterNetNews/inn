@@ -322,7 +322,7 @@ STATUSsummary(void)
     if (innconf->logstatus) {
         notice("%s status seconds %lu accepted %lu "
                "refused %lu rejected %lu duplicate %lu "
-               "accepted size %llu duplicate size %llu rejected size %llu\n",
+               "accepted size %llu duplicate size %llu rejected size %llu",
                "ME", (unsigned long) seconds, accepted, refused, rejected,
                duplicate, size, DuplicateSize, RejectSize);
     }
@@ -374,14 +374,13 @@ STATUSsummary(void)
         fputc('\n', F);
 
         if (innconf->logstatus) {
-            notice(
-                "%s status seconds %lu accepted %lu "
-                "refused %lu rejected %lu duplicate %lu "
-                "accepted size %llu duplicate size %llu rejected size %llu\n",
-                status->name, (unsigned long) status->seconds,
-                status->accepted, status->refused, status->rejected,
-                status->Duplicate, status->Size, status->DuplicateSize,
-                status->RejectSize);
+            notice("%s status seconds %lu accepted %lu "
+                   "refused %lu rejected %lu duplicate %lu "
+                   "accepted size %llu duplicate size %llu rejected size %llu",
+                   status->name, (unsigned long) status->seconds,
+                   status->accepted, status->refused, status->rejected,
+                   status->Duplicate, status->Size, status->DuplicateSize,
+                   status->RejectSize);
         }
 
         tmp = status->next;

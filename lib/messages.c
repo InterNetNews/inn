@@ -242,6 +242,12 @@ message_log_syslog(int pri, size_t len, const char *fmt, va_list args, int err)
         free(buffer);
         return;
     }
+
+    /* syslog ends each record itself.  Drop one trailing newline so that a
+     * caller who added one does not make the log daemon write a stray "#012"
+     * or an empty line. */
+    if (status > 0 && buffer[status - 1] == '\n')
+        buffer[status - 1] = '\0';
 #ifdef _WIN32
     {
         HANDLE eventlog;
