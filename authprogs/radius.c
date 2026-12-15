@@ -3,16 +3,12 @@
 */
 
 #include "portable/system.h"
+#include "portable/clock.h"
 
 #include <ctype.h>
 #include <errno.h>
 #include <netdb.h>
 #include <signal.h>
-
-#ifdef HAVE_SYS_TIME_H
-#    include <sys/time.h>
-#endif
-#include <time.h>
 
 /* Needed on AIX 4.1 to get fd_set and friends. */
 #if HAVE_SYS_SELECT_H
@@ -471,10 +467,10 @@ wait_reply(int sock, sending_t *sreq, rad_config_t *config)
     int status;
     unsigned int discarded = 0;
 
-    gettimeofday(&end, NULL);
+    end = inn_deadline_now();
     end.tv_sec += RADIUS_TIMEOUT;
     while (1) {
-        gettimeofday(&now, NULL);
+        now = inn_deadline_now();
         if (now.tv_sec > end.tv_sec
             || (now.tv_sec == end.tv_sec && now.tv_usec >= end.tv_usec))
             break;
