@@ -10,6 +10,7 @@
 
 #include "portable/system.h"
 
+#include "portable/clock.h"
 #include "portable/mmap.h"
 #include "portable/setproctitle.h"
 #include "portable/socket.h"
@@ -588,7 +589,7 @@ serverproc(int me)
         if (count <= 0)
             continue;
 
-        now = time(NULL);
+        now = inn_deadline_now().tv_sec;
 
         if (FD_ISSET(listensock, &rdset)) {
             if (!ovdb_conf.maxrsconn || numreaders < ovdb_conf.maxrsconn) {
@@ -647,7 +648,7 @@ reap(void)
     while ((c = waitpid(-1, &cs, WNOHANG)) > 0) {
         for (i = 0; i < ovdb_conf.numrsprocs; i++) {
             if (c == children[i].pid) {
-                if (children[i].started + 30 > time(NULL))
+                if (children[i].started + 30 > inn_deadline_now().tv_sec)
                     return 1;
 
                 children[i].num = 0;
@@ -658,7 +659,7 @@ reap(void)
                 if ((children[i].pid = serverproc(i)) == -1)
                     return 1;
 
-                children[i].started = time(NULL);
+                children[i].started = inn_deadline_now().tv_sec;
                 break;
             }
         }
@@ -781,7 +782,7 @@ main(int argc, char *argv[])
                 kill(children[i].pid, SIGTERM);
             exit(1);
         }
-        children[i].started = time(NULL);
+        children[i].started = inn_deadline_now().tv_sec;
         sleep(1);
         choose_listener();
     }

@@ -110,11 +110,15 @@ main(void)
 #ifdef HAVE_CLOCK_MONOTONIC
     struct timeval now;
 
-    plan(20);
+    plan(21);
     initial_failure();
 #else
-    plan(16);
+    plan(17);
 #endif
+    ok(inn_elapsed_msec((struct timeval) {1, 999500},
+                        (struct timeval) {2, 1000})
+           == 1,
+       "subtract before rounding to milliseconds");
     check_time(0, 0, "first reading sets the origin");
     check_time(0, 0, "identical readings leave the clock unchanged");
 #ifdef HAVE_CLOCK_MONOTONIC
