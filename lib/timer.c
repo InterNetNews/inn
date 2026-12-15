@@ -93,9 +93,7 @@ static const char *const timer_name[TMR_APPLICATION] = {
 
 
 /*
-**  Returns the current time as a double.  This is not used by any of the
-**  other timer code, but is used by various programs right now to keep track
-**  of elapsed time.
+**  Return wall time in seconds for compatibility with existing callers.
 */
 double
 TMRnow_double(void)

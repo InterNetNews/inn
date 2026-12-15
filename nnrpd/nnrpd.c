@@ -6,6 +6,7 @@
 */
 
 #include "portable/system.h"
+#include "portable/clock.h"
 
 #include "portable/setproctitle.h"
 #include "portable/socket.h"
@@ -211,7 +212,7 @@ ExitWithStats(int x, bool readconf)
     xsignal(SIGPIPE, SIG_IGN);
     line_free(&NNTPline);
     fflush(stdout);
-    STATfinish = TMRnow_double();
+    STATfinish = inn_deadline_seconds();
     if (GetResourceUsage(&usertime, &systime) < 0) {
         usertime = 0;
         systime = 0;
@@ -244,10 +245,11 @@ ExitWithStats(int x, bool readconf)
     if (!readconf && PERMaccessconf && PERMaccessconf->nnrpdoverstats
         && OVERcount)
         syslog(L_NOTICE,
-               "%s overstats count %llu hit %llu miss %llu time %ld "
-               "size %llu dbz %ld seek %ld get %ld artcheck %ld",
-               Client.host, OVERcount, OVERhit, OVERmiss, OVERtime, OVERsize,
-               OVERdbz, OVERseek, OVERget, OVERartcheck);
+               "%s overstats count %llu hit %llu miss %llu time %lld "
+               "size %llu dbz %ld seek %ld get %ld artcheck %lld",
+               Client.host, OVERcount, OVERhit, OVERmiss,
+               (long long) (OVERtime / 1000), OVERsize, OVERdbz, OVERseek,
+               OVERget, (long long) (OVERartcheck / 1000));
 
 #ifdef HAVE_OPENSSL
     if (tls_conn) {
@@ -1348,7 +1350,7 @@ main(int argc, char *argv[])
         dup2(0, 2);
         if (innconf->timer != 0)
             TMRinit(TMR_MAX);
-        STATstart = TMRnow_double();
+        STATstart = inn_deadline_seconds();
         SetupDaemon();
 
         /* If we are a daemon, innd didn't make us nice, so be nice kids. */
@@ -1364,7 +1366,7 @@ main(int argc, char *argv[])
     } else {
         if (innconf->timer != 0)
             TMRinit(TMR_MAX);
-        STATstart = TMRnow_double();
+        STATstart = inn_deadline_seconds();
         SetupDaemon();
         /* Arrange to toggle tracing. */
         xsignal(SIGHUP, ToggleTrace);

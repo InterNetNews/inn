@@ -247,7 +247,7 @@ tests_lib_canlock_t_LDADD = $(test_libs) lib/canlock.o $(CANLOCK_LIBS) \
     lib/libinn.la
 
 tests_lib_clock_t_SOURCES = tests/lib/clock-t.c
-tests_lib_clock_t_LDADD = $(test_libs)
+tests_lib_clock_t_LDADD = $(test_libs) -lm
 
 tests_lib_concat_t_SOURCES = tests/lib/concat-t.c
 tests_lib_concat_t_LDADD = $(test_libs)

@@ -3,6 +3,7 @@
 */
 
 #include "portable/system.h"
+#include "portable/clock.h"
 
 #include <ctype.h>
 #include <errno.h>
@@ -16,7 +17,6 @@
 #include "inn/messages.h"
 #include "inn/paths.h"
 #include "inn/storage.h"
-#include "inn/timer.h"
 #include "inn/wire.h"
 
 
@@ -98,7 +98,7 @@ RequeueAndExit(off_t Cookie, char *line, long BytesInArt)
     double systime;
 
     /* Do statistics. */
-    STATend = TMRnow_double();
+    STATend = inn_deadline_seconds();
     if (GetResourceUsage(&usertime, &systime) < 0) {
         usertime = 0;
         systime = 0;
@@ -281,7 +281,7 @@ main(int ac, char *av[])
     xsignal(SIGINT, CATCHinterrupt);
     xsignal(SIGTERM, CATCHinterrupt);
     /* xsignal(SIGPIPE, CATCHinterrupt); */
-    STATbegin = TMRnow_double();
+    STATbegin = inn_deadline_seconds();
 
     SMinit();
     F = NULL;

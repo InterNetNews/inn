@@ -12,6 +12,7 @@
 */
 
 #include "portable/system.h"
+#include "portable/clock.h"
 
 #include <errno.h>
 #include <signal.h>
@@ -252,9 +253,9 @@ handle_output(struct client *client, struct process *process)
         tv.tv_sec = 5;
         tv.tv_usec = 0;
         rfds = fds;
-        start = TMRnow_double();
+        start = inn_deadline_seconds();
         status = select(maxfd + 1, &rfds, NULL, NULL, &tv);
-        end = TMRnow_double();
+        end = inn_deadline_seconds();
         IDLEtime += end - start;
 
         /* Check for select timeout or errors. */

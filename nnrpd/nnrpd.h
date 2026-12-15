@@ -211,11 +211,11 @@ EXTERN unsigned long long OVERhit;    /* Overview records found. */
 EXTERN unsigned long long OVERmiss;   /* Overview records skipped. */
 EXTERN unsigned long long OVERsize;   /* Bytes in overview records found. */
 EXTERN long ARTgettime;
-EXTERN long OVERtime;     /* Number of ms spent sending (X)OVER data. */
-EXTERN long OVERdbz;      /* Number of ms spent reading dbz data. */
-EXTERN long OVERseek;     /* Number of ms spent seeking history. */
-EXTERN long OVERget;      /* Number of ms spent reading history. */
-EXTERN long OVERartcheck; /* Number of ms spent article check. */
+EXTERN int64_t OVERtime;     /* Microseconds spent sending (X)OVER data. */
+EXTERN long OVERdbz;         /* Number of ms spent reading dbz data. */
+EXTERN long OVERseek;        /* Number of ms spent seeking history. */
+EXTERN long OVERget;         /* Number of ms spent reading history. */
+EXTERN int64_t OVERartcheck; /* Microseconds checking articles. */
 EXTERN double IDLEtime;
 EXTERN unsigned long GRParticles;
 EXTERN long GRPcount;
