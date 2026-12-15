@@ -176,7 +176,7 @@ main(void)
     unsigned int savedBaseFrees;
     unsigned int savedInteriorFrees;
 
-    plan(14);
+    plan(15);
     message_handlers_warn(1, message_log_stderr);
 
     memset(&params, 0, sizeof(params));
@@ -189,8 +189,15 @@ main(void)
     gHostCount = 1;
     dnsExpPeriod = 60;
 
-    /* An address refresh after the list was compacted. */
+    /* A wall clock step must not expire a cached answer. */
+    PrivateTime = 10000;
     lookup_and_compact(host);
+    PrivateTime += 3600;
+    addr = hostIpAddr(host);
+    ok(addr != NULL && addr->sa_family == AF_INET6,
+       "clock step leaves the compacted address list in use");
+
+    /* An address refresh after the list was compacted. */
     host->nextIpLookup = 0;
     hostIpAddr(host);
     is_int(0, interiorFrees, "refresh frees no interior address pointer");

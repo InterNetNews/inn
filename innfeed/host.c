@@ -7,6 +7,7 @@
 #include "portable/system.h"
 
 #include "innfeed.h"
+#include "portable/clock.h"
 #include "portable/socket.h"
 
 #include <assert.h>
@@ -229,7 +230,7 @@ struct host_s {
 
     time_t lastSpoolTime; /* the time the last time the Host had to
                              revert to spooling articles to tape. */
-    time_t nextIpLookup;  /* time of last IP name resolution */
+    time_t nextIpLookup;  /* elapsed time of next name lookup */
 
     char *blockedReason; /* what the 400 from the remote says. */
 
@@ -548,7 +549,7 @@ hostReconfigure(Host h, HostParams params)
     if (strcmp(h->params->ipName, params->ipName) != 0) {
         free(h->params->ipName);
         h->params->ipName = xstrdup(params->ipName);
-        h->nextIpLookup = theTime();
+        h->nextIpLookup = 0;
     }
 
     /* Put in new parameters
@@ -1095,7 +1096,7 @@ hostIpAddr(Host host)
     ASSERT(host->params != NULL);
 
     /* check to see if need to look up the host name */
-    if (host->nextIpLookup <= theTime()) {
+    if (host->nextIpLookup <= inn_deadline_now().tv_sec) {
         int gai_ret;
         struct addrinfo *res, *p;
         struct addrinfo hints;
@@ -1151,10 +1152,10 @@ hostIpAddr(Host host)
             host->ipAddrs = newIpAddrPtrs;
             host->ipAddrData = newIpAddrs;
             host->nextIpAddr = 0;
-            host->nextIpLookup = theTime() + dnsExpPeriod;
+            host->nextIpLookup = inn_deadline_now().tv_sec + dnsExpPeriod;
         } else {
             /* failed to setup new addresses */
-            host->nextIpLookup = theTime() + dnsRetPeriod;
+            host->nextIpLookup = inn_deadline_now().tv_sec + dnsRetPeriod;
         }
     }
 
