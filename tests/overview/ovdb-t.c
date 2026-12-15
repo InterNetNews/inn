@@ -29,14 +29,19 @@
 **  search, or the group moved to a new ID before each of three lookups for
 **  one batch, which this test does not do.
 **
-**  Berkeley DB only; skips when INN was built without it.  Single process:
-**  no fork, no history, no expire.
+**  Berkeley DB only; skips when INN was built without it.  The last check
+**  uses a local socket to simulate a full read server.
 */
 
 #define LIBTEST_NEW_FORMAT 1
 
 #include "portable/system.h"
 
+#ifdef HAVE_UNIX_DOMAIN_SOCKETS
+#    include "portable/socket-unix.h"
+#    include "portable/socket.h"
+#    include <sys/wait.h>
+#endif
 #include <fcntl.h>
 #include <pwd.h>
 #include <signal.h>
@@ -155,8 +160,57 @@ same_meta(ARTNUM artnum, const TOKEN *token, time_t arrived)
            && arrived == ARRIVED(artnum);
 }
 
+#    ifdef HAVE_UNIX_DOMAIN_SOCKETS
+/* A full read server accepts the connection and closes it without a
+   banner.  Verify the reader can still query the database directly. */
+static bool fallback;
+
+static void
+record_notice(size_t len UNUSED, const char *format, va_list args UNUSED,
+              int error UNUSED)
+{
+    if (strstr(format, "direct database access") != NULL)
+        fallback = true;
+}
+
+static void
+check_fallback(const char *program)
+{
+    struct sockaddr_un sa;
+    int fd, status, client;
+    pid_t pid;
+
+    signal(SIGALRM, SIG_DFL);
+    alarm(10);
+    fd = socket(AF_UNIX, SOCK_STREAM, 0);
+    memset(&sa, 0, sizeof(sa));
+    sa.sun_family = AF_UNIX;
+    strlcpy(sa.sun_path, "ov-tmp/ovdb.server", sizeof(sa.sun_path));
+    if (fd < 0 || bind(fd, (struct sockaddr *) &sa, SUN_LEN(&sa)) < 0
+        || listen(fd, 1) < 0)
+        sysbail("cannot listen for ovdb reader");
+    pid = fork();
+    if (pid < 0)
+        sysbail("fork");
+    if (pid == 0) {
+        close(fd);
+        execlp(program, program, "--reader", (char *) NULL);
+        _exit(1);
+    }
+    client = accept(fd, NULL, NULL);
+    if (client < 0)
+        sysbail("cannot accept reader");
+    close(client);
+    close(fd);
+    ok(waitpid(pid, &status, 0) == pid && WIFEXITED(status)
+           && WEXITSTATUS(status) == 0,
+       "EOF before the banner falls back to direct database access");
+    alarm(0);
+}
+#    endif
+
 int
-main(void)
+main(int argc UNUSED, char **argv UNUSED)
 {
     void *search;
     ARTNUM artnum;
@@ -168,14 +222,29 @@ main(void)
     FILE *conf;
 
     fake_innconf();
+#    ifdef HAVE_UNIX_DOMAIN_SOCKETS
+    if (argc == 2 && strcmp(argv[1], "--reader") == 0) {
+        int count;
+        bool found;
 
-    /* Fresh ovdb environment under ov-tmp/, direct mode (no ovdb_server). */
+        alarm(10);
+        message_handlers_notice(1, record_notice);
+        if (!OVopen(OV_READ))
+            return 1;
+        found = OVgroupstats((char *) ovgroup, NULL, NULL, &count, NULL);
+        OVclose();
+        return (fallback && found && count > 0) ? 0 : 1;
+    }
+#    endif
+
+    /* Fresh ovdb environment under ov-tmp/.  Readers use ovdb_server; the
+       writer opens the database directly. */
     if (system("/bin/rm -rf ov-tmp && mkdir ov-tmp") != 0)
         bail("cannot create ov-tmp");
     conf = fopen("ov-tmp/ovdb.conf", "w");
     if (conf == NULL)
         sysbail("cannot write ov-tmp/ovdb.conf");
-    fputs("readserver false\n", conf);
+    fputs("readserver true\n", conf);
     fclose(conf);
 
     /* ovdb_open (OVDB_LOCK_NORMAL) refuses to open unless the lock file and a
@@ -199,7 +268,7 @@ main(void)
     if (!OVopen(OV_READ | OV_WRITE))
         bail("OVopen failed");
 
-    plan(8);
+    plan(9);
 
     if (!OVgroupadd((char *) ovgroup, 1, 0, (char *) "y"))
         bail("OVgroupadd failed");
@@ -373,6 +442,11 @@ main(void)
        "again");
 
     OVclose();
+#    ifdef HAVE_UNIX_DOMAIN_SOCKETS
+    check_fallback(argv[0]);
+#    else
+    skip("no Unix domain sockets");
+#    endif
     if (system("/bin/rm -rf ov-tmp") != 0)
         bail("cannot remove ov-tmp");
     return 0;
