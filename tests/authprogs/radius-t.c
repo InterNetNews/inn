@@ -57,6 +57,7 @@ static struct timeval wall;
 
 #define LIBTEST_NEW_FORMAT 1
 #include "tap/basic.h"
+#include "tap/process.h"
 
 /* RADIUS values used by the fake server (RFC 2865 and RFC 3579). */
 #define T_ACCEPT     2
@@ -1054,13 +1055,10 @@ test_servers(void)
     is_int(0, nsent, "User-Name too long for every server: nothing sent");
 }
 
-/* Read a single-server configuration and exercise it in this process. */
-static int
-auth_config(const char *text, enum t_reply kind)
+static void
+write_config(char *path, const char *text)
 {
-    char path[] = "radius-t.XXXXXX";
-    rad_config_t config;
-    int fd, result;
+    int fd;
     FILE *f;
 
     fd = mkstemp(path);
@@ -1069,6 +1067,38 @@ auth_config(const char *text, enum t_reply kind)
     f = fdopen(fd, "w");
     if (f == NULL || fputs(text, f) == EOF || fclose(f) == EOF)
         sysbail("cannot write %s", path);
+}
+
+/* Invalid configurations cause read_config to exit. */
+static void
+read_bad_config(void *path)
+{
+    rad_config_t config;
+
+    alarm(10);
+    memset(&config, 0, sizeof(config));
+    read_config(path, &config);
+}
+
+static void
+check_bad_config(const char *text, const char *error, const char *name)
+{
+    char path[] = "radius-t.XXXXXX";
+
+    write_config(path, text);
+    is_function_output(read_bad_config, path, 1, error, "%s", name);
+    unlink(path);
+}
+
+/* Read a single-server configuration and exercise it in this process. */
+static int
+auth_config(const char *text, enum t_reply kind)
+{
+    char path[] = "radius-t.XXXXXX";
+    rad_config_t config;
+    int result;
+
+    write_config(path, text);
     reset();
     memset(&config, 0, sizeof(config));
     read_config(path, &config);
@@ -1090,6 +1120,19 @@ test_config(void)
                                "    lochost: 127.0.0.1\n"
                                "    secret: test-secret\n";
     char text[512];
+
+    snprintf(text, sizeof(text),
+             "%s}\nserver backup {\n"
+             "    radhost: 127.0.0.2\n}\n",
+             base);
+    check_bad_config(text, "missing secret in RADIUS server block 2\n",
+                     "backup without secret");
+    snprintf(text, sizeof(text),
+             "%s}\nserver backup {\n"
+             "    secret: test-secret\n}\n",
+             base);
+    check_bad_config(text, "missing radhost in RADIUS server block 2\n",
+                     "backup without radhost");
 
     snprintf(text, sizeof(text), "%s%s", base, "    ignore-source: true\n}\n");
     is_int(0, auth_config(text, R_OTHER_HOST),

@@ -144,6 +144,7 @@ static int
 read_config(char *authfile, rad_config_t *radconf)
 {
     int inbrace;
+    unsigned int server = 0;
     rad_config_t *radconfig = NULL;
     CONFFILE *file;
     CONFTOKEN *token;
@@ -234,10 +235,13 @@ read_config(char *authfile, rad_config_t *radconf)
 
     CONFfclose(file);
 
-    if (!radconf->radhost)
-        die("no radius host specified");
-    else if (!radconf->secret)
-        die("no shared secret with radius host specified");
+    for (radconfig = radconf; radconfig != NULL; radconfig = radconfig->next) {
+        server++;
+        if (radconfig->radhost == NULL)
+            die("missing radhost in RADIUS server block %u", server);
+        if (radconfig->secret == NULL)
+            die("missing secret in RADIUS server block %u", server);
+    }
 
     return (0);
 }
