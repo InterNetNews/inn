@@ -1127,6 +1127,7 @@ tests/overview                        Test suite for overview (Directory)
 tests/overview/api-t.c                Basic tests for overview API
 tests/overview/expire-hdr-t.c         Tests for bounded overview fields in expire
 tests/overview/ovdb-compress-t.c      Tests for compressed ovdb records
+tests/overview/ovdb-retry-t.c         Tests for ovdb listener retries
 tests/overview/ovdb-t.c               Regression test for ovdb search locking
 tests/overview/overchan.t             Tests for backends/overchan
 tests/overview/overview-t.c           Basic tests for overview methods
