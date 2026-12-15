@@ -577,7 +577,7 @@ typedef struct _WIP {
                           this saves us from having to allocate
                           and deallocate memory a lot, and also
                           means lookups are faster. */
-    time_t Timestamp;  /* Time we last looked at this MessageID */
+    time_t StartTick;  /* Elapsed seconds when the offer arrived */
     CHANNEL *Chan;     /* Channel that this message is associated
                           with */
     struct _WIP *Next; /* Next item in this bucket */
@@ -747,6 +747,7 @@ extern CHANNEL *CHANfromdescriptor(int fd);
 extern char *CHANname(CHANNEL *cp);
 extern int CHANreadtext(CHANNEL *cp);
 extern void CHANactivity(CHANNEL *cp);
+extern time_t CHANtick(void);
 extern time_t CHANidle(const CHANNEL *cp);
 extern time_t CHANwaketime(const CHANNEL *cp);
 extern void CHANclose(CHANNEL *cp, const char *name);
