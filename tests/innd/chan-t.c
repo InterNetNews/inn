@@ -22,8 +22,16 @@ static void wakeup(CHANNEL *cp UNUSED);
 static void test_close_nntp(void);
 
 static struct buffer original_input;
+static struct timeval elapsed;
 
+struct timeval chan_test_now(void);
 void *chan_test_realloc(void *, size_t, const char *, int);
+
+struct timeval
+chan_test_now(void)
+{
+    return elapsed;
+}
 
 /* Keep the old input allocation live until the test has checked which
    pointers moved.  All other channel allocations use the normal allocator. */
@@ -53,6 +61,7 @@ initialize(void)
     Log = fopen("/dev/null", "w");
     if (Log == NULL)
         sysdie("cannot open /dev/null");
+    TimeOut.tv_sec = 60;
     CHANsetup(32);
     gettimeofday(&Now, NULL);
 }
@@ -68,7 +77,7 @@ main(void)
     int fd;
     CHANNEL *cp;
 
-    test_init(36);
+    test_init(38);
     initialize();
     message_handlers_notice(0);
 
@@ -102,7 +111,6 @@ writedone(CHANNEL *cp)
 {
     CHANNEL *newcp;
     int fd;
-    time_t now;
 
     ok(5, true);
     ok_int(6, cp->Out.left, 0);
@@ -117,9 +125,12 @@ writedone(CHANNEL *cp)
     newcp = CHANcreate(fd, CTany, CSgetbody, reader, NULL);
     RCHANadd(newcp);
     ok(7, !CHANsleeping(newcp));
-    now = time(NULL);
-    SCHANadd(cp, now + 60, &Now, wakeup, xstrdup("some random text"));
+    SCHANadd(cp, 60, &Now, wakeup, xstrdup("some random text"));
     ok(8, CHANsleeping(cp));
+
+    /* The next pass through CHANreadloop must update the channel clock
+       before recording activity on the reader. */
+    elapsed.tv_sec = 10;
 }
 
 static void
@@ -127,7 +138,7 @@ reader(CHANNEL *cp)
 {
     static char external_header[] = "generated";
 
-    ok(9, true);
+    ok(9, cp->LastActiveTick == 10);
     ok_int(10, strlen("some output"), CHANreadtext(cp));
     ok_int(11, strlen("some output"), cp->In.used);
     /* FIXME: As long as the In buffer does not use the normal meanings of
@@ -275,8 +286,14 @@ test_close_nntp(void)
     cp = CHANcreate(fd, CTnntp, CSgetcmd, reader, NULL);
     buffer_set(&cp->Data.Headers, "Path: test\n", strlen("Path: test\n"));
     ok(34, cp->Data.Headers.data != NULL);
+    SCHANadd(cp, 60, NULL, wakeup, NULL);
+    Now.tv_sec -= 300;
+    ok(35, CHANidle(cp) == 0 && cp->LastActive == Now.tv_sec + 300);
+    ok(36, CHANwaketime(cp) == Now.tv_sec + 60);
+    Now.tv_sec += 300;
+    SCHANremove(cp);
     CHANclose(cp, "test nntp");
-    ok(35, cp->Data.Headers.data == NULL);
-    ok(36, cp->Data.Headers.size == 0 && cp->Data.Headers.used == 0
+    ok(37, cp->Data.Headers.data == NULL);
+    ok(38, cp->Data.Headers.size == 0 && cp->Data.Headers.used == 0
                && cp->Data.Headers.left == 0);
 }
