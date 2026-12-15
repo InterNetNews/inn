@@ -438,7 +438,8 @@ B<innd>, B<ovdb_server> and B<ovsqlite-server> now use a monotonic clock
 when available for incoming peer holds, reader timeouts and SQLite
 transaction deadlines.  Previously, setting the system clock back could
 extend these waits by the size of the clock change.  The same clock now
-measures profiling intervals and listener retry delays.
+measures profiling intervals, listener retry delays and RADIUS reply
+timeouts.
 
 =item *
 

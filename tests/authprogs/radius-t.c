@@ -12,9 +12,9 @@
    functions of libinn, without the helpers of the program. */
 
 #include "portable/system.h"
+#include "portable/clock.h"
 #include "portable/socket.h"
 #include <netdb.h>
-#include <sys/time.h>
 #if HAVE_SYS_SELECT_H
 #    include <sys/select.h>
 #endif
@@ -33,10 +33,11 @@ static int fake_close(int);
 /* main() of radius, renamed so that this test can have its own. */
 int radius_program_main(int, char *[]);
 
-static struct timeval wall;
+static struct timeval tick, wall;
 
 #undef gettimeofday
 #define gettimeofday(tv, tz) (*(tv) = wall)
+#define inn_deadline_now()   tick
 #undef getentropy
 #undef gethostbyname
 #define gethostbyname fake_gethostbyname
@@ -49,6 +50,7 @@ static struct timeval wall;
 #define close         fake_close
 #define main          radius_program_main
 #include "../../authprogs/radius.c"
+#undef inn_deadline_now
 #undef gettimeofday
 #undef gethostbyname
 #undef socket
@@ -386,6 +388,9 @@ fake_select(int nfds UNUSED, fd_set *r UNUSED, fd_set *w UNUSED,
 
     if (interrupt_select) {
         interrupt_select = false;
+        /* 750 ms pass while the wall clock steps back 30 seconds. */
+        tick = (struct timeval) {11, 250000};
+        wall = (struct timeval) {971, 250000};
         errno = EINTR;
         return -1;
     }
@@ -495,6 +500,7 @@ reset(void)
     nsockets = 0;
     bind_fail = interrupt_send = false;
     failed_port = 0;
+    tick = (struct timeval) {10, 500000};
     wall = (struct timeval) {1000, 500000};
     last_timeout = (struct timeval) {-1, 0};
     first_timed_out = false;
@@ -894,6 +900,15 @@ test_replies(void)
            "resume the wait after EINTR from select and recvfrom");
     is_int(1, nsent, "no retransmission after EINTR");
     is_int(0, warn_count, "no warning for interrupted calls");
+
+    /* A clock change during an interrupted wait must not delay a retry. */
+    reset();
+    setup(&config);
+    interrupt_select = true;
+    script[1][0] = R_ACCEPT_MA;
+    is_int(0, auth(&config, "user", "password"), "retry after a clock step");
+    is_int(3, (long) last_timeout.tv_sec, "remaining seconds after EINTR");
+    is_int(250000, (long) last_timeout.tv_usec, "remaining microseconds");
 
     /* A discarded reply does not change the request sent again. */
     reset();
