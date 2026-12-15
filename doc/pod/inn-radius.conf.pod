@@ -20,6 +20,12 @@ section of configuration for a particular server should be enclosed in:
 
 where <name> is just some convenient label for that server.
 
+Each server block must specify I<radhost> and I<secret>.  B<radius>
+tries the servers in order, resolving each server's local and remote
+addresses only when it first tries that server.  If it cannot resolve an
+address or send a request, it warns and tries the next server.  A
+rejection ends the authentication attempt.
+
 =head1 SERVER GROUP PARAMETERS
 
 The available parameters are:
