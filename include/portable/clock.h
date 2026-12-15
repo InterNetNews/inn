@@ -1,0 +1,32 @@
+/* Elapsed time for deadlines. */
+
+#ifndef PORTABLE_CLOCK_H
+#define PORTABLE_CLOCK_H
+
+#include "portable/system.h"
+
+#ifdef HAVE_SYS_TIME_H
+#    include <sys/time.h>
+#endif
+#include <time.h>
+
+BEGIN_DECLS
+
+/* Zero-initialize one state per operation.  The first reading is zero.
+   Compare only readings from the same state, never calendar timestamps. */
+struct inn_deadline_state {
+    int64_t previous; /* Last sample in microseconds. */
+    int64_t elapsed;  /* Microseconds since the first reading. */
+    bool initialized;
+    bool use_wall_clock;
+};
+
+/* Both functions preserve errno. */
+struct timeval inn_deadline_now_r(struct inn_deadline_state *state);
+
+/* Single-threaded callers sharing a common origin in this process. */
+struct timeval inn_deadline_now(void);
+
+END_DECLS
+
+#endif /* PORTABLE_CLOCK_H */

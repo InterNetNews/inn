@@ -15,6 +15,7 @@
 
 #include "portable/system.h"
 
+#include "portable/clock.h"
 #include <assert.h>
 
 /* Needed on AIX 4.1 to get fd_set and friends. */
@@ -339,9 +340,8 @@ CHANtracing(CHANNEL *cp, bool flag)
 static int64_t
 CHANnow_ms(void)
 {
-    struct timeval now;
+    struct timeval now = inn_deadline_now();
 
-    gettimeofday(&now, NULL);
     return (int64_t) now.tv_sec * 1000 + now.tv_usec / 1000;
 }
 
