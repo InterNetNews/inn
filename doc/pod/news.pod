@@ -256,6 +256,13 @@ contact a backup before B<nnrpd> times out.
 
 =item *
 
+INN no longer sends a trailing newline to syslog in a few messages, such as
+the B<innd> status lines.  Depending on its configuration, B<rsyslog> wrote
+either a literal C<#012> or an empty line after them.  Messages already
+written by older versions are unchanged.
+
+=item *
+
 B<innfeed>, B<nnrpd>, B<ovsqlite-server>, B<makehistory>, B<makedbz>,
 B<expireover>, B<expirectl>, B<sm>, B<tdx-util> and B<tinyleaf> now apply
 INN's configured umask when invoked directly, rather than relying on a parent

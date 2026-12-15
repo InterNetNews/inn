@@ -180,7 +180,7 @@ GoodIdent(int fd, char *identd)
             htons(PORT_IDENTD);
         ident_fd = socket(PF_INET, SOCK_STREAM, 0);
     } else {
-        syslog(L_ERROR, "Bad address family: %d\n", s_local->sa_family);
+        syslog(L_ERROR, "Bad address family: %d", s_local->sa_family);
         goto fail;
     }
     if (ident_fd < 0) {
