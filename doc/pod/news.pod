@@ -515,10 +515,11 @@ immediate visibility after acceptance, and non-WAL batching is unchanged.
 
 =item *
 
-B<innd> and B<ovsqlite-server> now use a monotonic clock when available
-for connection retries, incoming peer holds and SQLite transaction
-deadlines.  Previously, setting the system clock back could extend these
-waits by the size of the clock change.
+B<innd>, B<ovdb_server> and B<ovsqlite-server> now use a monotonic clock
+when available for incoming peer holds, reader timeouts and SQLite
+transaction deadlines.  Previously, setting the system clock back could
+extend these waits by the size of the clock change.  The same clock now
+measures profiling intervals and listener retry delays.
 
 =item *
 

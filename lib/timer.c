@@ -37,6 +37,7 @@
 */
 
 #include "portable/system.h"
+#include "portable/clock.h"
 
 #include <syslog.h>
 
@@ -116,7 +117,6 @@ static unsigned long
 TMRgettime(bool reset)
 {
     unsigned long now;
-    long usec, msec;
     struct timeval tv;
 
     /* The time of the last summary, used as a base for times returned by
@@ -127,11 +127,8 @@ TMRgettime(bool reset)
        arithmetic, this approach is less confusing to follow. */
     static struct timeval base;
 
-    gettimeofday(&tv, NULL);
-    now = (unsigned long) (tv.tv_sec - base.tv_sec) * 1000u;
-    usec = tv.tv_usec - base.tv_usec; /* maybe negative */
-    msec = usec / 1000;               /* still maybe negative */
-    now += (unsigned long) msec;
+    tv = inn_deadline_now();
+    now = (unsigned long) inn_elapsed_msec(base, tv);
     if (reset)
         base = tv;
     return now;
