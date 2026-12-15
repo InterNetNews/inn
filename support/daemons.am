@@ -16,11 +16,12 @@ innd_innd_LDADD = $(innd_libs)
 innd_tinyleaf_SOURCES = innd/tinyleaf.c
 innd_tinyleaf_LDADD = $(inn_library)
 
-nnrpd_nnrpd_SOURCES = nnrpd/article.c nnrpd/auth-ext.c nnrpd/cache.c \
+nnrpd_sources = nnrpd/article.c nnrpd/auth-ext.c nnrpd/cache.c \
     nnrpd/commands.c nnrpd/group.c nnrpd/line.c nnrpd/list.c nnrpd/misc.c \
-    nnrpd/newnews.c nnrpd/nnrpd.c nnrpd/perl.c nnrpd/perm.c nnrpd/post.c \
+    nnrpd/newnews.c nnrpd/perl.c nnrpd/perm.c nnrpd/post.c \
     nnrpd/python.c nnrpd/sasl.c nnrpd/tls.c nnrpd/track.c nnrpd/trackpost.c \
     nnrpd/virtual-path.c nnrpd/zlib.c
+nnrpd_nnrpd_SOURCES = nnrpd/nnrpd.c $(nnrpd_sources)
 nnrpd_nnrpd_LDFLAGS = $(CANLOCK_LDFLAGS) \
     $(OPENSSL_LDFLAGS) $(SASL_LDFLAGS) $(BLOCKLIST_LDFLAGS)
 nnrpd_nnrpd_LDADD = lib/canlock.o lib/perl.o $(inn_libraries) \
