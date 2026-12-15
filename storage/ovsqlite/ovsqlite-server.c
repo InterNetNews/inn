@@ -27,6 +27,7 @@
 #    endif
 #    include <sys/stat.h>
 
+#    include "portable/clock.h"
 #    include "portable/setproctitle.h"
 #    include "portable/socket.h"
 #    ifdef HAVE_UNIX_DOMAIN_SOCKETS
@@ -938,7 +939,7 @@ begin_transaction(void)
 
     if (in_transaction && !wal_active)
         return;
-    gettimeofday(&now, NULL);
+    now = inn_deadline_now();
     /* WAL readers use separate connections and cannot see this transaction.
        Keep batching while write requests arrive, but commit after a short
        write-idle interval.  Read-only requests must not postpone this
@@ -2308,7 +2309,7 @@ handle_accept(void)
         if (errno == EMFILE || errno == ENFILE || errno == ENOBUFS
             || errno == ENOMEM) {
             syswarn("cannot accept connection");
-            gettimeofday(&next_accept, NULL);
+            next_accept = inn_deadline_now();
             next_accept.tv_sec++;
         }
         return;
@@ -2332,9 +2333,8 @@ mainloop(void)
         client_t *client;
 
         if (in_transaction) {
-            struct timeval now;
+            struct timeval now = inn_deadline_now();
 
-            gettimeofday(&now, NULL);
             delta = timeval_difference(next_commit, now);
             if (wal_active) {
                 struct timeval idle_delta;
@@ -2361,9 +2361,8 @@ mainloop(void)
         /* A connection can stay queued after accept fails.  Pause only the
            listener, keeping any earlier transaction deadline. */
         if (next_accept.tv_sec != 0) {
-            struct timeval now;
+            struct timeval now = inn_deadline_now();
 
-            gettimeofday(&now, NULL);
             retry = timeval_difference(next_accept, now);
             if (retry.tv_sec > 0 || retry.tv_usec > 0) {
                 FD_CLR(listensock, &read_fds_out);

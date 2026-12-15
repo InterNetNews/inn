@@ -273,6 +273,7 @@
 /tests/lib/bloom-hiswalk.t
 /tests/lib/buffer.t
 /tests/lib/canlock.t
+/tests/lib/clock.t
 /tests/lib/concat.t
 /tests/lib/conffile.t
 /tests/lib/confparse.t
