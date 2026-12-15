@@ -16,6 +16,7 @@
 #endif
 
 #include "conffile.h"
+#include "inn/fdflag.h"
 #include "inn/innconf.h"
 #include "inn/libinn.h"
 #include "inn/md5.h"
@@ -496,7 +497,10 @@ wait_reply(int sock, sending_t *sreq, rad_config_t *config)
         got = recvfrom(sock, reply, sizeof(reply), 0,
                        (struct sockaddr *) &sinf, &slen);
         if (got < 0) {
-            if (errno == EINTR)
+            if (errno == EINTR || errno == EAGAIN)
+                continue;
+            /* Avoid -Wlogical-op when EWOULDBLOCK equals EAGAIN. */
+            if (errno == EWOULDBLOCK)
                 continue;
             syswarn("cannot recvfrom");
             report_discarded(discarded);
@@ -597,6 +601,13 @@ reply_socket(sending_t *requests, sending_t *request)
     }
     if (sock >= FD_SETSIZE) {
         warn("RADIUS socket descriptor too large for select");
+        close(sock);
+        return -1;
+    }
+    /* A spurious readiness indication from select must not let recvfrom
+       block past the deadline for this attempt. */
+    if (!fdflag_nonblocking(sock, true)) {
+        syswarn("cannot make reply socket nonblocking");
         close(sock);
         return -1;
     }
