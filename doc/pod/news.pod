@@ -434,6 +434,15 @@ control message posted by a reader is now rejected.
 
 =item *
 
+B<nnrpd> now measures overview, idle and session times with an elapsed
+clock.  Moving the system clock back could previously result in negative
+timings in C<overstats>.  B<batcher>, B<innxbatch>, B<innxmit> and
+B<overchan> use the same clock for their timing statistics.
+B<nnrpd> and B<overchan> now accumulate sub-millisecond overview timings
+before converting the totals to milliseconds.
+
+=item *
+
 When reader tracking is enabled, B<nnrpd> now saves posts whose Message-ID
 contains a C</> or would make the tracking file name too long.  The canonical
 32-digit hash of such a Message-ID is used in the file name.

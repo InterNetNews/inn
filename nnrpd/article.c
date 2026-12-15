@@ -3,6 +3,7 @@
 */
 
 #include "portable/system.h"
+#include "portable/clock.h"
 
 #include <assert.h>
 #include <ctype.h>
@@ -358,7 +359,8 @@ bool
 ARTinstorebytoken(TOKEN token)
 {
     ARTHANDLE *art;
-    struct timeval stv, etv;
+    struct timeval stv = {0, 0};
+    bool overstats;
 
     /* Fast path: if both expiretombstone and nnrpdcheckart are
      * enabled and the cache loads, the cancels.tombstone log
@@ -384,14 +386,12 @@ ARTinstorebytoken(TOKEN token)
     }
 
     /* XXX This isn't really overstats, is it? */
-    if (PERMaccessconf->nnrpdoverstats)
-        gettimeofday(&stv, NULL);
+    overstats = PERMaccessconf->nnrpdoverstats;
+    if (overstats)
+        stv = inn_deadline_now();
     art = SMretrieve(token, RETR_STAT);
-    if (PERMaccessconf->nnrpdoverstats) {
-        gettimeofday(&etv, NULL);
-        OVERartcheck += (etv.tv_sec - stv.tv_sec) * 1000;
-        OVERartcheck += (etv.tv_usec - stv.tv_usec) / 1000;
-    }
+    if (overstats)
+        OVERartcheck += inn_elapsed_usec(stv, inn_deadline_now());
     if (art) {
         SMfreearticle(art);
         return true;
@@ -1102,7 +1102,7 @@ CMDover(int ac, char *av[])
 {
     bool DidReply, HasNotReplied;
     ARTRANGE range;
-    struct timeval stv, etv;
+    struct timeval stv = {0, 0};
     ARTNUM artnum;
     void *handle;
     char *data, *r;
@@ -1110,7 +1110,7 @@ CMDover(int ac, char *av[])
     int len, useIOb = 0;
     TOKEN token;
     struct cvector *vector = NULL;
-    bool xover, mid;
+    bool xover, mid, overstats;
 
     xover = (strcasecmp(av[0], "XOVER") == 0);
     mid = (ac > 1 && IsValidMessageID(av[1], true, laxmid));
@@ -1158,9 +1158,10 @@ CMDover(int ac, char *av[])
         if (DidReply)
             return;
 
-    if (PERMaccessconf->nnrpdoverstats) {
+    overstats = PERMaccessconf->nnrpdoverstats;
+    if (overstats) {
         OVERcount++;
-        gettimeofday(&stv, NULL);
+        stv = inn_deadline_now();
     }
     if ((handle = (void *) OVopensearch(GRPcur, range.Low, range.High))
         == NULL) {
@@ -1176,14 +1177,12 @@ CMDover(int ac, char *av[])
             Printf(".\r\n");
         return;
     }
-    if (PERMaccessconf->nnrpdoverstats) {
-        gettimeofday(&etv, NULL);
-        OVERtime += (etv.tv_sec - stv.tv_sec) * 1000;
-        OVERtime += (etv.tv_usec - stv.tv_usec) / 1000;
-    }
+    if (overstats) {
+        struct timeval now = inn_deadline_now();
 
-    if (PERMaccessconf->nnrpdoverstats)
-        gettimeofday(&stv, NULL);
+        OVERtime += inn_elapsed_usec(stv, now);
+        stv = now;
+    }
 
     /* If OVSTATICSEARCH is true, then the data returned by OVsearch is only
        valid until the next call to OVsearch.  In this case, we must use
@@ -1192,20 +1191,17 @@ CMDover(int ac, char *av[])
 
     HasNotReplied = true;
     while (OVsearch(handle, &artnum, &data, &len, &token, NULL)) {
-        if (PERMaccessconf->nnrpdoverstats) {
-            gettimeofday(&etv, NULL);
-            OVERtime += (etv.tv_sec - stv.tv_sec) * 1000;
-            OVERtime += (etv.tv_usec - stv.tv_usec) / 1000;
-        }
+        if (overstats)
+            OVERtime += inn_elapsed_usec(stv, inn_deadline_now());
         if (len == 0
             || (PERMaccessconf->nnrpdcheckart && !ARTinstorebytoken(token))) {
-            if (PERMaccessconf->nnrpdoverstats) {
+            if (overstats) {
                 OVERmiss++;
-                gettimeofday(&stv, NULL);
+                stv = inn_deadline_now();
             }
             continue;
         }
-        if (PERMaccessconf->nnrpdoverstats) {
+        if (overstats) {
             OVERhit++;
             OVERsize += len;
         }
@@ -1224,18 +1220,16 @@ CMDover(int ac, char *av[])
         vector = overview_split(data, len, NULL, vector);
         r = overview_get_standard_header(vector, OVERVIEW_MESSAGE_ID);
         if (r == NULL) {
-            if (PERMaccessconf->nnrpdoverstats) {
-                gettimeofday(&stv, NULL);
-            }
+            if (overstats)
+                stv = inn_deadline_now();
             continue;
         }
         cache_add(HashMessageID(r), token);
         free(r);
         if (VirtualPathlen > 0 && overhdr_xref != -1) {
             if ((size_t) (overhdr_xref + 1) >= vector->count) {
-                if (PERMaccessconf->nnrpdoverstats) {
-                    gettimeofday(&stv, NULL);
-                }
+                if (overstats)
+                    stv = inn_deadline_now();
                 continue;
             }
             p = vector->strings[overhdr_xref] + sizeof("Xref: ") - 1;
@@ -1243,9 +1237,8 @@ CMDover(int ac, char *av[])
                 ++p;
             q = memchr(p, ' ', data + len - p);
             if (q == NULL) {
-                if (PERMaccessconf->nnrpdoverstats) {
-                    gettimeofday(&stv, NULL);
-                }
+                if (overstats)
+                    stv = inn_deadline_now();
                 continue;
             }
             /* Copy the virtual path without its final '!'. */
@@ -1264,15 +1257,12 @@ CMDover(int ac, char *av[])
             else
                 SendIOv(data, len);
         }
-        if (PERMaccessconf->nnrpdoverstats)
-            gettimeofday(&stv, NULL);
+        if (overstats)
+            stv = inn_deadline_now();
     }
 
-    if (PERMaccessconf->nnrpdoverstats) {
-        gettimeofday(&etv, NULL);
-        OVERtime += (etv.tv_sec - stv.tv_sec) * 1000;
-        OVERtime += (etv.tv_usec - stv.tv_usec) / 1000;
-    }
+    if (overstats)
+        OVERtime += inn_elapsed_usec(stv, inn_deadline_now());
 
     if (vector)
         cvector_free(vector);
@@ -1298,14 +1288,11 @@ CMDover(int ac, char *av[])
         }
     }
 
-    if (PERMaccessconf->nnrpdoverstats)
-        gettimeofday(&stv, NULL);
+    if (overstats)
+        stv = inn_deadline_now();
     OVclosesearch(handle);
-    if (PERMaccessconf->nnrpdoverstats) {
-        gettimeofday(&etv, NULL);
-        OVERtime += (etv.tv_sec - stv.tv_sec) * 1000;
-        OVERtime += (etv.tv_usec - stv.tv_usec) / 1000;
-    }
+    if (overstats)
+        OVERtime += inn_elapsed_usec(stv, inn_deadline_now());
 }
 
 /*
