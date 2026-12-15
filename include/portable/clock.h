@@ -27,6 +27,15 @@ struct timeval inn_deadline_now_r(struct inn_deadline_state *state);
 /* Single-threaded callers sharing a common origin in this process. */
 struct timeval inn_deadline_now(void);
 
+/* Subtract before rounding, including across a second boundary. */
+static inline int64_t
+inn_elapsed_msec(struct timeval start, struct timeval end)
+{
+    int64_t usec = (int64_t) (end.tv_sec - start.tv_sec) * 1000000;
+
+    return (usec + end.tv_usec - start.tv_usec) / 1000;
+}
+
 END_DECLS
 
 #endif /* PORTABLE_CLOCK_H */
