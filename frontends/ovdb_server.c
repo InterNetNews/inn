@@ -121,7 +121,7 @@ choose_listener(void)
             if (children[i].pid == -1)
                 continue;
             if (!ovdb_conf.maxrsconn
-                || children[i].num <= ovdb_conf.maxrsconn) {
+                || children[i].num < ovdb_conf.maxrsconn) {
                 if (smallest == -1 || children[i].num < smallest) {
                     smallest = children[i].num;
                     which = i;
