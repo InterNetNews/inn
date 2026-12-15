@@ -14,6 +14,7 @@
 #include "portable/system.h"
 
 #include "innfeed.h"
+#include "portable/clock.h"
 #include "portable/socket.h"
 
 #include <assert.h>
@@ -396,7 +397,8 @@ prepareWrite(EndPoint endp, Buffer *buffers, EndpRWCB progress, EndpRWCB done,
 }
 
 
-/* queue up a new timeout request. to go off at a specific time. */
+/* Convert the requested wall time to a delay once.  All entries in the
+   queue use the same elapsed clock, including relative I/O timeouts. */
 TimeoutId
 prepareWake(EndpTCB func, time_t timeToWake, void *clientData)
 {
@@ -406,7 +408,8 @@ prepareWake(EndpTCB func, time_t timeToWake, void *clientData)
     if (now > timeToWake)
         return 0;
 
-    id = timerElemAdd(timeToWake, func, clientData);
+    id = timerElemAdd(inn_deadline_now().tv_sec + (timeToWake - now), func,
+                      clientData);
 
 #if defined(INNFEED_DEBUG)
     d_printf(1, "Preparing wake %d at date %lu for %ld seconds\n", (int) id,
@@ -421,14 +424,14 @@ prepareWake(EndpTCB func, time_t timeToWake, void *clientData)
 TimeoutId
 prepareSleep(EndpTCB func, int timeToSleep, void *clientData)
 {
-    time_t now = theTime();
+    time_t now = inn_deadline_now().tv_sec;
     TimeoutId id;
 
     id = timerElemAdd(now + timeToSleep, func, clientData);
 
 #if defined(INNFEED_DEBUG)
     d_printf(1, "Preparing sleep %d at date %lu for %ld seconds\n", (int) id,
-             (unsigned long) now, (long) timeToSleep);
+             (unsigned long) theTime(), (long) timeToSleep);
 #endif
 
     return id;
@@ -1125,7 +1128,7 @@ getTimeout(struct timeval *tout)
     struct timeval *rval = NULL;
 
     if (timeoutQueue != NULL) {
-        time_t now = theTime();
+        time_t now = inn_deadline_now().tv_sec;
 
         while (timeoutQueue && now > timeoutQueue->when)
             doTimeout();

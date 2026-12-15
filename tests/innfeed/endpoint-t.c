@@ -4,6 +4,7 @@
 #include "portable/system.h"
 
 #include <signal.h>
+#include <time.h>
 
 #include "inn/innconf.h"
 #include "tap/basic.h"
@@ -116,6 +117,12 @@ run_read(Buffer *buffers, size_t count, const char *initial,
         delBuffer(buffers[i]);
 }
 
+static void
+stop_timer(TimeoutId id UNUSED, void *data UNUSED)
+{
+    stopRun();
+}
+
 int
 main(void)
 {
@@ -125,9 +132,10 @@ main(void)
     static const char *const full_only_expected[] = {"ABCDE"};
     Buffer buffers[4] = {NULL};
     struct innconf config = {0};
+    TimeoutId later;
     size_t i;
 
-    plan(20);
+    plan(21);
     alarm(30);
     innconf = &config;
     setSigHandler(SIGHUP, SIG_IGN);
@@ -162,6 +170,15 @@ main(void)
     memcpy(bufferBase(buffers[0]), "ABCDE", 5);
     bufferSetDataSize(buffers[0], 5);
     run_read(buffers, 1, "x", "", full_only_expected);
+
+    /* Moving the cached wall clock forward must not bring a pending
+       retry ahead of a wakeup scheduled for right now. */
+    PrivateTime = 10000;
+    later = prepareSleep(NULL, 600, NULL);
+    PrivateTime += 3600;
+    prepareWake(stop_timer, theTime(), NULL);
+    Run();
+    ok(removeTimeout(later), "clock step leaves the retry pending");
 
     innconf = NULL;
     return 0;
