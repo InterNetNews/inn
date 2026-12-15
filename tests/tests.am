@@ -24,7 +24,8 @@ compiled_tests = tests/authprogs/ident.t tests/authprogs/ident-response.t \
     tests/lib/list.t tests/lib/md5.t tests/lib/messageid.t \
     tests/lib/messages.t tests/lib/mkstemp.t tests/lib/network/addr-ipv4.t \
     tests/lib/network/addr-ipv6.t tests/lib/network/client.t \
-    tests/lib/network/server.t tests/lib/newsuser.t tests/lib/pread.t \
+    tests/lib/network/server.t tests/lib/network/timeout.t \
+    tests/lib/newsuser.t tests/lib/nntp-timeout.t tests/lib/pread.t \
     tests/lib/pwrite.t tests/lib/qio.t tests/lib/readin.t \
     tests/lib/reallocarray.t tests/lib/reservedfd.t tests/lib/setenv.t \
     tests/lib/setproctitle.t tests/lib/snprintf.t tests/lib/strlcat.t \
@@ -340,6 +341,12 @@ tests_lib_network_client_t_LDADD = $(test_libs)
 
 tests_lib_network_server_t_SOURCES = tests/lib/network/server-t.c
 tests_lib_network_server_t_LDADD = $(test_libs)
+
+tests_lib_network_timeout_t_SOURCES = tests/lib/network/timeout-t.c
+tests_lib_network_timeout_t_LDADD = $(test_libs)
+
+tests_lib_nntp_timeout_t_SOURCES = tests/lib/nntp-timeout-t.c
+tests_lib_nntp_timeout_t_LDADD = $(test_libs)
 
 tests_lib_pread_t_SOURCES = tests/lib/pread-t.c
 tests_lib_pread_t_LDADD = $(test_portable_libs)

@@ -314,7 +314,9 @@
 /tests/lib/network/addr-ipv6.t
 /tests/lib/network/client.t
 /tests/lib/network/server.t
+/tests/lib/network/timeout.t
 /tests/lib/newsuser.t
+/tests/lib/nntp-timeout.t
 /tests/nnrpd/accept.t
 /tests/nnrpd/auth-ext.t
 /tests/nnrpd/auth-program.t
