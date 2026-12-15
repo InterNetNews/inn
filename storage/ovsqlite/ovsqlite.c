@@ -524,7 +524,7 @@ server_connect(void)
         return false;
     }
     close(fd);
-    if (got < sizeof port) {
+    if ((size_t) got < sizeof port) {
         warn("ovsqlite: unexpected EOF while reading port file");
         return false;
     }
