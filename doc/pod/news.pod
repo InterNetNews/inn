@@ -295,6 +295,10 @@ now accepts and closes new connections so that readers can fall back to
 direct database access.  Previously, the parent could keep assigning a
 full worker to accept connections that it could not handle.
 
+B<ovdb_server> also waits one second before retrying if it cannot accept
+a connection for lack of file descriptors, socket buffers or memory.
+Existing readers can still send requests during that time.
+
 =item *
 
 The ovdb overview method now clears the padding in new overview record
