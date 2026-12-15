@@ -58,7 +58,10 @@ OpenBSD)
     sudo pkg_add -I autoconf%2.72 automake%1.16 sqlite3 db%v4 cyrus-sasl-- \
         p5-DBD-SQLite p5-Test-Pod
     export AUTOCONF_VERSION=2.72 AUTOMAKE_VERSION=1.16
-    set -- --with-sqlite3=/usr/local --with-bdb=/usr/local \
+    # Use the base LibreSSL for both nnrpd and the test client.
+    export PATH="/usr/bin:$PATH"
+    openssl version
+    set -- --with-openssl=/usr --with-sqlite3=/usr/local --with-bdb=/usr/local \
         --with-bdb-include=/usr/local/include/db4 --with-sasl=/usr/local
     ;;
 SunOS)

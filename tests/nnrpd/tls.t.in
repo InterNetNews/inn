@@ -5,12 +5,14 @@
 use strict;
 use warnings;
 use Cwd qw(abs_path getcwd);
+use Fcntl qw(S_IMODE S_IRWXO);
 use File::Basename qw(dirname);
 use File::Copy qw(copy);
 use File::Spec;
 use File::Temp qw(tempdir);
 use IPC::Open3 qw(open3);
 use IO::Socket::INET;
+use POSIX qw(_exit WNOHANG);
 use Symbol qw(gensym);
 
 sub skip_all {
@@ -27,8 +29,6 @@ while (<$header>) {
 }
 close($header) or die "close config.h: $!";
 skip_all('built without OpenSSL') if !$built{HAVE_OPENSSL};
-skip_all('OpenBSD LibreSSL rejects nnrpd TLS negotiation')
-  if $^O eq 'openbsd';
 
 my ($openssl) = grep { -x $_ && -f _ }
   map { File::Spec->catfile($_, 'openssl') } File::Spec->path();
@@ -36,6 +36,8 @@ skip_all('openssl command unavailable') if !$openssl;
 
 my $cwd = getcwd();
 my $dir = tempdir(CLEANUP => 1);
+my $parent_pid = $$;
+my $cert_pid;
 my $pid;
 my $client_pid;
 my ($client_in, $client_out, $client_error);
@@ -83,7 +85,7 @@ eval {
       "CN = localhost\n";
     close($cert_config) or die "close certificate config: $!";
 
-    my $cert_pid = fork();
+    $cert_pid = fork();
     defined $cert_pid or die "fork certificate command: $!";
     if ($cert_pid == 0) {
         open(STDOUT, '>', 'certificate.log') or die "redirect stdout: $!";
@@ -91,13 +93,14 @@ eval {
 
         # nnrpd refuses a world-readable key.  LibreSSL creates the key
         # with permissions determined by the inherited umask.
-        umask(077);    # key.pem becomes 0600
+        umask(077);
         exec $openssl, qw(req -new -x509 -newkey rsa:2048 -nodes -days 1),
           '-config', 'certificate.conf', '-keyout', 'key.pem', '-out',
           'cert.pem';
         die "exec openssl: $!";
     }
     waitpid($cert_pid, 0) == $cert_pid or die "wait for openssl: $!";
+    undef $cert_pid;
     if ($? != 0) {
         my $status = $?;
         open(my $log, '<', 'certificate.log')
@@ -107,6 +110,13 @@ eval {
         close($log) or die "close certificate log: $!";
         die "openssl certificate generation failed with status $status:\n",
           $output;
+    }
+
+    # nnrpd reports bad key permissions only to syslog.
+    my $mode = (stat 'key.pem')[2];
+    defined $mode or die "stat key.pem: $!";
+    if ($mode & S_IRWXO) {
+        die sprintf "nnrpd refuses key.pem with mode %04o\n", S_IMODE($mode);
     }
 
     my $listener = IO::Socket::INET->new(
@@ -169,20 +179,26 @@ eval {
 };
 $error = $@;
 alarm 0;
+
+# The eval also catches setup and exec failures in the children.  Only
+# the parent may clean up processes or report the test result.
+if ($$ != $parent_pid) {
+    warn $error;
+    _exit(1);
+}
+
 close $client_in if $client_in;
 close $client_out if $client_out;
-if (defined $client_pid) {
-    kill 'KILL', $client_pid;
-    waitpid($client_pid, 0);
+for my $child ($cert_pid, $client_pid, $pid) {
+    next if !defined $child || $child <= 0;
+    next if waitpid($child, WNOHANG) != 0;
+    kill 'KILL', $child;
+    waitpid($child, 0);
 }
 if ($client_error) {
     local $/;
     $error .= <$client_error>;
     close($client_error);
-}
-if (defined $pid) {
-    kill 'KILL', $pid;
-    waitpid($pid, 0);
 }
 if ($error && -s 'server.log') {
     open(my $log, '<', 'server.log') or die "open server log: $!";
