@@ -406,6 +406,7 @@ tests/lib/vector.t
 tests/lib/wire.t
 tests/lib/xmalloc
 tests/lib/xwrite.t
+tests/nnrpd/accept.t
 tests/nnrpd/auth-ext.t
 tests/nnrpd/auth-program.t
 tests/nnrpd/auth-test

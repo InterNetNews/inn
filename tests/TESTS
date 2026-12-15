@@ -91,6 +91,7 @@ lib/vector
 lib/wire
 lib/xmalloc
 lib/xwrite
+nnrpd/accept
 nnrpd/auth-ext
 nnrpd/auth-program
 nnrpd/path-host

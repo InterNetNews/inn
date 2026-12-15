@@ -28,6 +28,7 @@ compiled_tests = tests/authprogs/ident.t tests/authprogs/ident-response.t \
     tests/lib/setproctitle.t tests/lib/snprintf.t tests/lib/strlcat.t \
     tests/lib/strlcpy.t tests/lib/tst.t tests/lib/uwildmat.t \
     tests/lib/vector.t tests/lib/wire.t tests/lib/xwrite.t \
+    tests/nnrpd/accept.t \
     tests/nnrpd/auth-ext.t tests/nnrpd/path-host.t tests/nnrpd/tlscompress.t \
     tests/nnrpd/trackpost.t tests/overview/api.t \
     tests/overview/buffindexed.t tests/overview/expire-hdr.t \
@@ -373,6 +374,12 @@ tests_lib_wire_t_LDADD = $(test_libs)
 tests_lib_xwrite_t_SOURCES = tests/lib/xwrite-t.c tests/lib/fakewrite.c lib/xwrite.c
 tests_lib_xwrite_t_CPPFLAGS = $(AM_CPPFLAGS) -DTESTING
 tests_lib_xwrite_t_LDADD = $(test_libs)
+
+tests_nnrpd_accept_t_SOURCES = tests/nnrpd/accept-t.c
+tests_nnrpd_accept_t_CPPFLAGS = $(AM_CPPFLAGS) $(nnrpd_cppflags)
+tests_nnrpd_accept_t_LDFLAGS = $(nnrpd_nnrpd_LDFLAGS)
+tests_nnrpd_accept_t_LDADD = $(nnrpd_sources:.c=.o) tests/tap/libtap.a \
+    $(nnrpd_nnrpd_LDADD)
 
 tests_nnrpd_auth_ext_t_SOURCES = tests/nnrpd/auth-ext-t.c
 tests_nnrpd_auth_ext_t_CPPFLAGS = $(AM_CPPFLAGS) $(nnrpd_cppflags)
