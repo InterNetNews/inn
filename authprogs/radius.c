@@ -236,12 +236,36 @@ req_copyfrom(sending_t *to, auth_req *from)
     to->req = *from;
 }
 
+/*
+**  Hash a RADIUS value combined with its shared secret.  Password blocks put
+**  the secret first, while response authenticators put it last.
+*/
+static void
+hash_with_secret(const char *secret, const void *data, size_t length,
+                 bool secret_first, unsigned char *digest)
+{
+    struct md5_context context;
+    size_t secret_length = strlen(secret);
+
+    md5_init(&context);
+    if (secret_first) {
+        md5_update(&context, (const unsigned char *) secret, secret_length);
+        md5_update(&context, data, length);
+    } else {
+        md5_update(&context, data, length);
+        md5_update(&context, (const unsigned char *) secret, secret_length);
+    }
+    md5_final(&context);
+    memcpy(digest, context.digest, MD5_DIGESTSIZE);
+}
+
 static int
 rad_auth(rad_config_t *radconfig, char *uname, char *pass)
 {
     auth_req req;
     int i, j, jlen, passstart;
-    unsigned char secbuf[128];
+    unsigned char request_vector[AUTH_VECTOR_LEN];
+    unsigned char response_vector[AUTH_VECTOR_LEN];
     char hostname[SMBUF];
     unsigned char digest[MD5_DIGESTSIZE];
     struct timeval seed;
@@ -327,9 +351,8 @@ rad_auth(rad_config_t *radconfig, char *uname, char *pass)
         /* build the visible part of the auth vector randomly */
         for (i = 0; i < AUTH_VECTOR_LEN; i++)
             req.vector[i] = random() % 256;
-        strlcpy((char *) secbuf, config->secret, sizeof(secbuf));
-        memcpy(secbuf + strlen(config->secret), req.vector, AUTH_VECTOR_LEN);
-        md5_hash(secbuf, strlen(config->secret) + AUTH_VECTOR_LEN, digest);
+        hash_with_secret(config->secret, req.vector, AUTH_VECTOR_LEN, true,
+                         digest);
         /* fill in the auth_req data */
         req.code = PW_AUTHENTICATION_REQUEST;
         req.id = 0;
@@ -401,11 +424,8 @@ rad_auth(rad_config_t *radconfig, char *uname, char *pass)
                 req.data[passstart + 2 + i + j] ^= digest[j];
             if (jlen == sizeof(HASH)) {
                 /* Recalculate the digest from the HASHed previous */
-                strlcpy((char *) secbuf, config->secret, sizeof(secbuf));
-                memcpy(secbuf + strlen(config->secret),
-                       &req.data[passstart + 2 + i], sizeof(HASH));
-                md5_hash(secbuf, strlen(config->secret) + sizeof(HASH),
-                         digest);
+                hash_with_secret(config->secret, &req.data[passstart + 2 + i],
+                                 sizeof(HASH), true, digest);
             }
         }
         sreq->reqlen = req.length;
@@ -453,8 +473,7 @@ rad_auth(rad_config_t *radconfig, char *uname, char *pass)
             tmout.tv_usec = 0;
             FD_ZERO(&rdfds);
             /* store the old vector to verify next checksum */
-            memcpy(secbuf + sizeof(req.vector), req.vector,
-                   sizeof(req.vector));
+            memcpy(request_vector, req.vector, sizeof(request_vector));
             FD_SET(sock, &rdfds);
             got = select(sock + 1, &rdfds, 0, 0, &tmout);
             if (got < 0) {
@@ -492,14 +511,11 @@ rad_auth(rad_config_t *radconfig, char *uname, char *pass)
                 continue;
             }
             /* verify the checksum */
-            memcpy(((char *) &req) + sreq->reqlen, config->secret,
-                   strlen(config->secret));
-            memcpy(secbuf, req.vector, sizeof(req.vector));
-            memcpy(req.vector, secbuf + sizeof(req.vector),
-                   sizeof(req.vector));
-            md5_hash((unsigned char *) &req,
-                     strlen(config->secret) + sreq->reqlen, digest);
-            if (memcmp(digest, secbuf, sizeof(HASH)) != 0) {
+            memcpy(response_vector, req.vector, sizeof(response_vector));
+            memcpy(req.vector, request_vector, sizeof(req.vector));
+            hash_with_secret(config->secret, &req, sreq->reqlen, false,
+                             digest);
+            if (memcmp(digest, response_vector, sizeof(HASH)) != 0) {
                 warn("checksum didn't match");
                 continue;
             }
