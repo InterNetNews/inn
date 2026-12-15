@@ -1108,6 +1108,7 @@ tests/overview/ovsqlite-corrupt.t     Tests for damaged ovsqlite overview record
 tests/overview/ovsqlite-damage-t.c    Helper for ovsqlite-corrupt.t
 tests/overview/ovsqlite-integ.t       Integration test for ovsqlite direct reader
 tests/overview/ovsqlite-read-t.c      Direct reader verification for integration test
+tests/overview/ovsqlite-retry-t.c     Listener and transaction deadlines
 tests/overview/ovsqlite-t.c           Unit tests for ovsqlite direct reader
 tests/overview/ovsqlite-write-t.c     Writer helper for ovsqlite integration test
 tests/overview/tdx-group-t.c          Tests for tradindexed group index sizes
