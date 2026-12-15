@@ -27,8 +27,6 @@ while (<$header>) {
 }
 close($header) or die "close config.h: $!";
 skip_all('built without OpenSSL') if !$built{HAVE_OPENSSL};
-skip_all('OpenBSD LibreSSL rejects nnrpd TLS negotiation')
-  if $^O eq 'openbsd';
 
 my ($openssl) = grep { -x $_ && -f _ }
   map { File::Spec->catfile($_, 'openssl') } File::Spec->path();
