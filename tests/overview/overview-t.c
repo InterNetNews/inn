@@ -601,6 +601,58 @@ overview_verify_readonly_remap(void)
     return okay;
 }
 
+/* Count descriptors before and after filling the tradindexed cache. */
+static int
+open_descriptors(int limit)
+{
+    int fd, count = 0;
+
+    for (fd = 0; fd < limit; fd++)
+        if (fcntl(fd, F_GETFD) >= 0)
+            count++;
+    return count;
+}
+
+/* Each cached group holds two files.  Write more groups than the cache
+   can hold to check that there is room to open a group before eviction. */
+static void
+check_cache(int test, unsigned long configured, int expected)
+{
+    char group[32];
+    char flag[] = NF_FLAG_OK_STRING;
+    char line[] = "1\ttest\r\n";
+    int before, held, i;
+    int limit = getfdlimit();
+    bool result;
+
+    /* Allow for group.index and two files per group, including the group
+       opened before eviction.  The test may have inherited open files. */
+    if (limit - open_descriptors(limit) < 1 + 2 * (expected + 1)) {
+        skip(test, "too few free descriptors for this cache size");
+        return;
+    }
+    innconf->overcachesize = configured;
+    if (!overview_init())
+        die("Opening the overview database failed, cannot continue");
+    before = open_descriptors(limit);
+    for (i = 0; i < 80; i++) {
+        snprintf(group, sizeof(group), "example.group%d", i);
+        if (!OVgroupadd(group, 1, 0, flag)
+            || !OV_ADD(OVTYPE, group, 1, faketoken, line, sizeof(line) - 1, 1,
+                       0))
+            break;
+    }
+    held = open_descriptors(limit) - before;
+    result = i == 80 && held == 2 * expected && getfdlimit() == limit
+             && innconf->overcachesize == configured;
+    if (!result)
+        diag("wrote %d groups, kept %d descriptors (expected %d),"
+             " process limit %d, overcachesize %lu",
+             i, held, 2 * expected, getfdlimit(), innconf->overcachesize);
+    OVclose();
+    ok(test, result);
+}
+
 int
 main(void)
 {
@@ -609,7 +661,7 @@ main(void)
     int fd;
     char trailing = 0;
 
-    test_init(26);
+    test_init(27);
 
     if (access("../data/overview/basic", F_OK) == 0) {
         if (chdir("../data") < 0) {
@@ -725,9 +777,19 @@ main(void)
         skip(24, "shared memory is buffindexed-specific");
         skip(25, "semaphores are buffindexed-specific");
     }
+
+    /* Run last since this lowers the process descriptor limit. */
+    if (strcmp(innconf->ovmethod, "tradindexed") != 0) {
+        skip(26, "descriptor limit test is tradindexed-specific");
+    } else if (getfdlimit() < 128 || setfdlimit(128) < 0
+               || getfdlimit() != 128) {
+        skip(26, "cannot set a limit of 128 descriptors");
+    } else {
+        check_cache(26, 64, 32);
+    }
     if (system("/bin/rm -rf ov-tmp") < 0)
         sysdie("Cannot rm ov-tmp");
-    ok(26, true);
+    ok(27, true);
 
     return 0;
 }
