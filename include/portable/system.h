@@ -217,6 +217,9 @@ extern int symlink(const char *, const char *);
  * HAVE_DECL macros for those functions that may be prototyped but implemented
  * incorrectly or implemented without a prototype.
  */
+#if HAVE_ARC4RANDOM_BUF && !HAVE_DECL_ARC4RANDOM_BUF
+extern void arc4random_buf(void *, size_t);
+#endif
 #if !HAVE_ASPRINTF
 extern int asprintf(char **, const char *, ...)
     __attribute__((__format__(printf, 2, 3)));
@@ -225,6 +228,14 @@ extern int vasprintf(char **, const char *, va_list)
 #endif
 #if !HAVE_DAEMON
 extern int daemon(int, int);
+#endif
+/* Keep the replacement separate from any fortified libc inline. */
+#if !HAVE_GETENTROPY
+#    undef getentropy
+#    define getentropy inn_getentropy
+#endif
+#if !HAVE_GETENTROPY || !HAVE_DECL_GETENTROPY
+extern int getentropy(void *, size_t);
 #endif
 #if !HAVE_DECL_SNPRINTF
 extern int snprintf(char *, size_t, const char *, ...)
