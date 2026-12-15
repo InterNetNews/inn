@@ -110,6 +110,7 @@ static ovsqlite_port port;
 
 static char *pidfile = NULL;
 static int listensock = -1;
+static struct timeval next_accept;
 static int maxsock = -1;
 static client_t *clients = NULL;
 static size_t client_capacity, client_count;
@@ -180,6 +181,13 @@ timeval_difference(struct timeval a, struct timeval b)
     result.tv_usec = a.tv_usec - b.tv_usec;
     timeval_normalise(&result);
     return result;
+}
+
+static bool
+timeval_before(struct timeval a, struct timeval b)
+{
+    return a.tv_sec < b.tv_sec
+           || (a.tv_sec == b.tv_sec && a.tv_usec < b.tv_usec);
 }
 
 static void
@@ -2296,8 +2304,15 @@ handle_accept(void)
 
     salen = sizeof sa;
     sock = accept(listensock, (struct sockaddr *) &sa, &salen);
-    if (sock == -1)
+    if (sock == -1) {
+        if (errno == EMFILE || errno == ENFILE || errno == ENOBUFS
+            || errno == ENOMEM) {
+            syswarn("cannot accept connection");
+            gettimeofday(&next_accept, NULL);
+            next_accept.tv_sec++;
+        }
         return;
+    }
     /* Accepted sockets need not inherit the listener's nonblocking mode. */
     if (!fdflag_nonblocking(sock, true)) {
         syswarn("cannot set client socket nonblocking");
@@ -2313,7 +2328,7 @@ mainloop(void)
     while (!terminating) {
         fd_set read_fds_out, write_fds_out;
         int n;
-        struct timeval delta, *nap;
+        struct timeval delta, retry, *nap;
         client_t *client;
 
         if (in_transaction) {
@@ -2325,9 +2340,7 @@ mainloop(void)
                 struct timeval idle_delta;
 
                 idle_delta = timeval_difference(next_idle_commit, now);
-                if (idle_delta.tv_sec < delta.tv_sec
-                    || (idle_delta.tv_sec == delta.tv_sec
-                        && idle_delta.tv_usec < delta.tv_usec))
+                if (timeval_before(idle_delta, delta))
                     delta = idle_delta;
             }
             if (delta.tv_sec < 0 || delta.tv_usec < 0
@@ -2344,6 +2357,21 @@ mainloop(void)
         }
         read_fds_out = read_fds;
         write_fds_out = write_fds;
+
+        /* A connection can stay queued after accept fails.  Pause only the
+           listener, keeping any earlier transaction deadline. */
+        if (next_accept.tv_sec != 0) {
+            struct timeval now;
+
+            gettimeofday(&now, NULL);
+            retry = timeval_difference(next_accept, now);
+            if (retry.tv_sec > 0 || retry.tv_usec > 0) {
+                FD_CLR(listensock, &read_fds_out);
+                if (nap == NULL || timeval_before(retry, *nap))
+                    nap = &retry;
+            } else
+                next_accept.tv_sec = 0;
+        }
         n = select(maxsock + 1, &read_fds_out, &write_fds_out, NULL, nap);
         if (n <= 0)
             continue;
