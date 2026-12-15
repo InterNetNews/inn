@@ -356,6 +356,7 @@ tests/innfeed/defer.t
 tests/innfeed/endpoint.t
 tests/innfeed/hostaddr.t
 tests/innfeed/response.t
+tests/innfeed/tape.t
 tests/lib/artnumber.t
 tests/lib/asprintf.t
 tests/lib/bloom.t

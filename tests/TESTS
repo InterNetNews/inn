@@ -41,6 +41,7 @@ innfeed/endpoint
 innfeed/hostaddr
 innfeed/options
 innfeed/response
+innfeed/tape
 lib/artnumber
 lib/asprintf
 lib/bloom
