@@ -1030,9 +1030,9 @@ CCnameWriteInfo(struct buffer *buffer, CHANNEL *cp)
         break;
     case CTnntp:
         mode = cp->HoldUntil != 0 ? "paused" : "";
-        buffer_append_sprintf(
-            buffer, ":%s:%lu:%s", cp->State == CScancel ? "cancel" : "nntp",
-            (unsigned long) (Now.tv_sec - cp->LastActive), mode);
+        buffer_append_sprintf(buffer, ":%s:%lu:%s",
+                              cp->State == CScancel ? "cancel" : "nntp",
+                              (unsigned long) CHANidle(cp), mode);
         break;
     case CTlocalconn:
         buffer_append_sprintf(buffer, ":localconn::");
