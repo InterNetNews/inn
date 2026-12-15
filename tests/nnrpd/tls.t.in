@@ -88,6 +88,10 @@ eval {
     if ($cert_pid == 0) {
         open(STDOUT, '>', 'certificate.log') or die "redirect stdout: $!";
         open(STDERR, '>&', STDOUT) or die "redirect stderr: $!";
+
+        # nnrpd refuses a world-readable key.  LibreSSL creates the key
+        # with permissions determined by the inherited umask.
+        umask(077);    # key.pem becomes 0600
         exec $openssl, qw(req -new -x509 -newkey rsa:2048 -nodes -days 1),
           '-config', 'certificate.conf', '-keyout', 'key.pem', '-out',
           'cert.pem';
