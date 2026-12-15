@@ -25,8 +25,9 @@ for component in authprogs backends contrib control expire frontends \
         set -- "$@" tests/authprogs
         ;;
     innfeed)
-        # Some tests include host.c, connection.c or endpoint.c directly.
-        # Include their objects and omit generated lexer and parser C.
+        # Some tests include host.c, connection.c, endpoint.c or tape.c
+        # directly.  Include their objects and omit generated lexer and
+        # parser C.
         set -- "$@" tests/innfeed \
             --exclude 'innfeed/(config_[ly]|lex\.yy|y\.tab)\.[ch]$'
         ;;

@@ -18,6 +18,7 @@
 #include "portable/system.h"
 
 #include "innfeed.h"
+#include "portable/clock.h"
 
 #include <assert.h>
 #include <ctype.h>
@@ -110,7 +111,7 @@ struct tape_s {
 static void checkpointTape(Tape tape);
 static void removeTapeGlobally(Tape tape);
 static void addTapeGlobally(Tape tape);
-static void prepareFiles(Tape tape);
+static void prepareFiles(Tape tape, bool first);
 static void tapeCkNewFileCbk(TimeoutId id, void *d);
 static void tapeCheckpointCallback(TimeoutId id, void *d);
 #if defined(INNFEED_DEBUG)
@@ -393,7 +394,7 @@ initTape(Tape nt)
     d_printf(1, "%s tape backlog limit: [%ld %ld]\n", nt->peerName,
              nt->outputLowLimit, nt->outputHighLimit);
 
-    prepareFiles(nt);
+    prepareFiles(nt, true);
 }
 
 
@@ -623,6 +624,13 @@ tapeTakeArticle(Tape tape, Article article)
 }
 
 
+static bool
+rotationDue(Tape tape)
+{
+    return inn_deadline_now().tv_sec - tape->lastRotated > rotatePeriod;
+}
+
+
 /* Pick an article off a tape and return it. NULL is returned if there
    are no more articles. */
 Article
@@ -632,12 +640,11 @@ getArticle(Tape tape)
     char *p, *q;
     char *msgid, *filename;
     Article art = NULL;
-    time_t now = theTime();
 
     ASSERT(tape != NULL);
 
-    if (tape->inFp == NULL && (now - tape->lastRotated) > rotatePeriod)
-        prepareFiles(tape); /* will flush queue too. */
+    if (tape->inFp == NULL && rotationDue(tape))
+        prepareFiles(tape, false); /* will flush queue too. */
 
     while (tape->inFp != NULL && art == NULL) {
         tape->changed = true;
@@ -658,8 +665,8 @@ getArticle(Tape tape)
 
             unlink(tape->inputFilename);
 
-            if ((now - tape->lastRotated) > rotatePeriod)
-                prepareFiles(tape); /* rotate files to try next. */
+            if (rotationDue(tape))
+                prepareFiles(tape, false); /* rotate files to try next. */
         } else {
             msgid = filename = NULL;
 
@@ -730,8 +737,8 @@ getArticle(Tape tape)
             /* toss out the old input file and prepare the new one */
             unlink(tape->inputFilename);
 
-            if (now - tape->lastRotated > rotatePeriod)
-                prepareFiles(tape);
+            if (rotationDue(tape))
+                prepareFiles(tape, false);
         }
     }
 #endif
@@ -938,7 +945,7 @@ checkpointTape(Tape tape)
  * happens to be newer than the checkpoint file.
  */
 static void
-prepareFiles(Tape tape)
+prepareFiles(Tape tape, bool first)
 {
     bool inpExists;
     bool outExists;
@@ -953,15 +960,14 @@ prepareFiles(Tape tape)
     tape->tellpos = 0;
 
     /*  First time through, or something external has set checkNew */
-    if (tape->lastRotated == 0 || tape->checkNew) {
+    if (first || tape->checkNew) {
         newExists = fileExistsP(tape->handFilename);
         if (newExists)
             notice("%s new hand-prepared backlog file", tape->peerName);
     } else
         newExists = false;
 
-    if (tape->lastRotated == 0) /* first time here */
-    {
+    if (first) {
         inpExists = fileExistsP(tape->inputFilename);
         outExists = fileExistsP(tape->outputFilename);
     } else {
@@ -1051,7 +1057,7 @@ prepareFiles(Tape tape)
                         unlink(tape->inputFilename);
                         tape->inFp = NULL;
                         tape->scribbled = false;
-                        prepareFiles(tape);
+                        prepareFiles(tape, first);
                     } else {
                         long oldPos = tape->tellpos;
 
@@ -1067,7 +1073,7 @@ prepareFiles(Tape tape)
         }
     }
 
-    tape->lastRotated = theTime();
+    tape->lastRotated = inn_deadline_now().tv_sec;
     tape->checkNew = false;
 
     /* now open up the output file. */

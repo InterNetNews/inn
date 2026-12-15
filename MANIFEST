@@ -1033,6 +1033,7 @@ tests/innfeed/endpoint-t.c            Tests for innfeed endpoint reads
 tests/innfeed/hostaddr-t.c            Tests for innfeed peer address list
 tests/innfeed/options.t               Tests for innfeed option checks
 tests/innfeed/response-t.c            Tests for innfeed peer response parsing
+tests/innfeed/tape-t.c                Tests for innfeed backlog rotation
 tests/lib                             Test suite for libinn (Directory)
 tests/lib/artnumber-t.c               Tests for lib/artnumber.c
 tests/lib/asprintf-t.c                Tests for lib/asprintf.c
