@@ -551,8 +551,8 @@ AS_IF([test x"$ac_cv_header_gdbm_ndbm_h" != xno],
             [Define if you have the <gdbm-ndbm.h> header file.])])])
 
 dnl Check for whether various symbols are declared.
-AC_CHECK_DECLS([pread, pwrite, reallocarray, snprintf, setproctitle, strlcat,
-                strlcpy, vsnprintf])
+AC_CHECK_DECLS([arc4random_buf, getentropy, pread, pwrite, reallocarray,
+                snprintf, setproctitle, strlcat, strlcpy, vsnprintf])
 AC_CHECK_DECLS([h_errno], [], [], [#include <netdb.h>])
 AC_CHECK_DECLS([inet_aton, inet_ntoa], [], [],
     [#include <sys/types.h>
@@ -628,8 +628,9 @@ INN_FUNC_INET_NTOA
 INN_FUNC_SNPRINTF
 
 dnl Check for various other functions.
-AC_CHECK_FUNCS([explicit_bzero getloadavg getrusage getspnam setbuffer \
-    sigaction setgroups setrlimit setsid socketpair strncasecmp sysconf])
+AC_CHECK_FUNCS([arc4random_buf explicit_bzero getloadavg getrusage getspnam \
+    setbuffer sigaction setgroups setrlimit setsid socketpair strncasecmp \
+    sysconf])
 
 dnl Find a way to get the file descriptor limit.
 AC_CHECK_FUNCS([getrlimit getdtablesize ulimit], [break])
@@ -644,9 +645,9 @@ AC_CHECK_FUNCS([statvfs], [],
          #endif])])
 
 dnl If we can't find any of the following, we have replacements for them.
-AC_REPLACE_FUNCS([asprintf daemon getaddrinfo getnameinfo getpagesize
-    inet_aton inet_ntop mkstemp pread pwrite reallocarray setenv seteuid
-    strcasecmp strlcat strlcpy strspn strtok symlink])
+AC_REPLACE_FUNCS([asprintf daemon getaddrinfo getentropy getnameinfo
+    getpagesize inet_aton inet_ntop mkstemp pread pwrite reallocarray setenv
+    seteuid strcasecmp strlcat strlcpy strspn strtok symlink])
 
 dnl Probe for fseeko and ftello, which take off_t instead of int.
 dnl The logic in portable/system.h is based on the presence of fseeko,

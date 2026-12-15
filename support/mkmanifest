@@ -367,6 +367,7 @@ tests/lib/dbz.t
 tests/lib/dispatch.t
 tests/lib/fdflag.t
 tests/lib/getaddrinfo.t
+tests/lib/getentropy.t
 tests/lib/getnameinfo.t
 tests/lib/hash.t
 tests/lib/hashtab.t

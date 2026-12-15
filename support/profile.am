@@ -16,11 +16,12 @@ lib_libinn_p_a_CFLAGS = $(profile_cflags)
 # Automake generates the portability replacement rules for both libtool and
 # profiled objects. Configure selects which replacements to archive.
 EXTRA_lib_libinn_p_a_SOURCES = lib/asprintf.c lib/daemon.c lib/fseeko.c \
-    lib/ftello.c lib/getaddrinfo.c lib/getnameinfo.c lib/getpagesize.c \
-    lib/inet_aton.c lib/inet_ntoa.c lib/inet_ntop.c lib/mkstemp.c lib/pread.c \
-    lib/pwrite.c lib/reallocarray.c lib/sd-daemon.c lib/setenv.c lib/seteuid.c \
-    lib/setproctitle.c lib/snprintf.c lib/strcasecmp.c lib/strlcat.c \
-    lib/strlcpy.c lib/strspn.c lib/strtok.c lib/symlink.c
+    lib/ftello.c lib/getaddrinfo.c lib/getentropy.c lib/getnameinfo.c \
+    lib/getpagesize.c lib/inet_aton.c lib/inet_ntoa.c lib/inet_ntop.c \
+    lib/mkstemp.c lib/pread.c lib/pwrite.c lib/reallocarray.c lib/sd-daemon.c \
+    lib/setenv.c lib/seteuid.c lib/setproctitle.c lib/snprintf.c \
+    lib/strcasecmp.c lib/strlcat.c lib/strlcpy.c lib/strspn.c lib/strtok.c \
+    lib/symlink.c
 lib_libinn_p_a_LIBADD = $(LIBOBJS:lib/%=lib/libinn_p_a-%)
 lib_libinn_p_a_DEPENDENCIES = $(lib_libinn_p_a_LIBADD)
 storage_libinnstorage_p_a_SOURCES = $(storage_libinnstorage_la_SOURCES)
