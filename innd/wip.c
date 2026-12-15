@@ -39,7 +39,7 @@ WIPnew(const char *messageid, CHANNEL *cp)
 
     new = xmalloc(sizeof(WIP));
     new->MessageID = hash;
-    new->Timestamp = Now.tv_sec;
+    new->StartTick = CHANtick();
     new->Chan = cp;
     /* Link the new entry into the list. */
     new->Next = WIPtable[bucket];
@@ -113,6 +113,8 @@ WIPinprogress(const char *msgid, CHANNEL *cp, bool Precommit)
     unsigned long i;
 
     if ((wp = WIPbyid(msgid)) != NULL) {
+        time_t age = CHANtick() - wp->StartTick;
+
         if (wp->Chan->ArtBeg == 0)
             i = 0;
         else {
@@ -121,9 +123,9 @@ WIPinprogress(const char *msgid, CHANNEL *cp, bool Precommit)
                 i = WIP_ARTMAX;
         }
 
-        if ((Now.tv_sec - wp->Timestamp) < (time_t) (i + innconf->wipcheck))
+        if (age < (time_t) (i + innconf->wipcheck))
             return true;
-        if ((Now.tv_sec - wp->Timestamp) > (time_t) (i + innconf->wipexpire)) {
+        if (age > (time_t) (i + innconf->wipexpire)) {
             for (i = 0; i < PRECOMMITCACHESIZE; i++) {
                 if (wp->Chan->PrecommitWIP[i] == wp) {
                     wp->Chan->PrecommitWIP[i] = (WIP *) NULL;

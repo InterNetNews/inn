@@ -313,6 +313,14 @@ CHANactivity(CHANNEL *cp)
 }
 
 
+/* Elapsed seconds at the start of this pass through the event loop. */
+time_t
+CHANtick(void)
+{
+    return channels.tick;
+}
+
+
 time_t
 CHANidle(const CHANNEL *cp)
 {
