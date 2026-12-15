@@ -38,6 +38,7 @@
 #include "inn/ov.h"
 #include "inn/paths.h"
 #include "inn/storage.h"
+#include "inn/timer.h"
 
 #include "../storage/ovdb/ovdb-private.h"
 #include "../storage/ovdb/ovdb.h"
@@ -63,6 +64,8 @@ main(int argc UNUSED, char **argv UNUSED)
 
 
 static int listensock;
+static bool accept_paused;
+static unsigned long accept_failed_at;
 
 #    define MODE_READ       0
 #    define MODE_WRITE      1
@@ -448,20 +451,61 @@ delclient(int which)
     readertab[i].buf = NULL;
 }
 
+/* Both the designated worker and the parent can accept connections.  A
+   resource shortage may leave the socket readable.  Keep the retry timer
+   local to the process that failed, without changing listener ownership. */
+static int
+accept_client(void)
+{
+    int fd = accept(listensock, NULL, NULL);
+
+    if (fd < 0
+        && (errno == EMFILE || errno == ENFILE || errno == ENOBUFS
+            || errno == ENOMEM)) {
+        syswarn("cannot accept connection");
+        accept_failed_at = TMRnow();
+        accept_paused = true;
+    }
+    return fd;
+}
+
+/* Keep servicing existing readers and signals during a one-second pause.
+   Recompute the remaining delay after each wakeup. */
+static int
+wait_for_io(int nfds, fd_set *readfds, fd_set *writefds)
+{
+    struct timeval tv = {SELECT_TIMEOUT, 0};
+
+    if (accept_paused && FD_ISSET(listensock, readfds)) {
+        unsigned long elapsed = TMRnow() - accept_failed_at;
+
+        if (elapsed < 1000) {
+            FD_CLR(listensock, readfds);
+            tv.tv_sec = (1000 - elapsed) / 1000;
+            tv.tv_usec = ((1000 - elapsed) % 1000) * 1000;
+        } else
+            accept_paused = false;
+    }
+    /* A signal may have changed the listener since we built the sets.
+       A signal arriving between this check and select may still go
+       unnoticed until the timeout, normally 15 seconds. */
+    if (signalled || updated)
+        return 0;
+    return select(nfds, readfds, writefds, NULL, &tv);
+}
+
 static pid_t
 serverproc(int me)
 {
     fd_set rdset, wrset;
     int i, ret, count, lastfd, lastnumreaders;
-    socklen_t salen;
-    struct sockaddr_in sa;
-    struct timeval tv;
     pid_t pid;
 
     pid = fork();
     if (pid != 0)
         return pid;
 
+    accept_paused = false;
     if (!ovdb_open(OV_READ | OVDB_SERVER, 0))
         die("cannot open overview");
     xsignal_norestart(SIGINT, sigfunc);
@@ -516,14 +560,7 @@ serverproc(int me)
             if (readertab[i].fd > lastfd)
                 lastfd = readertab[i].fd;
         }
-        tv.tv_usec = 0;
-        tv.tv_sec = SELECT_TIMEOUT;
-        /* Do not wait if a signal has arrived since the beginning of the
-           loop, for instance SIGUSR1 sent by the parent to make this child
-           the listener just after the above check. */
-        if (signalled || updated)
-            tv.tv_sec = 0;
-        count = select(lastfd + 1, &rdset, &wrset, NULL, &tv);
+        count = wait_for_io(lastfd + 1, &rdset, &wrset);
 
         if (signalled)
             break;
@@ -534,8 +571,7 @@ serverproc(int me)
 
         if (FD_ISSET(listensock, &rdset)) {
             if (!ovdb_conf.maxrsconn || numreaders < ovdb_conf.maxrsconn) {
-                salen = sizeof(sa);
-                ret = accept(listensock, (struct sockaddr *) &sa, &salen);
+                ret = accept_client();
                 if (ret >= 0) {
                     newclient(ret);
                     wholistens = -1;
@@ -632,14 +668,12 @@ int
 main(int argc, char *argv[])
 {
     int i, ret;
-    socklen_t salen;
     char *path, *pidfile;
 #    ifdef HAVE_UNIX_DOMAIN_SOCKETS
     struct sockaddr_un sa;
 #    else
     struct sockaddr_in sa;
 #    endif
-    struct timeval tv;
     fd_set rdset;
     sigset_t waitset, oldset;
 
@@ -745,20 +779,12 @@ main(int argc, char *argv[])
         choose_listener();
 
         if (wholistens == -2) {
-            /* Do not wait if a signal has arrived since the beginning of
-               the loop.  One arriving just before select() is only acted on
-               at the timeout. */
-            if (signalled || updated)
-                continue;
             FD_ZERO(&rdset);
             FD_SET(listensock, &rdset);
-            tv.tv_usec = 0;
-            tv.tv_sec = SELECT_TIMEOUT;
-            ret = select(listensock + 1, &rdset, NULL, NULL, &tv);
+            ret = wait_for_io(listensock + 1, &rdset, NULL);
 
             if (ret == 1 && wholistens == -2) {
-                salen = sizeof(sa);
-                ret = accept(listensock, (struct sockaddr *) &sa, &salen);
+                ret = accept_client();
                 if (ret >= 0)
                     close(ret);
             }
