@@ -399,6 +399,18 @@ continues through the remaining checks.
 
 =item *
 
+Timed network connections, reads and writes now keep their original
+deadline across signals.  Each address tried when connecting still has
+its own timeout.  B<network_read> and B<network_write> keep the same
+deadline across partial transfers.
+
+The NNTP client library waits up to the configured timeout each time
+it needs more data, even within a single line.  Signals no longer
+restart that wait.  A timeout of zero now waits indefinitely as
+documented.
+
+=item *
+
 The B<ident> resolver now connects to the correct port when its B<-p> option is
 given a service name instead of a number.  It no longer reads or writes outside
 its buffer when a client's ident server sends an overlong or malformed reply,

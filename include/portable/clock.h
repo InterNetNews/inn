@@ -21,8 +21,27 @@ struct inn_deadline_state {
     bool use_wall_clock;
 };
 
-/* Both functions preserve errno. */
+/* Reading the clock preserves errno. */
 struct timeval inn_deadline_now_r(struct inn_deadline_state *state);
+
+/* Set remaining to the time left in a finite timeout in seconds.  Return
+   false if it has expired.  Start the timer on the first call. */
+static inline bool
+inn_deadline_remaining(struct inn_deadline_state *state, time_t timeout,
+                       struct timeval *remaining)
+{
+    struct timeval now = inn_deadline_now_r(state);
+
+    if (now.tv_sec >= timeout)
+        return false;
+    remaining->tv_sec = timeout - now.tv_sec;
+    remaining->tv_usec = 0;
+    if (now.tv_usec != 0) {
+        remaining->tv_sec--;
+        remaining->tv_usec = 1000000 - now.tv_usec;
+    }
+    return true;
+}
 
 /* Single-threaded callers sharing a common origin in this process. */
 struct timeval inn_deadline_now(void);
