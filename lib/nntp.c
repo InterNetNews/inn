@@ -11,6 +11,7 @@
 
 #include "portable/system.h"
 
+#include "portable/clock.h"
 #include "portable/socket.h"
 #include <ctype.h>
 #include <errno.h>
@@ -126,6 +127,7 @@ nntp_timeout(struct nntp *nntp, time_t timeout)
 static enum nntp_status
 nntp_read_data(struct nntp *nntp)
 {
+    struct inn_deadline_state timer = {0};
     ssize_t count;
     int status;
 
@@ -147,19 +149,27 @@ nntp_read_data(struct nntp *nntp)
         buffer_resize(&nntp->in, size);
     }
 
-    /* Wait for activity. */
-    do {
+    /* Each buffer refill gets a fresh timeout.  Rebuild the descriptor
+       set and remaining wait if a signal interrupts select. */
+    for (;;) {
         fd_set mask;
         struct timeval tv;
+        struct timeval *timeout = NULL;
+
+        if (nntp->timeout != 0) {
+            if (!inn_deadline_remaining(&timer, nntp->timeout, &tv))
+                return NNTP_READ_TIMEOUT;
+            timeout = &tv;
+        }
 
         FD_ZERO(&mask);
         FD_SET(nntp->in_fd, &mask);
-        tv.tv_sec = nntp->timeout;
-        tv.tv_usec = 0;
-        status = select(nntp->in_fd + 1, &mask, NULL, NULL, &tv);
-        if (status == -1 && errno != EINTR)
+        status = select(nntp->in_fd + 1, &mask, NULL, NULL, timeout);
+        if (status >= 0)
+            break;
+        if (errno != EINTR)
             return NNTP_READ_ERROR;
-    } while (status == -1);
+    }
 
     /* Check for timeout. */
     if (status == 0)

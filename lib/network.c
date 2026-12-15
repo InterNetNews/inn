@@ -46,6 +46,7 @@
 
 #include "config.h"
 #include "portable/system.h"
+#include "portable/clock.h"
 #include "portable/socket.h"
 
 #include <errno.h>
@@ -500,49 +501,49 @@ network_source(socket_type fd, int family, const char *source)
 
 
 /*
- * Internal helper function that waits for a non-blocking connect to complete
- * on a socket.  Takes the file descriptor and the timeout.  Returns 0 on a
- * successful completion of the connect within the timeout and -1 on failure.
- * On failure, sets the socket errno.
+ * Keep the original timeout across signals and partial transfers.  Rebuild
+ * both the descriptor set and the remaining interval after each wakeup
+ * since select may modify either one.
  */
+static bool
+wait_ready(socket_type fd, bool writing, struct inn_deadline_state *timer,
+           time_t timeout)
+{
+    struct timeval tv;
+    fd_set set;
+    int status;
+
+    while (inn_deadline_remaining(timer, timeout, &tv)) {
+        FD_ZERO(&set);
+        FD_SET(fd, &set);
+        status = select(fd + 1, writing ? NULL : &set, writing ? &set : NULL,
+                        NULL, &tv);
+        if (status > 0)
+            return true;
+        if (status == 0)
+            break;
+        if (socket_errno != EINTR)
+            return false;
+    }
+    socket_set_errno(ETIMEDOUT);
+    return false;
+}
+
+
+/* Wait for a non-blocking connect and retrieve its completion status. */
 static int
 connect_wait(socket_type fd, time_t timeout)
 {
-    int status, err;
-    socklen_t length;
-    struct timeval tv;
-    fd_set set;
+    struct inn_deadline_state timer = {0};
+    int err;
+    socklen_t length = sizeof(err);
 
-    /*
-     * Use select to poll the file descriptor.  Loop if interrupted by a
-     * caught signal.  This means we could wait for longer than the timeout
-     * when interrupted, but there's no good way of recovering the elapsed
-     * time that's worth the hassle.
-     */
-    do {
-        tv.tv_sec = timeout;
-        tv.tv_usec = 0;
-        FD_ZERO(&set);
-        FD_SET(fd, &set);
-        status = select(fd + 1, NULL, &set, NULL, &tv);
-    } while (status < 0 && socket_errno == EINTR);
-
-    /*
-     * If we timed out, set errno appropriately.  If the connection completes,
-     * retrieve the actual status from the socket.
-     */
-    if (status == 0 && !FD_ISSET(fd, &set)) {
-        status = -1;
-        socket_set_errno(ETIMEDOUT);
-    } else if (status > 0 && FD_ISSET(fd, &set)) {
-        length = sizeof(err);
-        status = getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &length);
-        if (status == 0) {
-            status = (err == 0) ? 0 : -1;
-            socket_set_errno(err);
-        }
-    }
-    return status;
+    if (!wait_ready(fd, true, &timer, timeout))
+        return -1;
+    if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &length) < 0)
+        return -1;
+    socket_set_errno(err);
+    return err == 0 ? 0 : -1;
 }
 
 
@@ -699,9 +700,7 @@ socket_xread(socket_type fd, void *buffer, size_t size)
 bool
 network_read(socket_type fd, void *buffer, size_t total, time_t timeout)
 {
-    time_t start, now;
-    fd_set set;
-    struct timeval tv;
+    struct inn_deadline_state timer = {0};
     size_t got = 0;
     ssize_t status;
 
@@ -709,30 +708,9 @@ network_read(socket_type fd, void *buffer, size_t total, time_t timeout)
     if (timeout == 0)
         return (socket_xread(fd, buffer, total) >= 0);
 
-    /*
-     * The hard way.  We try to apply the timeout on the whole read.  If
-     * either select or read fails with EINTR, restart the loop, and rely on
-     * the overall timeout to limit how long we wait without forward
-     * progress.
-     */
-    start = time(NULL);
-    now = start;
-    do {
-        FD_ZERO(&set);
-        FD_SET(fd, &set);
-        tv.tv_sec = timeout - (now - start);
-        if (tv.tv_sec < 1)
-            tv.tv_sec = 1;
-        tv.tv_usec = 0;
-        status = select(fd + 1, &set, NULL, NULL, &tv);
-        if (status < 0) {
-            if (socket_errno == EINTR)
-                continue;
+    for (;;) {
+        if (!wait_ready(fd, false, &timer, timeout))
             return false;
-        } else if (status == 0) {
-            socket_set_errno(ETIMEDOUT);
-            return false;
-        }
         status = socket_read(fd, (char *) buffer + got, total - got);
         if (status < 0) {
             if (socket_errno == EINTR)
@@ -745,10 +723,7 @@ network_read(socket_type fd, void *buffer, size_t total, time_t timeout)
         got += status;
         if (got == total)
             return true;
-        now = time(NULL);
-    } while (now - start < timeout);
-    socket_set_errno(ETIMEDOUT);
-    return false;
+    }
 }
 
 
@@ -762,9 +737,7 @@ network_read(socket_type fd, void *buffer, size_t total, time_t timeout)
 bool
 network_write(socket_type fd, const void *buffer, size_t total, time_t timeout)
 {
-    time_t start, now;
-    fd_set set;
-    struct timeval tv;
+    struct inn_deadline_state timer = {0};
     size_t sent = 0;
     ssize_t status;
     int err;
@@ -773,29 +746,10 @@ network_write(socket_type fd, const void *buffer, size_t total, time_t timeout)
     if (timeout == 0)
         return (socket_xwrite(fd, buffer, total) >= 0);
 
-    /* The hard way.  We try to apply the timeout on the whole write.  If
-     * either select or read fails with EINTR, restart the loop, and rely on
-     * the overall timeout to limit how long we wait without forward progress.
-     */
     fdflag_nonblocking(fd, true);
-    start = time(NULL);
-    now = start;
-    do {
-        FD_ZERO(&set);
-        FD_SET(fd, &set);
-        tv.tv_sec = timeout - (now - start);
-        if (tv.tv_sec < 1)
-            tv.tv_sec = 1;
-        tv.tv_usec = 0;
-        status = select(fd + 1, NULL, &set, NULL, &tv);
-        if (status < 0) {
-            if (socket_errno == EINTR)
-                continue;
+    for (;;) {
+        if (!wait_ready(fd, true, &timer, timeout))
             goto fail;
-        } else if (status == 0) {
-            socket_set_errno(ETIMEDOUT);
-            goto fail;
-        }
         status = socket_write(fd, (const char *) buffer + sent, total - sent);
         if (status < 0) {
             if (socket_errno == EINTR)
@@ -807,9 +761,7 @@ network_write(socket_type fd, const void *buffer, size_t total, time_t timeout)
             fdflag_nonblocking(fd, false);
             return true;
         }
-        now = time(NULL);
-    } while (now - start < timeout);
-    socket_set_errno(ETIMEDOUT);
+    }
 
 fail:
     err = socket_errno;

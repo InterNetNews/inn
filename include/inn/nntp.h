@@ -202,8 +202,9 @@ BEGIN_DECLS
 /* Allocate a new nntp struct for a pair of file descriptors.  Takes the
    maximum size for the read buffer; messages longer than this will not be
    read (0 means unlimited; if system memory is exhausted, the program will
-   crash).  Takes the timeout in seconds for subsequent reads (0 means wait
-   forever). */
+   crash).  The timeout in seconds applies to each wait for more data
+   (0 means wait forever).  Receiving data starts a new timeout even if
+   the current line or multiline response is incomplete. */
 struct nntp *nntp_new(int in, int out, size_t maxsize, time_t timeout);
 
 /* Free an nntp struct and close the connection. */
