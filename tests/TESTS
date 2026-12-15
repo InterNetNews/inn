@@ -106,6 +106,7 @@ nnrpd/virtual-path
 overview/api
 overview/buffindexed
 overview/expire-hdr
+overview/ovdb-retry
 overview/ovdb
 overview/ovdb-compress
 overview/overchan
