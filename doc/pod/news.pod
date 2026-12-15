@@ -243,11 +243,14 @@ lengths and generates unpredictable request identifiers and Request
 Authenticators.  Password hashing and reply verification now feed the
 shared secret and packet data separately to MD5.  Requests now include
 a Message-Authenticator attribute.  Set I<require-message-authenticator>
-to true in F<inn-radius.conf> to require that attribute in
-replies.  When several servers are configured, requests to each server
-now use its own I<lochost> as the source address.  B<radius> waits four
-seconds per attempt so that it can retry or contact a backup server
-before B<nnrpd> times out.
+to true in F<inn-radius.conf> to require that attribute in replies.
+
+B<radius> now uses each server's I<lochost> as the source address and
+resolves addresses only when it first tries that server.  A slow lookup
+for a backup can therefore no longer delay the first request to the
+primary.  If a lookup or send fails, B<radius> tries the next server.
+It waits up to four seconds for each reply so that it can retry or
+contact a backup before B<nnrpd> times out.
 
 =item *
 
