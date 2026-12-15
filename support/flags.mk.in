@@ -96,6 +96,7 @@ cppflags_frontends/profile_frontends_ovdb_stat-ovdb_stat.$(OBJEXT) = $(BDB_CPPFL
 cppflags_lib/canlock.$(OBJEXT) = $(CANLOCK_CPPFLAGS)
 cppflags_lib/libinnextra_p_a-canlock.$(OBJEXT) = $(CANLOCK_CPPFLAGS)
 
+cppflags_tests/overview/ovdb-retry-t.$(OBJEXT) = $(BDB_CPPFLAGS)
 cppflags_tests/overview/ovsqlite-damage-t.$(OBJEXT) = $(SQLITE3_CPPFLAGS)
 cppflags_tests/overview/ovsqlite-retry-t.$(OBJEXT) = $(cppflags_storage/ovsqlite)
 cppflags_tests/overview/ovsqlite-t.$(OBJEXT) = $(SQLITE3_CPPFLAGS)
