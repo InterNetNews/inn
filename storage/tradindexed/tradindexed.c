@@ -87,7 +87,8 @@ data_cache_reopen(struct tradindexed *global, const char *group,
 bool
 tradindexed_open(int mode)
 {
-    unsigned long cache_size, fdlimit;
+    unsigned long cache_size, maximum;
+    int fdlimit;
 
     if (tradindexed != NULL) {
         warn("tradindexed: overview method already open");
@@ -97,17 +98,18 @@ tradindexed_open(int mode)
     tradindexed->index = tdx_index_open((mode & OV_WRITE) ? true : false);
     tradindexed->cutoff = false;
 
-    /* Use a cache size of two for read-only connections.  We may want to
-       rethink the limitation of the cache for reading later based on
-       real-world experience. */
+    /* Each group holds two descriptors.  Leave at least half the limit
+       for channels, other files and opening a new group before eviction. */
     cache_size = (mode & OV_WRITE) ? innconf->overcachesize : 1;
     fdlimit = getfdlimit();
-    if (fdlimit > 0 && fdlimit < cache_size * 2) {
-        warn("tradindexed: not enough file descriptors for an overview cache"
-             " size of %lu; increase rlimitnofile or decrease overcachesize"
-             " to at most %lu",
-             cache_size, fdlimit / 2);
-        cache_size = (fdlimit > 2) ? fdlimit / 2 : 1;
+    if (fdlimit > 0) {
+        maximum = (fdlimit >= 4) ? (unsigned long) fdlimit / 4 : 1;
+        if (cache_size > maximum) {
+            warn("tradindexed: reducing overcachesize from %lu to %lu"
+                 " for a file descriptor limit of %d",
+                 cache_size, maximum, fdlimit);
+            cache_size = maximum;
+        }
     }
     tradindexed->cache = tdx_cache_create(cache_size);
 

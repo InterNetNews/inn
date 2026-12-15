@@ -152,6 +152,10 @@ records and retries after another buffer's worth of data or on an
 explicit flush.  Repeated I/O errors can cause B<innd> to throttle.
 See the B<I> flag in newsfeeds(5).
 
+The B<tradindexed> overview cache now uses at most half the process
+descriptor limit.  Previously, a large I<overcachesize> could leave
+too few descriptors to open the next group's overview files.
+
 =item *
 
 XBATCH transfers now use unique spool file names.  Previously, two batches
