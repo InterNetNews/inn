@@ -50,6 +50,25 @@ continues if B<expireover> fails, so check the daily report for errors.
 
 =item *
 
+If you use the B<radius> authenticator, configure the RADIUS server to send
+Message-Authenticator attributes in its replies, and then set
+I<require-message-authenticator> to true in F<inn-radius.conf>.  B<radius>
+now sends this attribute in every request and validates it whenever a reply
+contains one, but accepts replies without it by default for compatibility
+with older servers.  Requiring it protects against Blast-RADIUS
+(CVE-2024-3596).
+
+Check that the I<lochost> for each server resolves to a local IPv4
+address.  B<radius> now skips a server with a warning if it cannot bind
+to that address.  Previously all requests used the last server's local
+address.
+
+On systems with neither getentropy() nor arc4random_buf(), make sure that
+B<radius> can read F</dev/urandom> to generate request identifiers and
+Request Authenticators.
+
+=item *
+
 Programs using B<OVexpiregroup> or B<overview_expire> must replace the
 history handle with a callback and its argument, or pass NULL to check
 the spool directly.  See libinnstorage(3) for an example.  The
@@ -214,6 +233,19 @@ B<innd> now rejects an incoming peer when its configured I<identd> check
 fails and I<noreader> is enabled.  Previously, the connection could be
 accepted as a feed with the peer's permissions despite the identity
 mismatch.
+
+=item *
+
+The B<radius> authenticator now validates reply framing, attributes,
+identifiers and authenticators before using them.  Rejected replies can no
+longer change the length of later requests.  B<radius> checks attribute
+lengths and generates unpredictable request identifiers and Request
+Authenticators.  Password hashing and reply verification now feed the
+shared secret and packet data separately to MD5.  Requests now include
+a Message-Authenticator attribute.  Set I<require-message-authenticator>
+to true in F<inn-radius.conf> to require that attribute in
+replies.  When several servers are configured, requests to each server
+now use its own I<lochost> as the source address.
 
 =item *
 
