@@ -352,6 +352,7 @@ tests/innd/xref-realloc.t
 tests/innfeed/article.t
 tests/innfeed/buffer-limits.t
 tests/innfeed/buffer.t
+tests/innfeed/defer.t
 tests/innfeed/endpoint.t
 tests/innfeed/hostaddr.t
 tests/innfeed/response.t

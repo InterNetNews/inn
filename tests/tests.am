@@ -10,7 +10,7 @@ compiled_tests = tests/authprogs/ident.t tests/authprogs/ident-response.t \
     tests/innd/retry-accept.t tests/innd/takethis-fail.t \
     tests/innd/xbatch.t tests/innd/xref-realloc.t tests/innfeed/article.t \
     tests/innfeed/buffer-limits.t tests/innfeed/buffer.t \
-    tests/innfeed/endpoint.t tests/innfeed/hostaddr.t \
+    tests/innfeed/defer.t tests/innfeed/endpoint.t tests/innfeed/hostaddr.t \
     tests/innfeed/response.t tests/lib/artnumber.t \
     tests/lib/asprintf.t tests/lib/bloom.t tests/lib/bloom-hiswalk.t \
     tests/lib/buffer.t tests/lib/canlock.t tests/lib/clock.t \
@@ -215,6 +215,14 @@ tests_innfeed_buffer_t_LDADD = innfeed/buffer.o $(test_libs)
 tests_innfeed_buffer_limits_t_SOURCES = tests/innfeed/buffer-limits-t.c
 tests_innfeed_buffer_limits_t_LDADD = innfeed/buffer.o $(test_libs)
 
+innfeed_test_objects = tests/innfeed/libmain-test.a innfeed/article.o \
+    innfeed/buffer.o innfeed/config_l.o innfeed/config_y.o innfeed/connection.o \
+    innfeed/endpoint.o innfeed/innlistener.o innfeed/misc.o
+
+tests_innfeed_defer_t_SOURCES = tests/innfeed/defer-t.c
+tests_innfeed_defer_t_LDADD = $(innfeed_test_objects) innfeed/tape.o \
+    $(test_storage_libs)
+
 tests_innfeed_endpoint_t_SOURCES = tests/innfeed/endpoint-t.c
 tests_innfeed_endpoint_t_LDADD = innfeed/buffer.o $(test_libs)
 
@@ -222,9 +230,7 @@ tests_innfeed_response_t_SOURCES = tests/innfeed/response-t.c
 tests_innfeed_response_t_LDADD = innfeed/buffer.o innfeed/misc.o $(test_libs)
 
 tests_innfeed_hostaddr_t_SOURCES = tests/innfeed/hostaddr-t.c
-tests_innfeed_hostaddr_t_LDADD = tests/innfeed/libmain-test.a innfeed/article.o \
-    innfeed/buffer.o innfeed/config_l.o innfeed/config_y.o innfeed/connection.o \
-    innfeed/endpoint.o innfeed/innlistener.o innfeed/misc.o innfeed/tape.o \
+tests_innfeed_hostaddr_t_LDADD = $(innfeed_test_objects) innfeed/tape.o \
     $(test_storage_libs)
 
 tests_lib_artnumber_t_SOURCES = tests/lib/artnumber-t.c
