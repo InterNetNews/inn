@@ -456,6 +456,14 @@ dnl code requires, so if we use our own *and* link with libresolv (which may
 dnl be forced by Perl) DNS resolution fails.
 AC_SEARCH_LIBS([inet_aton], [resolv])
 
+dnl Older systems may provide clock_gettime in librt.
+AC_SEARCH_LIBS([clock_gettime], [rt],
+    [AC_LINK_IFELSE([AC_LANG_PROGRAM([[#include <time.h>]],
+        [[struct timespec ts;
+          return clock_gettime(CLOCK_MONOTONIC, &ts);]])],
+        [AC_DEFINE([HAVE_CLOCK_MONOTONIC], [1],
+            [Define if clock_gettime supports CLOCK_MONOTONIC.])])])
+
 dnl Search for various additional libraries used by portions of INN.
 INN_SEARCH_AUX_LIBS([crypt], [crypt], [CRYPT_LIBS])
 INN_SEARCH_AUX_LIBS([getspnam], [shadow], [SHADOW_LIBS])

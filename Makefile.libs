@@ -8,7 +8,7 @@ libinnhist_version = 3:10:0
 
 libinn_sources = \
     lib/argparse.c lib/artnumber.c lib/bloom.c lib/buffer.c lib/cleanfrom.c \
-    lib/clientactive.c lib/clientlib.c lib/commands.c lib/concat.c \
+    lib/clientactive.c lib/clientlib.c lib/clock.c lib/commands.c lib/concat.c \
     lib/conffile.c lib/confparse.c lib/date.c lib/dbz.c lib/defdist.c \
     lib/dispatch.c lib/fdflag.c lib/fdlimit.c lib/getfqdn.c lib/getmodaddr.c \
     lib/hash.c lib/hashtab.c lib/headers.c lib/hex.c lib/innconf.c \

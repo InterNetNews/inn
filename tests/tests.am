@@ -13,7 +13,8 @@ compiled_tests = tests/authprogs/ident.t tests/authprogs/ident-response.t \
     tests/innfeed/endpoint.t tests/innfeed/hostaddr.t \
     tests/innfeed/response.t tests/lib/artnumber.t \
     tests/lib/asprintf.t tests/lib/bloom.t tests/lib/bloom-hiswalk.t \
-    tests/lib/buffer.t tests/lib/canlock.t tests/lib/concat.t \
+    tests/lib/buffer.t tests/lib/canlock.t tests/lib/clock.t \
+    tests/lib/concat.t \
     tests/lib/conffile.t tests/lib/confparse.t tests/lib/daemon.t \
     tests/lib/date.t tests/lib/dbz.t tests/lib/dispatch.t tests/lib/fdflag.t \
     tests/lib/getaddrinfo.t tests/lib/getentropy.t tests/lib/getnameinfo.t \
@@ -242,6 +243,9 @@ tests_lib_canlock_t_SOURCES = tests/lib/canlock-t.c
 tests_lib_canlock_t_LDFLAGS = $(CANLOCK_LDFLAGS)
 tests_lib_canlock_t_LDADD = $(test_libs) lib/canlock.o $(CANLOCK_LIBS) \
     lib/libinn.la
+
+tests_lib_clock_t_SOURCES = tests/lib/clock-t.c
+tests_lib_clock_t_LDADD = $(test_libs)
 
 tests_lib_concat_t_SOURCES = tests/lib/concat-t.c
 tests_lib_concat_t_LDADD = $(test_libs)

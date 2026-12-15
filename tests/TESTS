@@ -46,6 +46,7 @@ lib/bloom
 lib/bloom-hiswalk
 lib/buffer
 lib/canlock
+lib/clock
 lib/concat
 lib/conffile
 lib/confparse
