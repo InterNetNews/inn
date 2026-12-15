@@ -89,22 +89,26 @@ EOF
 INNCONF="$tmpdir/inn.conf"
 export INNCONF
 
+# TCP listeners publish their address in a port file.
+server_ready() {
+    [ -S "$1/ovsqlite.sock" ] || [ -s "$1/ovsqlite.port" ]
+}
+
 # Start ovsqlite-server in the foreground with its log in $1 and wait up to
-# five seconds for its socket.  A socket left by an earlier server is removed
-# first, so that only the new server's socket counts.  Sets server_pid.
+# five seconds for its listener. Remove stale files before starting it.
 start_server() {
-    rm -f "$tmpdir/ovsqlite.sock"
+    rm -f "$tmpdir/ovsqlite.sock" "$tmpdir/ovsqlite.port"
     $server -d >"$1" 2>&1 &
     server_pid=$!
     waited=0
-    while [ ! -S "$tmpdir/ovsqlite.sock" ] && [ $waited -lt 50 ]; do
+    while ! server_ready "$tmpdir" && [ $waited -lt 50 ]; do
         if ! kill -0 $server_pid 2>/dev/null; then
             break
         fi
         sleep 0.1
         waited=$(expr $waited + 1)
     done
-    [ -S "$tmpdir/ovsqlite.sock" ]
+    server_ready "$tmpdir"
 }
 
 stop_server() {
