@@ -809,13 +809,15 @@ writing overview files (see I<enableoverview>), I<ovmethod> is set to
 C<tradindexed>, and this is set to a value other than C<0>, INN will keep
 around and open that many recently written-to overview files in case more
 articles come in for those newsgroups.  Every overview cache slot consumes
-two file descriptors, so be careful not to set this value too high.  You
-may be able to use the C<ulimit -n> command to see how many open file
-descriptors your operating system allows.  innd(8) also uses an open file
-descriptor for each incoming feed and outgoing channel or batch file, and
-if it runs out of open file descriptors, it may throttle and stop accepting
-new news.  The default value is C<128> (which is probably still too low if
-you have a large number of file descriptors available).
+two file descriptors.  B<tradindexed> limits the cache to one slot per
+four descriptors allowed by the process limit.  This leaves half the
+descriptors for channels, other files and opening a new group before
+evicting an old one.  The default is C<128> slots.
+
+You may need a smaller cache on a busy server.  Use C<ulimit -n> to check
+the file descriptor limit.  innd(8) uses an open file descriptor for each
+incoming feed and outgoing channel or batch file.  If it runs out of file
+descriptors, it may throttle and stop accepting new news.
 
 Please have a look at the documentation of the I<rlimitnofile> parameter,
 as increasing the default value may lead to an exhaustion of usable file
@@ -1902,7 +1904,9 @@ highly recommended for 32-bit Solaris versions or 32-bit
 applications running on 64-bit Solaris, as well as 64-bit Solaris
 versions prior to 11.0.  See the L<Solaris documentation about file
 descriptors|https://support.oracle.com/knowledge/Sun%20Microsystems/1005979_1.html>
-for more details.
+for more details.  With a limit of C<256> descriptors and the
+C<tradindexed> overview method, set I<overcachesize> to C<64> or less
+to avoid a warning each time a program opens overview for writing.
 
 If you need more channels than the system default for C<FD_SETSIZE>
 allows, you can raise it when building INN.  For example, to raise it
