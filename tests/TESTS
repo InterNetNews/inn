@@ -126,6 +126,7 @@ overview/tdx-group
 overview/tradindexed
 overview/xref
 perl/minimum-version
+perl/syslog
 storage/archive
 storage/archive-path
 storage/caf
