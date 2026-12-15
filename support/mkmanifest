@@ -425,6 +425,7 @@ tests/overview/buffindexed.t
 tests/overview/expire-hdr.t
 tests/overview/ovdb.t
 tests/overview/ovdb-compress.t
+tests/overview/ovsqlite-retry.t
 tests/overview/ovsqlite.t
 tests/overview/ovsqlite-damage.t
 tests/overview/ovsqlite-read.t
