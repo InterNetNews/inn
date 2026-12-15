@@ -245,7 +245,9 @@ shared secret and packet data separately to MD5.  Requests now include
 a Message-Authenticator attribute.  Set I<require-message-authenticator>
 to true in F<inn-radius.conf> to require that attribute in
 replies.  When several servers are configured, requests to each server
-now use its own I<lochost> as the source address.
+now use its own I<lochost> as the source address.  B<radius> waits four
+seconds per attempt so that it can retry or contact a backup server
+before B<nnrpd> times out.
 
 =item *
 

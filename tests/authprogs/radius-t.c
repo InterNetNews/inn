@@ -31,6 +31,10 @@ static int fake_close(int);
 /* main() of radius, renamed so that this test can have its own. */
 int radius_program_main(int, char *[]);
 
+static struct timeval wall;
+
+#undef gettimeofday
+#define gettimeofday(tv, tz) (*(tv) = wall)
 #undef getentropy
 #define socket     fake_socket
 #define bind       fake_bind
@@ -41,6 +45,7 @@ int radius_program_main(int, char *[]);
 #define close      fake_close
 #define main       radius_program_main
 #include "../../authprogs/radius.c"
+#undef gettimeofday
 #undef socket
 #undef bind
 #undef sendto
@@ -123,6 +128,8 @@ static struct sockaddr_in t_server, t_bound[T_MAX_SENDS];
 static int socket_base, nsockets;
 static bool socket_open[T_MAX_SENDS];
 static bool bind_fail;
+static struct timeval last_timeout;
+static bool first_timed_out;
 
 static bool interrupt_select, interrupt_recv;
 static unsigned int random_calls, random_fail, socket_closes;
@@ -131,7 +138,7 @@ static size_t random_used;
 static unsigned int random_counter;
 
 /* Warnings of the program. */
-static unsigned int warn_count;
+static unsigned int warn_count, sends_at_warning;
 static char last_warn[256];
 
 
@@ -346,14 +353,21 @@ fake_sendto(int fd, const void *buffer, size_t length, int flags UNUSED,
 
 static int
 fake_select(int nfds UNUSED, fd_set *r UNUSED, fd_set *w UNUSED,
-            fd_set *e UNUSED, struct timeval *timeout UNUSED)
+            fd_set *e UNUSED, struct timeval *timeout)
 {
+    bool ready = nreceived < nqueued;
+
     if (interrupt_select) {
         interrupt_select = false;
         errno = EINTR;
         return -1;
     }
-    return nreceived < nqueued ? 1 : 0;
+    /* Keep the result and timeout of the last wait before a retry. */
+    if (nsent == 1) {
+        last_timeout = *timeout;
+        first_timed_out = !ready;
+    }
+    return ready ? 1 : 0;
 }
 
 static ssize_t
@@ -423,7 +437,7 @@ fake_close(int fd)
 **  Helpers of the tests.
 */
 
-/* Warning handler: counts the warnings and keeps the last one. */
+/* Record when the last warning was issued relative to the requests. */
 static void t_warn(size_t, const char *, va_list, int)
     __attribute__((__format__(printf, 2, 0)));
 
@@ -431,6 +445,7 @@ static void
 t_warn(size_t len UNUSED, const char *format, va_list args, int err UNUSED)
 {
     warn_count++;
+    sends_at_warning = nsent;
     vsnprintf(last_warn, sizeof(last_warn), format, args);
 }
 
@@ -451,7 +466,10 @@ reset(void)
     socket_base = 7;
     nsockets = 0;
     bind_fail = false;
-    warn_count = 0;
+    wall = (struct timeval) {1000, 500000};
+    last_timeout = (struct timeval) {-1, 0};
+    first_timed_out = false;
+    warn_count = sends_at_warning = 0;
     last_warn[0] = '\0';
 }
 
@@ -856,6 +874,9 @@ test_replies(void)
     result = auth(&config, "user", "password");
     is_int(0, result, "retry after a discarded reply: accepted");
     is_int(2, nsent, "retry after a discarded reply: sent twice");
+    ok(first_timed_out, "discarded reply: wait for timeout before retrying");
+    ok(last_timeout.tv_sec == 4 && last_timeout.tv_usec == 0,
+       "discarded reply: four-second wait before retry");
     ok(sent[0].length == sent[1].length
            && memcmp(sent[0].packet, sent[1].packet, sent[0].length) == 0,
        "retry after a discarded reply: same request");
@@ -969,6 +990,12 @@ test_servers(void)
     ok(password_ok(sent[1].packet, sent[1].length, "two password blocks", 32,
                    t_backup_secret),
        "backup User-Password uses its full secret for both blocks");
+    ok(first_timed_out, "silent primary: wait for timeout before failover");
+    ok(last_timeout.tv_sec == 4 && last_timeout.tv_usec == 0,
+       "silent primary: four-second wait before failover");
+    is_int(1, warn_count, "silent primary: one warning");
+    is_int(1, sends_at_warning,
+           "report the timeout before sending to the backup");
     is_int(1, nsockets, "same local address uses one socket");
     is_int(1, socket_closes, "shared socket closed once");
 
