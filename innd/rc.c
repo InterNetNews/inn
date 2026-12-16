@@ -900,8 +900,8 @@ RCreadfile(REMOTEHOST_DATA **data, REMOTEHOST **list, int *count,
     default_params.Xbatch = false;
     default_params.MaxCnx = 0;
     default_params.HoldTime = 0;
-    default_params.Password = xstrdup(NOPASS);
-    default_params.Identd = xstrdup(NOIDENTD);
+    default_params.Password = NOPASS;
+    default_params.Identd = NOIDENTD;
     default_params.Pattern = NULL;
     peer_params.Keysetbit = 0;
 
@@ -1489,9 +1489,6 @@ RCreadfile(REMOTEHOST_DATA **data, REMOTEHOST **list, int *count,
 
     if (Fclose(F) == EOF)
         syslog(L_ERROR, "%s cant fclose %s %m", LogName, filename);
-
-    free(default_params.Password);
-    free(default_params.Identd);
 }
 
 
