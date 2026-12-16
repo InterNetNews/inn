@@ -99,12 +99,21 @@ already existing (new in S<INN 2.7>).
 
 =item *
 
+Check for B<imapfeed>, removed in S<INN 2.7.5>.  If a channel, exploder
+or program feed explicitly runs B<imapfeed> or C<startinnfeed imapfeed>,
+B<innupgrade> reports the line number and exits with an error without
+changing F<newsfeeds>.  Remove or redirect the affected feeds and their
+C<Tm> funnel feeds before upgrading.
+
+If the flags or command come from a variable, or a wrapper runs
+B<imapfeed>, B<innupgrade> can only warn about references it recognizes.
+It leaves those entries unchanged.  Check variables, shell commands and
+local scripts before upgrading.
+
+=item *
+
 Replace the use of B<startinnfeed> with a direct invocation of B<innfeed>
-(B<startinnfeed> was removed in S<INN 2.5>).  For entries that run
-B<imapfeed> directly or through B<startinnfeed>, B<innupgrade> issues a
-warning and leaves the entry unchanged.  B<imapfeed> was removed in
-S<INN 2.7.5>.  Remove these entries and any feeds that funnel articles
-to them with the C<Tm> flag.
+(B<startinnfeed> was removed in S<INN 2.5>).
 
 =item *
 

@@ -194,14 +194,22 @@ B<nnrpd> will reject the configuration when a reader connects.
 
 =item *
 
-If you use B<imapfeed>, remove the entry that runs it from F<newsfeeds>
-and any entries that feed it with the C<Tm> flag.  Remove the C<deliver-*>
-parameters from F<innfeed.conf>.  B<innfeed> now ignores them and
-B<inncheck> reports them as invalid.
+Before upgrading, remove or redirect any F<newsfeeds> entries that run
+B<imapfeed> and any C<Tm> entries that feed them.  Otherwise B<innd>
+will keep trying to restart the missing program.  Leaving a funnel
+without its target prevents B<innd> from starting.  Remove the
+C<deliver-*> parameters from F<innfeed.conf>.  B<innfeed> now ignores
+them and B<inncheck> reports them as invalid.
 
-B<make update> renames the old binary to F<imapfeed.OLD> and removes the
-F<imapfeed.8> manual page link.  If you use B<make install> over an existing
-installation, remove the old binary and link by hand.
+B<make update> stops before installing anything if B<innupgrade> finds
+an explicit B<imapfeed> command in F<newsfeeds>.  Check variables, shell
+commands and local scripts before upgrading.  B<innupgrade> can miss
+indirect uses and only warns about those it detects.
+
+Even after a warning, B<make update> renames the old binary to
+F<imapfeed.OLD> and removes the F<imapfeed.8> manual page link.  If you
+use B<make install> over an existing installation, remove the old binary
+and link by hand.
 
 =item *
 
