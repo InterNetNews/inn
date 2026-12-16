@@ -37,6 +37,7 @@ compiled_tests = tests/authprogs/ident.t tests/authprogs/ident-response.t \
     tests/overview/ovdb.t tests/overview/ovdb-compress.t \
     tests/overview/ovsqlite-retry.t \
     tests/overview/ovsqlite.t tests/overview/tdx-group.t \
+    tests/overview/tdx-cache.t \
     tests/overview/tradindexed.t tests/overview/xref.t \
     tests/storage/archive-path.t tests/storage/caf.t \
     tests/storage/cancel-tombstone.t tests/storage/token.t \
@@ -437,6 +438,9 @@ tests/overview/ovsqlite-retry-t.o: $(header_order) $(sql_ovsqlite:.sql=.h)
 
 tests_overview_ovsqlite_t_SOURCES = tests/overview/ovsqlite-t.c
 tests_overview_ovsqlite_t_LDADD = $(test_storage_libs)
+
+tests_overview_tdx_cache_t_SOURCES = tests/overview/tdx-cache-t.c
+tests_overview_tdx_cache_t_LDADD = $(test_storage_libs)
 
 tests_overview_tdx_group_t_SOURCES = tests/overview/tdx-group-t.c
 tests_overview_tdx_group_t_LDADD = $(test_storage_libs)
