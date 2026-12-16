@@ -442,7 +442,7 @@ artLogMissingArticles(bool val)
 void
 artSetMaxBytesInUse(unsigned int val)
 {
-    ASSERT(maxBytesInUse > 0); /* can only set one time. */
+    ASSERT(maxBytesInUse == 0); /* can only set one time. */
     ASSERT(val > 0);
 
     maxBytesInUse = val;
