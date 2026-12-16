@@ -392,6 +392,7 @@ CCbegin(char *av[])
             nSites++;
             Sites = xrealloc(Sites, nSites * sizeof(SITE));
             sp = &Sites[nSites - 1];
+            memset(sp, 0, sizeof(*sp));
             sp->Next = sp->Prev = NOSITE;
             for (i = nGroups, ngp = Groups; --i >= 0; ngp++) {
                 ngp->Sites = xrealloc(ngp->Sites, nSites * sizeof(int));
@@ -407,7 +408,8 @@ CCbegin(char *av[])
     free(subbed);
     free(poison);
     if (error != NULL) {
-        free((void *) p);
+        /* Also frees p, which SITEparseone stored as sp->Entry. */
+        SITEfree(sp);
         syslog(L_ERROR, "%s bad_newsfeeds %s", av[0], error);
         return "1 Parse error";
     }
