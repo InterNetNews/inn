@@ -11,8 +11,20 @@
 #include "../../innfeed/endpoint.h"
 
 static struct timeval elapsed;
+static time_t send_delay;
 static time_t retry_at;
 static EndpTCB retry_callback;
+
+/* Let send_delay seconds pass after the next reading, as while sending. */
+static struct timeval
+read_clock(void)
+{
+    struct timeval now = elapsed;
+
+    elapsed.tv_sec += send_delay;
+    send_delay = 0;
+    return now;
+}
 
 /* Run the host's callback ourselves when the requested delay expires. */
 static TimeoutId
@@ -23,7 +35,7 @@ record_sleep(EndpTCB callback, int seconds, void *data UNUSED)
     return 1;
 }
 
-#define inn_deadline_now() elapsed
+#define inn_deadline_now() read_clock()
 #define prepareSleep       record_sleep
 #include "../../innfeed/host.c"
 #undef prepareSleep
@@ -42,7 +54,7 @@ defer_article(Host host, const char *id)
 }
 
 static void
-check_retries(int step)
+check_retries(int step, int delay)
 {
     struct host_s host = {0};
     struct host_param_s params = {0};
@@ -67,18 +79,20 @@ check_retries(int step)
     second = defer_article(&host, "<second@example.org>");
     is_int(5, retry_at, "second deferral preserves the first deadline");
 
+    /* Sending can take longer than the time left to the next retry. */
     elapsed.tv_sec = 5;
     PrivateTime += 3 + step;
     retry_at = 0;
+    send_delay = delay;
     retry_callback(host.deferredId, &host);
     ok(host.backlog == 2 && host.queuedTail->article == first
            && host.deferLen == 1 && host.deferred != NULL
            && host.deferred->article == second,
        "only the first article is due after a %+d second step", step);
-    is_int(7, retry_at,
-           "second retry due at seven seconds after a %+d second step", step);
+    is_int(delay > 2 ? 5 + delay : 7, retry_at,
+           "retry respects its deadline after a %d second send", delay);
 
-    elapsed.tv_sec = 7;
+    elapsed.tv_sec = retry_at;
     PrivateTime += 2;
     if (host.deferredId != 0 && retry_at == elapsed.tv_sec)
         retry_callback(host.deferredId, &host);
@@ -99,13 +113,14 @@ main(void)
 {
     char *config;
 
-    plan(8);
+    plan(12);
     config = test_file_path("data/etc/inn.conf");
     if (config == NULL || !innconf_read(config))
         bail("cannot read test inn.conf");
     test_file_path_free(config);
-    check_retries(-30);
-    check_retries(30);
+    check_retries(-30, 1);
+    check_retries(30, 1);
+    check_retries(0, 3);
     innconf_free(innconf);
     return 0;
 }
