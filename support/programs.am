@@ -46,7 +46,7 @@ backends_inndf_LDADD = $(inn_libraries)
 backends_innxmit_SOURCES = backends/innxmit.c
 backends_innxmit_LDADD = $(inn_libraries)
 backends_nntpget_SOURCES = backends/nntpget.c
-backends_nntpget_LDADD = $(inn_libraries)
+backends_nntpget_LDADD = $(history_libraries)
 backends_overchan_SOURCES = backends/overchan.c
 backends_overchan_LDADD = $(inn_libraries)
 backends_ninpaths_SOURCES = backends/ninpaths.c
@@ -74,7 +74,7 @@ frontends_ovdb_server_LDADD = $(inn_libraries)
 frontends_ovdb_stat_SOURCES = frontends/ovdb_stat.c
 frontends_ovdb_stat_LDADD = $(inn_libraries)
 frontends_rnews_SOURCES = frontends/rnews.c
-frontends_rnews_LDADD = $(inn_libraries)
+frontends_rnews_LDADD = $(inn_library)
 frontends_sm_SOURCES = frontends/sm.c
 frontends_sm_LDADD = $(inn_libraries)
 frontends_encode_SOURCES = frontends/encode.c
@@ -97,7 +97,7 @@ expire_grephistory_LDADD = $(inn_libraries)
 expire_makehistory_SOURCES = expire/makehistory.c
 expire_makehistory_LDADD = $(inn_libraries)
 expire_prunehistory_SOURCES = expire/prunehistory.c
-expire_prunehistory_LDADD = $(inn_libraries)
+expire_prunehistory_LDADD = $(history_libraries)
 
 contrib_programs = contrib/auth_pass contrib/expirectl contrib/mlockfile \
     contrib/newsresp contrib/pullart contrib/reset-cnfs contrib/respool
