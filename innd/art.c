@@ -2746,10 +2746,10 @@ ARTpost(CHANNEL *cp)
         clearerr(Log);
     }
     /* Calculate Max Article Time */
-    i = Now.tv_sec - cp->ArtBeg;
+    i = CHANtick() - cp->ArtBeg;
     if (i > cp->ArtMax)
         cp->ArtMax = i;
-    cp->ArtBeg = 0;
+    cp->ArtActive = false;
 
     cp->Size += (unsigned long long) data->BytesValue;
     if (innconf->logartsize) {

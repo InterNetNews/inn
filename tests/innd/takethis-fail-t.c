@@ -14,7 +14,8 @@
 **  change errno, as some systems' syslog does.  This covers the syslog call
 **  in ARTpost; the warning of the history library is captured, so its log
 **  handlers do not run.  A duplicate sent with TAKETHIS must still be
-**  refused with 439, keeping the connection open.
+**  refused with 439, keeping the connection open.  A wall clock step while
+**  an article is received must not count toward its transfer time.
 */
 
 /* glibc's fortified syslog.h defines syslog inline, which would conflict with
@@ -446,11 +447,12 @@ main(void)
 #endif
     bool value = true;
     char *article, *text;
+    size_t half;
     int fds[2];
     int saved;
     CHANNEL *cp;
 
-    test_init(35);
+    test_init(37);
     test_cleanup_register(cleanup);
     alarm(30);
 
@@ -564,6 +566,21 @@ main(void)
               read_replies(fds[1]));
     ok_int(34, CSgetcmd, cp->State);
     ok(35, cp->Type != CTfree && CHANreading(cp));
+    end_channel(cp, fds[1]);
+    free(article);
+
+    /* Step the wall clock between the two halves of an accepted article. */
+    cp = new_channel(fds);
+    article = make_article("TAKETHIS", "<take-step@example.invalid>");
+    half = strlen(article) / 2;
+    if (write(fds[1], article, half) != (ssize_t) half)
+        sysbail("cannot write to channel");
+    process(cp);
+    Now.tv_sec += 3600;
+    send_string(cp, fds[1], article + half);
+    Now.tv_sec -= 3600;
+    ok_string(36, "239 <take-step@example.invalid>\r\n", read_replies(fds[1]));
+    ok_int(37, 0, cp->ArtMax);
     end_channel(cp, fds[1]);
 
     free(article);

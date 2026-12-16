@@ -78,7 +78,7 @@ main(void)
     int fd;
     CHANNEL *cp;
 
-    test_init(41);
+    test_init(42);
     initialize();
     message_handlers_notice(0);
 
@@ -327,4 +327,14 @@ test_wip(void)
     ok(41, !WIPinprogress(id, &peer, true) && WIPbyid(id)->Chan == &peer);
     WIPfree(WIPbyid(id));
     Now.tv_sec += 3600;
+
+    /* A transfer that began at elapsed second zero still extends the
+       reservation by the channel's longest transfer time. */
+    owner.ArtActive = true;
+    owner.ArtBeg = 0;
+    owner.ArtMax = innconf->wipexpire;
+    wp = WIPnew(id, &owner);
+    wp->StartTick -= innconf->wipcheck;
+    ok(42, WIPinprogress(id, &peer, true));
+    WIPfree(WIPbyid(id));
 }

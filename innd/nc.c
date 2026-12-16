@@ -121,7 +121,7 @@ NCclearwip(CHANNEL *cp)
 {
     WIPfree(WIPbyhash(cp->CurrentMessageIDHash));
     HashClear(&cp->CurrentMessageIDHash);
-    cp->ArtBeg = 0;
+    cp->ArtActive = false;
 }
 
 /*
@@ -749,7 +749,8 @@ NCihave(CHANNEL *cp)
         xasprintf(&buff, "%d Send it", NNTP_CONT_IHAVE);
         NCwritereply(cp, buff);
         free(buff);
-        cp->ArtBeg = Now.tv_sec;
+        cp->ArtBeg = CHANtick();
+        cp->ArtActive = true;
         cp->State = CSgetheader;
         ARTprepare(cp);
     }
@@ -2124,7 +2125,8 @@ NCtakethis(CHANNEL *cp)
     snprintf(cp->Sendid.data, cp->Sendid.size, "%d %s", returncode, mid);
 #endif /* defined(DO_PERL) || defined(DO_PYTHON) */
 
-    cp->ArtBeg = Now.tv_sec;
+    cp->ArtBeg = CHANtick();
+    cp->ArtActive = true;
     cp->State = CSgetheader;
     ARTprepare(cp);
     /* Set WIP for benefit of later code in NCreader. */
