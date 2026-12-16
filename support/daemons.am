@@ -14,7 +14,7 @@ innd_sources = $(innd_common_sources) innd/chan.c innd/nc.c
 innd_common_objects = $(innd_common_sources:.c=.o)
 innd_objects = $(innd_common_objects) innd/chan.o innd/nc.o
 innd_ldflags = $(CANLOCK_LDFLAGS)
-innd_libs = lib/canlock.o lib/perl.o $(inn_libraries) $(SYSTEMD_LIBS) \
+innd_libs = $(feed_libs) lib/canlock.o lib/perl.o $(inn_libraries) $(SYSTEMD_LIBS) \
     $(CANLOCK_LIBS) $(PYTHON_LIBS) $(REGEX_LIBS) $(PERL_LIBS)
 innd_innd_SOURCES = innd/innd.c $(innd_sources)
 EXTRA_innd_innd_SOURCES = lib/canlock.c lib/perl.c

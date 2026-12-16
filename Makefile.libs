@@ -2,9 +2,9 @@
 ##  version when modifying a library so make update can retain its old shared
 ##  object for running programs.
 
-libinn_version = 10:0:1
-libinnstorage_version = 5:0:0
-libinnhist_version = 3:10:0
+libinn_version = 11:0:0
+libinnstorage_version = 6:0:0
+libinnhist_version = 4:0:0
 
 libinn_sources = \
     lib/argparse.c lib/artnumber.c lib/bloom.c lib/buffer.c lib/cleanfrom.c \
