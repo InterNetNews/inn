@@ -49,26 +49,25 @@ options. From an unpacked release tarball, use `ci/test --release` with
 the same options to skip `./autogen`. Both modes run the author tests
 and treat compiler warnings as errors.
 
-Use **Actions → extended → Run workflow** to test a branch, tag or
-pull request on additional platforms. Choose one target or leave
-`all` selected to run the full matrix. Leave the pull request number
-blank to test the selected branch or tag.
+Add the `CI: extended` label to a pull request to run the full matrix
+of extended tests once. This also works for pull requests from forks.
+As in the regular builds, GitHub supplies the merge commit to test.
+GitHub does not start a run for a pull request with merge conflicts.
+Later pushes run only the regular checks. After resolving conflicts
+or pushing a new revision, remove and reapply the label to run the
+extended tests.
+
+To add the label from the command line, set `PR_NUMBER` to the pull
+request number and run the following command.
+
+    gh pr edit "${PR_NUMBER:?}" -R InterNetNews/inn --add-label 'CI: extended'
+
+To test a branch or tag, use **Actions → extended → Run workflow**.
+Choose one target or leave `all` selected to run the full matrix.
 
     gh workflow run extended.yaml --ref main -f target=freebsd-ppc64le
 
-To test an open pull request, run the workflow in the repository
-receiving the pull request and enter its number. This also works for
-pull requests from forks. The selected branch supplies the workflow.
-The workflow asks GitHub for a test merge with the base branch and
-waits briefly if GitHub is still checking for conflicts. The run
-fails before the build if the pull request is closed, conflicts with
-the base branch or has no test merge available. The run summary
-records the base, head and merge commits.
-
-For this example, set `PR_NUMBER` to the number of an open pull request.
-
-    gh workflow run extended.yaml -R InterNetNews/inn --ref main \
-        -f pr="${PR_NUMBER:?}" -f target=debian-i386
+The run summary records the commit tested.
 
 The workflow downloads a source archive and runs `make release` in
 a disposable container. Only the release tarball comes back to the
@@ -99,8 +98,11 @@ DragonFly BSD uses packaged OpenSSL for both nnrpd and the TLS test
 client because its base LibreSSL libraries are private.
 The NetBSD job uses the 2026Q3 binary packages for NetBSD 11, which
 include DBD::SQLite on SPARC64. FreeBSD 15.1 has no official ports
-packages for either PowerPC architecture, so the first run builds Perl
-from source and caches the prepared VM for each architecture.
+packages for either PowerPC architecture. Each FreeBSD job builds Perl
+from source on a cache miss and caches only the installed Perl tree.
+Run `freebsd-powerpc64` and `freebsd-ppc64le` on `main` to populate
+caches that pull requests can reuse. A cache created by a pull request
+is available only to that pull request.
 
 The native x86-64 Linux Clang job runs the test suite with AddressSanitizer,
 LeakSanitizer, and UndefinedBehaviorSanitizer.  It enables the optional

@@ -75,7 +75,7 @@ SunOS)
     ;;
 FreeBSD)
     uname -p
-    export PATH="/usr/local/bin:$PATH"
+    export PATH="/opt/perl/bin:/usr/local/bin:$PATH"
     set -- --with-openssl --with-zlib
     ;;
 NetBSD)

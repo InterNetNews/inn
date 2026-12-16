@@ -2,16 +2,14 @@
 
 name: extended
 run-name: >-
-  Extended tests (${{ inputs.target }} on
-  ${{ inputs.pr && format('PR #{0}', inputs.pr) || github.ref_name }})
+  Extended tests (${{ inputs.target || 'all' }} on
+  ${{ github.event.number && format('PR #{0}', github.event.number) || github.ref_name }})
 
 "on":
+  pull_request:
+    types: [labeled]
   workflow_dispatch:
     inputs:
-      pr:
-        description: Pull request number (leave blank to test the selected branch or tag)
-        type: string
-        required: false
       target:
         description: Platform to test
         type: choice
@@ -37,7 +35,13 @@ permissions:
 
 jobs:
   source:
-    name: Prepare the source distribution
+    name: >-
+      ${{ (github.event_name == 'workflow_dispatch' ||
+           github.event.label.name == 'CI: extended') &&
+          'Prepare the source distribution' || 'Extended tests not requested' }}
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.event.label.name == 'CI: extended'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     outputs:
@@ -46,7 +50,7 @@ jobs:
       - name: Select test platforms
         id: select
         env:
-          TARGET: ${{ inputs.target }}
+          TARGET: ${{ inputs.target || 'all' }}
         run: |
           targets=$(jq -cen --arg target "$TARGET" '
             ["ubuntu-22.04", "ubuntu-24.04",
@@ -60,43 +64,11 @@ jobs:
       - name: Download the source archive
         env:
           GH_TOKEN: ${{ github.token }}
-          PR: ${{ inputs.pr }}
         run: |
-          if [[ -z $PR ]]; then
-            revision=$GITHUB_SHA
-            echo "Testing commit $revision" >> "$GITHUB_STEP_SUMMARY"
-          else
-            if [[ ! $PR =~ ^[1-9][0-9]*$ ]]; then
-              echo "::error::Enter a positive pull request number."
-              exit 1
-            fi
-
-            # GitHub can retain an old merge ref after a conflict. Query
-            # the pull request and retry while GitHub checks mergeability.
-            for delay in 0 2 4 8; do
-              sleep "$delay"
-              pull=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR")
-              if [[ $(jq -r .state <<< "$pull") != open ]]; then
-                echo "::error::Pull request #$PR is not open."
-                exit 1
-              fi
-              mergeable=$(jq .mergeable <<< "$pull")
-              [[ $mergeable == null ]] || break
-            done
-            revision=$(jq -r '.merge_commit_sha | strings' <<< "$pull")
-            if [[ $mergeable != true || -z $revision ]]; then
-              echo "::error::No test merge available for pull request #$PR."
-              exit 1
-            fi
-            jq -r '
-              "- Base `\(.base.sha)`",
-              "- Head `\(.head.sha)`",
-              "- Merge `\(.merge_commit_sha)`"
-            ' <<< "$pull" >> "$GITHUB_STEP_SUMMARY"
-          fi
-          gh api "repos/$GITHUB_REPOSITORY/tarball/$revision" > source.tar.gz
+          echo "Testing commit $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          gh api "repos/$GITHUB_REPOSITORY/tarball/$GITHUB_SHA" > source.tar.gz
       - name: Generate the release tarball
-        # Keep PR code out of the dispatch runner's workspace and cache.
+        # Keep PR code out of the runner's workspace and cache.
         # Pass only the two archives across the container boundary.
         run: |
           # Keep the build log and workflow command markers on one stream.
@@ -133,7 +105,10 @@ jobs:
     name: ${{ matrix.target }}
     needs: source
     runs-on: ubuntu-24.04
-    # A cold FreeBSD VM has to compile Perl under emulation first.
+    env:
+      FREEBSD_RELEASE: '15.1'
+      FREEBSD_PERL: '5.42.3'
+    # A FreeBSD cache miss requires compiling Perl under emulation.
     timeout-minutes: ${{ startsWith(matrix.target, 'freebsd-') && 300 || 180 }}
     strategy:
       fail-fast: false
@@ -202,28 +177,53 @@ jobs:
           copyback: false
           custom-shell-name: vmsh
           disable-cache: true
+      - name: Restore Perl for FreeBSD
+        if: startsWith(matrix.target, 'freebsd-')
+        id: perl
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: perl.tar
+          key: ${{ matrix.target }}-${{ env.FREEBSD_RELEASE }}-perl-${{ env.FREEBSD_PERL }}-v1
       - name: Prepare FreeBSD
         if: startsWith(matrix.target, 'freebsd-')
         uses: vmactions/freebsd-vm@ce0e1b31d546d0c27ad43c9ec18f10bca2487915 # v1.6.1
         with:
-          release: '15.1'
+          release: ${{ env.FREEBSD_RELEASE }}
           arch: ${{ matrix.target == 'freebsd-powerpc64' && 'powerpc64' || 'ppc64le' }}
           cpu: 1
           sync: scp
           copyback: false
           custom-shell-name: vmsh
-          # FreeBSD 15.1 has no ports packages for either PowerPC ABI.
-          cache-after-prepare: true
+          disable-cache: true
           prepare: |
             set -e
+            if [ '${{ steps.perl.outputs.cache-hit }}' = true ]; then
+              mkdir -p /opt/perl
+              tar -xf perl.tar -C /opt/perl
+              exit 0
+            fi
+            # FreeBSD 15.1 has no ports packages for either PowerPC ABI.
             cd /tmp
-            fetch https://www.cpan.org/src/5.0/perl-5.42.3.tar.xz
-            sha256 -c c9387e1473a1866935cb047ece7c2e0a80767a3acdecb79d4a375f8a95970ddc perl-5.42.3.tar.xz
-            tar xf perl-5.42.3.tar.xz
-            cd perl-5.42.3
-            sh Configure -des -Dprefix=/usr/local -Doptimize=-O0 -Dman1dir=none -Dman3dir=none
+            src=perl-${{ env.FREEBSD_PERL }}
+            fetch "https://www.cpan.org/src/5.0/$src.tar.xz"
+            sha256 -c c9387e1473a1866935cb047ece7c2e0a80767a3acdecb79d4a375f8a95970ddc "$src.tar.xz"
+            tar xf "$src.tar.xz"
+            cd "$src"
+            sh Configure -des -Dprefix=/opt/perl -Uinstallusrbinperl \
+              -Doptimize=-O0 -Dman1dir=none -Dman3dir=none
             make
             make install
+      # Save only the installed Perl tree before running the INN tests.
+      - name: Archive Perl from FreeBSD
+        if: startsWith(matrix.target, 'freebsd-') && steps.perl.outputs.cache-hit != 'true'
+        id: archive-perl
+        run: ssh freebsd 'tar -cf - -C /opt/perl .' > perl.tar
+      - name: Save Perl for FreeBSD
+        if: steps.archive-perl.outcome == 'success'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: perl.tar
+          key: ${{ steps.perl.outputs.cache-primary-key }}
       - name: Prepare NetBSD
         if: matrix.target == 'netbsd-sparc64'
         uses: vmactions/netbsd-vm@5957cf330aef2e6ddc63c604364c99ce2e02b91d # v1.5.3
