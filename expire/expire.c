@@ -214,6 +214,10 @@ EXPreadfile(FILE *F)
             warn("too many fields on line %d", i);
             return false;
         }
+        if (j == 0) {
+            warn("invalid format on line %d", i);
+            return false;
+        }
 
         /* Expired-article remember line? */
         if (strcmp(fields[0], "/remember/") == 0) {
