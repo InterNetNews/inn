@@ -544,6 +544,30 @@ This key requires a positive integer value.  It defines the TCP/IP port
 number to use when connecting to the remote.  Usually, port number 119
 is used, which is the default value.
 
+=item I<tls>
+
+If true, B<innfeed> starts TLS immediately after connecting, before
+reading the NNTP greeting.  Set I<port-number> to the remote implicit
+TLS port.  Enabling TLS does not change the default port.  The default
+for I<tls> is false.
+
+B<innfeed> verifies the server certificate against the system trust
+store and any additional certificates in I<tlscafile> in inn.conf(5).
+The certificate must have a subject alternative name matching I<ip-name>
+or, if omitted, the peer name.  Use an IP address only if the
+certificate lists that address.  A failed handshake or certificate
+check fails the connection without retrying in plaintext.  The
+connection requires TLS 1.2 or later and uses the default ciphers of
+the TLS library.  The I<tlsprotocols> and cipher parameters in
+inn.conf(5) do not apply.
+
+This setting requires a build with libevent and OpenSSL.  It applies
+to new connections.  Restart B<innfeed> to replace existing connections
+immediately or to reload the trust store.
+
+A peer or group may be named C<tls>, but as with any other key, a scope
+cannot contain both that peer or group and a I<tls> key.
+
 =item I<force-ipv4>
 
 This key requires a boolean value.  By default, it is set to false.

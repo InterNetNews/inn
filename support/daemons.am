@@ -41,7 +41,7 @@ innfeed_innfeed_SOURCES = innfeed/article.c innfeed/buffer.c \
     innfeed/config_l.c innfeed/config_y.c innfeed/connection.c \
     innfeed/endpoint.c innfeed/host.c innfeed/innlistener.c innfeed/main.c \
     innfeed/misc.c innfeed/tape.c
-innfeed_innfeed_LDADD = $(inn_libraries)
+innfeed_innfeed_LDADD = $(feed_libs) $(inn_libraries)
 innfeed/config_l.o: innfeed/config_y.h
 
 # Seed the cache from a release unless the inputs or generation rules

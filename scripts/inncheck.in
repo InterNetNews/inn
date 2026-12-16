@@ -665,6 +665,7 @@ sub innfeed_conf {
                 'dynamic-backlog-filter' => 'floating-point number',
                 'max-queue-size'         => 'number',
                 'streaming'              => 'boolean',
+                'tls'                    => 'boolean',
                 'no-check-high'        => 'floating-point number (0.0-100.0)',
                 'no-check-low'         => 'floating-point number (0.0-100.0)',
                 'no-check-filter'      => 'floating-point number',

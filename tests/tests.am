@@ -263,24 +263,24 @@ innfeed_test_objects = tests/innfeed/libmain-test.a innfeed/article.o \
 
 tests_innfeed_defer_t_SOURCES = tests/innfeed/defer-t.c
 tests_innfeed_defer_t_LDADD = $(innfeed_test_objects) innfeed/tape.o \
-    $(test_storage_libs)
+    $(feed_libs) $(test_storage_libs)
 
 tests_innfeed_endpoint_t_SOURCES = tests/innfeed/endpoint-t.c
-tests_innfeed_endpoint_t_LDADD = innfeed/buffer.o $(test_libs)
+tests_innfeed_endpoint_t_LDADD = innfeed/buffer.o $(feed_libs) $(test_libs)
 
 tests_innfeed_feed_t_SOURCES = tests/innfeed/feed-t.c
 tests_innfeed_feed_t_LDADD = $(feed_libs) $(test_libs)
 
 tests_innfeed_response_t_SOURCES = tests/innfeed/response-t.c
-tests_innfeed_response_t_LDADD = innfeed/buffer.o innfeed/misc.o $(test_libs)
+tests_innfeed_response_t_LDADD = innfeed/buffer.o innfeed/misc.o $(feed_libs) $(test_libs)
 
 tests_innfeed_hostaddr_t_SOURCES = tests/innfeed/hostaddr-t.c
 tests_innfeed_hostaddr_t_LDADD = $(innfeed_test_objects) innfeed/tape.o \
-    $(test_storage_libs)
+    $(feed_libs) $(test_storage_libs)
 
 tests_innfeed_tape_t_SOURCES = tests/innfeed/tape-t.c
 tests_innfeed_tape_t_LDADD = $(innfeed_test_objects) innfeed/host.o \
-    $(test_storage_libs)
+    $(feed_libs) $(test_storage_libs)
 
 tests_lib_artnumber_t_SOURCES = tests/lib/artnumber-t.c
 tests_lib_artnumber_t_LDADD = $(test_libs)

@@ -666,10 +666,7 @@ input: {
         lineCount = 1;
         addScope(NULL, "", newScope(""));
         topScope = currScope;
-    } entries {
-        if (!doCallbacks())
-            YYABORT;
-    };
+    } entries;
 
 scope: entries;
 
@@ -838,6 +835,37 @@ buildPeerTable(FILE *fp, scope *s)
 }
 
 
+/* Check every scope before callbacks can change the running configuration.
+   A peer or group may itself be named "tls". */
+static bool
+validTLS(scope *s, FILE *fp)
+{
+    int i;
+
+    for (i = 0; i < s->value_idx; i++) {
+        value *v = s->values[i];
+
+        if (ISSCOPE(v)) {
+            if (!validTLS(v->v.scope_val, fp))
+                return false;
+        } else if (strcmp(v->name, "tls") == 0) {
+            if (v->type != boolval) {
+                logOrPrint(LOG_ERR, fp, "ME config: tls must be a boolean");
+                return false;
+            }
+#ifndef HAVE_FEED_TLS
+            if (v->v.bool_val) {
+                logOrPrint(LOG_ERR, fp,
+                           "ME config: tls requires libevent and OpenSSL");
+                return false;
+            }
+#endif
+        }
+    }
+    return true;
+}
+
+
 /* read the config file. Any errors go to errorDest if it is non-NULL,
    otherwise they are syslogged. If justCheck is true then return after
    parsing */
@@ -879,6 +907,14 @@ readConfig(const char *file, FILE *errorDest, int justCheck, int dump)
     rval = yyparse();
 
     fclose(fp);
+
+    if (rval == 0 && !validTLS(topScope, errorDest)) {
+        freeScopeTree(topScope);
+        currScope = topScope = oldTop;
+        return oldTop == NULL ? 0 : CONFIG_REJECTED;
+    }
+    if (rval == 0 && !doCallbacks())
+        rval = 1;
 
     if (rval != 0) /* failure */
     {

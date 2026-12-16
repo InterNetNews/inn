@@ -265,6 +265,13 @@ could previously overflow before it was compared with the configured limit.
 
 =item *
 
+B<innd> and B<innfeed> can now use implicit TLS for news feeds when
+built with B<--with-libevent> and OpenSSL.  Set I<feedtlsport> in
+F<inn.conf> for incoming feeds and I<tls> and I<port-number> in
+F<innfeed.conf> for outgoing feeds.  Both are disabled by default.
+
+=item *
+
 With I<ignorenewsgroups> enabled, B<innd> now applies F<newsfeeds> group
 limits to B<newgroup> and B<rmgroup> control articles as though they were
 posted only to their control target.  An explicit Followup-To header
