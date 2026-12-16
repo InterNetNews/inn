@@ -374,7 +374,7 @@ load_config(void)
     struct config_group *top;
     double timelimit;
 
-    if (strcmp(innconf->ovmethod, "ovsqlite"))
+    if (innconf->ovmethod == NULL || strcmp(innconf->ovmethod, "ovsqlite"))
         die("ovmethod not set to ovsqlite in inn.conf");
     path = concatpath(innconf->pathetc, "ovsqlite.conf");
     top = config_parse_file(path);

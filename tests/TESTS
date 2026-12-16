@@ -110,6 +110,7 @@ overview/ovdb-retry
 overview/ovdb
 overview/ovdb-compress
 overview/overchan
+overview/ovmethod
 overview/ovsqlite-retry
 overview/ovsqlite
 overview/ovsqlite-corrupt

@@ -339,7 +339,7 @@ main(int argc, char **argv)
     if (!innconf_read(NULL))
         exit(1);
 
-    if (strcmp(innconf->ovmethod, "ovdb"))
+    if (innconf->ovmethod == NULL || strcmp(innconf->ovmethod, "ovdb"))
         die("ovmethod not set to ovdb in inn.conf");
 
     if (!ovdb_check_user())
