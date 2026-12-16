@@ -1,0 +1,95 @@
+#!/bin/sh
+
+##  Build and test a release in a disposable container or VM.
+
+set -eux
+
+install_rpms() {
+    dnf install -y "$@" cyrus-sasl cyrus-sasl-devel \
+        cyrus-sasl-plain diffutils findutils gcc hostname krb5-devel \
+        krb5-server make openssl openssl-devel pam-devel perl \
+        perl-DBD-SQLite perl-devel perl-ExtUtils-Embed perl-Test-Pod \
+        pkgconf-pkg-config procps-ng python3-devel sqlite-devel \
+        systemd-devel tar tzdata which zlib-devel
+}
+
+# Some guests lack the runner's locale. Perl warnings change test output.
+export LC_ALL=C LANG=C
+uname -a
+MAKE='make'
+case $(uname -s) in
+Linux)
+    cat /etc/os-release
+    perl=--with-perl
+    if [ -f /etc/debian_version ]; then
+        ci/install --release
+        # Debian's i386 libperl requires 64-bit file offsets.
+        if [ "$(dpkg --print-architecture)" = i386 ]; then
+            perl=--without-perl
+            for option; do
+                case "$option" in
+                --enable-largefiles | --enable-largefiles=yes) perl=--with-perl ;;
+                --disable-largefiles | --enable-largefiles=no) perl=--without-perl ;;
+                esac
+            done
+        fi
+        set -- "$@" --with-bdb --with-canlock
+    elif [ -f /etc/fedora-release ]; then
+        install_rpms libcanlock-devel libdb-devel perl-GD perl-MIME-tools \
+            perl-Test-MinimumVersion
+        set -- --with-bdb --with-canlock
+    else
+        # Test::Pod is in PowerTools on AlmaLinux 8 and CRB on 9 and 10.
+        repo=crb
+        db=libdb-devel
+        set -- --with-bdb
+        case $(rpm -E '%{rhel}') in
+        8) repo=powertools ;;
+        10)
+            # AlmaLinux 10 dropped Berkeley DB. Use GDBM's ndbm API.
+            db=gdbm-devel
+            set --
+            ;;
+        esac
+        install_rpms --enablerepo="$repo" "$db"
+    fi
+    set -- "$@" --with-krb5 --with-openssl "$perl" --with-python \
+        --with-sasl --with-sqlite3 --with-zlib
+    ;;
+DragonFly)
+    # DragonFly's base LibreSSL libraries are private. Use the OpenSSL
+    # package for both nnrpd and the test client.
+    export PATH="/usr/local/bin:/usr/local/sbin:$PATH"
+    openssl version
+    MAKE=gmake
+    set -- --with-sqlite3=/usr/local --with-canlock=/usr/local \
+        --with-bdb --with-bdb-include=/usr/local/include/db18 \
+        --with-bdb-lib=/usr/local/lib/db18 --with-sasl=/usr/local \
+        --with-openssl=/usr/local --with-krb5=/usr/local --with-perl --with-python
+    ;;
+SunOS)
+    MAKE=gmake
+    export PATH="/usr/xpg4/bin:/usr/gnu/bin:$PATH"
+    export CC="gcc -m64"
+    set -- --with-openssl --with-sqlite3 --with-zlib --with-perl --with-python
+    ;;
+FreeBSD)
+    uname -p
+    export PATH="/usr/local/bin:$PATH"
+    set -- --with-openssl --with-zlib
+    ;;
+NetBSD)
+    export PATH="/usr/pkg/bin:$PATH"
+    export PYTHON=/usr/pkg/bin/python3.12
+    set -- --with-sqlite3=/usr/pkg
+    . ./ci/netbsd.sh
+    set -- "$@" --with-python
+    ;;
+*)
+    echo "Unsupported extended test platform" >&2
+    exit 1
+    ;;
+esac
+
+export MAKE
+exec ci/test --release "$@"
