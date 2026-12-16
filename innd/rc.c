@@ -1815,20 +1815,12 @@ RCsetup(void)
         }
     }
 
-    /* Make sure that the RCchan array is of the appropriate size. */
-    if (chanlimit == 0) {
-        chanlimit = count;
-        RCchan = xmalloc(chanlimit * sizeof(CHANNEL *));
-        start = 0;
-    } else {
-        for (start = 0; start < chanlimit; start++)
-            if (RCchan[start] == NULL)
-                break;
-        if (chanlimit - start < count) {
-            chanlimit += count - (chanlimit - start);
-            RCchan = xrealloc(RCchan, chanlimit * sizeof(CHANNEL *));
-        }
-    }
+    /* Append the new listeners.  A failed bind can leave a hole in the
+       first set that must not overwrite a later, working socket. */
+    start = chanlimit;
+    chanlimit += count;
+    RCchan = xrealloc(RCchan, chanlimit * sizeof(*RCchan));
+    memset(RCchan + start, 0, count * sizeof(*RCchan));
 
     /* Walk the list of file descriptors, listen on each, and create new
        channels for each.  Some IPv6 systems already listening on the IPv6
@@ -1846,9 +1838,10 @@ RCsetup(void)
             continue;
         }
         if (network_nntp_listen(fds[i], innconf->maxlisten) < 0) {
-            if (i != 0 && errno == EADDRINUSE)
-                continue;
-            syswarn("SERVER cant listen to socket");
+            if (i == 0 || errno != EADDRINUSE)
+                syswarn("SERVER cant listen to socket");
+            close(fds[i]);
+            continue;
         }
         rc = CHANcreate(fds[i], CTremconn, CSwaiting, RCreader, RCwritedone);
         notice("%s rcsetup %s", LogName, CHANname(rc));
@@ -1886,8 +1879,6 @@ RCclose(void)
             if (CHANsystemdsa(RCchan[j]))
                 continue;
             CHANclose(RCchan[j], CHANname(RCchan[j]));
-        } else {
-            break;
         }
     }
     if (chanlimit != 0)
