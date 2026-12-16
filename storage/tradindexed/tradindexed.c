@@ -85,7 +85,7 @@ data_cache_reopen(struct tradindexed *global, const char *group,
 **  Open the overview method.
 */
 bool
-tradindexed_open(int mode)
+tradindexed_open(int mode, int caller_limit)
 {
     unsigned long cache_size, maximum;
     int fdlimit;
@@ -102,11 +102,13 @@ tradindexed_open(int mode)
        for channels, other files and opening a new group before eviction. */
     cache_size = (mode & OV_WRITE) ? innconf->overcachesize : 1;
     fdlimit = getfdlimit();
+    if (caller_limit > 0 && (fdlimit <= 0 || caller_limit < fdlimit))
+        fdlimit = caller_limit;
     if (fdlimit > 0) {
         maximum = (fdlimit >= 4) ? (unsigned long) fdlimit / 4 : 1;
         if (cache_size > maximum) {
             warn("tradindexed: reducing overcachesize from %lu to %lu"
-                 " for a file descriptor limit of %d",
+                 " for %d usable file descriptors",
                  cache_size, maximum, fdlimit);
             cache_size = maximum;
         }

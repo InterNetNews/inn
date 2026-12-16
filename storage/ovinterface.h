@@ -28,7 +28,7 @@ struct overview_lookup {
 
 typedef struct overview_method {
     const char *name;
-    bool (*open)(int mode);
+    bool (*open)(int mode, int fdlimit);
     bool (*groupstats)(const char *group, int *lo, int *hi, int *count,
                        int *flag);
     bool (*groupadd)(const char *group, ARTNUM lo, ARTNUM hi, char *flag);
@@ -46,6 +46,10 @@ typedef struct overview_method {
     bool (*ctl)(OVCTLTYPE type, void *val);
     void (*close)(void);
 } OV_METHOD;
+
+/* Like OVopen, with an optional descriptor limit for sizing caches.
+   Zero means to use the process limit alone. */
+bool OVopen_with_fdlimit(int mode, int fdlimit);
 
 bool OVgroupbasedexpire(TOKEN token, const char *group, const char *data,
                         int len, time_t arrived, time_t expires);

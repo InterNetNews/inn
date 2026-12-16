@@ -462,7 +462,7 @@ serverproc(int me)
     if (pid != 0)
         return pid;
 
-    if (!ovdb_open(OV_READ | OVDB_SERVER))
+    if (!ovdb_open(OV_READ | OVDB_SERVER, 0))
         die("cannot open overview");
     xsignal_norestart(SIGINT, sigfunc);
     xsignal_norestart(SIGTERM, sigfunc);

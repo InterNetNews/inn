@@ -772,11 +772,14 @@ How many cache slots to reserve for open overview files.  If INN is
 writing overview files (see I<enableoverview>), I<ovmethod> is set to
 C<tradindexed>, and this is set to a value other than C<0>, INN will keep
 around and open that many recently written-to overview files in case more
-articles come in for those newsgroups.  Every overview cache slot consumes
-two file descriptors.  B<tradindexed> limits the cache to one slot per
-four descriptors allowed by the process limit.  This leaves half the
-descriptors for channels, other files and opening a new group before
-evicting an old one.  The default is C<128> slots.
+articles come in for those newsgroups.  The default is C<128> slots.
+
+Each cache slot uses two file descriptors.  B<tradindexed> allows one
+cache slot per four usable descriptors.  In B<innd>, the number of usable
+descriptors is the smaller of the process limit and the channel table
+size (see I<rlimitnofile>).  Other programs use the process limit.
+This leaves at least half the usable descriptor range for channels,
+other files and opening a new group before evicting an old one.
 
 You may need a smaller cache on a busy server.  Use C<ulimit -n> to check
 the file descriptor limit.  innd(8) uses an open file descriptor for each

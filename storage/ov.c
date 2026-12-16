@@ -38,6 +38,12 @@ bool OVstatall = false;
 bool
 OVopen(int mode)
 {
+    return OVopen_with_fdlimit(mode, 0);
+}
+
+bool
+OVopen_with_fdlimit(int mode, int fdlimit)
+{
     int i;
     bool val;
 
@@ -66,7 +72,7 @@ OVopen(int mode)
         return false;
     }
     ov = ov_methods[i];
-    val = (*ov.open)(mode);
+    val = (*ov.open)(mode, fdlimit);
     if (atexit(OVclose) < 0) {
         OVclose();
         return false;

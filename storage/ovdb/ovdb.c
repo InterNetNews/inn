@@ -120,7 +120,7 @@
 /* Provide stub functions if we don't have db */
 
 bool
-ovdb_open(int mode UNUSED)
+ovdb_open(int mode UNUSED, int fdlimit UNUSED)
 {
     warn("OVDB: ovdb support not enabled");
     return false;
@@ -1612,7 +1612,7 @@ ovdb_open_berkeleydb(int mode, int flags)
 }
 
 bool
-ovdb_open(int mode)
+ovdb_open(int mode, int fdlimit UNUSED)
 {
     int i, ret;
     DB_TXN *tid;

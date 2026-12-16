@@ -705,7 +705,7 @@ main(int argc, char *argv[])
         die("command must be run as runasuser user");
     if (!ovdb_getlock(OVDB_LOCK_ADMIN))
         sysdie("cannot lock database");
-    if (!ovdb_open(OV_READ | OVDB_SERVER))
+    if (!ovdb_open(OV_READ | OVDB_SERVER, 0))
         sysdie("cannot open overview; check syslog for OVDB messages");
 
     xsignal(SIGINT, sigfunc);
