@@ -63,6 +63,13 @@ L</Upgrading from 2.6 to 2.7> as well.
 
 =item *
 
+When started with both B<-D> and B<-S>, B<nnrpd> now uses the C<tlsready>
+or C<dataready> accept filter where available.  This lets the kernel wait
+for the client to start TLS negotiation before B<nnrpd> assigns a reader
+process to the connection.
+
+=item *
+
 B<expireover> now stops if it cannot open the history database.
 Previously, it could remove overview entries for articles still in
 the spool when using a storage method such as tradspool or timehash.

@@ -184,6 +184,17 @@ libraries must have been found at configure time, or B<--with-openssl>
 specified at configure time.  For more information on running B<nnrpd>
 with TLS support, see L<TLS SUPPORT>.
 
+When run with both B<-D> and B<-S>, B<nnrpd> tries to use the
+C<tlsready> accept filter (see accf_tls(9)).  This lets the kernel
+buffer the first TLS record before B<nnrpd> accepts the connection.
+If that filter is unavailable, B<nnrpd> tries C<dataready>,
+which waits for any data (see accf_data(9)).  If neither filter is
+available, B<nnrpd> accepts connections as usual.
+
+Connections waiting for data remain in the kernel's listen queue.
+The I<initialtimeout> parameter in F<inn.conf> applies only after
+B<nnrpd> sends the NNTP greeting.
+
 =item B<-t>
 
 If the B<-t> flag is used, then all client commands and initial
