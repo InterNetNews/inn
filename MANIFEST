@@ -587,6 +587,11 @@ lib/defdist.c                         Determine default distributions list
 lib/dispatch.c                        Dispatch a command to a function
 lib/fdflag.c                          Set or clear file descriptor flags
 lib/fdlimit.c                         File descriptor limits
+lib/feed-context.c                    TLS contexts and peer verification for feeds
+lib/feed-event.c                      Event dispatch for news feeds
+lib/feed-internal.h                   Internal declarations for feed I/O
+lib/feed-tls.c                        Buffered TLS for news feeds
+lib/feed.h                            Private feed transport interfaces
 lib/fseeko.c                          fseeko replacement
 lib/ftello.c                          ftello replacement
 lib/getaddrinfo.c                     getaddrinfo replacement
@@ -644,6 +649,7 @@ lib/strspn.c                          Skip bytes in a string (BSD)
 lib/strtok.c                          Split a string into tokens (BSD)
 lib/symlink.c                         Dummy symlink replacement
 lib/timer.c                           Generic profile timer
+lib/tls-key.h                         Shared TLS private key file checks
 lib/tst.c                             Ternary search trie implementation
 lib/uwildmat.c                        Pattern match routine
 lib/vector.c                          Manipulate vectors of strings
@@ -1065,6 +1071,7 @@ tests/innfeed/buffer-limits-t.c       Tests for size checks in innfeed Buffers
 tests/innfeed/buffer-t.c              Tests for the innfeed Buffer class
 tests/innfeed/defer-t.c               Tests for deferred innfeed articles
 tests/innfeed/endpoint-t.c            Tests for innfeed endpoint reads
+tests/innfeed/feed-t.c                Tests for feed readiness and TLS
 tests/innfeed/hostaddr-t.c            Tests for innfeed peer address list
 tests/innfeed/options.t               Tests for innfeed option checks
 tests/innfeed/response-t.c            Tests for innfeed peer response parsing

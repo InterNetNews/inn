@@ -47,6 +47,7 @@ innfeed/buffer
 innfeed/buffer-limits
 innfeed/defer
 innfeed/endpoint
+innfeed/feed
 innfeed/hostaddr
 innfeed/options
 innfeed/response

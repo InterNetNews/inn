@@ -91,7 +91,7 @@ $(area_clean):
 	@set -e; goal=$@; area=$${goal%-*}; case $$area in \
 	    doc-*) area=doc/$${area#doc-};; esac; \
 	set -- $(noinst_PROGRAMS) $(check_PROGRAMS) $(EXTRA_PROGRAMS) \
-	    $(noinst_LTLIBRARIES) $(check_LIBRARIES) $(EXTRA_LIBRARIES) \
+	    $(noinst_LTLIBRARIES) $(noinst_LIBRARIES) $(check_LIBRARIES) $(EXTRA_LIBRARIES) \
 	    $(LTLIBOBJS) $(CLEANFILES); \
 	case $$goal in *-distclean|*-clobber|*-maintclean) set -- "$$@" $(DISTCLEANFILES);; esac; \
 	case $$goal in *-maintclean) set -- "$$@" $(MAINTAINERCLEANFILES);; esac; \
