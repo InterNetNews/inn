@@ -34,7 +34,8 @@ compiled_tests = tests/authprogs/ident.t tests/authprogs/ident-response.t \
     tests/overview/ovsqlite.t tests/overview/tdx-group.t \
     tests/overview/tradindexed.t tests/overview/xref.t \
     tests/storage/archive-path.t tests/storage/caf.t \
-    tests/storage/cancel-tombstone.t tests/util/innbind.t tests/runtests \
+    tests/storage/cancel-tombstone.t tests/storage/token.t \
+    tests/util/innbind.t tests/runtests \
     tests/authprogs/ident-test tests/clients/getlist-active \
     tests/lib/xmalloc tests/overview/ovsqlite-damage.t \
     tests/overview/ovsqlite-read.t tests/overview/ovsqlite-write.t
@@ -416,6 +417,9 @@ tests_storage_caf_t_LDADD = $(test_storage_libs)
 tests_storage_cancel_tombstone_t_SOURCES = \
     tests/storage/cancel-tombstone-t.c
 tests_storage_cancel_tombstone_t_LDADD = $(test_storage_libs)
+
+tests_storage_token_t_SOURCES = tests/storage/token-t.c
+tests_storage_token_t_LDADD = $(test_storage_libs)
 
 tests_util_innbind_t_SOURCES = tests/util/innbind-t.c
 tests_util_innbind_t_LDADD = $(test_libs)

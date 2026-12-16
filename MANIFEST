@@ -1119,6 +1119,7 @@ tests/storage/cancel-tombstone-t.c    Tests for SMcanceltombstone
 tests/storage/makedbz.t               Tests for expire/makedbz
 tests/storage/makehistory.t           Tests for expire/makehistory
 tests/storage/sm.t                    Tests for frontends/sm
+tests/storage/token-t.c               Tests for storage token conversion
 tests/storage/tradspool-artnum.t      Tests for tradspool article number range
 tests/storage/tradspool-xpost.t       Tests for tradspool crosspost rollback
 tests/tap                             Helper scripts for TAP (Directory)
