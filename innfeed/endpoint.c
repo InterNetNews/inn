@@ -1133,7 +1133,10 @@ getTimeout(struct timeval *tout)
         while (timeoutQueue && now > timeoutQueue->when)
             doTimeout();
 
-        if (timeoutQueue != NULL && now == timeoutQueue->when) {
+        /* A callback that rescheduled itself measured its delay from
+           after it ran, so measure the wait from then too. */
+        now = inn_deadline_now().tv_sec;
+        if (timeoutQueue != NULL && now >= timeoutQueue->when) {
             tout->tv_sec = 0;
             tout->tv_usec = 0;
             rval = tout;
