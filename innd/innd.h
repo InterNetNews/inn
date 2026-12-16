@@ -409,8 +409,9 @@ typedef struct _CHANNEL {
     char *PeerLabel; /* Owned label of a connection subject to a limit. */
     int MaxCnx;
     int64_t HoldUntil; /* Hold deadline in milliseconds, or zero. */
-    time_t ArtBeg;
+    time_t ArtBeg;     /* Elapsed seconds when the article transfer began */
     int ArtMax;
+    bool ArtActive;    /* Whether an article transfer is in progress */
     size_t Start;      /* where current cmd/article starts
                           it indicates offset from bp->Data */
     size_t Next;       /* next pointer to read
