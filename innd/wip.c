@@ -115,7 +115,7 @@ WIPinprogress(const char *msgid, CHANNEL *cp, bool Precommit)
     if ((wp = WIPbyid(msgid)) != NULL) {
         time_t age = CHANtick() - wp->StartTick;
 
-        if (wp->Chan->ArtBeg == 0)
+        if (!wp->Chan->ArtActive)
             i = 0;
         else {
             i = wp->Chan->ArtMax;
