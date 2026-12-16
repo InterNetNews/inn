@@ -217,7 +217,7 @@ tests_innfeed_buffer_limits_t_SOURCES = tests/innfeed/buffer-limits-t.c
 tests_innfeed_buffer_limits_t_LDADD = innfeed/buffer.o $(test_libs)
 
 tests_innfeed_endpoint_t_SOURCES = tests/innfeed/endpoint-t.c
-tests_innfeed_endpoint_t_LDADD = innfeed/endpoint.o innfeed/buffer.o $(test_libs)
+tests_innfeed_endpoint_t_LDADD = innfeed/buffer.o $(test_libs)
 
 tests_innfeed_response_t_SOURCES = tests/innfeed/response-t.c
 tests_innfeed_response_t_LDADD = innfeed/buffer.o innfeed/misc.o $(test_libs)
