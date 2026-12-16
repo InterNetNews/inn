@@ -433,4 +433,5 @@ tests/perl/minimum-version.t
 tests/storage/archive-path.t
 tests/storage/caf.t
 tests/storage/cancel-tombstone.t
+tests/storage/token.t
 tests/util/innbind.t
