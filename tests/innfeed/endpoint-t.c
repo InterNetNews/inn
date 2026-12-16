@@ -1,7 +1,8 @@
-/* Exercise a single endpoint read resumed across prefilled buffers. */
+/* Exercise endpoint reads across prefilled buffers and timer deadlines. */
 
 #define LIBTEST_NEW_FORMAT 1
 #include "portable/system.h"
+#include "portable/clock.h"
 
 #include <signal.h>
 #include <time.h>
@@ -11,9 +12,14 @@
 
 #include "../../innfeed/buffer.h"
 #include "../../innfeed/configfile.h"
-#include "../../innfeed/endpoint.h"
 #include "../../innfeed/host.h"
 #include "../../innfeed/innfeed.h"
+
+static struct timeval elapsed;
+
+#define inn_deadline_now() elapsed
+#include "../../innfeed/endpoint.c"
+#undef inn_deadline_now
 
 /* The event loop also services the feed configuration, logging and host
    statistics in the daemon. */
@@ -123,6 +129,44 @@ stop_timer(TimeoutId id UNUSED, void *data UNUSED)
     stopRun();
 }
 
+/* Record the elapsed time at which a timer fires. */
+static void
+record_timer(TimeoutId id UNUSED, void *data)
+{
+    *(time_t *) data = elapsed.tv_sec;
+}
+
+/* Queue an absolute wake before a wall clock step and a relative retry
+   after it.  Both should fire at the same elapsed deadline. */
+static void
+check_timers(int step)
+{
+    time_t wake = 0, retry = 0;
+    TimeoutId wake_id, retry_id;
+
+    elapsed.tv_sec = 10000;
+    PrivateTime = 11000;
+    wake_id = prepareWake(record_timer, theTime() + 600, &wake);
+    PrivateTime += step;
+    retry_id = prepareSleep(record_timer, 600, &retry);
+
+    /* Stop at each sample independently of the two scheduling functions. */
+    elapsed.tv_sec = 10599;
+    timerElemAdd(elapsed.tv_sec, stop_timer, NULL);
+    Run();
+    is_int(0, wake, "wake pending after a %+d second step", step);
+    is_int(0, retry, "retry pending after a %+d second step", step);
+    elapsed.tv_sec = 10600;
+    timerElemAdd(elapsed.tv_sec, stop_timer, NULL);
+    Run();
+    is_int(10600, wake, "wake fires at its deadline after a %+d second step",
+           step);
+    is_int(10600, retry, "retry fires at its deadline after a %+d second step",
+           step);
+    removeTimeout(wake_id);
+    removeTimeout(retry_id);
+}
+
 int
 main(void)
 {
@@ -132,10 +176,9 @@ main(void)
     static const char *const full_only_expected[] = {"ABCDE"};
     Buffer buffers[4] = {NULL};
     struct innconf config = {0};
-    TimeoutId later;
     size_t i;
 
-    plan(21);
+    plan(28);
     alarm(30);
     innconf = &config;
     setSigHandler(SIGHUP, SIG_IGN);
@@ -171,14 +214,8 @@ main(void)
     bufferSetDataSize(buffers[0], 5);
     run_read(buffers, 1, "x", "", full_only_expected);
 
-    /* Moving the cached wall clock forward must not bring a pending
-       retry ahead of a wakeup scheduled for right now. */
-    PrivateTime = 10000;
-    later = prepareSleep(NULL, 600, NULL);
-    PrivateTime += 3600;
-    prepareWake(stop_timer, theTime(), NULL);
-    Run();
-    ok(removeTimeout(later), "clock step leaves the retry pending");
+    check_timers(3600);
+    check_timers(-3600);
 
     innconf = NULL;
     return 0;
