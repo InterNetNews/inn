@@ -4,8 +4,8 @@ nnrpd - NNTP server for reader clients
 
 =head1 SYNOPSIS
 
-B<nnrpd> [B<-BDfnoSt>] [B<-4> I<address>] [B<-6> I<address>] [B<-b> I<address>]
-[B<-c> I<configfile>] [B<-i> I<initial>] [B<-I> I<instance>]
+B<nnrpd> [B<-BDfnoSt>] [B<-4> I<address>] [B<-6> I<address>] [B<-A> I<filter>]
+[B<-b> I<address>] [B<-c> I<configfile>] [B<-i> I<initial>] [B<-I> I<instance>]
 [B<-p> I<port>] [B<-P> I<prefork>] [B<-r> I<reason>] [B<-s> I<padding>]
 
 =head1 DESCRIPTION
@@ -73,6 +73,29 @@ By default, B<nnrpd> in daemon mode listens to both IPv4 and IPv6
 addresses.  With this option, it will listen only to the specified
 IPv6 addresses.  On some systems however, a value of C<::0> will cause
 it to listen to all IPv4 addresses as well.
+
+=item B<-A> I<filter>
+
+Use an accept filter on each listening socket to let the kernel wait for
+client data before B<nnrpd> assigns a reader process to the connection.
+This option requires both B<-D> and B<-S>.  By default, B<nnrpd> does
+not request an accept filter.
+
+FreeBSD and NetBSD support C<dataready>, which waits for any data
+(see accf_data(9)).  FreeBSD also supports C<tlsready>, which waits
+for the first TLS record (see accf_tls(9)).  If B<nnrpd> cannot install
+the named filter, it logs a warning and continues without a filter.
+
+With B<-A auto>, B<nnrpd> tries C<tlsready> first and then C<dataready>
+if C<tlsready> is unavailable.  If neither filter is available or the
+system does not support accept filters, B<nnrpd> silently continues
+without one.  Other errors are logged.
+
+Connections waiting for data remain in the kernel's listen queue.
+On FreeBSD, if the queue of incomplete connections exceeds its limit,
+the kernel drops the oldest waiting connection to make room for a new
+one.  The I<initialtimeout> parameter in F<inn.conf> applies only after
+B<nnrpd> sends the NNTP greeting.
 
 =item B<-b> I<address>
 

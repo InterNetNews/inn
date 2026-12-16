@@ -61,7 +61,7 @@ bool encryption_layer_on = false;
 #endif
 
 #if defined(HAVE_OPENSSL)
-#    define OPENSSL_OPT "S"
+#    define OPENSSL_OPT "A:S"
 #else
 #    define OPENSSL_OPT ""
 #endif
@@ -988,6 +988,42 @@ AcceptConnection(const int *fds, unsigned int count, const fd_set *listeners,
 }
 
 
+enum accept_filter_mode {
+    ACCF_OFF,
+    ACCF_AUTO,
+    ACCF_TLS,
+    ACCF_DATA
+};
+
+/* Only auto may fall back to dataready or silently skip a missing filter. */
+static void
+SetTLSAcceptFilter(int fd UNUSED, enum accept_filter_mode mode)
+{
+#if defined(HAVE_OPENSSL) && defined(SO_ACCEPTFILTER)
+    static const struct accept_filter_arg tls = {.af_name = "tlsready"};
+    static const struct accept_filter_arg data = {.af_name = "dataready"};
+
+    if (mode == ACCF_OFF)
+        return;
+    if (mode != ACCF_DATA) {
+        if (setsockopt(fd, SOL_SOCKET, SO_ACCEPTFILTER, &tls, sizeof(tls))
+            == 0)
+            return;
+        if (mode == ACCF_TLS || errno != ENOENT) {
+            syswarn("cannot install %s accept filter", tls.af_name);
+            return;
+        }
+    }
+    if (setsockopt(fd, SOL_SOCKET, SO_ACCEPTFILTER, &data, sizeof(data)) < 0
+        && (mode == ACCF_DATA || errno != ENOENT))
+        syswarn("cannot install %s accept filter", data.af_name);
+#else
+    if (mode == ACCF_TLS || mode == ACCF_DATA)
+        warn("accept filters are not supported on this system");
+#endif
+}
+
+
 static void
 SetupDaemon(void)
 {
@@ -1061,6 +1097,7 @@ main(int argc, char *argv[])
     unsigned short ListenPort = NNTP_PORT;
     char *ListenAddr = NULL;
     char *ListenAddr6 = NULL;
+    enum accept_filter_mode accept_filter = ACCF_OFF;
     int *lfds;
     fd_set lfdset;
     unsigned int lfdcount;
@@ -1133,6 +1170,18 @@ main(int argc, char *argv[])
         case '6': /* Bind to a certain IPv6 address. */
             ListenAddr6 = xstrdup(optarg);
             break;
+#ifdef HAVE_OPENSSL
+        case 'A': /* Accept filter for implicit TLS. */
+            if (strcmp(optarg, "auto") == 0)
+                accept_filter = ACCF_AUTO;
+            else if (strcmp(optarg, "tlsready") == 0)
+                accept_filter = ACCF_TLS;
+            else if (strcmp(optarg, "dataready") == 0)
+                accept_filter = ACCF_DATA;
+            else
+                die("unknown accept filter %s", optarg);
+            break;
+#endif
 #if defined(HAVE_BLACKLIST) || defined(HAVE_BLOCKLIST)
         case 'B': /* Enable blocklistd functionality. */
             BlocklistEnabled = true;
@@ -1183,6 +1232,10 @@ main(int argc, char *argv[])
     argc -= optind;
     if (argc)
         Usage();
+
+    /* Plain NNTP and STARTTLS clients wait for the server greeting. */
+    if (accept_filter != ACCF_OFF && (!DaemonMode || !initialSSL))
+        die("-A requires both -D and -S");
 
     /* Make other processes happier if someone is reading.  This allows other
      * processes like overchan to keep up when there are lots of readers.
@@ -1304,6 +1357,8 @@ main(int argc, char *argv[])
                     continue;
                 syslog(L_ERROR, "can't listen to socket");
             } else {
+                SetTLSAcceptFilter(lfds[j], accept_filter);
+
                 /* Remember the largest descriptor number
                  * that is to be tested by select(). */
                 FD_SET(lfds[j], &lfdset);

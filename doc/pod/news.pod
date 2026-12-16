@@ -187,6 +187,15 @@ leaves that buffer under operating system control.
 
 =item *
 
+On systems with accept filters, such as FreeBSD and NetBSD, B<nnrpd> can
+now wait for client data before assigning a reader process to an implicit
+TLS connection.  When starting B<nnrpd> with B<-D> and B<-S>, use
+B<-A auto> to try C<tlsready> and then C<dataready>, or specify either
+filter by name.  By default, B<nnrpd> continues to accept connections
+without a filter.
+
+=item *
+
 B<expireover> now stops if it needs the history database and cannot
 open it.  Previously, it could remove overview entries for articles
 still in the spool when using a storage method such as tradspool or

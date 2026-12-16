@@ -1,4 +1,4 @@
-/* Test listener retries and broken pipe handling in nnrpd. */
+/* Test accept filters, listener retries and broken pipe handling in nnrpd. */
 
 #include "portable/system.h"
 #include "inn/macros.h"
@@ -8,6 +8,7 @@
 
 #define LIBTEST_NEW_FORMAT 1
 #include "tap/basic.h"
+#include "tap/messages.h"
 #include "tap/process.h"
 
 static long slept_ms;
@@ -45,6 +46,29 @@ ignore_log(int priority UNUSED, const char *format UNUSED, ...)
 {
 }
 
+#if defined(HAVE_OPENSSL) && defined(SO_ACCEPTFILTER)
+/* Record the order of attempts without requiring any kernel modules. */
+static char filters[32];
+static int tls_error, data_error;
+
+static int
+try_filter(int fd, int level, int option, const void *value, socklen_t length)
+{
+    const struct accept_filter_arg *af = value;
+
+    if (fd != 42 || level != SOL_SOCKET || option != SO_ACCEPTFILTER
+        || length != sizeof(*af) || af->af_arg[0] != '\0')
+        bail("unexpected accept filter arguments");
+    if (filters[0] != '\0')
+        strlcat(filters, " ", sizeof(filters));
+    strlcat(filters, af->af_name, sizeof(filters));
+    errno = strcmp(af->af_name, "tlsready") == 0 ? tls_error : data_error;
+    return errno == 0 ? 0 : -1;
+}
+
+#    define setsockopt try_filter
+#endif
+
 #undef accept
 #undef syslog
 #define accept    try_accept
@@ -56,6 +80,26 @@ ignore_log(int priority UNUSED, const char *format UNUSED, ...)
 #undef syslog
 #undef nanosleep
 #undef accept
+#undef setsockopt
+
+#if defined(HAVE_OPENSSL) && defined(SO_ACCEPTFILTER)
+static void
+check_filter(enum accept_filter_mode mode, int tls, int data,
+             const char *expected, const char *warning,
+             const char *description)
+{
+    filters[0] = '\0';
+    tls_error = tls;
+    data_error = data;
+    errors_capture();
+    SetTLSAcceptFilter(42, mode);
+    errors_uncapture();
+    is_string(expected, filters, "%s (filters)", description);
+    is_string(warning, errors, "%s (warning)", description);
+    free(errors);
+    errors = NULL;
+}
+#endif
 
 /* The handler must return before the normal write path shuts down. */
 static void
@@ -83,13 +127,36 @@ broken_pipe(void *data UNUSED)
 int
 main(void)
 {
-    static const int errors[] = {EAGAIN, EMFILE, ENFILE, ENOBUFS, ENOMEM};
+    static const int failures[] = {EAGAIN, EMFILE, ENFILE, ENOBUFS, ENOMEM};
     int fds[2];
     fd_set ready;
     size_t i;
 
-    plan(ARRAY_SIZE(errors) + 4);
+    plan(ARRAY_SIZE(failures) + 4 + 16);
     alarm(10);
+#if defined(HAVE_OPENSSL) && defined(SO_ACCEPTFILTER)
+    check_filter(ACCF_OFF, 0, 0, "", NULL, "no filter by default");
+    check_filter(ACCF_AUTO, 0, 0, "tlsready", NULL, "auto prefers tlsready");
+    check_filter(ACCF_AUTO, ENOENT, 0, "tlsready dataready", NULL,
+                 "auto falls back to dataready");
+    check_filter(ACCF_AUTO, ENOENT, ENOENT, "tlsready dataready", NULL,
+                 "auto tolerates missing filters");
+    check_filter(ACCF_AUTO, EINVAL, 0, "tlsready",
+                 "cannot install tlsready accept filter\n",
+                 "auto stops on other failures");
+    check_filter(ACCF_AUTO, ENOENT, EINVAL, "tlsready dataready",
+                 "cannot install dataready accept filter\n",
+                 "auto reports failures during fallback");
+    check_filter(ACCF_TLS, ENOENT, 0, "tlsready",
+                 "cannot install tlsready accept filter\n",
+                 "explicit tlsready never falls back");
+    check_filter(ACCF_DATA, 0, ENOENT, "dataready",
+                 "cannot install dataready accept filter\n",
+                 "explicit dataready skips tlsready");
+#else
+    skip_block(16, "requires OpenSSL and SO_ACCEPTFILTER");
+#endif
+
     is_function_output(broken_pipe, NULL, 0, "write returned\n",
                        "clean shutdown outside the SIGPIPE handler");
     errno = EMFILE;
@@ -102,14 +169,14 @@ main(void)
     close(fds[1]);
     FD_ZERO(&ready);
     FD_SET(fds[0], &ready);
-    for (i = 0; i < ARRAY_SIZE(errors); i++) {
+    for (i = 0; i < ARRAY_SIZE(failures); i++) {
         int fd;
 
-        failure = errors[i];
+        failure = failures[i];
         slept_ms = 0;
         fd = AcceptConnection(fds, 1, &ready, fds[0]);
-        ok(fd == fds[0] && slept_ms == (errors[i] == EAGAIN ? 0 : 1000),
-           "retry delay after %s", strerror(errors[i]));
+        ok(fd == fds[0] && slept_ms == (failures[i] == EAGAIN ? 0 : 1000),
+           "retry delay after %s", strerror(failures[i]));
     }
     close(fds[0]);
     return 0;
