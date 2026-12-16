@@ -75,7 +75,7 @@ overview_open(int mode)
     }
 
     /* We have enough information to initialize the method. */
-    status = ov_methods[i].open(mode);
+    status = ov_methods[i].open(mode, 0);
     if (!status)
         return NULL;
     overview = xmalloc(sizeof(struct overview));

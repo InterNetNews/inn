@@ -99,8 +99,10 @@ explicit flush.  Repeated I/O errors can cause B<innd> to throttle.
 See the B<I> flag in newsfeeds(5).
 
 The B<tradindexed> overview cache now uses at most half the process
-descriptor limit.  Previously, a large I<overcachesize> could leave
-too few descriptors to open the next group's overview files.
+descriptor limit.  In B<innd> it also uses at most half the descriptors
+available to select(2).  Previously, a large I<overcachesize> could leave
+too few descriptors to open the next group's overview files or to accept
+new connections.
 
 =item *
 

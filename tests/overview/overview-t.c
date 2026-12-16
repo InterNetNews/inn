@@ -30,6 +30,7 @@
 #include "tap/basic.h"
 
 #include "../storage/buffindexed/buffindexed.h"
+#include "../storage/ovinterface.h"
 #include "../storage/tradindexed/tradindexed.h"
 
 /* Used to set ovmethod to the value of OVTYPE. */
@@ -129,7 +130,7 @@ overview_init_buffindexed(void)
 
 /* Initialize the overview database. */
 static bool
-overview_init(void)
+overview_init(int fdlimit)
 {
     if (system("/bin/rm -rf ov-tmp") < 0)
         sysdie("Cannot rm ov-tmp");
@@ -137,6 +138,8 @@ overview_init(void)
         sysdie("Cannot mkdir ov-tmp");
     if (strcmp(innconf->ovmethod, "buffindexed") == 0)
         overview_init_buffindexed();
+    if (fdlimit > 0)
+        return OVopen_with_fdlimit(OV_READ | OV_WRITE, fdlimit);
     return OVopen(OV_READ | OV_WRITE);
 }
 
@@ -616,7 +619,7 @@ open_descriptors(int limit)
 /* Each cached group holds two files.  Write more groups than the cache
    can hold to check that there is room to open a group before eviction. */
 static void
-check_cache(int test, unsigned long configured, int expected)
+check_cache(int test, int fdlimit, unsigned long configured, int expected)
 {
     char group[32];
     char flag[] = NF_FLAG_OK_STRING;
@@ -632,7 +635,7 @@ check_cache(int test, unsigned long configured, int expected)
         return;
     }
     innconf->overcachesize = configured;
-    if (!overview_init())
+    if (!overview_init(fdlimit))
         die("Opening the overview database failed, cannot continue");
     before = open_descriptors(limit);
     for (i = 0; i < 80; i++) {
@@ -661,7 +664,7 @@ main(void)
     int fd;
     char trailing = 0;
 
-    test_init(27);
+    test_init(30);
 
     if (access("../data/overview/basic", F_OK) == 0) {
         if (chdir("../data") < 0) {
@@ -678,7 +681,8 @@ main(void)
     }
 
     fake_innconf();
-    if (!overview_init())
+    /* Exercise the caller limit with both overview methods. */
+    if (!overview_init(128))
         die("Opening the overview database failed, cannot continue");
     ok(1, true);
 
@@ -693,7 +697,7 @@ main(void)
     OVclose();
     ok(6, true);
 
-    if (!overview_init())
+    if (!overview_init(0))
         die("Opening the overview database failed, cannot continue");
     ok(7, true);
 
@@ -708,7 +712,7 @@ main(void)
     OVclose();
     ok(12, true);
 
-    if (!overview_init())
+    if (!overview_init(0))
         die("Opening the overview database failed, cannot continue");
     ok(13, true);
 
@@ -720,7 +724,7 @@ main(void)
     OVclose();
     ok(17, true);
 
-    if (!overview_init())
+    if (!overview_init(0))
         die("Opening the overview database failed, cannot continue");
     ok(18, true);
 
@@ -731,7 +735,7 @@ main(void)
     OVclose();
 
     if (strcmp(innconf->ovmethod, "buffindexed") == 0) {
-        if (!overview_init())
+        if (!overview_init(0))
             die("Opening the overview database failed, cannot continue");
         status = overview_verify_readonly_remap();
         OVclose();
@@ -743,7 +747,7 @@ main(void)
     if (strcmp(innconf->ovmethod, "buffindexed") == 0) {
         bool cache = true;
 
-        if (!overview_init())
+        if (!overview_init(0))
             die("Opening the overview database failed, cannot continue");
         groups = overview_load("overview/basic");
         status = OVctl(OVCACHEKEEP, &cache);
@@ -780,16 +784,19 @@ main(void)
 
     /* Run last since this lowers the process descriptor limit. */
     if (strcmp(innconf->ovmethod, "tradindexed") != 0) {
-        skip(26, "descriptor limit test is tradindexed-specific");
+        skip_block(26, 4, "descriptor limit tests are tradindexed-specific");
     } else if (getfdlimit() < 128 || setfdlimit(128) < 0
                || getfdlimit() != 128) {
-        skip(26, "cannot set a limit of 128 descriptors");
+        skip_block(26, 4, "cannot set a limit of 128 descriptors");
     } else {
-        check_cache(26, 64, 32);
+        check_cache(26, 64, 64, 16);  /* Caller sets a lower limit. */
+        check_cache(27, 64, 8, 8);    /* Keep a smaller cache. */
+        check_cache(28, 256, 64, 32); /* Process limit wins. */
+        check_cache(29, 0, 64, 32);   /* Ordinary OVopen. */
     }
     if (system("/bin/rm -rf ov-tmp") < 0)
         sysdie("Cannot rm ov-tmp");
-    ok(27, true);
+    ok(30, true);
 
     return 0;
 }

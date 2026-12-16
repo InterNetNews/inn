@@ -19,7 +19,7 @@ struct overview_lookup;
 
 BEGIN_DECLS
 
-bool tradindexed_open(int mode);
+bool tradindexed_open(int mode, int caller_limit);
 bool tradindexed_groupstats(const char *group, int *low, int *high, int *count,
                             int *flag);
 bool tradindexed_groupadd(const char *group, ARTNUM low, ARTNUM high,

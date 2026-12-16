@@ -20,7 +20,7 @@ struct overview_lookup;
 
 BEGIN_DECLS
 
-bool ovsqlite_open(int mode);
+bool ovsqlite_open(int mode, int fdlimit);
 bool ovsqlite_groupstats(const char *group, int *lo, int *hi, int *count,
                          int *flag);
 bool ovsqlite_groupadd(const char *group, ARTNUM lo, ARTNUM hi, char *flag);
