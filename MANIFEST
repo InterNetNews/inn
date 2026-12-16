@@ -9,6 +9,7 @@ File Name                             Description
 .github/workflows                     GitHub Actions workflows (Directory)
 .github/workflows/build.yaml          Default GitHub Actions testing workflow
 .github/workflows/codeql.yaml         CodeQL analysis GitHub Actions workflow
+.github/workflows/extended.yaml       Optional platform test workflow
 .github/workflows/snapshots.yaml      Nightly snapshots GitHub Actions workflow
 .perlcriticrc                         Configuration for perlcritic
 .perltidyrc                           Configuration for perltidy
@@ -64,6 +65,7 @@ ci                                    Integration testing (Directory)
 ci/README.md                          Documentation for the ci directory
 ci/apt-packages                       Debian packages to install for tests
 ci/coverage                           Run tests and generate GCC coverage reports
+ci/extended                           Test a release on additional platforms
 ci/fil-c                              Filnix CI environment (Directory)
 ci/fil-c/flake.nix                    Fil-C build environment for INN
 ci/install                            Script to set up the test environment
