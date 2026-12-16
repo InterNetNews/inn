@@ -1131,6 +1131,7 @@ tests/overview/ovdb-retry-t.c         Tests for ovdb listener retries
 tests/overview/ovdb-t.c               Regression test for ovdb search locking
 tests/overview/overchan.t             Tests for backends/overchan
 tests/overview/overview-t.c           Basic tests for overview methods
+tests/overview/ovmethod.t             Tests for an unset ovmethod in overview servers
 tests/overview/ovsqlite-corrupt.t     Tests for damaged ovsqlite overview records
 tests/overview/ovsqlite-damage-t.c    Helper for ovsqlite-corrupt.t
 tests/overview/ovsqlite-integ.t       Integration test for ovsqlite direct reader
