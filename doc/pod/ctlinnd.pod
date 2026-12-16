@@ -368,12 +368,12 @@ Perl filter does not enable filtering if it has been disabled; use C<perl y>
 to do this instead.  F<startup_innd.pl> cannot be reloaded.
 
 If I<what> is the word C<filter.python>, the F<filter_innd.py> file is
-reloaded.  (This file is however not available for reloading unless INN
-was compiled with Python filtering support.)  If a Python method named
-C<filter_before_reload> exists, it will be called prior to re-reading
-F<filter_innd.py>.  If a Python method named C<__init__> exists, it will be
-called after F<filter_innd.py> has been reloaded.  Reloading the Python filter
-does not enable filtering if it has been disabled; use C<python y> to do this.
+reloaded.  This requires INN to have been compiled with Python filtering
+support.  If the current filter defines C<filter_before_reload>, B<innd>
+calls it before rereading the file.  A successful reload enables Python
+filtering even if it was previously disabled.  If the module fails to load,
+B<innd> logs the exception and disables Python filtering.  To enable the
+current filter without rereading the file, use C<python y>.
 
 =item renumber I<group>
 

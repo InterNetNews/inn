@@ -150,6 +150,8 @@ one of the values in (C<running>, C<throttled>, C<paused>, C<shutdown>,
 C<unknown>).  I<oldmode> is the state B<innd> was in before B<ctlinnd> was
 run, I<newmode> is the state B<innd> will be in after the command finishes.
 I<reason> is the comment string provided on the B<ctlinnd> command line.
+If Python cannot decode I<reason>, B<innd> logs the error, skips this
+call to C<filter_mode> and leaves Python filtering enabled.
 
 =back
 
@@ -174,9 +176,19 @@ C<INN.set_filter_hook>.  For example:
     myfilter = Filter()
     INN.set_filter_hook(myfilter)
 
-When writing and testing your Python filter, don't be afraid to make use of
-C<try:>/C<except:> and the provided C<INN.syslog> function.  stdout and stderr
-will be disabled, so your filter will die silently otherwise.
+Use C<try:>/C<except:> and C<INN.syslog> to handle errors in your filter.
+If C<filter_art>, C<filter_messageid> or C<filter_mode> raises an uncaught
+exception, B<innd> logs the exception and disables Python filtering.  The
+article or offer that triggered the exception continues through the remaining
+checks.
+
+If testing the truth value of a filter result raises an exception, B<innd>
+treats the result as a rejection with the reason C<Python filter returned
+an invalid result> and keeps Python filtering enabled.
+
+After fixing F<filter_innd.py>, run C<ctlinnd reload filter.python 'fixed
+filter'> to load the new code and enable filtering.  Use C<ctlinnd python y>
+to enable the filter already in memory without rereading the file.
 
 Also, remember to try importing your module interactively before loading
 it, to ensure there are no obvious errors.  One typo can ruin your whole
@@ -186,15 +198,10 @@ like:
 
     python -ic 'import INN, filter_innd'
 
-You can define as many or few of the methods listed above as you want in
-your filter class (it is fine to define more methods for your own use; B<innd>
-will not be using them but your filter can).  If you I<do> define the above
-methods, GET THE PARAMETER COUNTS RIGHT.  There are checks in B<innd> to see
-whether the methods exist and are callable, but if you define one and get the
-parameter counts wrong, B<innd> WILL DIE.  You have been warned.  Be careful
-with your return values, too.  The C<filter_art> and C<filter_messageid>
-methods have to return strings (encoded in UTF-8), or C<None>.  If you return
-something like an int, B<innd> will I<not> be happy.
+You can define any subset of the methods listed above.  Check that each
+method takes the expected arguments.  A wrong argument count raises a
+C<TypeError> when B<innd> calls the method.  C<filter_art> and
+C<filter_messageid> should return a string encoded in UTF-8 or C<None>.
 
 =head2 A Note regarding Buffer Objects
 
