@@ -668,6 +668,7 @@ m4/large-fpos.m4                      Autoconf macro for large-file fpos_t
 m4/lib-depends.m4                     Autoconf macro to change library probes
 m4/lib-helper.m4                      Autoconf macros used by other library probes
 m4/lib-pathname.m4                    Autoconf macros to find the library path
+m4/libevent.m4                        Autoconf macros for the feed event library
 m4/libtool.m4                         Autoconf macros for libtool
 m4/ltoptions.m4                       Autoconf macros for libtool option handling
 m4/ltsugar.m4                         Autoconf macros for libtool m4 base layer
