@@ -103,63 +103,53 @@ tests_authprogs_ident_t_SOURCES = tests/authprogs/ident-t.c
 tests_authprogs_ident_t_LDADD = $(test_libs)
 
 tests_expire_tombstone_t_SOURCES = tests/expire/tombstone-t.c
-tests_expire_tombstone_t_LIBTOOLFLAGS = --preserve-dup-deps
 tests_expire_tombstone_t_LDADD = $(test_storage_libs)
 
 tests_expire_tombstone_hisexpire_t_SOURCES = \
     tests/expire/tombstone-hisexpire-t.c
-tests_expire_tombstone_hisexpire_t_LIBTOOLFLAGS = --preserve-dup-deps
 tests_expire_tombstone_hisexpire_t_LDADD = $(test_storage_libs)
 
 tests_innd_artparse_t_SOURCES = tests/innd/artparse-t.c \
     tests/innd/fakeinnd.c
 tests_innd_artparse_t_LDFLAGS = $(innd_ldflags)
-tests_innd_artparse_t_LIBTOOLFLAGS = --preserve-dup-deps
 tests_innd_artparse_t_LDADD = $(innd_objects) tests/tap/libtap.a \
     $(innd_libs)
 
 tests_innd_chan_t_SOURCES = tests/innd/chan-t.c tests/innd/fakeinnd.c
 tests_innd_chan_t_LDFLAGS = $(innd_ldflags)
-tests_innd_chan_t_LIBTOOLFLAGS = --preserve-dup-deps
 tests_innd_chan_t_LDADD = $(innd_common_objects) innd/nc.o \
     tests/innd/libchan-test.a tests/tap/libtap.a $(innd_libs)
 
 tests_innd_discard_t_SOURCES = tests/innd/discard-t.c tests/innd/fakeinnd.c
 tests_innd_discard_t_LDFLAGS = $(innd_ldflags)
-tests_innd_discard_t_LIBTOOLFLAGS = --preserve-dup-deps
 tests_innd_discard_t_LDADD = $(innd_objects) \
     tests/tap/libtap.a $(innd_libs)
 
 tests_innd_feedline_t_SOURCES = tests/innd/feedline-t.c tests/innd/fakeinnd.c
 tests_innd_feedline_t_LDFLAGS = $(innd_ldflags)
-tests_innd_feedline_t_LIBTOOLFLAGS = --preserve-dup-deps
 tests_innd_feedline_t_LDADD = $(innd_objects) tests/tap/libtap.a \
     $(innd_libs)
 
 tests_innd_hooks_t_SOURCES = tests/innd/hooks-t.c tests/innd/fakeinnd.c
 tests_innd_hooks_t_CPPFLAGS = $(AM_CPPFLAGS) $(PYTHON_CPPFLAGS)
 tests_innd_hooks_t_LDFLAGS = $(innd_ldflags)
-tests_innd_hooks_t_LIBTOOLFLAGS = --preserve-dup-deps
 tests_innd_hooks_t_LDADD = $(innd_objects:innd/perl.o=tests/innd/libhooks-test.a) \
     tests/tap/libtap.a $(innd_libs)
 
 tests_innd_maxartsize_t_SOURCES = tests/innd/maxartsize-t.c tests/innd/fakeinnd.c
 tests_innd_maxartsize_t_LDFLAGS = $(innd_ldflags)
-tests_innd_maxartsize_t_LIBTOOLFLAGS = --preserve-dup-deps
 tests_innd_maxartsize_t_LDADD = $(innd_objects) \
     tests/tap/libtap.a $(innd_libs)
 
 tests_innd_peer_limit_t_SOURCES = tests/innd/peer-limit-t.c \
     tests/innd/fakeinnd.c
 tests_innd_peer_limit_t_LDFLAGS = $(innd_ldflags)
-tests_innd_peer_limit_t_LIBTOOLFLAGS = --preserve-dup-deps
 tests_innd_peer_limit_t_LDADD = $(innd_objects:innd/rc.o=tests/innd/libpeer-test.a) tests/tap/libtap.a \
     $(innd_libs)
 
 tests_innd_program_feed_t_SOURCES = tests/innd/program-feed-t.c \
     tests/innd/fakeinnd.c
 tests_innd_program_feed_t_LDFLAGS = $(innd_ldflags)
-tests_innd_program_feed_t_LIBTOOLFLAGS = --preserve-dup-deps
 tests_innd_program_feed_t_LDADD = $(innd_objects) tests/tap/libtap.a \
     $(innd_libs)
 
@@ -167,25 +157,21 @@ tests_innd_rcident_t_SOURCES = tests/innd/rcident-t.c \
     tests/innd/fakeinnd.c
 tests_innd_rcident_t_CPPFLAGS = $(AM_CPPFLAGS) $(SYSTEMD_CFLAGS)
 tests_innd_rcident_t_LDFLAGS = $(innd_ldflags)
-tests_innd_rcident_t_LIBTOOLFLAGS = --preserve-dup-deps
 tests_innd_rcident_t_LDADD = $(innd_objects:innd/rc.o=) \
     tests/tap/libtap.a $(innd_libs)
 
 tests_innd_takethis_fail_t_SOURCES = tests/innd/takethis-fail-t.c tests/innd/fakeinnd.c
 tests_innd_takethis_fail_t_LDFLAGS = $(innd_ldflags)
-tests_innd_takethis_fail_t_LIBTOOLFLAGS = --preserve-dup-deps
 tests_innd_takethis_fail_t_LDADD = $(innd_objects) tests/tap/libtap.a $(innd_libs)
 
 tests_innd_xbatch_t_SOURCES = tests/innd/xbatch-t.c tests/innd/fakeinnd.c
 tests_innd_xbatch_t_LDFLAGS = $(innd_ldflags)
-tests_innd_xbatch_t_LIBTOOLFLAGS = --preserve-dup-deps
 tests_innd_xbatch_t_LDADD = $(innd_common_objects) innd/chan.o \
     tests/innd/libxbatch-test.a tests/tap/libtap.a $(innd_libs)
 
 tests_innd_xref_realloc_t_SOURCES = tests/innd/xref-realloc-t.c \
     tests/innd/fakeinnd.c
 tests_innd_xref_realloc_t_LDFLAGS = $(innd_ldflags)
-tests_innd_xref_realloc_t_LIBTOOLFLAGS = --preserve-dup-deps
 tests_innd_xref_realloc_t_LDADD = \
     $(innd_objects:innd/art.o=tests/innd/libxref-test.a) \
     tests/tap/libtap.a $(innd_libs)
@@ -206,7 +192,6 @@ tests_innfeed_response_t_SOURCES = tests/innfeed/response-t.c
 tests_innfeed_response_t_LDADD = innfeed/buffer.o innfeed/misc.o $(test_libs)
 
 tests_innfeed_hostaddr_t_SOURCES = tests/innfeed/hostaddr-t.c
-tests_innfeed_hostaddr_t_LIBTOOLFLAGS = --preserve-dup-deps
 tests_innfeed_hostaddr_t_LDADD = tests/innfeed/libmain-test.a innfeed/article.o \
     innfeed/buffer.o innfeed/config_l.o innfeed/config_y.o innfeed/connection.o \
     innfeed/endpoint.o innfeed/innlistener.o innfeed/misc.o innfeed/tape.o \
@@ -225,7 +210,6 @@ tests_lib_bloom_t_SOURCES = tests/lib/bloom-t.c
 tests_lib_bloom_t_LDADD = $(test_libs)
 
 tests_lib_bloom_hiswalk_t_SOURCES = tests/lib/bloom-hiswalk-t.c
-tests_lib_bloom_hiswalk_t_LIBTOOLFLAGS = --preserve-dup-deps
 tests_lib_bloom_hiswalk_t_LDADD = $(test_storage_libs)
 
 tests_lib_buffer_t_SOURCES = tests/lib/buffer-t.c
@@ -280,11 +264,9 @@ tests_lib_hex_t_SOURCES = tests/lib/hex-t.c
 tests_lib_hex_t_LDADD = $(test_libs)
 
 tests_lib_hissqlite_t_SOURCES = tests/lib/hissqlite-t.c
-tests_lib_hissqlite_t_LIBTOOLFLAGS = --preserve-dup-deps
 tests_lib_hissqlite_t_LDADD = $(test_storage_libs)
 
 tests_lib_hissqlite_convert_t_SOURCES = tests/lib/hissqlite-convert-t.c
-tests_lib_hissqlite_convert_t_LIBTOOLFLAGS = --preserve-dup-deps
 tests_lib_hissqlite_convert_t_LDADD = $(test_storage_libs)
 
 tests_lib_inet_aton_t_SOURCES = tests/lib/inet_aton-t.c
@@ -403,58 +385,45 @@ tests_nnrpd_trackpost_t_CPPFLAGS = $(AM_CPPFLAGS) $(nnrpd_cppflags)
 tests_nnrpd_trackpost_t_LDADD = tests/nnrpd/libtrackpost-test.a $(test_libs)
 
 tests_overview_api_t_SOURCES = tests/overview/api-t.c
-tests_overview_api_t_LIBTOOLFLAGS = --preserve-dup-deps
 tests_overview_api_t_LDADD = $(test_storage_libs)
 
 tests_overview_buffindexed_t_SOURCES = tests/overview/overview-t.c
-tests_overview_buffindexed_t_LIBTOOLFLAGS = --preserve-dup-deps
 tests_overview_buffindexed_t_CPPFLAGS = $(AM_CPPFLAGS) -DOVTYPE=buffindexed
 tests_overview_buffindexed_t_LDADD = $(test_storage_libs)
 
 tests_overview_expire_hdr_t_SOURCES = tests/overview/expire-hdr-t.c
-tests_overview_expire_hdr_t_LIBTOOLFLAGS = --preserve-dup-deps
 tests_overview_expire_hdr_t_LDADD = $(test_storage_libs)
 
 tests_overview_ovdb_t_SOURCES = tests/overview/ovdb-t.c
-tests_overview_ovdb_t_LIBTOOLFLAGS = --preserve-dup-deps
 tests_overview_ovdb_t_LDADD = $(test_storage_libs)
 
 tests_overview_ovsqlite_damage_t_SOURCES = tests/overview/ovsqlite-damage-t.c
-tests_overview_ovsqlite_damage_t_LIBTOOLFLAGS = --preserve-dup-deps
 tests_overview_ovsqlite_damage_t_LDADD = $(test_storage_libs)
 
 tests_overview_ovdb_compress_t_SOURCES = tests/overview/ovdb-compress-t.c
-tests_overview_ovdb_compress_t_LIBTOOLFLAGS = --preserve-dup-deps
 tests_overview_ovdb_compress_t_LDADD = $(test_storage_libs)
 
 tests_overview_ovsqlite_t_SOURCES = tests/overview/ovsqlite-t.c
-tests_overview_ovsqlite_t_LIBTOOLFLAGS = --preserve-dup-deps
 tests_overview_ovsqlite_t_LDADD = $(test_storage_libs)
 
 tests_overview_tdx_group_t_SOURCES = tests/overview/tdx-group-t.c
-tests_overview_tdx_group_t_LIBTOOLFLAGS = --preserve-dup-deps
 tests_overview_tdx_group_t_LDADD = $(test_storage_libs)
 
 tests_overview_tradindexed_t_SOURCES = tests/overview/overview-t.c
-tests_overview_tradindexed_t_LIBTOOLFLAGS = --preserve-dup-deps
 tests_overview_tradindexed_t_CPPFLAGS = $(AM_CPPFLAGS) -DOVTYPE=tradindexed
 tests_overview_tradindexed_t_LDADD = $(test_storage_libs)
 
 tests_overview_xref_t_SOURCES = tests/overview/xref-t.c
-tests_overview_xref_t_LIBTOOLFLAGS = --preserve-dup-deps
 tests_overview_xref_t_LDADD = $(test_storage_libs)
 
 tests_storage_archive_path_t_SOURCES = tests/storage/archive-path-t.c
-tests_storage_archive_path_t_LIBTOOLFLAGS = --preserve-dup-deps
 tests_storage_archive_path_t_LDADD = tests/storage/libarchive-test.a $(test_storage_libs)
 
 tests_storage_caf_t_SOURCES = tests/storage/caf-t.c
-tests_storage_caf_t_LIBTOOLFLAGS = --preserve-dup-deps
 tests_storage_caf_t_LDADD = $(test_storage_libs)
 
 tests_storage_cancel_tombstone_t_SOURCES = \
     tests/storage/cancel-tombstone-t.c
-tests_storage_cancel_tombstone_t_LIBTOOLFLAGS = --preserve-dup-deps
 tests_storage_cancel_tombstone_t_LDADD = $(test_storage_libs)
 
 tests_util_innbind_t_SOURCES = tests/util/innbind-t.c
@@ -469,15 +438,12 @@ tests_lib_xmalloc_SOURCES = tests/lib/xmalloc.c
 tests_lib_xmalloc_LDADD = $(test_libs)
 
 tests_overview_ovsqlite_read_t_SOURCES = tests/overview/ovsqlite-read-t.c
-tests_overview_ovsqlite_read_t_LIBTOOLFLAGS = --preserve-dup-deps
 tests_overview_ovsqlite_read_t_LDADD = $(test_storage_libs)
 
 tests_overview_ovsqlite_write_t_SOURCES = tests/overview/ovsqlite-write-t.c
-tests_overview_ovsqlite_write_t_LIBTOOLFLAGS = --preserve-dup-deps
 tests_overview_ovsqlite_write_t_LDADD = $(test_storage_libs)
 
 tests_lib_history_bench_SOURCES = tests/lib/history-bench.c
-tests_lib_history_bench_LIBTOOLFLAGS = --preserve-dup-deps
 tests_lib_history_bench_LDADD = $(test_storage_libs)
 
 tests_nnrpd_auth_ext_t_DEPENDENCIES = nnrpd/auth-ext.o $(test_libs) tests/nnrpd/auth-test
