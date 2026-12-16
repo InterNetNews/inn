@@ -7,7 +7,7 @@ struct overview_lookup;
 
 BEGIN_DECLS
 
-bool ovdb_open(int mode);
+bool ovdb_open(int mode, int fdlimit);
 bool ovdb_groupstats(const char *group, int *lo, int *hi, int *count,
                      int *flag);
 bool ovdb_groupadd(const char *group, ARTNUM lo, ARTNUM hi, char *flag);

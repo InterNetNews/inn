@@ -1082,7 +1082,7 @@ ovblockfree(OV ov)
 }
 
 bool
-buffindexed_open(int mode)
+buffindexed_open(int mode, int fdlimit UNUSED)
 {
     char *groupfn = NULL;
     struct stat sb;
@@ -2917,7 +2917,7 @@ main(int argc, char **argv)
             exit(1);
         }
     }
-    if (!buffindexed_open(OV_READ)) {
+    if (!buffindexed_open(OV_READ, 0)) {
         fprintf(stderr, "buffindexed_open failed\n");
         exit(1);
     }

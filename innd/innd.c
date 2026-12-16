@@ -22,6 +22,7 @@
 #define DEFINE_DATA
 #include "inn/ov.h"
 #include "innd.h"
+#include "ovinterface.h"
 
 bool Debug = false;
 bool NNRPTracing = false;
@@ -679,8 +680,8 @@ main(int ac, char *av[])
         sysdie("SERVER cant get file descriptor limit");
     tablesize = CHANtablesize(fdlimit, selectlimit);
 
-    /* tradindexed sizes its cache using the process descriptor limit. */
-    if (innconf->enableoverview && !OVopen(OV_WRITE))
+    /* Overview files can occupy descriptors needed by select. */
+    if (innconf->enableoverview && !OVopen_with_fdlimit(OV_WRITE, tablesize))
         die("SERVER cant open overview method");
 
     syslog(L_NOTICE, "%s descriptors %d", LogName, tablesize);

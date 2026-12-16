@@ -7,7 +7,7 @@ struct overview_lookup;
 
 BEGIN_DECLS
 
-bool buffindexed_open(int mode);
+bool buffindexed_open(int mode, int fdlimit);
 bool buffindexed_groupstats(const char *group, int *lo, int *hi, int *count,
                             int *flag);
 bool buffindexed_groupadd(const char *group, ARTNUM lo, ARTNUM hi, char *flag);

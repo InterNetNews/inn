@@ -708,7 +708,7 @@ server_handshake(uint32_t mode)
 }
 
 bool
-ovsqlite_open(int mode)
+ovsqlite_open(int mode, int fdlimit UNUSED)
 {
     if (direct_reader || sock != -1) {
         warn("ovsqlite_open called more than once");
@@ -1708,7 +1708,7 @@ ovsqlite_close(void)
 #else /* ! HAVE_SQLITE3 */
 
 bool
-ovsqlite_open(int mode UNUSED)
+ovsqlite_open(int mode UNUSED, int fdlimit UNUSED)
 {
     warn("ovsqlite: SQLite support not enabled");
     return false;
