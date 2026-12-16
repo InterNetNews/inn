@@ -308,6 +308,8 @@ SITEreadfile(const bool ReadOnly)
     /* Get a gross count of the number of sites. */
     for (p = data, i = 0; (p = strchr(p, '\n')) != NULL; p++, i++)
         continue;
+    if (*data != '\0' && data[strlen(data) - 1] != '\n')
+        i++; /* Unterminated last line. */
 
     /* Scan the file, parse all multi-line entries. */
     for (old_strings = xmalloc((i + 1) * sizeof(char *)), i = 0, to = p = data;
