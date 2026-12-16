@@ -281,11 +281,25 @@ install-man8:
 	    $(CP_MAN) "$$p" $D$(MAN8)/auth_krb5.8 ; \
 	fi
 
+# Run this before installing anything.  An active imapfeed channel would
+# otherwise cause innd to keep restarting the missing program.
+.PHONY: update-newsfeeds
+update-newsfeeds:
+	@if test -f "$D$(PATHETC)/newsfeeds"; then \
+	    $(PERL) -Tw scripts/innupgrade -f "$D$(PATHETC)/newsfeeds"; \
+	fi
+
 update: install-programs install-data
 	@set -e; for dir in $(PATHAUTHPASSWD) $(PATHBIN) $(PATHCONTROL) $(PATHDOC) \
 	        $(PATHETC) $(PATHFILTER) $(PATHINCLUDE)/inn $(MAN1) $(MAN3) $(MAN5) $(MAN8); do \
 	    $(PERL) -Tw "$D$(PATHBIN)/innupgrade" "$D$$dir"; \
 	done
+	@if test -f "$D$(PATHBIN)/imapfeed" && test -x "$D$(PATHBIN)/imapfeed"; then \
+	    mv -f "$D$(PATHBIN)/imapfeed" "$D$(PATHBIN)/imapfeed.OLD"; \
+	fi
+	@if test -L "$D$(MAN8)/imapfeed.8"; then \
+	    rm -f "$D$(MAN8)/imapfeed.8"; \
+	fi
 
 ##  Install a certificate for TLS/SSL support.
 cert:
