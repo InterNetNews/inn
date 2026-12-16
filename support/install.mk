@@ -33,7 +33,7 @@ directories update-directories:
 	done
 
 # Libraries must be installed before libtool relinks dependent executables.
-program_areas = lib storage history authprogs backends control expire \
+program_areas = lib history storage authprogs backends control expire \
     frontends innd innfeed nnrpd scripts
 install-programs:
 	@set -e; for area in $(program_areas); do \

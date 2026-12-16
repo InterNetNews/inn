@@ -51,6 +51,7 @@
 #include "inn/qio.h"
 #include "inn/sequence.h"
 #include "inn/timer.h"
+#include "token.h"
 #include <ctype.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -192,13 +193,9 @@ hisv6_splitline(const char *line, const char **error, HASH *hash,
         *error = "field separator missing from history line";
         return -1;
     }
-    /* IsToken false would imply a remembered line, or where someone's
-     * used prunehistory */
-    if (IsToken(p)) {
+    /* Remembered entries and lines updated by prunehistory lack a token. */
+    if (inn_decode_token(p, token))
         r |= HISV6_HAVE_TOKEN;
-        if (token)
-            *token = TextToToken(p);
-    }
     return r;
 }
 
@@ -770,7 +767,7 @@ hisv6_formatline(char *s, const HASH *hash, time_t arrived, time_t posted,
     } else {
         const char *texttok;
 
-        texttok = TokenToText(*token);
+        texttok = inn_encode_token(token);
         if (expires <= 0) {
             i = snprintf(s, HISV6_MAXLINE, "[%s]%c%lu%c%c%c%lu%c%s\n",
                          hashtext, HISV6_FIELDSEP, (unsigned long) arrived,

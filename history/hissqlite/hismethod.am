@@ -1,5 +1,5 @@
 history_hissqlite_hissqlite_convert_SOURCES = history/hissqlite/hissqlite-convert.c
-history_hissqlite_hissqlite_convert_LDADD = $(inn_libraries)
+history_hissqlite_hissqlite_convert_LDADD = $(history_libraries)
 sql_hissqlite = history/hissqlite/hissqlite-init.sql \
     history/hissqlite/hissqlite-main.sql history/hissqlite/hissqlite-read.sql
 sql_inputs += $(sql_hissqlite)

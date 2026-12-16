@@ -22,6 +22,7 @@
 #include "inn/wire.h"
 #include "interface.h"
 #include "storage/methods.h"
+#include "token.h"
 
 typedef enum {
     INIT_NO,
@@ -47,100 +48,37 @@ bool SMopenmode = false;
 bool SMpreopen = false;
 
 /*
-** Checks to see if the token is valid.
+**  Check whether text has the format of a storage token.
+**
+**  Keep the public storage API here.  The history library uses the same
+**  conversions in libinn without linking against the storage manager.
 */
 bool
 IsToken(const char *text)
 {
-    const char *p;
-
-    if (!text)
-        return false;
-
-    if (strlen(text) != (sizeof(TOKEN) * 2) + 2)
-        return false;
-
-    if (text[0] != '@')
-        return false;
-
-    /* Make sure the token ends with '@' and contains no other '@'
-     * besides its first and its last char. */
-    if (strchr(text + 1, '@') != text + (sizeof(TOKEN) * 2) + 1)
-        return false;
-
-    for (p = text + 1; *p != '@'; p++) {
-        /* Accept only [0-9] and uppercase [A-F]. */
-        if (!isxdigit((unsigned char) *p)
-            || toupper((unsigned char) *p) != (unsigned char) *p)
-            return false;
-    }
-
-    return true;
+    return inn_decode_token(text, NULL);
 }
 
 /*
-** Converts a token to a textual representation for error messages
-** and the like.
+**  Return the token as text in a static buffer shared with the history
+**  library.  The next conversion to text overwrites the buffer.
 */
 char *
 TokenToText(const TOKEN token)
 {
-    static const char hex[] = "0123456789ABCDEF";
-    static char result[(sizeof(TOKEN) * 2) + 3];
-    const char *p;
-    char *q;
-    size_t i;
-
-    result[0] = '@';
-    for (q = result + 1, p = (const char *) &token, i = 0; i < sizeof(TOKEN);
-         i++, p++) {
-        *q++ = hex[(*p & 0xF0) >> 4];
-        *q++ = hex[*p & 0x0F];
-    }
-    *q++ = '@';
-    *q++ = '\0';
-    return result;
+    return inn_encode_token(&token);
 }
 
 /*
-** Converts a hex digit to an int.
-** Uppercase the character to always obtain the right answer, though a
-** lowercase character should not be present in a token -- and is refused
-** by IsToken().
-*/
-static int
-hextodec(const int c)
-{
-    return isdigit((unsigned char) c)
-               ? (c - '0')
-               : ((toupper((unsigned char) c) - 'A') + 10);
-}
-
-/*
-** Converts a textual representation of a token back to a native
-** representation.
+**  Decode a storage token.  Return a zeroed token for invalid input.
 */
 TOKEN
 TextToToken(const char *text)
 {
-    const char *p;
-    char *q;
-    int i;
     TOKEN token;
 
-    /* Return an empty token (with only '0' chars) if the text is
-     * not a valid token. */
-    if (!IsToken(text)) {
-        memset(&token, 0, sizeof(TOKEN));
-    } else {
-        /* First char is a '@'. */
-        p = &text[1];
-
-        for (q = (char *) &token, i = 0; i != sizeof(TOKEN); i++) {
-            q[i] = (hextodec(*p) << 4) + hextodec(*(p + 1));
-            p += 2;
-        }
-    }
+    if (!inn_decode_token(text, &token))
+        memset(&token, 0, sizeof(token));
     return token;
 }
 

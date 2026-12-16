@@ -7,7 +7,7 @@ profile_library = lib/libinn_p.a
 profile_storage = storage/libinnstorage_p.a
 profile_history = history/libinnhist_p.a
 profile_inn_libraries = $(storage_ldflags) $(profile_storage) $(profile_history) \
-    $(profile_storage) $(profile_library) $(storage_libs)
+    $(profile_library) $(storage_libs)
 EXTRA_LIBRARIES = $(profile_library) $(profile_storage) $(profile_history) \
     lib/libinnextra_p.a
 

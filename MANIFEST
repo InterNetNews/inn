@@ -513,6 +513,7 @@ include/portable/stdbool.h            Wrapper for <stdbool.h>
 include/portable/system.h             C library portability
 include/portable/uio.h                Wrapper for <sys/uio.h>
 include/ppport.h                      Header file for Perl support
+include/token.h                       Internal storage token conversions
 innd                                  Server (Directory)
 innd/README                           Overview of the innd internals
 innd/art.c                            Process a received article
@@ -640,6 +641,7 @@ lib/strspn.c                          Skip bytes in a string (BSD)
 lib/strtok.c                          Split a string into tokens (BSD)
 lib/symlink.c                         Dummy symlink replacement
 lib/timer.c                           Generic profile timer
+lib/token.c                           Storage token text conversions
 lib/tst.c                             Ternary search trie implementation
 lib/uwildmat.c                        Pattern match routine
 lib/vector.c                          Manipulate vectors of strings

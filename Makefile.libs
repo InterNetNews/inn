@@ -17,5 +17,5 @@ libinn_sources = \
     lib/network-innbind.c lib/newsuser.c lib/nntp.c lib/qio.c lib/radix32.c \
     lib/readin.c lib/remopen.c lib/reservedfd.c lib/resource.c lib/secrets.c \
     lib/sendarticle.c lib/sendpass.c lib/sequence.c lib/sqlite-helper.c \
-    lib/timer.c lib/tst.c lib/uwildmat.c lib/vector.c lib/wire.c \
+    lib/timer.c lib/token.c lib/tst.c lib/uwildmat.c lib/vector.c lib/wire.c \
     lib/xfopena.c lib/xmalloc.c lib/xsignal.c lib/xwrite.c
