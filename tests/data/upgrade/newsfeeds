@@ -3,11 +3,9 @@ innfeed!\
 	:!*\
 	:Tc,Wnm*:/usr/local/news/bin/startinnfeed
 
-imapfeed!:!*:Tc,Wnm*:/usr/local/news/bin/startinnfeed imapfeed
-
-direct!:!*:Tc,Wnm*:/usr/local/news/bin/imapfeed -y
-wrapped!:!*:Tc,Wnm*:/usr/local/news/bin/startinnfeed \
-    imapfeed -y
+# A disabled feed and an innfeed configuration named imapfeed.
 #disabled!:!*:Tc,Wnm*:/usr/local/news/bin/imapfeed
+$NNTP=/usr/local/news/bin/startinnfeed
+local!:!*:Tc,Wnm*:$NNTP -c imapfeed
 
 filechan!:*:Tc,WGm*:/usr/local/news/bin/filechan -f 2

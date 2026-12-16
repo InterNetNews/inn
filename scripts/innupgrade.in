@@ -5,7 +5,7 @@
 ##  Written by Russ Allbery <eagle@eyrie.org> in September 2002.
 ##
 ##  Various bug fixes, code and documentation improvements since then
-##  in 2002-2004, 2007-2011, 2013, 2021-2025.
+##  in 2002-2004, 2007-2011, 2013, 2021-2026.
 ##
 ##  Intended to be run during a major version upgrade, this script tries to
 ##  convert existing INN configuration files to the syntax expected by the
@@ -33,7 +33,7 @@
 ##   * Move parameters from overview.fmt to inn.conf if needed.
 ##   * Move parameters from sasl.conf to inn.conf if needed.
 ##   * Rename or remove obsolete files.
-##   * Change startinnfeed to innfeed in newsfeeds, and warn about imapfeed.
+##   * Check for imapfeed and replace startinnfeed with innfeed in newsfeeds.
 ##   * Change filechan to buffchan -u in newsfeeds.
 ##   * Change require_ssl to require_encryption in readers.conf.
 ##   * Create inn-secrets.conf if not already existing.
@@ -112,8 +112,6 @@ $0 =~ s@.*/@@;
     'delayer.1'     => '',                    # delayer(8) in INN 2.7.3.
     'shlock.1'      => '',                    # -- it is shlock(8).
     'sm.1'          => '',                    # -- it is sm(8).
-    'imapfeed'      => 'imapfeed.OLD',        # Removed in INN 2.7.5.
-    'imapfeed.8'    => '',
 );
 
 # Update incoming.conf.
@@ -311,42 +309,63 @@ sub fix_inn_conf {
     }
 }
 
-# Replace startinnfeed with a direct invocation of innfeed in newsfeeds, and
-# warn about entries that run imapfeed, which was removed in INN 2.7.5.  Takes
-# a reference to an array containing the contents of the file, a reference to
-# an array into which the output should be put, and the file name for error
-# reporting.
+# Replace startinnfeed and filechan in newsfeeds.  Leave it to the
+# administrator to remove or redirect imapfeed and its funnel feeds.
 sub fix_newsfeeds {
     my ($input, $output, $file) = @_;
+    my $errors = 0;
+
     for (my $i = 0; $i < @$input; $i++) {
         my $line = $i + 1;
         my $raw = $input->[$i];
 
         # Check the whole command, even if its arguments are on the next
         # line.  Preserve the original line breaks in the output.
-        while ($raw =~ /\\\n\z/ && $i + 1 < @$input) {
+        while ($raw =~ /\\\n\s*\z/ && $i + 1 < @$input) {
             $raw .= $input->[++$i];
         }
         my $entry = $raw;
-        $entry =~ s/\\\n[ \t]*//g;
+        $entry =~ s/\\\n\s*//g;
         if ($entry =~ /^\s*#/ || $entry =~ /^\s*$/) {
             push(@$output, $raw);
             next;
         }
 
+        # The last T flag determines whether the fourth field is a
+        # command.  Only stop for a literal invocation.  Leave variables
+        # and shell commands for the administrator to check.
         my (undef, undef, $flags, $command) = split(/:/, $entry, 4);
-        if (defined($command)
-            && $flags =~ /T[cpx]/
-            && $command
-            =~ m{^\s*(?:\S*/)?(?:startinnfeed\s+)?imapfeed(?:\s|$)})
-        {
-            warn "$file:$line: imapfeed was removed in INN 2.7.5."
-              . "  Remove this entry and its funnel feeds.\n";
-        } else {
-            $raw =~ s{(/\S+)/startinnfeed\b}{$1/innfeed};
-            $raw =~ s%(/\S+)/filechan%$1/buffchan -u%;
+        my @types = grep { /^T/ } split(/,/, $flags || '');
+        my $program = $command && @types && $types[-1] =~ /^T[cpx]$/;
+        my $variable = $entry =~ /^\$/ || ($flags && $flags =~ /\$/);
+        if (
+            $program
+            && !$variable
+            && $command =~ m{^\s*["']?(?:[^\s;|&<>]*/)?(?:startinnfeed\s+)?
+                             imapfeed["']?(?:\s|;|$)}x
+        ) {
+            warn "$file:$line: imapfeed was removed in INN 2.7.5\n";
+            $errors++;
+            next;
         }
+        if (
+            ($variable && $entry =~ /\bimapfeed\b/)
+            || ($program
+                && $command =~ /\bimapfeed\b/
+                && $command
+                !~ m{^(?:\S*/)?(?:start)?innfeed\s+-c\s+imapfeed$})
+        ) {
+            warn "$file:$line: check for imapfeed before restarting innd\n";
+            push(@$output, $raw);
+            next;
+        }
+        $raw =~ s{(/\S+)/startinnfeed\b}{$1/innfeed};
+        $raw =~ s%(/\S+)/filechan%$1/buffchan -u%;
         push(@$output, $raw);
+    }
+    if ($errors) {
+        die "$file: remove or redirect these entries and their Tm funnel feeds"
+          . " before upgrading\n";
     }
 }
 
