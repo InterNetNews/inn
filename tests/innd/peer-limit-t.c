@@ -53,6 +53,8 @@ configure(const char *file, int hold, int resume_limit)
         sysbail("read %s", sample);
     test_file_path_free(sample);
     fprintf(out,
+            "group encrypted {\n require-tls: true\n"
+            " peer secure {\n hostname: 192.0.2.6\n }\n}\n"
             "peer shared {\n hostname: \"192.0.2.1, 192.0.2.2\"\n"
             " max-connections: 2\n}\n"
             "peer handoff {\n hostname: 192.0.2.3\n max-connections: 1\n"
@@ -260,6 +262,7 @@ int
 main(void)
 {
     enum {
+        PLAINTEXT,
         FIRST,
         ALIAS,
         REFUSED,
@@ -281,7 +284,7 @@ main(void)
     struct timeval start, end;
     bool expired;
 
-    plan(30);
+    plan(31);
     message_handlers_notice(0);
     alarm(30);
     config = test_file_path("data/etc/inn.conf");
@@ -307,6 +310,7 @@ main(void)
     test_sample();
     test_any_incoming();
 
+    peer[PLAINTEXT] = connect_peer("192.0.2.6");
     peer[FIRST] = connect_peer("192.0.2.1");
     peer[ALIAS] = connect_peer("192.0.2.2");
     peer[REFUSED] = connect_peer("192.0.2.2");
@@ -339,6 +343,8 @@ main(void)
     }
     /* Only the child may hold the server ends while we observe EOF. */
     CHANshutdown();
+    ok(reply(peer[PLAINTEXT].client, "502 "),
+       "inherited require-tls refuses a plaintext connection");
     ok(reply(peer[FIRST].client, "200 "), "first connection admitted");
     ok(reply(peer[ALIAS].client, "200 "), "second address shares the peer");
     ok(reply(peer[REFUSED].client, "400 You are limited to 2 connections"),

@@ -17,6 +17,7 @@
 #    include "portable/socket-unix.h"
 #endif
 
+#include "../lib/feed.h"
 #include "inn/fdflag.h"
 #include "inn/innconf.h"
 #include "inn/inndcomm.h"
@@ -1404,7 +1405,9 @@ CCxexec(char *av[])
     for (i = SD_LISTEN_FDS_START; i < SD_LISTEN_FDS_START + count; i++)
         fdflag_close_exec(i, false);
 
-    /* Close all fds to protect possible fd leaking across successive innds. */
+    /* Close all fds to protect possible fd leaking across successive innds.
+       The event base may hold a descriptor above them. */
+    feed_release();
     for (i = SD_LISTEN_FDS_START + count; i < 30; i++)
         close(i);
 

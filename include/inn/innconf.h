@@ -52,6 +52,7 @@ struct innconf {
     char *bindaddress6;         /* Which interface IPv6 to bind to */
     char *docancels;            /* Which cancels to process */
     bool dontrejectfiltered;    /* Don't reject filtered article? */
+    unsigned long feedtlsport;  /* Implicit TLS transit port, or zero */
     unsigned long hiscachesize; /* Size of the history cache in kB */
     bool ignorenewsgroups;      /* Propagate cmsgs by affected group? */
     bool immediatecancel;       /* Immediately cancel timecaf messages? */

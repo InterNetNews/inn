@@ -326,6 +326,40 @@ If this parameter is set, you may also use the I<filtered> key of storage
 method entries in F<storage.conf> to store filtered articles in dedicated
 storage classes.
 
+=item I<feedtlsport>
+
+Listen for incoming feeds using implicit TLS on this additional TCP
+port.  The default is zero, which disables the listener.  Choose a
+different port from I<port>.  With systemd socket activation, provide
+a listening socket for that port in the socket unit as well.
+
+Port 563 is the registered port for NNTP with implicit TLS.  When B<innd>
+does not run as root, it binds a port below 1024 through innbind(8), which
+only allows ports 119, 433 and 563 and the port given to
+B<--with-innd-port> at configure time.
+
+This requires a build with libevent and OpenSSL.  Set I<tlscertfile>
+to a PEM file containing the server certificate followed by any
+intermediate certificates, and I<tlskeyfile> to its private key.
+Restart B<innd> after replacing either file.
+
+Peer selection and authentication still use incoming.conf(5).  This
+listener serves transit connections only.  It never hands a connection
+to B<nnrpd>.  To refuse unencrypted feeds from a peer, also set
+I<require-tls> for that peer in F<incoming.conf>.
+
+When the B<-H>, B<-T> and B<-X> flags of innd(8) limit the rate of
+incoming connections, B<innd> closes a connection to this port that
+exceeds those limits before the TLS handshake and without a reply, so
+that rejecting it stays cheap.  On I<port>, such a connection still gets
+a C<400> reply.
+
+Feed TLS has fixed settings: it requires TLS 1.2 or later, uses the
+default ciphers and key exchange groups of the TLS library, and disables
+compression.  The I<tlscapath>, I<tlsciphers>, I<tlsciphers13>,
+I<tlscompression>, I<tlseccurve>, I<tlspreferserverciphers> and
+I<tlsprotocols> parameters only apply to B<nnrpd>.
+
 =item I<hiscachesize>
 
 If set to a value other than C<0>, a hash of recently received Message-IDs

@@ -15,6 +15,8 @@
 
 #include "portable/system.h"
 
+#include "../lib/feed.h"
+
 #include "portable/clock.h"
 #include <assert.h>
 
@@ -532,6 +534,7 @@ CHANclose(CHANNEL *cp, const char *name)
         WCHANremove(cp);
         RCHANremove(cp);
         SCHANremove(cp);
+        feed_forget(cp->fd);
         if (cp->fd >= 0 && close(cp->fd) < 0)
             syswarn("%s cant close %s", LogName, name);
         for (i = 0; i < channels.prioritized_size; i++)
@@ -1014,7 +1017,12 @@ CHANreadtext(CHANNEL *cp)
     else
         maxbyte = innconf->maxcmdreadsize;
     TMRstart(TMR_NNTPREAD);
-    count = read(cp->fd, &bp->data[bp->used], maxbyte);
+#ifdef HAVE_FEED_TLS
+    if (feed_encrypted(cp->fd))
+        count = feed_tls_read(cp->fd, &bp->data[bp->used], maxbyte);
+    else
+#endif
+        count = read(cp->fd, &bp->data[bp->used], maxbyte);
     TMRstop(TMR_NNTPREAD);
 
     /* Solaris (at least 2.4 through 2.6) will occasionally return EAGAIN in
@@ -1300,6 +1308,7 @@ CHANhandle_read(CHANNEL *cp)
     if (cp->Type == CTfree) {
         warn("%s %d free but was in RMASK", CHANname(cp), cp->fd);
         RCHANremove(cp);
+        feed_forget(cp->fd);
         close(cp->fd);
         cp->fd = -1;
         return;
@@ -1337,6 +1346,7 @@ CHANhandle_write(CHANNEL *cp)
     if (cp->Type == CTfree) {
         warn("%s %d free but was in WMASK", CHANname(cp), cp->fd);
         WCHANremove(cp);
+        feed_forget(cp->fd);
         close(cp->fd);
         cp->fd = -1;
         return;
@@ -1348,7 +1358,18 @@ CHANhandle_write(CHANNEL *cp)
         return;
     }
     CHANactivity(cp);
-    count = CHANwrite(cp->fd, &bp->data[bp->used], bp->left);
+#ifdef HAVE_FEED_TLS
+    if (feed_encrypted(cp->fd)) {
+        struct iovec iov;
+
+        iov.iov_base = &bp->data[bp->used];
+        iov.iov_len = bp->left;
+        count = feed_tls_writev(cp->fd, &iov, 1);
+        if (count < 0 && errno == EAGAIN)
+            return;
+    } else
+#endif
+        count = CHANwrite(cp->fd, &bp->data[bp->used], bp->left);
     if (count <= 0) {
         oerrno = errno;
         name = CHANname(cp);
@@ -1376,9 +1397,12 @@ CHANhandle_write(CHANNEL *cp)
         cp->BlockedWrites = 0;
         bp->left -= count;
         bp->used += count;
-        if (bp->left > 0)
-            buffer_compact(bp);
-        else {
+        if (bp->left > 0) {
+            /* A TLS write completes at most one record.  Compacting after
+               each would copy the rest of a large reply over and over. */
+            if (!feed_encrypted(cp->fd) || bp->used >= bp->left)
+                buffer_compact(bp);
+        } else {
             WCHANremove(cp);
             (*cp->WriteDone)(cp);
         }
@@ -1404,6 +1428,9 @@ CHANreadloop(void)
     unsigned long silence;
     const char *name;
     time_t last_sync;
+#ifdef HAVE_LIBEVENT
+    int64_t deadline = 0;
+#endif
     int fd = 0;
 
     gettimeofday(&Now, NULL);
@@ -1432,6 +1459,22 @@ CHANreadloop(void)
         }
 
         scan_all = channels.next_hold != 0 && CHANholdtimeout(&tv);
+#ifdef HAVE_LIBEVENT
+        /* Preserve the original deadline across internal libevent wakes.
+           A newly scheduled hold or timer may shorten the wait. */
+        {
+            struct timeval start = inn_deadline_now();
+            int64_t now = (int64_t) start.tv_sec * 1000000 + start.tv_usec;
+            int64_t end = now + (int64_t) tv.tv_sec * 1000000 + tv.tv_usec;
+            int64_t left;
+
+            if (deadline == 0 || deadline > end)
+                deadline = end;
+            left = deadline > now ? deadline - now : 0;
+            tv.tv_sec = left / 1000000;
+            tv.tv_usec = left % 1000000;
+        }
+#endif
         rdfds = channels.read_set;
         wrfds = channels.write_set;
 
@@ -1446,7 +1489,7 @@ CHANreadloop(void)
             tv.tv_sec = 0;
             tv.tv_usec = 0;
         }
-        count = select(channels.max_fd + 1, &rdfds, &wrfds, NULL, &tv);
+        count = feed_wait(channels.max_fd + 1, &rdfds, &wrfds, NULL, &tv);
         xsignal_mask();
         TMRstop(TMR_IDLE);
 
@@ -1474,6 +1517,10 @@ CHANreadloop(void)
             }
             continue;
         }
+
+#ifdef HAVE_LIBEVENT
+        deadline = 0;
+#endif
 
         /* Update the "reasonably accurate" time. */
         gettimeofday(&Now, NULL);
@@ -1552,6 +1599,7 @@ CHANreadloop(void)
                     FD_CLR(fd, &channels.sleep_set);
                     channels.sleep_count--;
                     CHANresetlastsleeping(fd);
+                    feed_forget(fd);
                     close(fd);
                     cp->fd = -1;
                 } else {

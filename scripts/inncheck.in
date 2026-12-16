@@ -589,6 +589,7 @@ sub incoming_conf {
                 'max-connections' => 'number / "unlimited" / "none"',
                 'ignore'          => 'boolean',
                 'list'            => 'boolean',
+                'require-tls'     => 'boolean',
                 'resendid'        => 'boolean',
                 'skip'            => 'boolean',
                 'streaming'       => 'boolean',

@@ -205,6 +205,13 @@ later.
 This key requires a boolean value.  Setting this entry causes this
 peer to be skipped.  The default is false.
 
+=item I<require-tls>
+
+If true, accept this peer only on the implicit TLS listener configured
+with I<feedtlsport> in inn.conf(5).  A plaintext connection from this
+peer is rejected.  The default is false.  This setting does not request
+a client certificate or replace the usual peer access checks.
+
 =item I<streaming>
 
 This key requires a boolean value.  It defines whether streaming commands
