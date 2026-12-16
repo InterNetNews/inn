@@ -11,9 +11,8 @@ set -eux
 COMPILER="${COMPILER:-gcc}"
 
 test_shared() {
-    # Try to build and test everything.  We don't test --enable-largefiles
-    # because GitHub Actions (and most CI frameworks) run on a 64-bit system
-    # where that does nothing.
+    # The extended workflow tests --enable-largefiles on Debian i386.
+    # These 64-bit builds already use 64-bit file offsets.
     ./configure CC="$COMPILER" --with-perl --with-python
     make warnings
     (cd contrib && make warnings)

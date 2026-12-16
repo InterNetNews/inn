@@ -1,0 +1,257 @@
+##  Run the release test suite on additional platforms on request.
+
+name: extended
+run-name: >-
+  Extended tests (${{ inputs.target }} on
+  ${{ inputs.pr && format('PR #{0}', inputs.pr) || github.ref_name }})
+
+"on":
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number (leave blank to test the selected branch or tag)
+        type: string
+        required: false
+      target:
+        description: Platform to test
+        type: choice
+        default: all
+        options:
+          - all
+          - ubuntu-22.04
+          - ubuntu-24.04
+          - almalinux-8
+          - almalinux-9
+          - almalinux-10
+          - fedora-rawhide
+          - dragonflybsd
+          - solaris
+          - debian-i386
+          - debian-ppc64le
+          - freebsd-powerpc64
+          - freebsd-ppc64le
+          - netbsd-sparc64
+
+permissions:
+  contents: read
+
+jobs:
+  source:
+    name: Prepare the source distribution
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      targets: ${{ steps.select.outputs.targets }}
+    steps:
+      - name: Select test platforms
+        id: select
+        env:
+          TARGET: ${{ inputs.target }}
+        run: |
+          targets=$(jq -cen --arg target "$TARGET" '
+            ["ubuntu-22.04", "ubuntu-24.04",
+             "almalinux-8", "almalinux-9", "almalinux-10", "fedora-rawhide",
+             "dragonflybsd", "solaris", "debian-i386", "debian-ppc64le",
+             "freebsd-powerpc64", "freebsd-ppc64le", "netbsd-sparc64"]
+            | map(select($target == "all" or . == $target))
+            | map(if . == "debian-i386" then ., "debian-i386-largefiles" else . end)
+            | select(length > 0)')
+          echo "targets=$targets" >> "$GITHUB_OUTPUT"
+      - name: Download the source archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.pr }}
+        run: |
+          if [[ -z $PR ]]; then
+            revision=$GITHUB_SHA
+            echo "Testing commit $revision" >> "$GITHUB_STEP_SUMMARY"
+          else
+            if [[ ! $PR =~ ^[1-9][0-9]*$ ]]; then
+              echo "::error::Enter a positive pull request number."
+              exit 1
+            fi
+
+            # GitHub can retain an old merge ref after a conflict. Query
+            # the pull request and retry while GitHub checks mergeability.
+            for delay in 0 2 4 8; do
+              sleep "$delay"
+              pull=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR")
+              if [[ $(jq -r .state <<< "$pull") != open ]]; then
+                echo "::error::Pull request #$PR is not open."
+                exit 1
+              fi
+              mergeable=$(jq .mergeable <<< "$pull")
+              [[ $mergeable == null ]] || break
+            done
+            revision=$(jq -r '.merge_commit_sha | strings' <<< "$pull")
+            if [[ $mergeable != true || -z $revision ]]; then
+              echo "::error::No test merge available for pull request #$PR."
+              exit 1
+            fi
+            jq -r '
+              "- Base `\(.base.sha)`",
+              "- Head `\(.head.sha)`",
+              "- Merge `\(.merge_commit_sha)`"
+            ' <<< "$pull" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/tarball/$revision" > source.tar.gz
+      - name: Generate the release tarball
+        # Keep PR code out of the dispatch runner's workspace and cache.
+        # Pass only the two archives across the container boundary.
+        run: |
+          # Keep the build log and workflow command markers on one stream.
+          exec 2>&1
+          marker=$(openssl rand -hex 16)
+          echo "::stop-commands::$marker"
+          trap 'printf "\n::%s::\n" "$marker"' EXIT
+          docker run --rm -i -w /inn ubuntu:24.04 sh -ec '
+            tar xzf - --strip-components=1
+            {
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get update
+              apt-get install -y --no-install-recommends automake bison \
+                build-essential flex libsqlite3-dev libtool perl pkg-config
+              ./autogen
+              ./configure --with-sendmail=/usr/sbin/sendmail
+              make -j2 inn_warnings=yes WARNINGS=-Werror release
+            } >&2
+            set -- inn-*.tar.gz
+            if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then
+              echo "Expected exactly one inn-*.tar.gz release archive" >&2
+              exit 1
+            fi
+            cat "$1"
+          ' < source.tar.gz > inn.tar.gz
+      - uses: actions/upload-artifact@v7
+        with:
+          name: source
+          path: inn.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+  test:
+    name: ${{ matrix.target }}
+    needs: source
+    runs-on: ubuntu-24.04
+    # A cold FreeBSD VM has to compile Perl under emulation first.
+    timeout-minutes: ${{ startsWith(matrix.target, 'freebsd-') && 300 || 180 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(needs.source.outputs.targets) }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: source
+      - name: Build and test in a Linux container
+        id: container
+        if: >-
+          startsWith(matrix.target, 'ubuntu-') ||
+          startsWith(matrix.target, 'almalinux-') ||
+          matrix.target == 'fedora-rawhide' ||
+          startsWith(matrix.target, 'debian-i386')
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          image=("${TARGET/-/:}")
+          if [[ $TARGET == debian-i386* ]]; then
+            image=(--platform linux/386 debian:12)
+          fi
+          set --
+          if [[ $TARGET == debian-i386-largefiles ]]; then
+            set -- --enable-largefiles
+          fi
+          marker=$(openssl rand -hex 16)
+          echo "::stop-commands::$marker"
+          trap 'printf "\n::%s::\n" "$marker"' EXIT
+          docker run --rm -i -w /inn "${image[@]}" sh -ec '
+            tar xzf - --strip-components=1
+            exec ci/extended "$@"
+          ' sh "$@" < inn.tar.gz 2>&1
+      - name: Refresh the runner's package index before installing QEMU
+        if: steps.container.outcome == 'skipped'
+        run: sudo apt-get update
+      - name: Prepare DragonFly BSD
+        if: matrix.target == 'dragonflybsd'
+        uses: vmactions/dragonflybsd-vm@84881684c8771163f1dd37820a358aa3cd8bc2f2 # v1.3.5
+        with:
+          release: '6.4.2'
+          copyback: false
+          custom-shell-name: vmsh
+          disable-cache: true
+          # configure uses the hostname for pathhost in samples/inn.conf.
+          prepare: |
+            set -e
+            hostname inn.example.org
+            pkg install -y perl5 gmake sqlite3 python3 openssl krb5 db18 \
+              cyrus-sasl libcanlock p5-DBD-SQLite p5-MIME-Tools p5-Test-Pod
+      - name: Prepare Solaris
+        if: matrix.target == 'solaris'
+        uses: vmactions/solaris-vm@1c166978f5a2c1f87f1c9d4d8dd85ae3d1eff6f7 # v1.4.2
+        with:
+          release: '11.4-gcc-14'
+          copyback: false
+          custom-shell-name: vmsh
+          disable-cache: true
+      - name: Prepare Debian
+        if: matrix.target == 'debian-ppc64le'
+        uses: vmactions/debian-vm@626b64f9a6be64bbeaf3850f8bac2532d4e77db4 # v1.0.1
+        with:
+          release: '13'
+          arch: ppc64le
+          copyback: false
+          custom-shell-name: vmsh
+          disable-cache: true
+      - name: Prepare FreeBSD
+        if: startsWith(matrix.target, 'freebsd-')
+        uses: vmactions/freebsd-vm@ce0e1b31d546d0c27ad43c9ec18f10bca2487915 # v1.6.1
+        with:
+          release: '15.1'
+          arch: ${{ matrix.target == 'freebsd-powerpc64' && 'powerpc64' || 'ppc64le' }}
+          cpu: 1
+          sync: scp
+          copyback: false
+          custom-shell-name: vmsh
+          # FreeBSD 15.1 has no ports packages for either PowerPC ABI.
+          cache-after-prepare: true
+          prepare: |
+            set -e
+            cd /tmp
+            fetch https://www.cpan.org/src/5.0/perl-5.42.3.tar.xz
+            sha256 -c c9387e1473a1866935cb047ece7c2e0a80767a3acdecb79d4a375f8a95970ddc perl-5.42.3.tar.xz
+            tar xf perl-5.42.3.tar.xz
+            cd perl-5.42.3
+            sh Configure -des -Dprefix=/usr/local -Doptimize=-O0 -Dman1dir=none -Dman3dir=none
+            make
+            make install
+      - name: Prepare NetBSD
+        if: matrix.target == 'netbsd-sparc64'
+        uses: vmactions/netbsd-vm@5957cf330aef2e6ddc63c604364c99ce2e02b91d # v1.5.3
+        with:
+          release: '11.1'
+          arch: sparc64
+          cpu: 1
+          mem: 2048
+          sync: scp
+          copyback: false
+          custom-shell-name: vmsh
+          disable-cache: true
+          prepare: |
+            export PKG_PATH=https://cdn.netbsd.org/pub/pkgsrc/packages/NetBSD/sparc64/11.0_2026Q3/All/
+            pkg_add perl python312 db5 libcanlock cyrus-sasl \
+              p5-DBD-SQLite p5-MIME-tools p5-Test-Pod
+      - name: Build and test in the VM
+        if: steps.container.outcome == 'skipped'
+        # Keep the marker on the runner, outside the guest.
+        run: |
+          cat > "$RUNNER_TEMP/inn-test.sh" <<'EOF'
+          set -e
+          gzip -dc inn.tar.gz > inn.tar
+          tar xf inn.tar
+          cd inn-*/
+          ci/extended
+          EOF
+          marker=$(openssl rand -hex 16)
+          echo "::stop-commands::$marker"
+          trap 'printf "\n::%s::\n" "$marker"' EXIT
+          vmsh "$RUNNER_TEMP/inn-test.sh" 2>&1

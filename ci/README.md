@@ -49,6 +49,59 @@ options. From an unpacked release tarball, use `ci/test --release` with
 the same options to skip `./autogen`. Both modes run the author tests
 and treat compiler warnings as errors.
 
+Use **Actions → extended → Run workflow** to test a branch, tag or
+pull request on additional platforms. Choose one target or leave
+`all` selected to run the full matrix. Leave the pull request number
+blank to test the selected branch or tag.
+
+    gh workflow run extended.yaml --ref main -f target=freebsd-ppc64le
+
+To test an open pull request, run the workflow in the repository
+receiving the pull request and enter its number. This also works for
+pull requests from forks. The selected branch supplies the workflow.
+The workflow asks GitHub for a test merge with the base branch and
+waits briefly if GitHub is still checking for conflicts. The run
+fails before the build if the pull request is closed, conflicts with
+the base branch or has no test merge available. The run summary
+records the base, head and merge commits.
+
+For this example, set `PR_NUMBER` to the number of an open pull request.
+
+    gh workflow run extended.yaml -R InterNetNews/inn --ref main \
+        -f pr="${PR_NUMBER:?}" -f target=debian-i386
+
+The workflow downloads a source archive and runs `make release` in
+a disposable container. Only the release tarball comes back to the
+runner. Each target unpacks it inside its container or VM. The
+`ci/extended` script sets up the platform and runs `ci/test --release`.
+Debian and Ubuntu containers use `ci/install --release` to install
+dependencies. Each target reports its own result, so a failure on one
+platform leaves the others running.
+
+The `debian-i386` target runs two Debian 12 containers. One uses the
+default 32-bit file offsets and the other uses `--enable-largefiles` for
+64-bit offsets. Debian's i386 Perl uses 64-bit offsets, so only the
+large-file build embeds Perl. Both jobs run the Perl scripts and test
+embedded Python.
+
+Ubuntu 22.04 and 24.04, AlmaLinux 8, 9 and 10, and Fedora Rawhide
+run in x86-64 containers. Select `fedora-rawhide` to test with Fedora's
+development toolchain. DragonFly BSD and Oracle Solaris run in x86-64
+VMs. QEMU runs Debian on little-endian PowerPC, FreeBSD on both
+big-endian (`powerpc64`) and little-endian (`ppc64le`) PowerPC, and
+NetBSD 11.1 on SPARC64.
+
+The Linux jobs test SASL, Kerberos and the SQLite utilities. AlmaLinux
+10 builds `ckpasswd` with GDBM's ndbm compatibility library. The other
+Linux jobs use Berkeley DB and also test the ovdb overview method.
+DragonFly BSD, NetBSD and Solaris build with embedded Perl and Python.
+DragonFly BSD uses packaged OpenSSL for both nnrpd and the TLS test
+client because its base LibreSSL libraries are private.
+The NetBSD job uses the 2026Q3 binary packages for NetBSD 11, which
+include DBD::SQLite on SPARC64. FreeBSD 15.1 has no official ports
+packages for either PowerPC architecture, so the first run builds Perl
+from source and caches the prepared VM for each architecture.
+
 The native x86-64 Linux Clang job runs the test suite with AddressSanitizer,
 LeakSanitizer, and UndefinedBehaviorSanitizer.  It enables the optional
 libraries installed by `ci/install`, along with embedded Perl and Python, to
