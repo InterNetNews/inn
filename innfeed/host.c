@@ -3050,9 +3050,11 @@ hostLogStatus(void)
     static bool logged = false;
     static bool flogged = false;
 
-    if (statusFile == NULL && !logged) {
-        syslog(LOG_ERR, "No status file to write to");
-        logged = true;
+    if (statusFile == NULL) {
+        if (!logged) {
+            syslog(LOG_ERR, "No status file to write to");
+            logged = true;
+        }
         return;
     }
 
