@@ -70,6 +70,10 @@ type SiteOptions struct {
 	// etc/key.pem (mode 0600), the files nnrpd uses for STARTTLS by default; Site.CertPool
 	// trusts it.
 	TLS bool
+
+	// FeedTLS sets up feedtlsport and the TLS files for feeds (feedtls_site_test.go) and
+	// skips the test when INN was built without feed TLS.
+	FeedTLS *FeedTLSOptions
 }
 
 // Site is one running innd with its own pathnews in a temporary directory.
@@ -81,6 +85,7 @@ type Site struct {
 	Proc   *proc.Process
 
 	CertPool *x509.CertPool // trusts the site's certificate when SiteOptions.TLS is set
+	FeedTLS  *FeedTLSSite   // the feed TLS setup when SiteOptions.FeedTLS is set
 	start    time.Time
 	args     []string // innd's arguments
 
@@ -146,6 +151,9 @@ func NewSite(tb testing.TB, o SiteOptions) *Site {
 		// The default (16) makes nnrpd refuse readers with a 400 on a busy machine.
 		"nnrpdloadlimit": "0",
 	}
+	if o.FeedTLS != nil {
+		s.setupFeedTLS(tb, o.FeedTLS, conf)
+	}
 	for k, v := range o.InnConf {
 		conf[k] = s.expand(v)
 	}
@@ -195,6 +203,9 @@ func NewSite(tb testing.TB, o SiteOptions) *Site {
 	}
 
 	tb.Cleanup(func() { s.dumpSyslog(tb) }) // runs last: after innd has stopped
+	if o.FeedTLS != nil {
+		requireFeedTLS(tb, s)
+	}
 	if o.BeforeStart != nil {
 		o.BeforeStart(tb, s)
 	}
@@ -287,8 +298,7 @@ func (s *Site) dumpSyslog(tb testing.TB) {
 		s.dumpSyslogFile(tb)
 		return
 	}
-	jc, err := exec.LookPath("journalctl")
-	if err != nil {
+	if _, err := exec.LookPath("journalctl"); err != nil {
 		tb.Logf("syslog: journalctl not found; see the system log for innd and nnrpd messages, or set %s", EnvSyslog)
 		return
 	}
@@ -297,7 +307,11 @@ func (s *Site) dumpSyslog(tb testing.TB) {
 	for _, id := range syslogIdents {
 		args = append(args, "-t", id)
 	}
-	out, _ := exec.Command(jc, args...).CombinedOutput()
+	out, err := journal(args...)
+	if err != nil {
+		tb.Logf("syslog: %v", err)
+		return
+	}
 	tb.Logf("syslog (journalctl %s):\n%s", strings.Join(args, " "), out)
 }
 

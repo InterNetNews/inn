@@ -1039,6 +1039,17 @@ tests/e2e/client_test.go              Tests of innxmit, innfeed, getlist, pullne
 tests/e2e/compress_test.go            Tests of COMPRESS DEFLATE with nnrpd
 tests/e2e/conformance_test.go         Protocol conformance of nnrpd and innd
 tests/e2e/ctlinnd_test.go             Tests of ctlinnd commands
+tests/e2e/feedtls_build_test.go       Helpers of the feed TLS tests: build, host
+tests/e2e/feedtls_client2_test.go     Tests of innfeed over TLS: stalls, closes
+tests/e2e/feedtls_client_test.go      Tests of innfeed over TLS: certificate checks
+tests/e2e/feedtls_config_test.go      Tests of innfeed.conf and builds without feed TLS
+tests/e2e/feedtls_refused_test.go     Helpers of the feed TLS tests: refusals
+tests/e2e/feedtls_server2_test.go     Tests of innd's feedtlsport: aborted handshakes
+tests/e2e/feedtls_server3_test.go     Tests of innd's feedtlsport: rules, keys, renewal
+tests/e2e/feedtls_server4_test.go     Tests of innd's feedtlsport: large and cut feeds
+tests/e2e/feedtls_server_test.go      Tests of innd's feedtlsport: handshake, plaintext
+tests/e2e/feedtls_site_test.go        Helpers of the feed TLS tests
+tests/e2e/feedtls_syslog_test.go      Helpers of the feed TLS tests: syslog
 tests/e2e/filterbody_test.go          Tests of __BODY__ in the innd filters
 tests/e2e/filterhead_test.go          Tests of __HEAD__ in the innd filters
 tests/e2e/filternnrpd_test.go         Tests of the sample filter_nnrpd.pl
