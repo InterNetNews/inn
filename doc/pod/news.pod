@@ -1185,6 +1185,15 @@ method.  Thanks to Benoit Izac for the bug report.
 
 =item *
 
+The C<tradindexed> overview method now cancels articles in the current
+index after expiration replaces cached group files.  Group rebuilds
+install the data file before the index and restore the previous data
+if installing the new index fails.  If a rebuild is interrupted while
+the previous data file is moved aside, overview writes to that group
+fail until B<tdx-util -F> restores it.
+
+=item *
+
 Fixed the computation by B<innd> of accepted, duplicate and rejected sizes on
 long-running connections, which became inaccurate because of a float-precision
 issue.  Thanks to Jesse Rehmer for the bug report.
