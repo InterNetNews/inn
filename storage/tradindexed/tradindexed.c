@@ -249,8 +249,6 @@ bool
 tradindexed_cancel(const char *group, ARTNUM artnum)
 {
     struct group_entry *entry;
-    struct group_data *data;
-    bool cancelled;
 
     if (tradindexed == NULL || tradindexed->index == NULL) {
         warn("tradindexed: overview method not initialized");
@@ -259,24 +257,14 @@ tradindexed_cancel(const char *group, ARTNUM artnum)
     entry = tdx_index_entry(tradindexed->index, group);
     if (entry == NULL)
         return false;
-    data = data_cache_open(tradindexed, group, entry);
-    if (data == NULL)
-        return false;
-    if (artnum > data->high) {
-        data = data_cache_reopen(tradindexed, group, entry, data);
-        if (data == NULL)
-            return false;
-    }
-    cancelled = tdx_data_cancel(data, artnum);
-    if (cancelled && tradindexed->cache != NULL) {
-        /* Reopen the data files to make the data inaccessible (it otherwise
-         * still shows up on some systems like OpenBSD). */
-        data = data_cache_reopen(tradindexed, group, entry, data);
-        if (data == NULL)
-            return false;
-    }
-    data_cache_release(data);
-    return cancelled;
+
+    /* Drop the cache's reference so that the next lookup sees the
+       cancellation even on systems where mappings do not reflect writes.
+       Active searches keep their own references until they finish. */
+    if (tradindexed->cache != NULL
+        && tdx_cache_lookup(tradindexed->cache, entry->hash) != NULL)
+        tdx_cache_delete(tradindexed->cache, entry->hash);
+    return tdx_index_cancel(tradindexed->index, entry, group, artnum);
 }
 
 

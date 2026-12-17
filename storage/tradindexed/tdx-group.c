@@ -1013,6 +1013,40 @@ fail:
 
 
 /*
+**  Open the current group files under the write lock.  Expiration may have
+**  replaced both files and changed the base article number.  Never reopen
+**  the files in a cached group_data that a search may still be using.
+*/
+bool
+tdx_index_cancel(struct group_index *index, struct group_entry *entry,
+                 const char *group, ARTNUM artnum)
+{
+    ptrdiff_t offset = entry - index->entries;
+    struct group_data *data;
+    bool status = false;
+
+    if (!index->writable
+        || !index_lock_group(index->fd, offset, INN_LOCK_WRITE))
+        return false;
+    data = tdx_data_new(group, true);
+    if (!tdx_data_open_files(data))
+        goto done;
+    if (entry->indexinode != data->indexinode) {
+        warn("tradindexed: index inode mismatch for %s", group);
+        goto done;
+    }
+    data->base = entry->base;
+    data->high = entry->high;
+    status = tdx_data_cancel(data, artnum);
+
+done:
+    index_lock_group(index->fd, offset, INN_LOCK_UNLOCK);
+    tdx_data_close(data);
+    return status;
+}
+
+
+/*
 **  Start a rebuild of the group data for a newsgroup.  Right now, all this
 **  does is lock the group index entry.
 */

@@ -118,6 +118,10 @@ struct group_data *tdx_data_open(struct group_index *, const char *group,
 bool tdx_data_add(struct group_index *, struct group_entry *,
                   struct group_data *, const struct article *);
 
+/* Cancel an overview entry. */
+bool tdx_index_cancel(struct group_index *, struct group_entry *,
+                      const char *group, ARTNUM);
+
 /* Handle rebuilds of the data for a particular group.  Call _start first and
    then _finish when done, with the new group_entry information. */
 bool tdx_index_rebuild_start(struct group_index *, struct group_entry *);
