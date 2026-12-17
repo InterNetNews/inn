@@ -1854,12 +1854,15 @@ additional descriptors.
 On builds with C<FD_SETSIZE> above 5000, B<innd> limits the memory used
 by its channel table.  It normally allocates 5000 entries or the sum of
 I<maxconnections>, the explicit B<-o> count (zero if omitted) and 20,
-whichever is larger, up to the available descriptor range.  This
-allocation caps channel descriptors, not the process soft limit.
-B<innd> closes an accepted connection whose descriptor is outside the
-table, while ordinary files and programs it starts can use the higher
-descriptors.  A restart with C<ctlinnd xexec innd> recalculates the
-table size from the current configuration and inherited limit.
+whichever is larger, up to the available descriptor range.  When overview
+is enabled with C<tradindexed>, this allocation also reserves two
+descriptors for each usable overview cache slot and two for opening a new
+group before cache eviction.  This allocation caps channel descriptors,
+not the process soft limit.  B<innd> closes an accepted connection whose
+descriptor is outside the table, while ordinary files and programs it
+starts can use the higher descriptors.  A restart with C<ctlinnd xexec innd>
+recalculates the table size from the current configuration and inherited
+limit.
 
 Setting this parameter to C<256> on Solaris systems is
 highly recommended for 32-bit Solaris versions or 32-bit

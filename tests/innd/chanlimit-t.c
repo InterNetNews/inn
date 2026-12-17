@@ -206,7 +206,7 @@ main(void)
     int low, high;
     CHANNEL *cp;
 
-    plan(27);
+    plan(32);
     initialize();
     message_handlers_notice(0);
     alarm(30);
@@ -227,6 +227,29 @@ main(void)
     check_size(5500, 8192, 5500);
     innconf->maxconnections = 9000;
     check_size(16384, 8192, 8192);
+
+    /* Preserve room for the tradindexed cache and its cache-miss open.  Size
+       the cache from the full usable range, not the smaller initial estimate.
+     */
+    innconf->enableoverview = true;
+    free(innconf->ovmethod);
+    innconf->ovmethod = xstrdup("tradindexed");
+    innconf->overcachesize = 128;
+    innconf->maxconnections = 4980;
+    MaxOutgoing = 0;
+    check_size(8192, 8192, 5258);
+    innconf->maxconnections = 4900;
+    MaxOutgoing = 100;
+    check_size(8192, 8192, 5278);
+    innconf->maxconnections = 4980;
+    MaxOutgoing = 0;
+    innconf->overcachesize = 1500;
+    check_size(8192, 8192, 8002);
+    innconf->overcachesize = 2000;
+    check_size(8192, 8192, 8192);
+    free(innconf->ovmethod);
+    innconf->ovmethod = xstrdup("buffindexed");
+    check_size(8192, 8192, 5000);
 
     /* Two descriptors, low < high.  A table of high entries has room for low
        but not for high, which is one past its last entry. */
