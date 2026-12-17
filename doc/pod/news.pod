@@ -129,6 +129,13 @@ before upgrading.
 
 =item *
 
+The B<-o> flag of B<innfeed>, which limits the amount of article data
+kept in memory, now works.  Previously, B<innfeed> always stopped at
+startup with an assertion failure when it was given.  Its value must
+be a positive integer.
+
+=item *
+
 B<expireover> now stops if it cannot open the history database.
 Previously, it could remove overview entries for articles still in
 the spool when using a storage method such as tradspool or timehash.

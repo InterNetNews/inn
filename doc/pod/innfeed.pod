@@ -397,8 +397,12 @@ OFF the use of mmap(); otherwise, it has no effect.
 
 =item B<-o> I<bytes>
 
-The B<-o> flag sets a value of the maximum number of bytes of article data
-B<innfeed> is supposed to keep in memory.  This does not work properly yet.
+The B<-o> flag sets the maximum number of bytes of article data B<innfeed>
+tries to keep in memory.  When reading an article would exceed this limit,
+B<innfeed> first frees the contents of other articles it holds that are
+not being sent.  If that is not enough, it reads the article anyway and
+logs once that it exceeds the limit.  I<bytes> must be a positive integer
+no larger than C<4294967295>.  The default value is C<10485760> (10 MB).
 
 =item B<-p> I<pid-file>
 
