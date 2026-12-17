@@ -340,6 +340,9 @@ in_child(const char *description)
         sysbail("cannot fork");
     if (child == 0) {
         alarm(10);
+        /* Count only the host callbacks made by this case. */
+        accepted = rejected = takenBack = notWanted = cxnDeadCalls = 0;
+        returnedArticle = NULL;
         return true;
     }
     if (waitpid(child, &status, 0) != child)
@@ -424,6 +427,17 @@ read_response(Connection cxn, const char *response)
     responseIsRead(NULL, IoDone, bufs, cxn);
 }
 
+/* An unexpected reply must notify the host once and return just the
+   article still in flight, if any. */
+static bool
+disconnected(Connection cxn, CxnState state, Article article)
+{
+    return cxn->state == state && cxn->articleQTotal == 0
+           && cxn->checkRespHead == NULL && cxn->takeRespHead == NULL
+           && cxnDeadCalls == 1 && takenBack == (article == NULL ? 0U : 1U)
+           && returnedArticle == article;
+}
+
 /* A reply can empty the queue before the endpoint finishes the write.
    In that case closing must leave QUIT to the write completion callback. */
 static void
@@ -471,13 +485,14 @@ main(void)
     char empty[] = "439 <a@test.invalid>\n\r\n";
     char lf[] = "439 <a@test.invalid>\n";
     char refused[] = "439 <a@test.invalid>";
+    char response205[] = "205";
     char response235[] = "235";
     char response437[] = "437";
     static char storage[64];
     Buffer *bufs;
     unsigned int savedWarnings;
 
-    plan(39);
+    plan(43);
 
     /* d_printf looks up the local host name once; avoid DNS for that. */
     innconf = xcalloc(1, sizeof(*innconf));
@@ -491,22 +506,46 @@ main(void)
     pending_check(cxn);
     if (in_child("unexpected 235 response puts the connection to sleep")) {
         processResponse235(cxn, response235);
-        exit(cxn->state == cxnSleepingS && cxn->articleQTotal == 0
-                     && cxn->checkRespHead == NULL && takenBack == 1
-                     && cxnDeadCalls == 1
-                 ? 0
-                 : 1);
+        exit(disconnected(cxn, cxnSleepingS, (Article) &fakeArticle) ? 0 : 1);
     }
 
     cxn = nonstreaming_connection();
     pending_check(cxn);
     if (in_child("unexpected 437 response puts the connection to sleep")) {
         processResponse437(cxn, response437);
-        exit(cxn->state == cxnSleepingS && cxn->articleQTotal == 0
-                     && cxn->checkRespHead == NULL && takenBack == 1
-                     && cxnDeadCalls == 1
-                 ? 0
-                 : 1);
+        exit(disconnected(cxn, cxnSleepingS, (Article) &fakeArticle) ? 0 : 1);
+    }
+
+    /* A 205 is premature while an article is still outstanding. */
+    if (in_child("unexpected 205 during flush returns the article")) {
+        cxn = nonstreaming_connection();
+        pending_check(cxn);
+        cxnFlush(cxn);
+        processResponse205(cxn, response205);
+        exit(disconnected(cxn, cxnSleepingS, (Article) &fakeArticle) ? 0 : 1);
+    }
+
+    if (in_child("unexpected 205 during close returns the article")) {
+        cxn = nonstreaming_connection();
+        pending_check(cxn);
+        cxnClose(cxn);
+        processResponse205(cxn, response205);
+        exit(disconnected(cxn, cxnDeadS, (Article) &fakeArticle) ? 0 : 1);
+    }
+
+    if (in_child("335 before the IHAVE write finishes returns the article")) {
+        cxn = nonstreaming_connection();
+        pending_check(cxn);
+        read_response(cxn, "335 send article\r\n");
+        exit(disconnected(cxn, cxnSleepingS, (Article) &fakeArticle) ? 0 : 1);
+    }
+
+    if (in_child("436 after acceptance returns no article")) {
+        cxn = nonstreaming_connection();
+        pending_take(cxn);
+        read_response(cxn, "235 article accepted\r\n");
+        read_response(cxn, "436 try again later\r\n");
+        exit(accepted == 1 && disconnected(cxn, cxnSleepingS, NULL) ? 0 : 1);
     }
 
     if (in_child("early 235 accepts the article and waits to go idle")) {
@@ -681,7 +720,6 @@ main(void)
             "failed write after an early 437 returns the queued article")) {
         cxn = nonstreaming_connection();
         pending_take(cxn);
-        takenBack = 0;
         read_response(cxn, "437 article rejected\r\n");
         if (!cxnTakeArticle(cxn, (Article) &nextArticle))
             die("cannot queue next article");
@@ -695,7 +733,6 @@ main(void)
     if (in_child("failed write after an early 235 sleeps without retrying")) {
         cxn = nonstreaming_connection();
         pending_take(cxn);
-        takenBack = 0;
         read_response(cxn, "235 article accepted\r\n");
         finish_write(cxn, IoFailed);
         exit(cxn->state == cxnSleepingS && takenBack == 0 ? 0 : 1);

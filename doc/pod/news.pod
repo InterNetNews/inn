@@ -129,11 +129,17 @@ be a positive integer.
 
 =item *
 
-B<innfeed> now puts a non-streaming connection to sleep if a peer replies
-to the initial C<IHAVE> command with C<235> or C<437>.  If the peer replies
-while B<innfeed> is still sending the article, the next C<IHAVE> or C<QUIT>
-is sent as soon as the write completes.  Previously, an unexpected or
-early reply could stall the connection or terminate B<innfeed>.
+An out-of-sequence reply from one peer could terminate B<innfeed> and
+stop feeds to all peers.  This could happen with a C<235> or C<437>
+reply to the initial C<IHAVE> command, a C<335> before the command
+write finished, a C<436> with no article awaiting a reply, or a C<205>
+with an article outstanding during a flush or close.  B<innfeed> now
+returns any outstanding article to the host and puts the connection to
+sleep, or marks it dead if it was already closing.
+
+If the peer replies while B<innfeed> is still sending the article, the
+next C<IHAVE> or C<QUIT> is sent as soon as the write completes.
+Previously, an early reply could stall the connection.
 
 =item *
 
