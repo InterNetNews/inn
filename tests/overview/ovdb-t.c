@@ -29,8 +29,8 @@
 **  search, or the group moved to a new ID before each of three lookups for
 **  one batch, which this test does not do.
 **
-**  Berkeley DB only; skips when INN was built without it.  The last check
-**  uses a local socket to simulate a full read server.
+**  Berkeley DB only; skips when INN was built without it.  The final checks
+**  use local sockets to test read-server clients and fallback.
 */
 
 #define LIBTEST_NEW_FORMAT 1
@@ -55,6 +55,7 @@
 #include "inn/storage.h"
 #include "tap/basic.h"
 
+#include "../storage/ovdb/ovdb-private.h"
 #include "../storage/ovdb/ovdb.h"
 
 #ifdef HAVE_BDB
@@ -161,6 +162,88 @@ same_meta(ARTNUM artnum, const TOKEN *token, time_t arrived)
 }
 
 #    ifdef HAVE_UNIX_DOMAIN_SOCKETS
+static bool
+read_exact(int fd, void *buffer, size_t length)
+{
+    size_t used = 0;
+    ssize_t count;
+
+    while (used < length) {
+        count = read(fd, (char *) buffer + used, length - used);
+        if (count <= 0)
+            return false;
+        used += count;
+    }
+    return true;
+}
+
+static bool
+serve_groupstats(int fd)
+{
+    struct rs_cmd command;
+    struct rs_groupstats reply = {0};
+    char group[sizeof(ovgroup)];
+
+    if (!read_exact(fd, &command, sizeof(command))
+        || command.what != CMD_GROUPSTATS || command.grouplen != sizeof(group)
+        || !read_exact(fd, group, sizeof(group))
+        || memcmp(group, ovgroup, sizeof(group)) != 0)
+        return false;
+
+    reply.status = CMD_GROUPSTATS;
+    reply.count = 1;
+    return xwrite(fd, &reply, sizeof(reply)) == (ssize_t) sizeof(reply);
+}
+
+/* Rejected names send no request and leave the connection usable. */
+static void
+check_long_group_client(const char *program)
+{
+    struct sockaddr_un sa;
+    struct rs_cmd command;
+    int fd, client, status;
+    pid_t pid;
+    bool served;
+    void (*old_sigpipe)(int);
+
+    signal(SIGALRM, SIG_DFL);
+    old_sigpipe = signal(SIGPIPE, SIG_IGN);
+    alarm(10);
+    fd = socket(AF_UNIX, SOCK_STREAM, 0);
+    memset(&sa, 0, sizeof(sa));
+    sa.sun_family = AF_UNIX;
+    strlcpy(sa.sun_path, "ov-tmp/ovdb.server", sizeof(sa.sun_path));
+    if (fd < 0 || bind(fd, (struct sockaddr *) &sa, SUN_LEN(&sa)) < 0
+        || listen(fd, 1) < 0)
+        sysbail("cannot listen for ovdb client test");
+    pid = fork();
+    if (pid < 0)
+        sysbail("fork");
+    if (pid == 0) {
+        close(fd);
+        execlp(program, program, "--long-group-client", (char *) NULL);
+        _exit(1);
+    }
+    client = accept(fd, NULL, NULL);
+    if (client < 0)
+        sysbail("cannot accept ovdb client test");
+    served = xwrite(client, OVDB_SERVER_BANNER, sizeof(OVDB_SERVER_BANNER))
+                 == (ssize_t) sizeof(OVDB_SERVER_BANNER)
+             && serve_groupstats(client) && serve_groupstats(client)
+             && read_exact(client, &command, sizeof(command))
+             && command.what == CMD_QUIT;
+    close(client);
+    close(fd);
+    if (waitpid(pid, &status, 0) < 0)
+        sysbail("waitpid");
+    ok(served && WIFEXITED(status) && WEXITSTATUS(status) == 0,
+       "oversized group names leave the read-server connection usable");
+    if (unlink(sa.sun_path) < 0)
+        sysbail("cannot remove ovdb client test socket");
+    alarm(0);
+    signal(SIGPIPE, old_sigpipe);
+}
+
 /* A full read server accepts the connection and closes it without a
    banner.  Verify the reader can still query the database directly. */
 static bool fallback;
@@ -224,6 +307,25 @@ main(int argc UNUSED, char **argv UNUSED)
 
     fake_innconf();
 #    ifdef HAVE_UNIX_DOMAIN_SOCKETS
+    if (argc == 2 && strcmp(argv[1], "--long-group-client") == 0) {
+        char longgroup[OVDB_SERVER_MAX_GROUPLEN + 1];
+        int count;
+
+        alarm(10);
+        memset(longgroup, 'x', sizeof(longgroup) - 1);
+        longgroup[sizeof(longgroup) - 1] = '\0';
+        if (!OVopen(OV_READ))
+            return 1;
+        if (!OVgroupstats((char *) ovgroup, NULL, NULL, &count, NULL)
+            || count != 1 || OVgroupstats(longgroup, NULL, NULL, NULL, NULL)
+            || ovdb_opensearch(longgroup, 1, 1) != NULL
+            || ovdb_getartinfo(longgroup, 1, NULL)
+            || !OVgroupstats((char *) ovgroup, NULL, NULL, &count, NULL)
+            || count != 1)
+            return 1;
+        OVclose();
+        return 0;
+    }
     if (argc == 2 && strcmp(argv[1], "--reader") == 0) {
         int count;
         bool found;
@@ -269,7 +371,7 @@ main(int argc UNUSED, char **argv UNUSED)
     if (!OVopen(OV_READ | OV_WRITE))
         bail("OVopen failed");
 
-    plan(9);
+    plan(10);
 
     if (!OVgroupadd((char *) ovgroup, 1, 0, (char *) "y"))
         bail("OVgroupadd failed");
@@ -448,8 +550,10 @@ main(int argc UNUSED, char **argv UNUSED)
 
     OVclose();
 #    ifdef HAVE_UNIX_DOMAIN_SOCKETS
+    check_long_group_client(argv[0]);
     check_fallback(argv[0]);
 #    else
+    skip("no Unix domain sockets");
     skip("no Unix domain sockets");
 #    endif
     if (system("/bin/rm -rf ov-tmp") != 0)
