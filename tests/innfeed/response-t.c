@@ -26,8 +26,11 @@ static int fakeHost;
 static int fakeArticle, nextArticle;
 static Article returnedArticle;
 static const char fakeMsgId[] = "<a@test.invalid>";
-static unsigned int accepted, rejected, takenBack, notWanted, cxnDeadCalls;
+static unsigned int accepted, deferred, rejected, takenBack, notWanted;
+static unsigned int cxnDeadCalls;
+static bool dropDeferred;
 static unsigned int noCrWarnings;
+static int unexpectedResponse;
 static long checkpointSeconds;
 static EndpRWCB pendingWrite;
 
@@ -50,6 +53,7 @@ hostArticleAccepted(Host h UNUSED, Connection c UNUSED, Article a UNUSED)
 void
 hostArticleDeferred(Host h UNUSED, Connection c UNUSED, Article a UNUSED)
 {
+    deferred++;
 }
 
 void
@@ -121,7 +125,7 @@ hostDeleteIpv4Addr(Host h UNUSED)
 bool
 hostDropDeferred(Host h UNUSED)
 {
-    return false;
+    return dropDeferred;
 }
 
 bool
@@ -215,7 +219,7 @@ artMsgId(Article a UNUSED)
 int
 artSize(Article a UNUSED)
 {
-    return 0;
+    return 1024;
 }
 
 unsigned int
@@ -301,12 +305,21 @@ freeTimeoutQueue(void)
 {
 }
 
-/* Count the warning emitted for an LF-only response. */
+/* Count LF-only warnings and record the code of an unexpected reply. */
 static void __attribute__((__format__(printf, 2, 0)))
 count_warning(size_t len, const char *format, va_list args, int error)
 {
     if (strcmp(format, "%s:%u remote not giving out CR characters") == 0)
         noCrWarnings++;
+    if (strcmp(format, "%s:%u cxnsleep response unexpected: %d") == 0) {
+        va_list copy;
+
+        va_copy(copy, args);
+        (void) va_arg(copy, const char *);
+        (void) va_arg(copy, unsigned int);
+        unexpectedResponse = va_arg(copy, int);
+        va_end(copy);
+    }
     message_log_stderr(len, format, args, error);
 }
 
@@ -341,7 +354,8 @@ in_child(const char *description)
     if (child == 0) {
         alarm(10);
         /* Count only the host callbacks made by this case. */
-        accepted = rejected = takenBack = notWanted = cxnDeadCalls = 0;
+        accepted = deferred = rejected = notWanted = 0;
+        takenBack = cxnDeadCalls = 0;
         returnedArticle = NULL;
         return true;
     }
@@ -438,6 +452,30 @@ disconnected(Connection cxn, CxnState state, Article article)
            && returnedArticle == article;
 }
 
+/* A second reply can arrive after acceptance but before write completion.
+   There is no article to refuse or reject, even with drop-deferred set. */
+static void
+check_unexpected_436(bool drop)
+{
+    Connection cxn;
+
+    if (!in_child(drop ? "drop-deferred preserves the unexpected 436 code"
+                       : "436 after acceptance returns no article"))
+        return;
+
+    dropDeferred = drop;
+    unexpectedResponse = 0;
+    cxn = nonstreaming_connection();
+    pending_take(cxn);
+    read_response(cxn, "235 article accepted\r\n");
+    read_response(cxn, "436 try again later\r\n");
+    exit(unexpectedResponse == 436 && accepted == 1 && notWanted == 0
+                 && rejected == 0 && deferred == 0
+                 && disconnected(cxn, cxnSleepingS, NULL)
+             ? 0
+             : 1);
+}
+
 /* A reply can empty the queue before the endpoint finishes the write.
    In that case closing must leave QUIT to the write completion callback. */
 static void
@@ -492,7 +530,7 @@ main(void)
     Buffer *bufs;
     unsigned int savedWarnings;
 
-    plan(43);
+    plan(46);
 
     /* d_printf looks up the local host name once; avoid DNS for that. */
     innconf = xcalloc(1, sizeof(*innconf));
@@ -540,13 +578,8 @@ main(void)
         exit(disconnected(cxn, cxnSleepingS, (Article) &fakeArticle) ? 0 : 1);
     }
 
-    if (in_child("436 after acceptance returns no article")) {
-        cxn = nonstreaming_connection();
-        pending_take(cxn);
-        read_response(cxn, "235 article accepted\r\n");
-        read_response(cxn, "436 try again later\r\n");
-        exit(accepted == 1 && disconnected(cxn, cxnSleepingS, NULL) ? 0 : 1);
-    }
+    check_unexpected_436(false);
+    check_unexpected_436(true);
 
     if (in_child("early 235 accepts the article and waits to go idle")) {
         cxn = nonstreaming_connection();
@@ -587,6 +620,34 @@ main(void)
     ok(rejected == 1 && cxn->takeRespHead == NULL && cxn->articleQTotal == 0
            && cxn->state == cxnIdleS,
        "437 rejects an article after its body write finished");
+
+    if (in_child("drop-deferred counts a 436 to IHAVE as refused")) {
+        dropDeferred = true;
+        cxn = nonstreaming_connection();
+        pending_check(cxn);
+        finish_write(cxn, IoDone);
+        read_response(cxn, "436 try again later\r\n");
+        exit(notWanted == 1 && rejected == 0 && deferred == 0
+                     && cxn->checksRefused == 1 && cxn->checkRespHead == NULL
+                     && cxn->articleQTotal == 0 && cxn->state == cxnIdleS
+                 ? 0
+                 : 1);
+    }
+
+    if (in_child("drop-deferred counts a 436 after the body as rejected")) {
+        dropDeferred = true;
+        cxn = nonstreaming_connection();
+        pending_take(cxn);
+        finish_write(cxn, IoDone);
+        read_response(cxn, "436 try again later\r\n");
+        exit(rejected == 1 && notWanted == 0 && deferred == 0
+                     && cxn->takesRejected == 1 && cxn->takeRespHead == NULL
+                     && (int) cxn->takesSizeRejected
+                            == artSize((Article) &fakeArticle)
+                     && cxn->articleQTotal == 0 && cxn->state == cxnIdleS
+                 ? 0
+                 : 1);
+    }
 
     /* A 439 reply without a message-ID to a pending CHECK. */
     cxn = feeding_connection();
@@ -675,6 +736,7 @@ main(void)
         pending_take(cxn);
         cxn->readTimeout = 0;
         read_response(cxn, "436 try again later\r\n");
+        ASSERT(deferred == 1 && notWanted == 0 && rejected == 0);
         if (!cxnTakeArticle(cxn, (Article) &nextArticle))
             die("cannot queue next article");
         finish_write(cxn, IoDone);

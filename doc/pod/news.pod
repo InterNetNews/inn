@@ -209,6 +209,12 @@ Previously, an early reply could stall the connection.
 
 =item *
 
+B<innfeed> now honors I<drop-deferred> when a peer sends a C<436>
+response after receiving the article body.  With this option enabled,
+B<innfeed> counts the article as rejected and does not offer it again.
+
+=item *
+
 By default, B<innd> and B<innxbatch> now let the operating system size
 the send and receive buffers for incoming peer connections and outgoing
 batch transfers.  Previously, both programs requested S<24 KiB> for each

@@ -203,7 +203,8 @@ The number of articles which were sent to the remote host and accepted by it.
 The number of articles offered to the host that it indicated it did not
 want because it had already seen the message-ID.  The remote host indicates
 this by sending a 435 response to an IHAVE command or a 438 response to
-a CHECK command.
+a CHECK command.  With I<drop-deferred> enabled, this count also includes
+a 436 response to the initial IHAVE command or a 431 response to CHECK.
 
 =item rejected
 
@@ -211,7 +212,9 @@ The number of articles transferred to the host that it did not accept because
 it determined either that it already had the article or it did not want it
 because of the article's Newsgroups or Distribution header fields, etc.
 The remote host indicates that it is rejecting the article by sending a
-437 or 439 response after B<innfeed> sent the entire article.
+437 or 439 response after B<innfeed> sent the entire article.  With
+I<drop-deferred> enabled, a 436 response after the article body also
+counts toward I<rejected> and I<rejsize>.
 
 =item missing
 
@@ -248,11 +251,14 @@ The number of article entries that were read from the F<.input> backlog file.
 =item deferred
 
 The first number is the number of articles that the host told B<innfeed>
-to retry later by sending a 431 or 436 response.  B<innfeed> immediately
-puts these articles back on the tail of the queue.
+to retry later by sending a 431 or 436 response.  By default, B<innfeed>
+queues these articles for another offer.
 
 The second number is the average (mean) size of deferred articles during
 the previous logging interval.
+
+With I<drop-deferred> enabled, B<innfeed> drops these articles and
+counts them as I<refused> or I<rejected> as described above.
 
 =item requeued
 
