@@ -51,7 +51,9 @@ history_libinnhist_la_LIBADD = storage/libinnstorage.la lib/libinn.la $(SQLITE3_
 
 # Keep the storage search paths with these libraries.  A database prefix
 # may contain unrelated libraries that would otherwise override LDFLAGS.
-history_libraries = $(SQLITE3_LDFLAGS) $(history_library) $(inn_library) $(SQLITE3_LIBS)
+# History clients use libinnstorage through libinnhist.  Supply its
+# external libraries even when Libtool omits indirect dependencies.
+history_libraries = $(storage_ldflags) $(history_library) $(inn_library) $(storage_libs)
 storage_libraries = $(storage_ldflags) $(storage_library) $(inn_library) $(storage_libs)
 # hisv6 uses storage to parse and format tokens.
 inn_libraries = $(storage_ldflags) $(history_library) $(storage_library) \
