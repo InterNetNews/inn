@@ -356,7 +356,8 @@ tradindexed_getartinfo(const char *group, ARTNUM artnum, TOKEN *token)
 **  Expire a single newsgroup.
 */
 bool
-tradindexed_expiregroup(const char *group, int *low, struct history *history)
+tradindexed_expiregroup(const char *group, int *low,
+                        const struct overview_lookup *lookup)
 {
     ARTNUM new_low;
     bool status;
@@ -365,7 +366,7 @@ tradindexed_expiregroup(const char *group, int *low, struct history *history)
     if (group == NULL)
         return true;
 
-    status = tdx_expire(group, &new_low, history);
+    status = tdx_expire(group, &new_low, lookup);
     if (status && low != NULL)
         *low = (int) new_low;
     return status;

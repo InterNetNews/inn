@@ -356,13 +356,15 @@ bool
 overview_expire(struct overview *overview, const char *group, ARTNUM *low,
                 struct overview_expire *data)
 {
+    const struct overview_lookup lookup = {data->statall, data->cookie,
+                                           data->has_token};
     int newlow;
     bool status;
 
     EXPprocessed = 0;
     EXPunlinked = 0;
     EXPoverindexdrop = 0;
-    status = overview->method->expiregroup(group, &newlow, data->history);
+    status = overview->method->expiregroup(group, &newlow, &lookup);
     data->processed += EXPprocessed;
     data->dropped += EXPunlinked;
     data->indexdropped += EXPoverindexdrop;
