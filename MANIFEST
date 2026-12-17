@@ -1048,6 +1048,7 @@ tests/innfeed/buffer-limits-t.c       Tests for size checks in innfeed Buffers
 tests/innfeed/buffer-t.c              Tests for the innfeed Buffer class
 tests/innfeed/endpoint-t.c            Tests for innfeed endpoint reads
 tests/innfeed/hostaddr-t.c            Tests for innfeed peer address list
+tests/innfeed/options.t               Tests for innfeed option checks
 tests/innfeed/response-t.c            Tests for innfeed peer response parsing
 tests/lib                             Test suite for libinn (Directory)
 tests/lib/artnumber-t.c               Tests for lib/artnumber.c
