@@ -1924,10 +1924,7 @@ responseIsRead(EndPoint e, IoStatus i, Buffer *b, void *d)
             break;
 
         case 436: /* transfer failed try again later */
-            if (cxn->takeRespHead == NULL && hostDropDeferred(cxn->myHost))
-                processResponse435(cxn, response);
-            else
-                processResponse436(cxn, response);
+            processResponse436(cxn, response);
             break;
 
         case 437: /* article rejected */
@@ -3093,7 +3090,7 @@ processResponse435(Connection cxn, char *response UNUSED)
  * can come from the IHAVE too).
  */
 static void
-processResponse436(Connection cxn, char *response UNUSED)
+processResponse436(Connection cxn, char *response)
 {
     ArtHolder artHolder;
 
@@ -3118,6 +3115,15 @@ processResponse436(Connection cxn, char *response UNUSED)
         warn("%s:%u cxnsleep response unexpected: %d",
              hostPeerName(cxn->myHost), cxn->ident, 436);
         cxnSleepOrDie(cxn);
+        return;
+    }
+    /* Only map a deferral to a refusal or rejection once we know which
+       article it applies to.  An unexpected reply must be logged as 436. */
+    if (hostDropDeferred(cxn->myHost)) {
+        if (cxn->takeRespHead == NULL)
+            processResponse435(cxn, response);
+        else
+            processResponse437(cxn, response);
         return;
     }
     VALIDATE_CONNECTION(cxn);
