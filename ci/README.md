@@ -4,7 +4,7 @@ The files in this directory are used for continuous integration testing.
 `ci/install` installs the prerequisite packages (run as root on a Debian
 derivative), and `ci/test` runs the Linux build and test configurations.
 The GCC jobs run the same suite natively on `ubuntu-latest` (x86-64)
-and `ubuntu-24.04-arm` (arm64).
+and `ubuntu-26.04-arm` (arm64).
 
 All CI builds of INN treat C compiler warnings as errors. The GCC matrix
 and the shared Clang build use the full set of flags selected by

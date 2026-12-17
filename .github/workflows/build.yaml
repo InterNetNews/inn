@@ -326,13 +326,13 @@ jobs:
             runner: ubuntu-latest
             configuration: minimal
           - check: build (arm64)
-            runner: ubuntu-24.04-arm
+            runner: ubuntu-26.04-arm
             configuration: shared
           - check: build (arm64, static)
-            runner: ubuntu-24.04-arm
+            runner: ubuntu-26.04-arm
             configuration: static
           - check: build (arm64, minimal)
-            runner: ubuntu-24.04-arm
+            runner: ubuntu-26.04-arm
             configuration: minimal
 
     env:
