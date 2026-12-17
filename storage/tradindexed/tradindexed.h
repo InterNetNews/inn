@@ -37,6 +37,7 @@ bool tradindexed_expiregroup(const char *group, int *low,
                              const struct overview_lookup *lookup);
 bool tradindexed_ctl(OVCTLTYPE type, void *val);
 void tradindexed_close(void);
+unsigned long tradindexed_fdreserve(int fdlimit);
 
 END_DECLS
 

@@ -37,6 +37,7 @@ bool ovsqlite_expiregroup(const char *group, int *lo,
                           const struct overview_lookup *lookup);
 bool ovsqlite_ctl(OVCTLTYPE type, void *val);
 void ovsqlite_close(void);
+#define ovsqlite_fdreserve NULL
 
 END_DECLS
 

@@ -24,6 +24,7 @@ bool buffindexed_expiregroup(const char *group, int *lo,
                              const struct overview_lookup *lookup);
 bool buffindexed_ctl(OVCTLTYPE type, void *val);
 void buffindexed_close(void);
+#define buffindexed_fdreserve NULL
 
 END_DECLS
 

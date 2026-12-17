@@ -81,13 +81,36 @@ data_cache_reopen(struct tradindexed *global, const char *group,
 }
 
 
+/* Return the number of cache slots usable under the given descriptor limit. */
+static unsigned long
+cache_slots(int mode, int fdlimit)
+{
+    unsigned long cache_size = (mode & OV_WRITE) ? innconf->overcachesize : 1;
+    unsigned long maximum;
+
+    if (fdlimit <= 0)
+        return cache_size;
+    maximum = (fdlimit >= 4) ? (unsigned long) fdlimit / 4 : 1;
+    return cache_size < maximum ? cache_size : maximum;
+}
+
+
+/* Each cached group holds two files.  A miss opens another pair before
+   evicting the oldest entry. */
+unsigned long
+tradindexed_fdreserve(int fdlimit)
+{
+    return 2 * cache_slots(OV_WRITE, fdlimit) + 2;
+}
+
+
 /*
 **  Open the overview method.
 */
 bool
 tradindexed_open(int mode, int caller_limit)
 {
-    unsigned long cache_size, maximum;
+    unsigned long cache_size, configured;
     int fdlimit;
 
     if (tradindexed != NULL) {
@@ -100,19 +123,15 @@ tradindexed_open(int mode, int caller_limit)
 
     /* Each group holds two descriptors.  Leave at least half the limit
        for channels, other files and opening a new group before eviction. */
-    cache_size = (mode & OV_WRITE) ? innconf->overcachesize : 1;
+    configured = (mode & OV_WRITE) ? innconf->overcachesize : 1;
     fdlimit = getfdlimit();
     if (caller_limit > 0 && (fdlimit <= 0 || caller_limit < fdlimit))
         fdlimit = caller_limit;
-    if (fdlimit > 0) {
-        maximum = (fdlimit >= 4) ? (unsigned long) fdlimit / 4 : 1;
-        if (cache_size > maximum) {
-            warn("tradindexed: reducing overcachesize from %lu to %lu"
-                 " for %d usable file descriptors",
-                 cache_size, maximum, fdlimit);
-            cache_size = maximum;
-        }
-    }
+    cache_size = cache_slots(mode, fdlimit);
+    if (configured > cache_size)
+        warn("tradindexed: reducing overcachesize from %lu to %lu"
+             " for %d usable file descriptors",
+             configured, cache_size, fdlimit);
     tradindexed->cache = tdx_cache_create(cache_size);
 
     return (tradindexed->index == NULL) ? false : true;

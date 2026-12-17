@@ -41,10 +41,36 @@ OVopen(int mode)
     return OVopen_with_fdlimit(mode, 0);
 }
 
+/* Look up the method without opening it or changing the active method. */
+static const OV_METHOD *
+find_method(const char *name)
+{
+    int i;
+
+    for (i = 0; i < NUM_OV_METHODS; i++)
+        if (strcmp(name, ov_methods[i].name) == 0)
+            return &ov_methods[i];
+    return NULL;
+}
+
+unsigned long
+OVfdreserve(int fdlimit)
+{
+    const OV_METHOD *method;
+
+    if (innconf == NULL || !innconf->enableoverview
+        || innconf->ovmethod == NULL)
+        return 0;
+    method = find_method(innconf->ovmethod);
+    if (method == NULL || method->fdreserve == NULL)
+        return 0;
+    return method->fdreserve(fdlimit);
+}
+
 bool
 OVopen_with_fdlimit(int mode, int fdlimit)
 {
-    int i;
+    const OV_METHOD *method;
     bool val;
 
     if (ov.open)
@@ -63,15 +89,12 @@ OVopen_with_fdlimit(int mode, int fdlimit)
         warn("ovmethod is not defined");
         return false;
     }
-    for (i = 0; i < NUM_OV_METHODS; i++) {
-        if (!strcmp(innconf->ovmethod, ov_methods[i].name))
-            break;
-    }
-    if (i == NUM_OV_METHODS) {
+    method = find_method(innconf->ovmethod);
+    if (method == NULL) {
         warn("%s is not found for ovmethod", innconf->ovmethod);
         return false;
     }
-    ov = ov_methods[i];
+    ov = *method;
     val = (*ov.open)(mode, fdlimit);
     if (atexit(OVclose) < 0) {
         OVclose();

@@ -24,7 +24,7 @@ use vars qw(@OVERVIEW @STORAGE);
 # Overview API functions.
 @OVERVIEW = qw(
     open groupstats groupadd groupdel add cancel opensearch search
-    closesearch getartinfo expiregroup ctl close
+    closesearch getartinfo expiregroup ctl close fdreserve
 );
 
 # Used to make heredocs more readable.
