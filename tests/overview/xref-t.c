@@ -260,7 +260,7 @@ test_expire(int n, TOKEN token, TOKEN trash)
     ok(n++, OVexpiregroup(group, &lo, NULL, NULL));
     ok(n++, OVgroupstats(group, NULL, NULL, &count, NULL));
     ok_int(n++, 1, count);
-    /* expireover -s sets OVSTATALL through the old interface. */
+    /* OVSTATALL forces a spool check even with a callback. */
     statall = true;
     ok(n++, OVctl(OVSTATALL, &statall));
     ok(n++, OVexpiregroup(group, &lo, &absent, has_token));

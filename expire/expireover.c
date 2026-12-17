@@ -200,6 +200,7 @@ main(int argc, char *argv[])
     bool always_stat = false;
     bool tombstone_clean = true;
     struct history_lookup lookup = {0};
+    bool (*check_history)(void *, const char *) = NULL;
 
     umask(NEWSUMASK);
     /* First thing, set up logging and our identity. */
@@ -309,6 +310,7 @@ main(int argc, char *argv[])
         free(path);
         if (lookup.history == NULL)
             die("can't open history in %s", innconf->pathhistory);
+        check_history = has_token;
     }
 
     /* Initialize the storage manager.  We only need to initialize it in
@@ -333,8 +335,6 @@ main(int argc, char *argv[])
         if (!OVctl(OVGROUPBASEDEXPIRE, &ovge))
             die("can't configure group-based expire");
     }
-    if (!OVctl(OVSTATALL, &always_stat))
-        die("can't configure overview stat behavior");
 
     /* Open the tombstone log.  OVEXPremove appends a line per article
        it cancels (inline) or schedules for removal via the rm file
@@ -536,7 +536,7 @@ main(int argc, char *argv[])
         p = strchr(line, '\t');
         if (p != NULL)
             *p = '\0';
-        if (!OVexpiregroup(line, &low, &lookup, has_token))
+        if (!OVexpiregroup(line, &low, &lookup, check_history))
             warn("can't expire %s", line);
         else if (lowmark != NULL && low != 0)
             fprintf(lowmark, "%s %d\n", line, low);
@@ -547,7 +547,7 @@ main(int argc, char *argv[])
 
     /* If desired, purge all deleted newsgroups. */
     if (!signalled && purge_deleted)
-        if (!OVexpiregroup(NULL, NULL, &lookup, has_token))
+        if (!OVexpiregroup(NULL, NULL, &lookup, check_history))
             warn("can't expire deleted newsgroups");
 
     /* Close everything down in an orderly fashion. */
