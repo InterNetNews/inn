@@ -2559,7 +2559,8 @@ buffindexed_getartinfo(const char *group, ARTNUM artnum, TOKEN *token)
 }
 
 bool
-buffindexed_expiregroup(const char *group, int *lo, struct history *h)
+buffindexed_expiregroup(const char *group, int *lo,
+                        const struct overview_lookup *lookup)
 {
     void *handle;
     GROUPENTRY newge, *ge;
@@ -2570,7 +2571,6 @@ buffindexed_expiregroup(const char *group, int *lo, struct history *h)
     TOKEN token;
     ARTNUM artnum = 0;
     ARTNUM low, high;
-    ARTHANDLE *ah;
     char flag;
     HASH hash;
     time_t arrived = 0;
@@ -2656,17 +2656,8 @@ buffindexed_expiregroup(const char *group, int *lo, struct history *h)
     }
     while (
         ovsearch(handle, &artnum, &data, &len, &token, &arrived, &expires)) {
-        ah = NULL;
-        if (len == 0)
+        if (len == 0 || !OVarticleexists(lookup, token, data, len))
             continue;
-        if (!SMprobe(EXPENSIVESTAT, &token, NULL) || OVstatall) {
-            if ((ah = SMretrieve(token, RETR_STAT)) == NULL)
-                continue;
-            SMfreearticle(ah);
-        } else {
-            if (!OVhisthasmsgid(h, data, len))
-                continue;
-        }
         if (innconf->groupbaseexpiry
             && OVgroupbasedexpire(token, group, data, len, arrived, expires))
             continue;

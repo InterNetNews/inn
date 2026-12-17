@@ -1453,7 +1453,7 @@ ovsqlite_getartinfo(const char *group, ARTNUM artnum, TOKEN *token)
 }
 
 static bool
-expire_one(char const *group, int *low, struct history *h)
+expire_one(char const *group, int *low, const struct overview_lookup *lookup)
 {
     unsigned int code;
     uint32_t space = SEARCHSPACE;
@@ -1533,8 +1533,7 @@ expire_one(char const *group, int *low, struct history *h)
             TOKEN token;
             char *overview;
             uint32_t overview_len;
-            bool delete = false;
-            ARTHANDLE *ah = NULL;
+            bool delete;
 
             if (!unpack_now(response, &artnum, sizeof artnum))
                 return false;
@@ -1552,16 +1551,7 @@ expire_one(char const *group, int *low, struct history *h)
             if (!overview)
                 return false;
 
-            if (!SMprobe(EXPENSIVESTAT, &token, NULL) || OVstatall) {
-                ah = SMretrieve(token, RETR_STAT);
-                if (ah) {
-                    SMfreearticle(ah);
-                } else {
-                    delete = true;
-                }
-            } else {
-                delete = !OVhisthasmsgid(h, overview, overview_len);
-            }
+            delete = !OVarticleexists(lookup, token, overview, overview_len);
             if (!delete && innconf->groupbaseexpiry) {
                 delete = OVgroupbasedexpire(token, group, overview,
                                             overview_len, arrived, expires);
@@ -1627,7 +1617,8 @@ expire_finish(void)
 }
 
 bool
-ovsqlite_expiregroup(char const *group, int *low, struct history *h)
+ovsqlite_expiregroup(char const *group, int *low,
+                     const struct overview_lookup *lookup)
 {
     if (direct_reader) {
         warn("ovsqlite: expiregroup not available in direct reader mode");
@@ -1638,7 +1629,7 @@ ovsqlite_expiregroup(char const *group, int *low, struct history *h)
         return false;
     }
     if (group) {
-        return expire_one(group, low, h);
+        return expire_one(group, low, lookup);
     } else {
         return expire_finish();
     }
@@ -1784,7 +1775,7 @@ ovsqlite_getartinfo(const char *group UNUSED, ARTNUM artnum UNUSED,
 
 bool
 ovsqlite_expiregroup(const char *group UNUSED, int *lo UNUSED,
-                     struct history *h UNUSED)
+                     const struct overview_lookup *lookup UNUSED)
 {
     return false;
 }

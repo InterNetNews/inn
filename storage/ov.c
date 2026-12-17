@@ -359,14 +359,17 @@ OVgetartinfo(char *group, ARTNUM artnum, TOKEN *token)
 }
 
 bool
-OVexpiregroup(char *group, int *lo, struct history *h)
+OVexpiregroup(char *group, int *lo, void *cookie,
+              bool (*has_token)(void *, const char *))
 {
+    const struct overview_lookup lookup = {OVstatall, cookie, has_token};
+
     if (!ov.open) {
         /* must be opened */
         warn("ovopen must be called first");
         return false;
     }
-    return ((*ov.expiregroup)(group, lo, h));
+    return ov.expiregroup(group, lo, &lookup);
 }
 
 bool
@@ -407,9 +410,6 @@ OVctl(OVCTLTYPE type, void *val)
         return true;
     case OVSTATALL:
         OVstatall = *(bool *) val;
-        return true;
-    case OVTOKENCACHE:
-        OVtokencache = *(struct bloom_filter **) val;
         return true;
     default:
         return ((*ov.ctl)(type, val));

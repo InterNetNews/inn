@@ -22,7 +22,6 @@
 #include "inn/storage.h"
 
 /* Forward declarations to avoid unnecessary includes. */
-struct history;
 struct vector;
 
 /* Offsets into vectors for standard overview headers. */
@@ -76,23 +75,25 @@ struct overview_config {
    struct with appropriate options and then passes it into the expire
    calls, which fill in the statistics portion. */
 struct overview_expire {
-    FILE *rmfile;            /* If not NULL, append files or tokens to
-                                remove to this file rather than deleting
-                                them immediately. */
-    time_t now;              /* Used as the current time for expiration. */
-    bool usepost;            /* Use posting date to determine expire. */
-    bool quiet;              /* Suppress statistics output. */
-    bool keepcross;          /* Keep article so long as it hasn't expired
-                                from any newsgroup to which it's
-                                crossposted. */
-    bool purgecross;         /* Purge article as soon as it expires from
-                                any crossposted newsgroup. */
-    bool ignoreselfexpire;   /* Purge article even if the storage method
-                                is self-expiring. */
-    bool statall;            /* Stat all articles when expiring. */
-    struct history *history; /* History interface, used to check to see if
-                                the article is still present in the spool
-                                in the non-group-based-expiry case. */
+    FILE *rmfile;          /* If not NULL, append files or tokens to
+                              remove to this file rather than deleting
+                              them immediately. */
+    time_t now;            /* Used as the current time for expiration. */
+    bool usepost;          /* Use posting date to determine expire. */
+    bool quiet;            /* Suppress statistics output. */
+    bool keepcross;        /* Keep article so long as it hasn't expired
+                              from any newsgroup to which it's
+                              crossposted. */
+    bool purgecross;       /* Purge article as soon as it expires from
+                              any crossposted newsgroup. */
+    bool ignoreselfexpire; /* Purge article even if the storage method
+                              is self-expiring. */
+    bool statall;          /* Stat all articles when expiring. */
+
+    /* Optional check for articles that are expensive to stat.  Return true
+       if the Message-ID has a storage token.  If NULL, stat every article. */
+    void *cookie;
+    bool (*has_token)(void *cookie, const char *message_id);
 
     /* Statistics.  The following should be initialized by the caller to zero
        and will be incremented when calling overview_expire. */
@@ -164,9 +165,8 @@ bool overview_token(struct overview *, const char *group, ARTNUM, TOKEN *);
 
 /* Expire overview for a particular group.  Returns in low the new low water
    mark for the group.  overview_expire holds the configuration information
-   for the expiration.  Takes an open history struct, which is used to see if
-   the article is still present in the spool unless groupbasedexpiry is set to
-   true. */
+   for the expiration.  The callback and its cookie are used only during
+   this call. */
 bool overview_expire(struct overview *, const char *group, ARTNUM *low,
                      struct overview_expire *);
 

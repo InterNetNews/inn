@@ -3,6 +3,8 @@
 
 #include "config.h"
 
+struct overview_lookup;
+
 BEGIN_DECLS
 
 bool ovdb_open(int mode);
@@ -18,7 +20,8 @@ bool ovdb_search(void *handle, ARTNUM *artnum, char **data, int *len,
                  TOKEN *token, time_t *arrived);
 void ovdb_closesearch(void *handle);
 bool ovdb_getartinfo(const char *group, ARTNUM artnum, TOKEN *token);
-bool ovdb_expiregroup(const char *group, int *lo, struct history *h);
+bool ovdb_expiregroup(const char *group, int *lo,
+                      const struct overview_lookup *lookup);
 bool ovdb_ctl(OVCTLTYPE type, void *val);
 void ovdb_close(void);
 

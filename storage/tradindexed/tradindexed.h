@@ -15,6 +15,8 @@
 #include "inn/ov.h"
 #include "inn/storage.h"
 
+struct overview_lookup;
+
 BEGIN_DECLS
 
 bool tradindexed_open(int mode);
@@ -31,7 +33,8 @@ bool tradindexed_search(void *handle, ARTNUM *artnum, char **data, int *length,
                         TOKEN *token, time_t *arrived);
 void tradindexed_closesearch(void *handle);
 bool tradindexed_getartinfo(const char *group, ARTNUM artnum, TOKEN *token);
-bool tradindexed_expiregroup(const char *group, int *low, struct history *);
+bool tradindexed_expiregroup(const char *group, int *low,
+                             const struct overview_lookup *lookup);
 bool tradindexed_ctl(OVCTLTYPE type, void *val);
 void tradindexed_close(void);
 

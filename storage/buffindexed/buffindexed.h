@@ -3,6 +3,8 @@
 
 #include "config.h"
 
+struct overview_lookup;
+
 BEGIN_DECLS
 
 bool buffindexed_open(int mode);
@@ -18,7 +20,8 @@ bool buffindexed_search(void *handle, ARTNUM *artnum, char **data, int *len,
                         TOKEN *token, time_t *arrived);
 void buffindexed_closesearch(void *handle);
 bool buffindexed_getartinfo(const char *group, ARTNUM artnum, TOKEN *token);
-bool buffindexed_expiregroup(const char *group, int *lo, struct history *h);
+bool buffindexed_expiregroup(const char *group, int *lo,
+                             const struct overview_lookup *lookup);
 bool buffindexed_ctl(OVCTLTYPE type, void *val);
 void buffindexed_close(void);
 

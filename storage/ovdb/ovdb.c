@@ -187,7 +187,7 @@ ovdb_getartinfo(const char *group UNUSED, ARTNUM artnum UNUSED,
 
 bool
 ovdb_expiregroup(const char *group UNUSED, int *lo UNUSED,
-                 struct history *h UNUSED)
+                 const struct overview_lookup *lookup UNUSED)
 {
     return false;
 }
@@ -2773,7 +2773,8 @@ ovdb_getartinfo(const char *group, ARTNUM artnum, TOKEN *token)
 }
 
 bool
-ovdb_expiregroup(const char *group, int *lo, struct history *h)
+ovdb_expiregroup(const char *group, int *lo,
+                 const struct overview_lookup *lookup)
 {
     DB *db, *ndb = NULL;
     DBT key, val, nkey, gkey, gval;
@@ -2784,7 +2785,6 @@ ovdb_expiregroup(const char *group, int *lo, struct history *h)
     struct ovdata ovd;
     struct datakey dk, ndk;
     group_id_t old_gid = 0;
-    ARTHANDLE *ah;
     u_int32_t artnum = 0, currentart, lowest;
     int i, compact, done, currentcount, newcount;
 
@@ -3025,17 +3025,8 @@ ovdb_expiregroup(const char *group, int *lo, struct history *h)
 #    endif
                 memcpy(&ovd, val.data, sizeof ovd);
 
-                ah = NULL;
-                if (!SMprobe(EXPENSIVESTAT, &ovd.token, NULL) || OVstatall) {
-                    if ((ah = SMretrieve(ovd.token, RETR_STAT)) == NULL) {
-                        delete = 1;
-                    } else
-                        SMfreearticle(ah);
-                } else {
-                    if (!delete && !OVhisthasmsgid(h, p, sz)) {
-                        delete = 1;
-                    }
-                }
+                if (!delete && !OVarticleexists(lookup, ovd.token, p, sz))
+                    delete = 1;
                 if (!delete && innconf->groupbaseexpiry
                     && OVgroupbasedexpire(ovd.token, group, p, sz, ovd.arrived,
                                           ovd.expires)) {

@@ -3,7 +3,7 @@
 **
 **  In order to expire on a per-newsgroup (instead of per-storage-class)
 **  basis, one has to use overview-driven expiration.  This contains all of
-**  the code to do that.  It provides OVgroupbasedexpire and OVhisthasmsgid
+**  the code to do that.  It provides OVgroupbasedexpire and OVarticleexists
 **  for the use of various overview methods.
 **
 **  Written by Katsuhiro Kondou in 1999.
@@ -18,7 +18,6 @@
 #include <ctype.h>
 #include <errno.h>
 
-#include "inn/bloom.h"
 #include "inn/innconf.h"
 #include "inn/libinn.h"
 #include "inn/messages.h"
@@ -34,9 +33,6 @@ enum KRP {
     Remove,
     Poison
 };
-
-/* Bloom filter token cache for fast OVhisthasmsgid lookups. */
-struct bloom_filter *OVtokencache = NULL;
 
 /* Statistics */
 long EXPprocessed;
@@ -867,31 +863,30 @@ OVgroupbasedexpire(TOKEN token, const char *group, const char *data, int len,
     return false;
 }
 
+/*
+**  Check the spool directly unless the storage method says that a stat is
+**  expensive and the caller provided a cheaper check by Message-ID.
+*/
 bool
-OVhisthasmsgid(struct history *h, const char *data, int len)
+OVarticleexists(const struct overview_lookup *lookup, TOKEN token,
+                const char *data, int len)
 {
-    char *p;
+    const char *message_id;
 
-    if (!ReadOverviewfmt) {
+    if (lookup->statall || lookup->has_token == NULL
+        || !SMprobe(EXPENSIVESTAT, &token, NULL)) {
+        ARTHANDLE *article = SMretrieve(token, RETR_STAT);
+
+        if (article == NULL)
+            return false;
+        SMfreearticle(article);
+        return true;
+    }
+
+    if (!ReadOverviewfmt)
         OVfindheaderindex();
-    }
-    if ((p = OVERGetHeader(data, len, Messageidindex)) == NULL)
-        return false;
-
-    /* Fast path: if article is in the Bloom filter, it (probably) exists.
-     * Bloom hits skip the slow history lookup.  Bloom misses fall through
-     * to HISlookup to handle articles added after the filter was built.
-     * False positives (Bloom says "yes" for an expired article) are benign:
-     * the orphaned overview entry is cleaned up on the next run. */
-    if (OVtokencache) {
-        HASH hash = HashMessageID(p);
-        if (bloom_check(OVtokencache, &hash))
-            return true;
-    }
-
-    /* Slow path: per-article history lookup (original behavior).
-     * Only reached for Bloom misses or when no Bloom filter is loaded. */
-    return HISlookup(h, p, NULL, NULL, NULL, NULL);
+    message_id = OVERGetHeader(data, len, Messageidindex);
+    return message_id != NULL && lookup->has_token(lookup->cookie, message_id);
 }
 
 void

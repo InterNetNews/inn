@@ -17,6 +17,7 @@
 #endif
 #include <time.h>
 
+#include "inn/history.h"
 #include "inn/libinn.h"
 #include "inn/nntp.h"
 #include "inn/paths.h"

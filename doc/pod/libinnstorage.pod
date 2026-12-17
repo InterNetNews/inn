@@ -113,8 +113,7 @@ libinnstorage - Routines for managing INN storage
         OVSTATICSEARCH,
         OVSTATALL,
         OVCACHEKEEP,
-        OVCACHEFREE,
-        OVTOKENCACHE
+        OVCACHEFREE
     } OVCTLTYPE;
 
     typedef enum {
@@ -154,7 +153,8 @@ libinnstorage - Routines for managing INN storage
 
     bool OVgetartinfo(char *group, ARTNUM artnum, TOKEN *token);
 
-    bool OVexpiregroup(char *group, int *lo, struct history *h);
+    bool OVexpiregroup(char *group, int *lo, void *cookie,
+                       bool (*has_token)(void *, const char *));
 
     typedef struct _OVGE {
         bool   delayrm;
@@ -406,10 +406,6 @@ Setup whether the cache should be kept.
 
 Free the cache.
 
-=item C<OVTOKENCACHE>
-
-Pass the Bloom filter to B<OVhisthasmsgid>.
-
 =back
 
 The B<OVgroupstats> function retrieves the specified newsgroup information
@@ -455,6 +451,29 @@ The B<OVexpiregroup> function expires the overview data for the newsgroup.
 It checks the existence of the article and purges the overview data if the
 article no longer exists.  If I<groupbaseexpiry> in F<inn.conf> is true,
 B<OVexpiregroup> also expires articles.
+
+For storage methods where checking the spool is expensive, B<OVexpiregroup>
+calls I<has_token> with I<cookie> and the article's nul-terminated Message-ID.
+The callback should return true if the article has a storage token and
+false for a Message-ID remembered after the article expired.  The
+Message-ID is valid only during the callback.  If I<has_token> is NULL
+or C<OVSTATALL> is enabled, B<OVexpiregroup> checks the spool directly for
+every article.
+
+For example, a caller with an open history database can pass its history
+handle as I<cookie> and use the following callback.
+
+    #include <inn/history.h>
+
+    static bool
+    has_token(void *cookie, const char *message_id)
+    {
+        return HISlookup(cookie, message_id, NULL, NULL, NULL, NULL);
+    }
+
+The B<overview_expire> interface in F<inn/overview.h> takes the same
+I<cookie> and I<has_token> as members of C<struct overview_expire>.
+Its I<statall> member forces a direct spool check.
 
 The B<OVclose> function frees all resources which are used by the overview
 method.

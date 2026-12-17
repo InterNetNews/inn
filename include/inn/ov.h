@@ -8,7 +8,6 @@
 #ifndef INN_OV_H
 #define INN_OV_H
 
-#include "inn/history.h"
 #include "inn/portable-macros.h"
 #include "inn/portable-stdbool.h"
 #include "inn/storage.h"
@@ -26,8 +25,7 @@ typedef enum {
     OVSTATICSEARCH,
     OVSTATALL,
     OVCACHEKEEP,
-    OVCACHEFREE,
-    OVTOKENCACHE
+    OVCACHEFREE
 } OVCTLTYPE;
 #define OV_NOSPACE 100
 typedef enum {
@@ -72,7 +70,8 @@ bool OVsearch(void *handle, ARTNUM *artnum, char **data, int *len,
               TOKEN *token, time_t *arrived);
 void OVclosesearch(void *handle);
 bool OVgetartinfo(char *group, ARTNUM artnum, TOKEN *token);
-bool OVexpiregroup(char *group, int *lo, struct history *h);
+bool OVexpiregroup(char *group, int *lo, void *cookie,
+                   bool (*has_token)(void *, const char *));
 bool OVctl(OVCTLTYPE type, void *val);
 void OVclose(void);
 
