@@ -319,6 +319,63 @@ test_cancel_after_expire(int n, TOKEN token, TOKEN trash)
     vector_free(innconf->extraoverviewhidden);
 }
 
+/* Drop the article and force the final rename of the new index to fail. */
+static bool
+discard_index(void *cookie, const char *message_id UNUSED)
+{
+    const char *path = cookie;
+
+    if (unlink(path) < 0)
+        sysdie("Cannot remove %s", path);
+    return false;
+}
+
+/* A failed rebuild must leave the old group files and metadata in use. */
+static void
+test_rebuild_failure(int n, TOKEN token)
+{
+    char group[] = "example.rebuild";
+    char new_index[] = "ov-tmp/e/r/example.rebuild.IDX-NEW";
+    const char *data = "ov-tmp/e/r/example.rebuild.DAT";
+    struct overview *overview;
+    struct overview_group stats = {0, 0, 0, NF_FLAG_OK};
+    struct overview_data article = {0};
+    struct overview_expire expire = {0};
+    struct stat before, after;
+    ARTNUM low;
+    TOKEN found;
+
+    innconf->groupbaseexpiry = false;
+    innconf->extraoverviewadvertised = vector_new();
+    innconf->extraoverviewhidden = vector_new();
+    overview = overview_open(OV_READ | OV_WRITE);
+    if (overview == NULL || !overview_group_add(overview, group, &stats))
+        die("Cannot create group %s", group);
+    article.token = token;
+    article.overview =
+        "Subject\tAuthor\tDate\t<example-3@example.com>\t\t100\t2";
+    article.overlen = strlen(article.overview);
+    if (!overview_add_xref(overview, "example.rebuild:1", &article))
+        die("Cannot add article to %s", group);
+    if (stat(data, &before) < 0)
+        sysdie("Cannot stat %s", data);
+    expire.cookie = new_index;
+    expire.has_token = discard_index;
+    ok(n++, !overview_expire(overview, group, &low, &expire));
+    overview_close(overview);
+
+    /* Reopen to check the files on disk, not the cached descriptors. */
+    overview = overview_open(OV_READ | OV_WRITE);
+    if (overview == NULL)
+        die("Cannot reopen overview");
+    ok(n++, stat(data, &after) == 0 && before.st_ino == after.st_ino);
+    ok(n++, overview_group(overview, group, &stats) && stats.count == 1);
+    ok(n++, overview_token(overview, group, 1, &found));
+    overview_close(overview);
+    vector_free(innconf->extraoverviewadvertised);
+    vector_free(innconf->extraoverviewhidden);
+}
+
 /* Use the article in tradspool to exercise both expiration interfaces.
    A direct stat will always find the article, even if the callback doesn't. */
 static void
@@ -413,8 +470,9 @@ main(void)
     }
 
     /* Seven group/article pairs, four inserts, the count, eighteen
-       cancellation checks and seventeen expiration checks. */
-    test_init(7 * 4 + 4 + 5 + 14 + 17);
+       cancellation checks, seventeen expiration checks and four
+       rebuild checks. */
+    test_init(7 * 4 + 4 + 5 + 14 + 17 + 4);
 
     fake_innconf();
     overview = overview_init();
@@ -469,7 +527,8 @@ main(void)
     ok(n++, overview_token(overview, "example.test3", 3, &found));
     overview_close(overview);
     test_cancel_after_expire(n, token, trash);
-    test_expire(n + 14, token, trash);
+    test_rebuild_failure(n + 14, token);
+    test_expire(n + 18, token, trash);
 
     if (system("/bin/rm -rf ov-tmp spool") < 0)
         sysdie("Cannot rm ov-tmp spool");
