@@ -864,6 +864,7 @@ SMprobe(PROBETYPE type, TOKEN *token, void *value)
 {
     struct artngnum *ann;
     ARTHANDLE *art;
+    int i;
 
     switch (type) {
     case SELFEXPIRE:
@@ -914,6 +915,15 @@ SMprobe(PROBETYPE type, TOKEN *token, void *value)
             return false;
         }
     case EXPENSIVESTAT:
+        /* Without a token, report whether any configured method is
+           expensive.  A method that failed to initialize counts as
+           expensive. */
+        if (token == NULL) {
+            for (i = 0; i < NUM_STORAGE_METHODS; i++)
+                if (method_data[i].configured && method_data[i].expensivestat)
+                    return true;
+            return false;
+        }
         return (method_data[typetoindex[token->type]].expensivestat);
     default:
         return false;

@@ -318,6 +318,11 @@ the article number of the token.
 Check to see whether
 checking the existence of an article is expensive or not.
 
+If I<token> is NULL, check whether that is expensive for any storage
+method configured in F<storage.conf>.  A method that failed to initialize
+counts as expensive.  Call B<SMinit> before any other C<SM> function
+except B<SMsetup>.
+
 =back
 
 The B<SMprintfiles> function shows file name or token usable by fastrm(1).
