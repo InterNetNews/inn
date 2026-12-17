@@ -150,6 +150,7 @@ OVadd(TOKEN token, char *data, int len, time_t arrived, time_t expires)
     int i;
     char *group;
     ARTNUM artnum;
+    OVADDRESULT result, status = OVADDCOMPLETED;
     enum uwildmat groupmatch;
 
     if (!ov.open) {
@@ -277,11 +278,15 @@ OVadd(TOKEN token, char *data, int len, time_t arrived, time_t expires)
         memcpy(overdata + i, "\r\n", 2);
         i += 2;
 
-        if (!(*ov.add)(group, artnum, token, overdata, i, arrived, expires))
-            return OVADDFAILED;
+        result =
+            (*ov.add)(group, artnum, token, overdata, i, arrived, expires);
+        if (result == OVADDFAILED || result == OVADDGROUPNOMATCH)
+            return result;
+        if (result == OVADDREJECTED)
+            status = OVADDREJECTED;
     }
 
-    return OVADDCOMPLETED;
+    return status;
 }
 
 bool

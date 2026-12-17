@@ -125,7 +125,8 @@ libinnstorage - Routines for managing INN storage
     typedef enum {
         OVADDCOMPLETED,
         OVADDFAILED,
-        OVADDGROUPNOMATCH
+        OVADDGROUPNOMATCH,
+        OVADDREJECTED
     } OVADDRESULT;
 
     bool OVopen(int mode);
@@ -422,7 +423,20 @@ newsgroup is being added.
 The B<OVgroupdel> function informs the overview method that the specified
 newsgroup is being removed.
 
-The B<OVadd> function stores overview data.
+The B<OVadd> function stores overview data.  It returns B<OVADDCOMPLETED> on
+success, B<OVADDFAILED> for a storage failure, or B<OVADDREJECTED> when an
+overview method cannot store at least one group record because of a
+per-record limit.  The size limit does not apply to records skipped
+because the newsgroup is unknown or the article is below the cutoff set
+with C<OVCUTOFFLOW>.  Other groups in a crosspost are still attempted
+after a record is rejected.  A subsequent storage failure takes precedence
+and B<OVadd> returns B<OVADDFAILED>.
+
+When I<ovgrouppat> is set, B<OVadd> returns B<OVADDGROUPNOMATCH> if a group
+matches a poison pattern.  An ordinary pattern mismatch is skipped.  If the
+storage method does not self-expire and I<groupbaseexpiry> is enabled, such a
+mismatch instead returns B<OVADDFAILED>, since the stored article would have
+no expiry path.
 
 The B<OVcancel> function requests the overview method delete overview data
 specified with token.

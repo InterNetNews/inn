@@ -1641,7 +1641,6 @@ ovsetcurindexblock(GROUPENTRY *ge)
     OV ov;
     OVINDEXHEAD ovindexhead;
 
-    /* there is no index */
 #ifdef OV_DEBUG
     ov = ovblocknew(georig ? georig : ge);
 #else
@@ -1655,7 +1654,7 @@ ovsetcurindexblock(GROUPENTRY *ge)
         warn("buffindexed: ovsetcurindexblock could not get ovbuff block for"
              " new, %d, %u",
              ov.index, ov.blocknum);
-        return false;
+        goto fail;
     }
     ovindexhead.next = ovnull;
     ovindexhead.low = 0;
@@ -1663,16 +1662,18 @@ ovsetcurindexblock(GROUPENTRY *ge)
     if (PWRITE(ovbuff->fd, &ovindexhead, sizeof(OVINDEXHEAD),
                ovbuff->base + OV_OFFSET(ov.blocknum))
         != sizeof(OVINDEXHEAD)) {
-        syswarn("buffindexed: could not write index record index '%d',"
-                " blocknum '%u'",
-                ge->curindex.index, ge->curindex.blocknum);
-        return true;
+        syswarn("buffindexed: could not initialize index '%d', blocknum '%u'",
+                ov.index, ov.blocknum);
+        goto fail;
     }
     if (ge->baseindex.index == NULLINDEX) {
         ge->baseindex = ov;
     } else {
+        off_t offset;
+        ssize_t written;
+
         if ((ovbuff = getovbuff(ge->curindex)) == NULL)
-            return false;
+            goto fail;
         if (!ovusedblock(ovbuff, ge->curindex.blocknum, false, false)) {
             warn("buffindexed: block(%u, %u) not occupied (index)",
                  ovbuff->index, ge->curindex.blocknum);
@@ -1686,13 +1687,25 @@ ovsetcurindexblock(GROUPENTRY *ge)
         ovindexhead.next = ov;
         ovindexhead.low = ge->curlow;
         ovindexhead.high = ge->curhigh;
-        if (PWRITE(ovbuff->fd, &ovindexhead, sizeof(OVINDEXHEAD),
-                   ovbuff->base + OV_OFFSET(ge->curindex.blocknum))
-            != sizeof(OVINDEXHEAD)) {
+        offset = ovbuff->base + OV_OFFSET(ge->curindex.blocknum);
+        written =
+            PWRITE(ovbuff->fd, &ovindexhead, sizeof(ovindexhead), offset);
+        if (written != sizeof(ovindexhead)) {
+            if (written >= 0)
+                errno = EIO;
             syswarn("buffindexed: could not write index record index '%d',"
                     " blocknum '%u'",
                     ge->curindex.index, ge->curindex.blocknum);
-            return false;
+            /* The link is the first field.  After a short write, clear it
+               before allowing another group to reuse the new block. */
+            if (written > 0
+                && PWRITE(ovbuff->fd, &ovnull, sizeof(ovnull), offset)
+                       != sizeof(ovnull)) {
+                warn("buffindexed: could not clear index link at %d:%u",
+                     ge->curindex.index, ge->curindex.blocknum);
+                return false;
+            }
+            goto fail;
         }
     }
     ge->curindex = ov;
@@ -1700,6 +1713,14 @@ ovsetcurindexblock(GROUPENTRY *ge)
     ge->curlow = 0;
     ge->curhigh = 0;
     return true;
+
+fail:
+#ifdef OV_DEBUG
+    ovblockfree(ov, georig ? georig : ge);
+#else
+    ovblockfree(ov);
+#endif
+    return false;
 }
 
 #ifdef OV_DEBUG
@@ -1717,7 +1738,6 @@ ovaddrec(GROUPENTRY *ge, ARTNUM artnum, TOKEN token, char *data, int len,
     OVINDEX ie;
     OVBUFF *ovbuff;
     OVINDEXHEAD ovindexhead;
-    bool needupdate = false;
 
     Nospace = false;
     if (OV_BLOCKSIZE < len) {
@@ -1827,28 +1847,28 @@ ovaddrec(GROUPENTRY *ge, ARTNUM artnum, TOKEN token, char *data, int len,
             "buffindexed: could not write index record index '%d', blocknum"
             " '%u'",
             ge->curindex.index, ge->curindex.blocknum);
-        return true;
+        return false;
     }
-    if ((ge->curlow <= 0) || (ge->curlow > artnum)) {
-        ge->curlow = artnum;
-        needupdate = true;
-    }
-    if ((ge->curhigh <= 0) || (ge->curhigh < artnum)) {
-        ge->curhigh = artnum;
-        needupdate = true;
-    }
-    if (needupdate) {
+    /* Keep the previous range until the new header is on disk, so a
+       retry after a failed write will update the header again. */
+    ovindexhead.low = ge->curlow;
+    ovindexhead.high = ge->curhigh;
+    if (ovindexhead.low == 0 || ovindexhead.low > artnum)
+        ovindexhead.low = artnum;
+    if (ovindexhead.high < artnum)
+        ovindexhead.high = artnum;
+    if (ovindexhead.low != ge->curlow || ovindexhead.high != ge->curhigh) {
         ovindexhead.next = ovnull;
-        ovindexhead.low = ge->curlow;
-        ovindexhead.high = ge->curhigh;
         if (PWRITE(ovbuff->fd, &ovindexhead, sizeof(OVINDEXHEAD),
                    ovbuff->base + OV_OFFSET(ge->curindex.blocknum))
             != sizeof(OVINDEXHEAD)) {
             syswarn("buffindexed: could not write index record index '%d', "
                     "blocknum '%u'",
                     ge->curindex.index, ge->curindex.blocknum);
-            return true;
+            return false;
         }
+        ge->curlow = ovindexhead.low;
+        ge->curhigh = ovindexhead.high;
     }
     if ((ge->low <= 0) || (ge->low > artnum))
         ge->low = artnum;
@@ -1860,7 +1880,7 @@ ovaddrec(GROUPENTRY *ge, ARTNUM artnum, TOKEN token, char *data, int len,
     return true;
 }
 
-bool
+OVADDRESULT
 buffindexed_add(const char *group, ARTNUM artnum, TOKEN token, char *data,
                 int len, time_t arrived, time_t expires)
 {
@@ -1868,39 +1888,41 @@ buffindexed_add(const char *group, ARTNUM artnum, TOKEN token, char *data,
     GROUPLOC gloc;
     GROUPENTRY *ge;
 
-    if (len > OV_BLOCKSIZE) {
-        warn("buffindexed: overview data is too large %d", len);
-        return true;
-    }
-
     gloc = GROUPfind(group, false, &failed);
     if (failed)
-        return false;
+        return OVADDFAILED;
     if (GROUPLOCempty(gloc)) {
-        return true;
+        return OVADDCOMPLETED;
     }
     GROUPlock(gloc, INN_LOCK_WRITE);
     /* prepend block(s) if needed. */
     ge = &GROUPentries[gloc.recno];
     if (Cutofflow && ge->low > artnum) {
         GROUPlock(gloc, INN_LOCK_UNLOCK);
-        return true;
+        return OVADDCOMPLETED;
+    }
+    if (len > OV_BLOCKSIZE) {
+        GROUPlock(gloc, INN_LOCK_UNLOCK);
+        warn("buffindexed: rejected oversized overview record for %s:%lu"
+             " (%d bytes)",
+             group, artnum, len);
+        return OVADDREJECTED;
     }
 #ifdef OV_DEBUG
     if (!ovaddrec(ge, artnum, token, data, len, arrived, expires, NULL)) {
 #else
     if (!ovaddrec(ge, artnum, token, data, len, arrived, expires)) {
 #endif /* OV_DEBUG */
-        if (Nospace) {
-            GROUPlock(gloc, INN_LOCK_UNLOCK);
+        GROUPlock(gloc, INN_LOCK_UNLOCK);
+        if (Nospace)
             warn("buffindexed: no space left for buffer, adding '%s'", group);
-            return false;
-        }
-        warn("buffindexed: could not add overview for '%s'", group);
+        else
+            warn("buffindexed: could not add overview for '%s'", group);
+        return OVADDFAILED;
     }
     GROUPlock(gloc, INN_LOCK_UNLOCK);
 
-    return true;
+    return OVADDCOMPLETED;
 }
 
 bool

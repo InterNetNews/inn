@@ -40,6 +40,13 @@ Request Authenticators.
 
 =item *
 
+Programs using B<OVadd> should check for B<OVADDREJECTED> as well as
+B<OVADDFAILED>.  A rejection means that at least one overview record
+exceeded a size limit.  Other groups in a crosspost may still have
+stored the record.
+
+=item *
+
 Programs using B<OVexpiregroup> or B<overview_expire> must replace the
 history handle with a callback and its argument, or pass NULL to check
 the spool directly.  See libinnstorage(3) for an example.  The
@@ -164,6 +171,20 @@ before upgrading.
 =head1 Changes in 2.7.5 (not yet released)
 
 =over 2
+
+=item *
+
+B<innd> now counts failed B<buffindexed> data and index writes toward
+the I/O error limit at which it throttles the server (50 by default).
+Oversized overview records rejected by B<ovsqlite> no longer count
+toward that limit.  B<buffindexed> now also reports oversized records
+as rejected.
+
+If one group rejects an oversized record, B<innd> and B<overchan> still
+try the other groups in the crosspost.  When B<innd> writes overview
+directly and any group rejects the record, B<innd> logs the article's
+storage token at notice level and skips feeds with the C<Ao> flag in
+F<newsfeeds>, even if other groups stored the record.
 
 =item *
 

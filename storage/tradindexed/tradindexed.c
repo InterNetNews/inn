@@ -200,7 +200,7 @@ tradindexed_groupdel(const char *group)
 **  API and the structure API used internally, and also implement low article
 **  cutoff if that was requested.
 */
-bool
+OVADDRESULT
 tradindexed_add(const char *group, ARTNUM artnum, TOKEN token, char *data,
                 int length, time_t arrived, time_t expires)
 {
@@ -211,16 +211,16 @@ tradindexed_add(const char *group, ARTNUM artnum, TOKEN token, char *data,
 
     if (tradindexed == NULL || tradindexed->index == NULL) {
         warn("tradindexed: overview method not initialized");
-        return false;
+        return OVADDFAILED;
     }
 
     /* Get the group index entry and don't do any work if cutoff is set and
        the article number is lower than the low water mark for the group. */
     entry = tdx_index_entry(tradindexed->index, group);
     if (entry == NULL)
-        return true;
+        return OVADDCOMPLETED;
     if (tradindexed->cutoff && entry->low > artnum)
-        return true;
+        return OVADDCOMPLETED;
 
     /* Fill out the article data structure. */
     article.number = artnum;
@@ -233,10 +233,10 @@ tradindexed_add(const char *group, ARTNUM artnum, TOKEN token, char *data,
     /* Open the appropriate data structures, using the cache. */
     group_data = data_cache_open(tradindexed, group, entry);
     if (group_data == NULL)
-        return false;
+        return OVADDFAILED;
     added = tdx_data_add(tradindexed->index, entry, group_data, &article);
     data_cache_release(group_data);
-    return added;
+    return added ? OVADDCOMPLETED : OVADDFAILED;
 }
 
 

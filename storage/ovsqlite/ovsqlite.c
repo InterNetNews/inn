@@ -67,6 +67,7 @@ typedef struct handle_t {
 
 /* Server connection state (used for write mode and legacy read mode). */
 static int sock = -1;
+static bool cutoff_enabled;
 static buffer_t *request;
 static buffer_t *response;
 
@@ -728,7 +729,60 @@ ovsqlite_open(int mode, int fdlimit UNUSED)
         return false;
     if (!server_handshake(mode))
         return false;
+    cutoff_enabled = false;
     return true;
+}
+
+struct groupinfo {
+    uint64_t low;
+    uint64_t high;
+    uint64_t count;
+    uint8_t flag;
+};
+
+/* Distinguish a missing group from a failed lookup for ovsqlite_add. */
+static unsigned int
+server_groupinfo(const char *group, struct groupinfo *info)
+{
+    uint16_t groupname_len;
+    unsigned int code;
+    uint16_t flag_alias_len;
+    uint8_t *flag_alias;
+
+    if (sock == -1) {
+        warn("ovsqlite: not connected to server");
+        return response_error;
+    }
+    groupname_len = strlen(group);
+    start_request(request_get_groupinfo);
+    pack_now(request, &groupname_len, sizeof groupname_len);
+    pack_now(request, group, groupname_len);
+    finish_request();
+    if (!write_request())
+        return response_error;
+
+    if (!read_response())
+        return response_error;
+    code = start_response();
+    if (code == response_no_group && finish_response())
+        return response_no_group;
+    if (code != response_groupinfo)
+        return response_error;
+    if (!unpack_now(response, &info->low, sizeof info->low))
+        return response_error;
+    if (!unpack_now(response, &info->high, sizeof info->high))
+        return response_error;
+    if (!unpack_now(response, &info->count, sizeof info->count))
+        return response_error;
+    if (!unpack_now(response, &flag_alias_len, sizeof flag_alias_len))
+        return response_error;
+    flag_alias = unpack_later(response, flag_alias_len);
+    if (!flag_alias || flag_alias_len == 0)
+        return response_error;
+    if (!finish_response())
+        return response_error;
+    info->flag = *flag_alias;
+    return response_groupinfo;
 }
 
 bool
@@ -738,13 +792,7 @@ ovsqlite_groupstats(const char *group, int *low, int *high, int *count,
     sqlite3_stmt *stmt;
     int status;
     char const *flag_blob;
-    uint16_t groupname_len;
-    unsigned int code;
-    uint64_t r_low;
-    uint64_t r_high;
-    uint64_t r_count;
-    uint16_t flag_alias_len;
-    uint8_t *flag_alias;
+    struct groupinfo info;
 
     if (direct_reader) {
         stmt = sql_read.get_groupinfo;
@@ -774,45 +822,16 @@ ovsqlite_groupstats(const char *group, int *low, int *high, int *count,
         return true;
     }
 
-    /* Server path. */
-    if (sock == -1) {
-        warn("ovsqlite: not connected to server");
-        return false;
-    }
-    groupname_len = strlen(group);
-    start_request(request_get_groupinfo);
-    pack_now(request, &groupname_len, sizeof groupname_len);
-    pack_now(request, group, groupname_len);
-    finish_request();
-    if (!write_request())
-        return false;
-
-    if (!read_response())
-        return false;
-    code = start_response();
-    if (code != response_groupinfo)
-        return false;
-    if (!unpack_now(response, &r_low, sizeof r_low))
-        return false;
-    if (!unpack_now(response, &r_high, sizeof r_high))
-        return false;
-    if (!unpack_now(response, &r_count, sizeof r_count))
-        return false;
-    if (!unpack_now(response, &flag_alias_len, sizeof flag_alias_len))
-        return false;
-    flag_alias = unpack_later(response, flag_alias_len);
-    if (!flag_alias)
-        return false;
-    if (!finish_response())
+    if (server_groupinfo(group, &info) != response_groupinfo)
         return false;
     if (low)
-        *low = r_low;
+        *low = info.low;
     if (high)
-        *high = r_high;
+        *high = info.high;
     if (count)
-        *count = r_count;
+        *count = info.count;
     if (flag)
-        *flag = *flag_alias;
+        *flag = info.flag;
     return true;
 }
 
@@ -890,7 +909,7 @@ ovsqlite_groupdel(const char *group)
     return true;
 }
 
-bool
+OVADDRESULT
 ovsqlite_add(const char *group, ARTNUM artnum, TOKEN token, char *data,
              int len, time_t arrived, time_t expires)
 {
@@ -903,11 +922,11 @@ ovsqlite_add(const char *group, ARTNUM artnum, TOKEN token, char *data,
 
     if (direct_reader) {
         warn("ovsqlite: add not available in direct reader mode");
-        return false;
+        return OVADDFAILED;
     }
     if (sock == -1) {
         warn("ovsqlite: not connected to server");
-        return false;
+        return OVADDFAILED;
     }
 
     groupname_len = strlen(group);
@@ -917,9 +936,21 @@ ovsqlite_add(const char *group, ARTNUM artnum, TOKEN token, char *data,
     r_expires = expires;
 
     if (overview_len > MAX_OVDATA_SIZE) {
-        warn("Too large overview data of %u bytes (most certainly spam)",
-             overview_len);
-        return false;
+        struct groupinfo info;
+
+        /* The record cannot be sent.  Check whether the server would
+           have skipped this group before reporting a rejection. */
+        code = server_groupinfo(group, &info);
+        if (code == response_no_group)
+            return OVADDCOMPLETED;
+        if (code != response_groupinfo)
+            return OVADDFAILED;
+        if (cutoff_enabled && r_artnum < info.low)
+            return OVADDCOMPLETED;
+        warn("ovsqlite: rejected oversized overview record for %s:%lu"
+             " (%u bytes)",
+             group, artnum, overview_len);
+        return OVADDREJECTED;
     }
 
     start_request(request_add_article);
@@ -933,22 +964,22 @@ ovsqlite_add(const char *group, ARTNUM artnum, TOKEN token, char *data,
     pack_now(request, data, overview_len);
     finish_request();
     if (!write_request())
-        return false;
+        return OVADDFAILED;
 
     if (!read_response())
-        return false;
+        return OVADDFAILED;
     code = start_response();
     if (!finish_response())
-        return false;
+        return OVADDFAILED;
     switch (code) {
     case response_ok:
     case response_no_group:
         /* Handle unknown newsgroups as a success.
          * For instance for crossposts to newsgroups not present or no longer
          * present in active. */
-        return true;
+        return OVADDCOMPLETED;
     default:
-        return false;
+        return OVADDFAILED;
     }
 }
 
@@ -1653,6 +1684,7 @@ set_cutofflow(uint8_t cutofflow)
         return false;
     if (!finish_response())
         return false;
+    cutoff_enabled = cutofflow;
     return true;
 }
 
@@ -1734,12 +1766,12 @@ ovsqlite_groupdel(const char *group UNUSED)
     return false;
 }
 
-bool
+OVADDRESULT
 ovsqlite_add(const char *group UNUSED, ARTNUM artnum UNUSED,
              TOKEN token UNUSED, char *data UNUSED, int len UNUSED,
              time_t arrived UNUSED, time_t expires UNUSED)
 {
-    return false;
+    return OVADDFAILED;
 }
 
 bool

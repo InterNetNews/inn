@@ -153,12 +153,12 @@ overview_group_delete(struct overview *overview, const char *group)
 
 
 /*
-**  Add overview data for a particular article in a particular group.  Returns
-**  false on error.
+**  Keep the method's result so that a crosspost can continue after a
+**  rejection while stopping on a storage failure.
 */
-bool
-overview_add(struct overview *overview, const char *group,
-             struct overview_data *data)
+static OVADDRESULT
+add_record(struct overview *overview, const char *group,
+           struct overview_data *data)
 {
     /* We have to add the article number to the beginning of the overview data
        and CRLF to the end.  Use the overdata buffer as temporary storage
@@ -175,6 +175,18 @@ overview_add(struct overview *overview, const char *group,
     return overview->method->add(
         group, data->number, data->token, overview->overdata->data,
         overview->overdata->left, data->arrived, data->expires);
+}
+
+
+/*
+**  Add overview data for a particular article in a particular group.  Returns
+**  false on error.
+*/
+bool
+overview_add(struct overview *overview, const char *group,
+             struct overview_data *data)
+{
+    return add_record(overview, group, data) == OVADDCOMPLETED;
 }
 
 
@@ -196,6 +208,7 @@ overview_add_xref(struct overview *overview, const char *xref,
     const char *group;
     char *p, *end;
     size_t i;
+    OVADDRESULT result;
     bool success = true;
 
     xref_copy = xstrdup(xref);
@@ -213,7 +226,12 @@ overview_add_xref(struct overview *overview, const char *xref,
         data->number = strtoul(p + 1, &end, 10);
         if (data->number == 0 || *end != '\0' || errno == ERANGE)
             continue;
-        success = success && overview_add(overview, group, data);
+        result = add_record(overview, group, data);
+        if (result != OVADDCOMPLETED) {
+            success = false;
+            if (result != OVADDREJECTED)
+                break;
+        }
     }
     free(xref_copy);
     return success;

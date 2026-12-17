@@ -33,8 +33,8 @@ typedef struct overview_method {
                        int *flag);
     bool (*groupadd)(const char *group, ARTNUM lo, ARTNUM hi, char *flag);
     bool (*groupdel)(const char *group);
-    bool (*add)(const char *group, ARTNUM artnum, TOKEN token, char *data,
-                int len, time_t arrived, time_t expires);
+    OVADDRESULT (*add)(const char *group, ARTNUM artnum, TOKEN token,
+                       char *data, int len, time_t arrived, time_t expires);
     bool (*cancel)(const char *group, ARTNUM artnum);
     void *(*opensearch)(const char *group, int low, int high);
     bool (*search)(void *handle, ARTNUM *artnum, char **data, int *len,

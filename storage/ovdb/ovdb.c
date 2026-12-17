@@ -146,12 +146,12 @@ ovdb_groupdel(const char *group UNUSED)
     return false;
 }
 
-bool
+OVADDRESULT
 ovdb_add(const char *group UNUSED, ARTNUM artnum UNUSED, TOKEN token UNUSED,
          char *data UNUSED, int len UNUSED, time_t arrived UNUSED,
          time_t expires UNUSED)
 {
-    return false;
+    return OVADDFAILED;
 }
 
 bool
@@ -1990,7 +1990,7 @@ ovdb_groupdel(const char *group)
     return true;
 }
 
-bool
+OVADDRESULT
 ovdb_add(const char *group, ARTNUM artnum, TOKEN token, char *data, int len,
          time_t arrived, time_t expires)
 {
@@ -2074,7 +2074,7 @@ ovdb_add(const char *group, ARTNUM artnum, TOKEN token, char *data, int len,
     TXN_START(t_add, tid);
 
     if (tid == NULL)
-        return false;
+        return OVADDFAILED;
 
     /* first, retrieve groupinfo */
     ret = ovdb_getgroupinfo(group, &gi, true, tid, DB_RMW);
@@ -2083,19 +2083,19 @@ ovdb_add(const char *group, ARTNUM artnum, TOKEN token, char *data, int len,
         break;
     case DB_NOTFOUND:
         TXN_ABORT(t_add, tid);
-        return true;
+        return OVADDCOMPLETED;
     case TRYAGAIN:
         TXN_RETRY(t_add, tid);
     default:
         TXN_ABORT(t_add, tid);
         warn("OVDB: add: ovdb_getgroupinfo: %s", db_strerror(ret));
-        return false;
+        return OVADDFAILED;
     }
 
     /* adjust groupinfo */
     if (Cutofflow && gi.low > artnum) {
         TXN_ABORT(t_add, tid);
-        return true;
+        return OVADDCOMPLETED;
     }
     if (gi.low == 0 || gi.low > artnum)
         gi.low = artnum;
@@ -2118,14 +2118,14 @@ ovdb_add(const char *group, ARTNUM artnum, TOKEN token, char *data, int len,
     default:
         TXN_ABORT(t_add, tid);
         warn("OVDB: add: groupinfo->put: %s", db_strerror(ret));
-        return false;
+        return OVADDFAILED;
     }
 
     /* store overview */
     db = get_db_bynum(gi.current_db);
     if (db == NULL) {
         TXN_ABORT(t_add, tid);
-        return false;
+        return OVADDFAILED;
     }
     dk.groupnum = gi.current_gid;
     dk.artnum = htonl((u_int32_t) artnum);
@@ -2144,7 +2144,7 @@ ovdb_add(const char *group, ARTNUM artnum, TOKEN token, char *data, int len,
     default:
         TXN_ABORT(t_add, tid);
         warn("OVDB: add: db->put: %s", db_strerror(ret));
-        return false;
+        return OVADDFAILED;
     }
 
     if (artnum < gi.high && gi.status & GROUPINFO_MOVING) {
@@ -2155,7 +2155,7 @@ ovdb_add(const char *group, ARTNUM artnum, TOKEN token, char *data, int len,
         db = get_db_bynum(gi.new_db);
         if (db == NULL) {
             TXN_ABORT(t_add, tid);
-            return false;
+            return OVADDFAILED;
         }
         dk.groupnum = gi.new_gid;
 
@@ -2168,12 +2168,12 @@ ovdb_add(const char *group, ARTNUM artnum, TOKEN token, char *data, int len,
         default:
             TXN_ABORT(t_add, tid);
             warn("OVDB: add: db->put: %s", db_strerror(ret));
-            return false;
+            return OVADDFAILED;
         }
     }
 
     TXN_COMMIT(t_add, tid);
-    return true;
+    return OVADDCOMPLETED;
 }
 
 bool
