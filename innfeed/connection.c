@@ -2915,31 +2915,28 @@ processResponse235(Connection cxn, char *response UNUSED)
         return;
     }
 
-    ASSERT(cxn->articleQTotal == 1);
-    ASSERT(cxn->takeRespHead != NULL);
-    VALIDATE_CONNECTION(cxn);
-
-    if (cxn->takeRespHead == NULL) /* peer is confused */
-    {
+    if (cxn->articleQTotal != 1 || cxn->takeRespHead == NULL) {
         warn("%s:%u cxnsleep response unexpected: %d",
              hostPeerName(cxn->myHost), cxn->ident, 235);
         cxnSleepOrDie(cxn);
-    } else {
-        /* now remove the article from the queue and tell the Host to forget
-           about it. */
-        artHolder = cxn->takeRespHead;
-
-        cxn->takeRespHead = NULL;
-        cxn->articleQTotal = 0;
-        cxn->takesOkayed++;
-        cxn->takesSizeOkayed += artSize(artHolder->article);
-
-        if (cxn->articleQTotal == 0 && !writeIsPending(cxn->myEp))
-            cxnIdle(cxn);
-
-        hostArticleAccepted(cxn->myHost, cxn, artHolder->article);
-        delArtHolder(artHolder);
+        return;
     }
+    VALIDATE_CONNECTION(cxn);
+
+    /* Now remove the article from the queue and tell the Host to forget
+       about it. */
+    artHolder = cxn->takeRespHead;
+
+    cxn->takeRespHead = NULL;
+    cxn->articleQTotal = 0;
+    cxn->takesOkayed++;
+    cxn->takesSizeOkayed += artSize(artHolder->article);
+
+    if (cxn->articleQTotal == 0 && !writeIsPending(cxn->myEp))
+        cxnIdle(cxn);
+
+    hostArticleAccepted(cxn->myHost, cxn, artHolder->article);
+    delArtHolder(artHolder);
 }
 
 
@@ -3160,8 +3157,12 @@ processResponse437(Connection cxn, char *response UNUSED)
         return;
     }
 
-    ASSERT(cxn->articleQTotal == 1);
-    ASSERT(cxn->takeRespHead != NULL);
+    if (cxn->articleQTotal != 1 || cxn->takeRespHead == NULL) {
+        warn("%s:%u cxnsleep response unexpected: %d",
+             hostPeerName(cxn->myHost), cxn->ident, 437);
+        cxnSleepOrDie(cxn);
+        return;
+    }
     VALIDATE_CONNECTION(cxn);
 
     cxn->articleQTotal--;
@@ -4217,7 +4218,8 @@ validateConnection(Connection cxn)
                sending, so don't go idle until here */
             ASSERT(cxn->articleQTotal > 0 || writeIsPending(cxn->myEp));
         else
-            ASSERT(cxn->articleQTotal == 1);
+            ASSERT(cxn->articleQTotal == 1
+                   || (cxn->articleQTotal == 0 && writeIsPending(cxn->myEp)));
         if (cxn->readTimeout > 0 && !writeIsPending(cxn->myEp)
             && cxn->checkRespHead != NULL && cxn->takeRespHead != NULL)
             ASSERT(cxn->readBlockedTimerId != 0);

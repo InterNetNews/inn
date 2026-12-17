@@ -25,9 +25,10 @@ static struct timeval elapsed;
 static int fakeHost;
 static int fakeArticle;
 static const char fakeMsgId[] = "<a@test.invalid>";
-static unsigned int takenBack, notWanted, cxnDeadCalls;
+static unsigned int accepted, rejected, takenBack, notWanted, cxnDeadCalls;
 static unsigned int noCrWarnings;
 static long checkpointSeconds;
+static bool writePending = true;
 
 scope *topScope = NULL;
 time_t PrivateTime = 0;
@@ -42,6 +43,7 @@ getInteger(scope *s UNUSED, const char *name UNUSED, long *rval UNUSED,
 void
 hostArticleAccepted(Host h UNUSED, Connection c UNUSED, Article a UNUSED)
 {
+    accepted++;
 }
 
 void
@@ -68,6 +70,7 @@ hostArticleOffered(Host h UNUSED, Connection c UNUSED)
 void
 hostArticleRejected(Host h UNUSED, Connection c UNUSED, Article a UNUSED)
 {
+    rejected++;
 }
 
 const char *
@@ -243,10 +246,11 @@ endPointErrno(EndPoint ep UNUSED)
 }
 
 int
-prepareRead(EndPoint ep UNUSED, Buffer *b UNUSED, EndpRWCB f UNUSED,
-            void *d UNUSED, int minlen UNUSED)
+prepareRead(EndPoint ep UNUSED, Buffer *b, EndpRWCB f UNUSED, void *d UNUSED,
+            int minlen UNUSED)
 {
-    return 0;
+    freeBufferArray(b);
+    return 1;
 }
 
 int
@@ -256,11 +260,10 @@ prepareWrite(EndPoint ep UNUSED, Buffer *b UNUSED, EndpRWCB p UNUSED,
     return 0;
 }
 
-/* A pending write keeps a feeding connection with an empty queue valid. */
 bool
 writeIsPending(EndPoint ep UNUSED)
 {
-    return true;
+    return writePending;
 }
 
 TimeoutId
@@ -336,12 +339,44 @@ feeding_connection(void)
     return cxn;
 }
 
+/* A non-streaming connection that is feeding and has no endpoint. */
+static Connection
+nonstreaming_connection(void)
+{
+    Connection cxn = feeding_connection();
+
+    cxn->doesStreaming = false;
+    return cxn;
+}
+
 /* Queue one article with fakeMsgId as waiting for a CHECK reply. */
 static void
 pending_check(Connection cxn)
 {
     appendArtHolder(newArtHolder((Article) &fakeArticle), &cxn->checkRespHead,
                     &cxn->articleQTotal);
+}
+
+/* Queue one article as waiting for the response to an IHAVE body. */
+static void
+pending_take(Connection cxn)
+{
+    appendArtHolder(newArtHolder((Article) &fakeArticle), &cxn->takeRespHead,
+                    &cxn->articleQTotal);
+}
+
+/* Drive one complete response through the connection's line reader. */
+static void
+read_response(Connection cxn, const char *response)
+{
+    char *storage = xstrdup(response);
+    size_t length = strlen(storage);
+    Buffer *bufs;
+
+    delBuffer(cxn->respBuffer);
+    cxn->respBuffer = newBufferByCharP(storage, length, length);
+    bufs = makeBufferArray(bufferTakeRef(cxn->respBuffer), NULL);
+    responseIsRead(NULL, IoDone, bufs, cxn);
 }
 
 int
@@ -355,11 +390,13 @@ main(void)
     char empty[] = "439 <a@test.invalid>\n\r\n";
     char lf[] = "439 <a@test.invalid>\n";
     char refused[] = "439 <a@test.invalid>";
+    char response235[] = "235";
+    char response437[] = "437";
     static char storage[64];
     Buffer *bufs;
     unsigned int savedWarnings;
 
-    plan(11);
+    plan(19);
 
     /* d_printf looks up the local host name once; avoid DNS for that. */
     innconf = xcalloc(1, sizeof(*innconf));
@@ -367,6 +404,96 @@ main(void)
         sysbail("cannot set %s", INN_ENV_HOSTNAME);
     message_handlers_notice(1, message_log_stderr);
     message_handlers_warn(1, count_warning);
+
+    /* A body-stage response to the IHAVE command is unexpected.  Run each
+       case in a child so that an assertion failure is reported cleanly. */
+    cxn = nonstreaming_connection();
+    pending_check(cxn);
+    fflush(stdout);
+    child = fork();
+    if (child < 0)
+        sysbail("cannot fork");
+    if (child == 0) {
+        alarm(10);
+        processResponse235(cxn, response235);
+        exit(cxn->state == cxnSleepingS && cxn->articleQTotal == 0
+                     && cxn->checkRespHead == NULL && takenBack == 1
+                     && cxnDeadCalls == 1
+                 ? 0
+                 : 1);
+    }
+    if (waitpid(child, &status, 0) != child)
+        sysbail("cannot wait for child");
+    if (WIFSIGNALED(status))
+        diag("child died with signal %d", WTERMSIG(status));
+    ok(WIFEXITED(status) && WEXITSTATUS(status) == 0,
+       "unexpected 235 response puts the connection to sleep");
+
+    cxn = nonstreaming_connection();
+    pending_check(cxn);
+    fflush(stdout);
+    child = fork();
+    if (child < 0)
+        sysbail("cannot fork");
+    if (child == 0) {
+        alarm(10);
+        processResponse437(cxn, response437);
+        exit(cxn->state == cxnSleepingS && cxn->articleQTotal == 0
+                     && cxn->checkRespHead == NULL && takenBack == 1
+                     && cxnDeadCalls == 1
+                 ? 0
+                 : 1);
+    }
+    if (waitpid(child, &status, 0) != child)
+        sysbail("cannot wait for child");
+    if (WIFSIGNALED(status))
+        diag("child died with signal %d", WTERMSIG(status));
+    ok(WIFEXITED(status) && WEXITSTATUS(status) == 0,
+       "unexpected 437 response puts the connection to sleep");
+
+    cxn = nonstreaming_connection();
+    pending_take(cxn);
+    writePending = true;
+    read_response(cxn, "235 article accepted\r\n");
+    ok(accepted == 1 && cxn->takeRespHead == NULL && cxn->articleQTotal == 0
+           && cxn->state == cxnFeedingS,
+       "235 accepts an article while its body write is pending");
+    writePending = false;
+    bufs = makeBufferArray(newBuffer(0), NULL);
+    ihaveBodyDone(NULL, IoDone, bufs, cxn);
+    is_int(cxnIdleS, cxn->state,
+           "235 connection becomes idle when the body write finishes");
+
+    cxn = nonstreaming_connection();
+    pending_take(cxn);
+    writePending = false;
+    read_response(cxn, "235 article accepted\r\n");
+    ok(accepted == 2 && cxn->takeRespHead == NULL && cxn->articleQTotal == 0
+           && cxn->state == cxnIdleS,
+       "235 accepts an article after its body write finished");
+
+    cxn = nonstreaming_connection();
+    pending_take(cxn);
+    writePending = true;
+    read_response(cxn, "437 article rejected\r\n");
+    ok(rejected == 1 && cxn->takeRespHead == NULL && cxn->articleQTotal == 0
+           && cxn->state == cxnFeedingS,
+       "437 rejects an article while its body write is pending");
+    writePending = false;
+    bufs = makeBufferArray(newBuffer(0), NULL);
+    ihaveBodyDone(NULL, IoDone, bufs, cxn);
+    is_int(cxnIdleS, cxn->state,
+           "437 connection becomes idle when the body write finishes");
+
+    cxn = nonstreaming_connection();
+    pending_take(cxn);
+    writePending = false;
+    read_response(cxn, "437 article rejected\r\n");
+    ok(rejected == 2 && cxn->takeRespHead == NULL && cxn->articleQTotal == 0
+           && cxn->state == cxnIdleS,
+       "437 rejects an article after its body write finished");
+
+    writePending = true;
 
     /* A 439 reply without a message-ID to a pending CHECK.  Run it in a
        child process so that a crash is reported as a failure. */
