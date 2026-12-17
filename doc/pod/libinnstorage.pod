@@ -452,13 +452,16 @@ It checks the existence of the article and purges the overview data if the
 article no longer exists.  If I<groupbaseexpiry> in F<inn.conf> is true,
 B<OVexpiregroup> also expires articles.
 
-For storage methods where checking the spool is expensive, B<OVexpiregroup>
-calls I<has_token> with I<cookie> and the article's nul-terminated Message-ID.
+B<OVexpiregroup> checks the spool directly if the storage method reports
+that the check is inexpensive, I<has_token> is NULL or C<OVSTATALL> is
+enabled.  Otherwise, it calls I<has_token> with I<cookie> and the article's
+nul-terminated Message-ID.  The Message-ID is valid only during the
+callback.  If B<OVexpiregroup> cannot extract the Message-ID field from
+the overview record, it drops the record without calling I<has_token>.
+
 The callback should return true if the article has a storage token and
-false for a Message-ID remembered after the article expired.  The
-Message-ID is valid only during the callback.  If I<has_token> is NULL
-or C<OVSTATALL> is enabled, B<OVexpiregroup> checks the spool directly for
-every article.
+false otherwise.  In particular, it should return false both for an
+unknown Message-ID and for one remembered after the article expired.
 
 For example, a caller with an open history database can pass its history
 handle as I<cookie> and use the following callback.
@@ -473,7 +476,8 @@ handle as I<cookie> and use the following callback.
 
 The B<overview_expire> interface in F<inn/overview.h> takes the same
 I<cookie> and I<has_token> as members of C<struct overview_expire>.
-Its I<statall> member forces a direct spool check.
+Set its I<statall> member to true to force a direct spool check for every
+article.  B<overview_expire> ignores the C<OVSTATALL> control.
 
 The B<OVclose> function frees all resources which are used by the overview
 method.
