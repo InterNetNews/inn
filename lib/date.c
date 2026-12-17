@@ -92,7 +92,7 @@ static const struct {
     {"CCT",  8 * 60 * 60        }, /* China Coast */
     {"JST",  9 * 60 * 60        }, /* Japan Standard */
     {"KST",  9 * 60 * 60        }, /* Korean Standard */
-    {"KDT",  9 * 60 * 60        }, /* Korean Daylight (no change?) */
+    {"KDT",  10 * 60 * 60       }, /* Korean Daylight (1987-88, UTC+10) */
     {"CAST", (9 * 60 + 30) * 60 }, /* Central Australian Standard */
     {"CADT", (10 * 60 + 30) * 60}, /* Central Australian Daylight */
     {"EAST", 10 * 60 * 60       }, /* Eastern Australian Standard */
