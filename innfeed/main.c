@@ -112,6 +112,8 @@ main(int argc, char **argv)
     char dateString[30];
     char *copt = NULL;
     char *debugFile;
+    char *end;
+    unsigned long maxBytes = 0;
     bool checkConfig = false;
     bool val;
 
@@ -191,7 +193,13 @@ main(int argc, char **argv)
             break;
 
         case 'o':
-            artSetMaxBytesInUse(atoi(optarg));
+            errno = 0;
+            maxBytes = strtoul(optarg, &end, 10);
+            if (!isdigit((unsigned char) *optarg) || *end != '\0' || errno != 0
+                || maxBytes == 0 || (unsigned int) maxBytes != maxBytes) {
+                fprintf(stderr, "Illegal value for -o option\n");
+                usage(1);
+            }
             break;
 
         case 'p':
@@ -226,6 +234,9 @@ main(int argc, char **argv)
             usage(1);
         }
     }
+
+    if (maxBytes > 0)
+        artSetMaxBytesInUse((unsigned int) maxBytes);
 
     argc -= optind;
     argv += optind;
