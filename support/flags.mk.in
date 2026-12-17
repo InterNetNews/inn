@@ -102,6 +102,7 @@ cppflags_lib/libinn_p_a-sqlite-helper.$(OBJEXT) = $(SQLITE3_CPPFLAGS)
 
 cppflags_tests/lib/hissqlite-t.$(OBJEXT) = $(SQLITE3_CPPFLAGS)
 cppflags_tests/overview/ovdb-retry-t.$(OBJEXT) = $(BDB_CPPFLAGS)
+cppflags_tests/overview/ovdb-t.$(OBJEXT) = $(BDB_CPPFLAGS)
 cppflags_tests/overview/ovsqlite-damage-t.$(OBJEXT) = $(SQLITE3_CPPFLAGS)
 cppflags_tests/overview/ovsqlite-retry-t.$(OBJEXT) = $(cppflags_storage/ovsqlite)
 cppflags_tests/overview/ovsqlite-t.$(OBJEXT) = $(SQLITE3_CPPFLAGS)
