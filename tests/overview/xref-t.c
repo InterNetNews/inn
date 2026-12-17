@@ -209,6 +209,116 @@ has_token(void *cookie, const char *message_id)
     return lookup->found;
 }
 
+/* Make the next group write lock fail without affecting the mapped index
+   or the group's open IDX and DAT files. */
+static void
+disable_group_lock(void)
+{
+    struct stat index, st;
+    int fd, readonly;
+
+    readonly = open("ov-tmp/group.index", O_RDONLY);
+    if (readonly < 0 || fstat(readonly, &index) < 0)
+        sysdie("Cannot open group.index read-only");
+    for (fd = 0; fd < readonly; fd++) {
+        if (fstat(fd, &st) == 0 && st.st_dev == index.st_dev
+            && st.st_ino == index.st_ino)
+            break;
+    }
+    if (fd == readonly)
+        die("Cannot find the open group.index");
+    if (dup2(readonly, fd) < 0)
+        sysdie("Cannot replace group.index descriptor");
+    close(readonly);
+}
+
+/* Cancel an article after expiry has replaced the group's index file. */
+static void
+test_cancel_after_expire(int n, TOKEN token, TOKEN trash)
+{
+    char group[] = "example.cancel";
+    const char *dat = "ov-tmp/e/c/example.cancel.DAT";
+    const char *saved = "ov-tmp/e/c/example.cancel.saved";
+    struct overview *overview;
+    struct overview_group stats = {0, 0, 0, NF_FLAG_OK};
+    struct overview_data article = {0}, result;
+    struct overview_expire expire = {0};
+    struct lookup present = {0, true};
+    void *search;
+    bool seen = false;
+    ARTNUM low;
+    TOKEN found;
+
+    innconf->groupbaseexpiry = false;
+    innconf->extraoverviewadvertised = vector_new();
+    innconf->extraoverviewhidden = vector_new();
+    overview = overview_open(OV_READ | OV_WRITE);
+    if (overview == NULL || !overview_group_add(overview, group, &stats))
+        die("Cannot create group %s", group);
+    article.token = trash;
+    article.overview =
+        "Subject\tAuthor\tDate\t<example-3@example.com>\t\t100\t2";
+    article.overlen = strlen(article.overview);
+    if (!overview_add_xref(overview, "example.cancel:1", &article))
+        die("Cannot add article to %s", group);
+    article.token = token;
+    if (!overview_add_xref(overview, "example.cancel:200", &article)
+        || !overview_add_xref(overview, "example.cancel:201", &article)
+        || !overview_add_xref(overview, "example.cancel:202", &article))
+        die("Cannot add article to %s", group);
+    search = overview_search_open(overview, group, 1, 201);
+    if (search == NULL || !overview_search(overview, search, &result)
+        || result.number != 1)
+        die("Cannot start search in %s", group);
+    expire.cookie = &present;
+    expire.has_token = has_token;
+    ok(n++, overview_expire(overview, group, &low, &expire));
+    ok_int(n++, 3, present.calls);
+    ok(n++, overview_cancel(overview, group, 200));
+
+    /* The old search still owns its original mappings. */
+    while (overview_search(overview, search, &result))
+        if (result.number == 201)
+            seen = true;
+    ok(n++, seen);
+    overview_search_close(overview, search);
+    overview_close(overview);
+    overview = overview_open(OV_READ | OV_WRITE);
+    if (overview == NULL)
+        die("Cannot reopen overview");
+    ok(n++, !overview_token(overview, group, 200, &found));
+    ok(n++, overview_token(overview, group, 202, &found));
+
+    /* A failed lock must leave the record untouched. */
+    disable_group_lock();
+    ok(n++, !overview_cancel(overview, group, 202));
+    overview_close(overview);
+    overview = overview_open(OV_READ | OV_WRITE);
+    if (overview == NULL)
+        die("Cannot reopen overview");
+    ok(n++, overview_token(overview, group, 202, &found));
+
+    /* Force a failure after opening the new IDX, even when run as root.
+       The failed open must not leave closed descriptors in the cache. */
+    ok(n++, overview_expire(overview, group, &low, &expire));
+    if (rename(dat, saved) < 0 || mkdir(dat, 0755) < 0)
+        sysdie("Cannot replace %s with a directory", dat);
+    ok(n++, !overview_cancel(overview, group, 201));
+    if (rmdir(dat) < 0 || rename(saved, dat) < 0)
+        sysdie("Cannot restore %s", dat);
+    ok(n++, overview_cancel(overview, group, 201));
+    ok(n++, overview_add_xref(overview, "example.cancel:203", &article));
+    overview_close(overview);
+    overview = overview_open(OV_READ | OV_WRITE);
+    if (overview == NULL)
+        die("Cannot reopen overview");
+    ok(n++, !overview_token(overview, group, 201, &found));
+    ok(n++, overview_token(overview, group, 203, &found));
+    overview_close(overview);
+    vector_free(innconf->extraoverviewadvertised);
+    vector_free(innconf->extraoverviewhidden);
+}
+
 /* Use the article in tradspool to exercise both expiration interfaces.
    A direct stat will always find the article, even if the callback doesn't. */
 static void
@@ -302,9 +412,9 @@ main(void)
         }
     }
 
-    /* Seven group/article pairs, four inserts, the count, four cancellation
-       checks, and seventeen expiration checks. */
-    test_init(7 * 4 + 4 + 5 + 17);
+    /* Seven group/article pairs, four inserts, the count, eighteen
+       cancellation checks and seventeen expiration checks. */
+    test_init(7 * 4 + 4 + 5 + 14 + 17);
 
     fake_innconf();
     overview = overview_init();
@@ -358,7 +468,8 @@ main(void)
     ok(n++, !overview_token(overview, "example.test3", 2, &found));
     ok(n++, overview_token(overview, "example.test3", 3, &found));
     overview_close(overview);
-    test_expire(n, token, trash);
+    test_cancel_after_expire(n, token, trash);
+    test_expire(n + 14, token, trash);
 
     if (system("/bin/rm -rf ov-tmp spool") < 0)
         sysdie("Cannot rm ov-tmp spool");
