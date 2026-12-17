@@ -35,8 +35,9 @@ static struct tradindexed *tradindexed;
 
 
 /*
-**  Helper function to open a group_data structure via the cache, inserting it
-**  into the cache if it wasn't found in the cache.
+**  Open a group_data structure, using the cache when enabled and inserting it
+**  if it wasn't found there.  The caller must call data_cache_release() when
+**  it no longer needs the returned structure.
 */
 static struct group_data *
 data_cache_open(struct tradindexed *global, const char *group,
@@ -44,6 +45,8 @@ data_cache_open(struct tradindexed *global, const char *group,
 {
     struct group_data *data;
 
+    if (global->cache == NULL)
+        return tdx_data_open(global->index, group, entry);
     data = tdx_cache_lookup(global->cache, entry->hash);
     if (data == NULL) {
         data = tdx_data_open(global->index, group, entry);
@@ -55,22 +58,26 @@ data_cache_open(struct tradindexed *global, const char *group,
 }
 
 
-/*
-**  Helper function to reopen the data files and remove the old entry from the
-**  cache if we think that might help better fulfill a search.
-*/
+/* The cache and active searches each hold a reference.  Close files
+   opened for a single operation when neither one owns them. */
+static void
+data_cache_release(struct group_data *data)
+{
+    if (data->refcount == 0)
+        tdx_data_close(data);
+}
+
+
+/* Discard an old set of group files before reopening the group. */
 static struct group_data *
 data_cache_reopen(struct tradindexed *global, const char *group,
-                  struct group_entry *entry)
+                  struct group_entry *entry, struct group_data *data)
 {
-    struct group_data *data;
-
-    tdx_cache_delete(global->cache, entry->hash);
-    data = tdx_data_open(global->index, group, entry);
-    if (data == NULL)
-        return NULL;
-    tdx_cache_insert(global->cache, entry->hash, data);
-    return data;
+    if (global->cache == NULL)
+        tdx_data_close(data);
+    else
+        tdx_cache_delete(global->cache, entry->hash);
+    return data_cache_open(global, group, entry);
 }
 
 
@@ -177,6 +184,7 @@ tradindexed_add(const char *group, ARTNUM artnum, TOKEN token, char *data,
     struct article article;
     struct group_data *group_data;
     struct group_entry *entry;
+    bool added;
 
     if (tradindexed == NULL || tradindexed->index == NULL) {
         warn("tradindexed: overview method not initialized");
@@ -203,7 +211,9 @@ tradindexed_add(const char *group, ARTNUM artnum, TOKEN token, char *data,
     group_data = data_cache_open(tradindexed, group, entry);
     if (group_data == NULL)
         return false;
-    return tdx_data_add(tradindexed->index, entry, group_data, &article);
+    added = tdx_data_add(tradindexed->index, entry, group_data, &article);
+    data_cache_release(group_data);
+    return added;
 }
 
 
@@ -230,18 +240,19 @@ tradindexed_cancel(const char *group, ARTNUM artnum)
     if (data == NULL)
         return false;
     if (artnum > data->high) {
-        data = data_cache_reopen(tradindexed, group, entry);
+        data = data_cache_reopen(tradindexed, group, entry, data);
         if (data == NULL)
             return false;
     }
     cancelled = tdx_data_cancel(data, artnum);
-    if (cancelled) {
+    if (cancelled && tradindexed->cache != NULL) {
         /* Reopen the data files to make the data inaccessible (it otherwise
          * still shows up on some systems like OpenBSD). */
-        data = data_cache_reopen(tradindexed, group, entry);
+        data = data_cache_reopen(tradindexed, group, entry, data);
         if (data == NULL)
             return false;
     }
+    data_cache_release(data);
     return cancelled;
 }
 
@@ -255,6 +266,7 @@ tradindexed_opensearch(const char *group, int low, int high)
 {
     struct group_entry *entry;
     struct group_data *data;
+    struct search *search;
 
     if (tradindexed == NULL || tradindexed->index == NULL) {
         warn("tradindexed: overview method not initialized");
@@ -268,11 +280,13 @@ tradindexed_opensearch(const char *group, int low, int high)
         return NULL;
     if (entry->base != data->base)
         if (data->base > (ARTNUM) low && entry->base < data->base) {
-            data = data_cache_reopen(tradindexed, group, entry);
+            data = data_cache_reopen(tradindexed, group, entry, data);
             if (data == NULL)
                 return NULL;
         }
-    return tdx_search_open(data, low, high, entry->high);
+    search = tdx_search_open(data, low, high, entry->high);
+    data_cache_release(data);
+    return search;
 }
 
 
@@ -326,6 +340,7 @@ tradindexed_getartinfo(const char *group, ARTNUM artnum, TOKEN *token)
     struct group_entry *entry;
     struct group_data *data;
     const struct index_entry *index_entry;
+    bool found;
 
     if (tradindexed == NULL || tradindexed->index == NULL) {
         warn("tradindexed: overview method not initialized");
@@ -339,16 +354,16 @@ tradindexed_getartinfo(const char *group, ARTNUM artnum, TOKEN *token)
         return false;
     if (entry->base != data->base)
         if (data->base > artnum && entry->base <= artnum) {
-            data = data_cache_reopen(tradindexed, group, entry);
+            data = data_cache_reopen(tradindexed, group, entry, data);
             if (data == NULL)
                 return false;
         }
     index_entry = tdx_article_entry(data, artnum, entry->high);
-    if (index_entry == NULL)
-        return false;
-    if (token != NULL)
+    if (index_entry != NULL && token != NULL)
         *token = index_entry->token;
-    return true;
+    found = index_entry != NULL;
+    data_cache_release(data);
+    return found;
 }
 
 

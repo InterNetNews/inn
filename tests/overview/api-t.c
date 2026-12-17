@@ -743,6 +743,73 @@ overview_ovdb_tests(int n)
 #endif
 }
 
+/* Probe the second free descriptor so that leaking either of the two
+   group files changes the result, regardless of inherited descriptors. */
+static int
+second_free_descriptor(void)
+{
+    int first, second;
+
+    first = dup(STDOUT_FILENO);
+    second = dup(STDOUT_FILENO);
+    if (first < 0 || second < 0)
+        sysbail("cannot duplicate stdout");
+    close(first);
+    close(second);
+    return second;
+}
+
+static int
+overview_uncached_tests(int n)
+{
+    const char *group = "example.test";
+    struct overview_group stats = {0, 0, 0, NF_FLAG_OK};
+    struct overview_data article = {0};
+    struct overview *overview;
+    void *search;
+    TOKEN token;
+    int fd;
+    unsigned long saved = innconf->overcachesize;
+
+    innconf->overcachesize = 0;
+    overview = overview_init();
+    if (overview == NULL || !overview_group_add(overview, group, &stats))
+        die("Cannot create uncached overview group");
+    fd = second_free_descriptor();
+    article.number = 1;
+    article.overview = "test";
+    article.overlen = strlen(article.overview);
+    article.token = faketoken;
+    article.arrived = 1;
+    ok(n++, overview_add(overview, group, &article));
+    ok(n++, second_free_descriptor() == fd);
+    ok(n++, overview_token(overview, group, 1, &token));
+    ok(n++, !overview_token(overview, group, 2, &token));
+    ok(n++, second_free_descriptor() == fd);
+
+    /* A search owns its group files until the caller closes it. */
+    search = overview_search_open(overview, group, 1, 1);
+    if (search == NULL)
+        die("Cannot open uncached search");
+    ok(n++,
+       overview_search(overview, search, &article) && article.number == 1);
+    overview_search_close(overview, search);
+    ok(n++, second_free_descriptor() == fd);
+    search = overview_search_open(overview, group, 2, 2);
+    ok(n++, search == NULL);
+    if (search != NULL)
+        overview_search_close(overview, search);
+    ok(n++, second_free_descriptor() == fd);
+    ok(n++, !overview_cancel(overview, group, 2));
+    ok(n++, second_free_descriptor() == fd);
+    ok(n++, overview_cancel(overview, group, 1));
+    ok(n++, !overview_token(overview, group, 1, &token));
+    ok(n++, second_free_descriptor() == fd);
+    overview_close(overview);
+    innconf->overcachesize = saved;
+    return n;
+}
+
 int
 main(void)
 {
@@ -763,13 +830,16 @@ main(void)
     }
 
     /* Cancels can't be tested with mmap, so there are only 21 tests there. */
-    test_init(27 * 3 + 21);
+    test_init(27 * 3 + 21 + 14);
 
     fake_innconf();
     innconf->ovmethod = xstrdup("tradindexed");
     innconf->tradindexedmmap = true;
     diag("tradindexed with mmap");
     n = overview_tests(1);
+
+    diag("tradindexed without a cache");
+    n = overview_uncached_tests(n);
 
     diag("tradindexed without mmap");
     n = overview_mmap_tests(n);
