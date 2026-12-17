@@ -8,6 +8,7 @@
 
 #include "portable/system.h"
 
+#include <errno.h>
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <sys/uio.h>
@@ -337,6 +338,7 @@ test_rebuild_failure(int n, TOKEN token)
     char group[] = "example.rebuild";
     char new_index[] = "ov-tmp/e/r/example.rebuild.IDX-NEW";
     const char *data = "ov-tmp/e/r/example.rebuild.DAT";
+    const char *new_data = "ov-tmp/e/r/example.rebuild.DAT-NEW";
     struct overview *overview;
     struct overview_group stats = {0, 0, 0, NF_FLAG_OK};
     struct overview_data article = {0};
@@ -369,6 +371,7 @@ test_rebuild_failure(int n, TOKEN token)
     if (overview == NULL)
         die("Cannot reopen overview");
     ok(n++, stat(data, &after) == 0 && before.st_ino == after.st_ino);
+    ok(n++, access(new_data, F_OK) < 0 && errno == ENOENT);
     ok(n++, overview_group(overview, group, &stats) && stats.count == 1);
     ok(n++, overview_token(overview, group, 1, &found));
     overview_close(overview);
@@ -470,9 +473,9 @@ main(void)
     }
 
     /* Seven group/article pairs, four inserts, the count, eighteen
-       cancellation checks, seventeen expiration checks and four
+       cancellation checks, seventeen expiration checks and five
        rebuild checks. */
-    test_init(7 * 4 + 4 + 5 + 14 + 17 + 4);
+    test_init(7 * 4 + 4 + 5 + 14 + 17 + 5);
 
     fake_innconf();
     overview = overview_init();
@@ -528,7 +531,7 @@ main(void)
     overview_close(overview);
     test_cancel_after_expire(n, token, trash);
     test_rebuild_failure(n + 14, token);
-    test_expire(n + 18, token, trash);
+    test_expire(n + 19, token, trash);
 
     if (system("/bin/rm -rf ov-tmp spool") < 0)
         sysdie("Cannot rm ov-tmp spool");

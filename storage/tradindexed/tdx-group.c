@@ -1060,6 +1060,17 @@ tdx_index_rebuild_start(struct group_index *index, struct group_entry *entry)
 }
 
 
+/* Release the group lock without changing its index entry. */
+bool
+tdx_index_rebuild_abort(struct group_index *index, struct group_entry *entry)
+{
+    ptrdiff_t offset;
+
+    offset = entry - index->entries;
+    return index_lock_group(index->fd, offset, INN_LOCK_UNLOCK);
+}
+
+
 /*
 **  Finish a rebuild of the group data for a newsgroup.  Takes the old and new
 **  entry and writes the data from the new entry into the group index, and
@@ -1098,7 +1109,6 @@ tdx_expire(const char *group, ARTNUM *low,
     struct group_entry *entry;
     struct group_entry new_entry;
     struct group_data *data = NULL;
-    ptrdiff_t offset;
     ARTNUM old_base, old_low, old_high;
     ino_t old_inode;
 
@@ -1158,8 +1168,7 @@ tdx_expire(const char *group, ARTNUM *low,
     return true;
 
 fail:
-    offset = entry - index->entries;
-    index_lock_group(index->fd, offset, INN_LOCK_UNLOCK);
+    tdx_index_rebuild_abort(index, entry);
     if (data != NULL)
         tdx_data_close(data);
     tdx_index_close(index);
