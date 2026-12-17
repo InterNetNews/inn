@@ -123,6 +123,8 @@ tdx_cache_create(unsigned int size)
 {
     struct cache *cache;
 
+    if (size == 0)
+        return NULL;
     cache = xmalloc(sizeof(struct cache));
     cache->count = 0;
     cache->max = size;

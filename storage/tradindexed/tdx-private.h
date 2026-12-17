@@ -62,7 +62,7 @@ BEGIN_DECLS
 
 /* tdx-cache.c */
 
-/* Create a new cache with the given number of entries. */
+/* Create a cache or return NULL if the configured size is zero. */
 struct cache *tdx_cache_create(unsigned int size);
 
 /* Look up a given newsgroup hash in the cache, returning the group_data
