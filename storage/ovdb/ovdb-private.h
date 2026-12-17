@@ -1,5 +1,6 @@
 #ifdef HAVE_BDB
 
+#    include "inn/nntp.h"
 #    include <db.h>
 
 #    if DB_VERSION_MAJOR < 4 || (DB_VERSION_MAJOR == 4 && DB_VERSION_MINOR < 3)
@@ -130,6 +131,10 @@ bool ovdb_check_user(void);
 #    define OVDB_SERVER_PORT \
         32323 /* only used if don't have unix domain sockets */
 #    define OVDB_SERVER_SOCKET "ovdb.server"
+
+enum {
+    OVDB_SERVER_MAX_GROUPLEN = NNTP_MAXLEN_COMMAND
+};
 
 struct rs_cmd {
     uint32_t what;

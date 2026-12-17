@@ -146,12 +146,53 @@ check_retry(bool worker)
     check_wait(worker, true, SELECT_TIMEOUT * 1000, "resumes at the deadline");
 }
 
+static void
+check_group_length(uint32_t command, const char *name)
+{
+    struct reader reader;
+    struct rs_cmd *cmd;
+    int result;
+
+    memset(&reader, 0, sizeof(reader));
+    reader.fd = 7;
+    reader.mode = MODE_READ;
+    reader.state = STATE_READCMD;
+    reader.buflen = sizeof(*cmd);
+    reader.bufpos = reader.buflen;
+    reader.buf = xcalloc(1, reader.buflen);
+    cmd = reader.buf;
+    cmd->what = command;
+    cmd->grouplen = NNTP_MAXLEN_COMMAND + 1;
+    closed_fd = -1;
+    result = process_cmd(&reader);
+    ok(result == 0 && reader.mode == MODE_CLOSED && reader.buf == NULL
+           && closed_fd == reader.fd,
+       "%s rejects an oversized group name", name);
+
+    memset(&reader, 0, sizeof(reader));
+    reader.fd = 7;
+    reader.mode = MODE_READ;
+    reader.state = STATE_READCMD;
+    reader.buflen = sizeof(*cmd);
+    reader.bufpos = reader.buflen;
+    reader.buf = xcalloc(1, reader.buflen);
+    cmd = reader.buf;
+    cmd->what = command;
+    cmd->grouplen = NNTP_MAXLEN_COMMAND;
+    result = process_cmd(&reader);
+    ok(result == 1 && reader.mode == MODE_READ
+           && reader.state == STATE_READGROUP
+           && reader.buflen == (int) sizeof(*cmd) + NNTP_MAXLEN_COMMAND,
+       "%s accepts the maximum group name length", name);
+    free(reader.buf);
+}
+
 int
 main(void)
 {
     static struct child table[3];
 
-    plan(24);
+    plan(30);
     message_handlers_warn(0);
     children = table;
     children[0].pid = 123;
@@ -206,6 +247,10 @@ main(void)
     ok(wholistens == 1 && notified == children[1].pid,
        "idle worker gets the next connection");
     accepted_fd = -1;
+
+    check_group_length(CMD_GROUPSTATS, "GROUPSTATS");
+    check_group_length(CMD_OPENSRCH, "OPENSRCH");
+    check_group_length(CMD_ARTINFO, "ARTINFO");
 
     check_retry(false);
     check_retry(true);

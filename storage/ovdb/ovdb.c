@@ -262,6 +262,18 @@ static CONFTOKEN toks[] = {
 
 static int clientfd = -1;
 
+/* Leave room for the terminating null byte sent with a group name. */
+static bool
+client_group_length(const char *group, uint32_t *length)
+{
+    size_t size = strlen(group);
+
+    if (size >= OVDB_SERVER_MAX_GROUPLEN)
+        return false;
+    *length = (uint32_t) size + 1;
+    return true;
+}
+
 /* read client send and receive functions. */
 
 static int
@@ -405,7 +417,7 @@ client_connect(void)
 static void
 client_disconnect(void)
 {
-    struct rs_cmd rs;
+    struct rs_cmd rs = {0};
 
     if (clientfd != -1) {
         rs.what = CMD_QUIT;
@@ -1719,11 +1731,12 @@ ovdb_groupstats(const char *group, int *lo, int *hi, int *count, int *flag)
     struct groupinfo gi;
 
     if (clientmode) {
-        struct rs_cmd rs;
+        struct rs_cmd rs = {0};
         struct rs_groupstats repl;
 
+        if (!client_group_length(group, &rs.grouplen))
+            return false;
         rs.what = CMD_GROUPSTATS;
-        rs.grouplen = strlen(group) + 1;
 
         if (csend(&rs, sizeof(rs)) < 0)
             return false;
@@ -2275,11 +2288,12 @@ ovdb_opensearch(const char *group, int low, int high)
     int ret;
 
     if (clientmode) {
-        struct rs_cmd rs;
+        struct rs_cmd rs = {0};
         struct rs_opensrch repl;
 
+        if (!client_group_length(group, &rs.grouplen))
+            return NULL;
         rs.what = CMD_OPENSRCH;
-        rs.grouplen = strlen(group) + 1;
         rs.artlo = low;
         rs.arthi = high;
 
@@ -2483,7 +2497,7 @@ ovdb_search(void *handle, ARTNUM *artnum, char **data, int *len, TOKEN *token,
     char *dp, *rp;
 
     if (clientmode) {
-        struct rs_cmd rs;
+        struct rs_cmd rs = {0};
         struct rs_srch repl;
         static char *databuf;
         static size_t buflen = 0;
@@ -2636,7 +2650,7 @@ ovdb_closesearch(void *handle)
 {
     int i;
     if (clientmode) {
-        struct rs_cmd rs;
+        struct rs_cmd rs = {0};
 
         rs.what = CMD_CLOSESRCH;
         rs.handle = handle;
@@ -2680,11 +2694,12 @@ ovdb_getartinfo(const char *group, ARTNUM artnum, TOKEN *token)
     int pass = 0;
 
     if (clientmode) {
-        struct rs_cmd rs;
+        struct rs_cmd rs = {0};
         struct rs_artinfo repl;
 
+        if (!client_group_length(group, &rs.grouplen))
+            return false;
         rs.what = CMD_ARTINFO;
-        rs.grouplen = strlen(group) + 1;
         rs.artlo = artnum;
 
         if (csend(&rs, sizeof(rs)) < 0)
