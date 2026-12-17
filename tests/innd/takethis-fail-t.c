@@ -1,5 +1,5 @@
 /*
-**  Test suite for articles innd cannot store or write to history.
+**  Test suite for article storage, history and overview failures in innd.
 **
 **  Articles are sent through a socket pair to the real NNTP channel reader
 **  and posted with ARTpost.  A storage failure comes from the storage API
@@ -39,6 +39,7 @@
 #include "inn/innconf.h"
 #include "inn/libinn.h"
 #include "inn/messages.h"
+#include "inn/ov.h"
 #include "inn/storage.h"
 #include "tap/basic.h"
 #include "tap/messages.h"
@@ -64,6 +65,38 @@ static char *histpath;
    channel closes. */
 static bool syslog_changes_errno = false;
 
+/* Supply the overview result to ARTpost, leaving storage and history
+   operations to the real methods.  Check the same token before and after
+   rejection so a failed store cannot look like a successful cancellation. */
+static OVADDRESULT overview_result;
+static TOKEN overview_token;
+static bool was_stored;
+
+static bool
+in_spool(TOKEN token)
+{
+    ARTHANDLE *article = SMretrieve(token, RETR_STAT);
+
+    if (article == NULL) {
+        if (SMerrno != SMERR_NOENT)
+            bail("cannot check stored article: %s", SMerrorstr);
+        return false;
+    }
+    SMfreearticle(article);
+    return true;
+}
+
+OVADDRESULT test_OVadd(TOKEN, char *, int, time_t, time_t);
+
+OVADDRESULT
+test_OVadd(TOKEN token, char *data UNUSED, int len UNUSED,
+           time_t arrived UNUSED, time_t expires UNUSED)
+{
+    overview_token = token;
+    was_stored = in_spool(token);
+    return overview_result;
+}
+
 /* Replace syslog in the innd objects linked into this test, discarding the
    message.  Built with _FORTIFY_SOURCE on glibc, they call __syslog_chk
    instead.  Calls from a shared libinn may still reach the system syslog. */
@@ -86,15 +119,11 @@ __syslog_chk(int priority UNUSED, int flag UNUSED, const char *format UNUSED,
 }
 #endif
 
-/* Remove the temporary history and configuration on success or bail. */
+/* Remove the private directory, including the time-based CAF paths. */
 static void
 cleanup(int success UNUSED, int primary)
 {
-    static const char *const suffixes[] = {"", ".dir", ".index", ".hash",
-                                           ".pag"};
-    static const char *const files[] = {"active", "newsfeeds", "storage.conf"};
-    char *path;
-    size_t i;
+    char command[128];
 
     if (!primary)
         return;
@@ -102,21 +131,10 @@ cleanup(int success UNUSED, int primary)
         HISclose(History);
         History = NULL;
     }
-    if (histpath != NULL) {
-        for (i = 0; i < ARRAY_SIZE(suffixes); i++) {
-            path = concat(histpath, suffixes[i], (char *) 0);
-            unlink(path);
-            free(path);
-        }
-        free(histpath);
-        histpath = NULL;
-    }
-    for (i = 0; i < ARRAY_SIZE(files); i++) {
-        path = concatpath(tmpdir, files[i]);
-        unlink(path);
-        free(path);
-    }
-    rmdir(tmpdir);
+    free(histpath);
+    snprintf(command, sizeof(command), "/bin/rm -rf '%s'", tmpdir);
+    if (system(command) != 0)
+        diag("cannot remove %s", tmpdir);
 }
 
 /* Write a file with the given contents into the temporary directory. */
@@ -264,7 +282,7 @@ log_position(void)
 
 /* Build a command for a test article followed by the article. */
 static char *
-make_article(const char *command, const char *msgid)
+make_group_article(const char *command, const char *msgid, const char *group)
 {
     char *text;
 
@@ -272,15 +290,21 @@ make_article(const char *command, const char *msgid)
               "%s %s\r\n"
               "Path: peer.example.invalid!not-for-mail\r\n"
               "From: test@example.invalid\r\n"
-              "Newsgroups: example.test\r\n"
+              "Newsgroups: %s\r\n"
               "Date: Mon, 01 Jan 2024 00:00:00 +0000\r\n"
               "Subject: test\r\n"
               "Message-ID: %s\r\n"
               "\r\n"
               "body\r\n"
               ".\r\n",
-              command, msgid, msgid);
+              command, msgid, group, msgid);
     return text;
+}
+
+static char *
+make_article(const char *command, const char *msgid)
+{
+    return make_group_article(command, msgid, "example.test");
 }
 
 /* Whether the peer sees the connection closed.  With input left unread on
@@ -452,8 +476,7 @@ main(void)
     int saved;
     CHANNEL *cp;
 
-    test_init(37);
-    test_cleanup_register(cleanup);
+    test_init(60);
     alarm(30);
 
     /* Before innconf_read, which points TMPDIR to pathtmp. */
@@ -482,19 +505,35 @@ main(void)
     PERLsetup(NULL, empty_filter, "filter_art");
 #endif
 
-    /* One newsgroup to post to, and storage.conf for the history cases. */
+    /* Use timecaf to exercise cached cancels and tradspool for immediate
+       removal, even when immediatecancel is off. */
     if (mkdtemp(tmpdir) == NULL)
         sysbail("cannot create temporary directory");
+    test_cleanup_register(cleanup);
     free(innconf->pathetc);
     innconf->pathetc = xstrdup(tmpdir);
     free(innconf->pathdb);
     innconf->pathdb = xstrdup(tmpdir);
+    free(innconf->pathspool);
+    innconf->pathspool = xstrdup(tmpdir);
+    free(innconf->patharticles);
+    innconf->patharticles = xstrdup(tmpdir);
     write_file("active", "control 0000000000 0000000001 n\n"
                          "control.cancel 0000000000 0000000001 n\n"
                          "example.test 0000000000 0000000001 y\n"
+                         "spool 0000000000 0000000001 y\n"
+                         "cached 0000000000 0000000001 y\n"
                          "junk 0000000000 0000000001 n\n");
     write_file("newsfeeds", "ME:*::\n");
-    write_file("storage.conf", "method trash {\n"
+    write_file("storage.conf", "method tradspool {\n"
+                               "    newsgroups: spool\n"
+                               "    class: 1\n"
+                               "}\n"
+                               "method timecaf {\n"
+                               "    newsgroups: cached\n"
+                               "    class: 2\n"
+                               "}\n"
+                               "method trash {\n"
                                "    newsgroups: *\n"
                                "    class: 0\n"
                                "}\n");
@@ -584,6 +623,99 @@ main(void)
     end_channel(cp, fds[1]);
 
     free(article);
+
+    /* A total overview rejection would leave a non-self-expiring article
+       without an expiry path under group-based expiry.  Reject it
+       permanently and remove it from storage. */
+    innconf->enableoverview = true;
+    innconf->groupbaseexpiry = true;
+    innconf->remembertrash = false;
+    overview_result = OVADDREJECTED;
+
+    cp = new_channel(fds);
+    article = make_group_article("TAKETHIS",
+                                 "<overview-reject@example.invalid>", "spool");
+    send_string(cp, fds[1], article);
+    ok_string(38, "439 <overview-reject@example.invalid>\r\n",
+              read_replies(fds[1]));
+    ok(39, !HIScheck(History, "<overview-reject@example.invalid>"));
+    ok(40, was_stored && !in_spool(overview_token));
+    ok_int(41, CSgetcmd, cp->State);
+    ok(42, cp->Type != CTfree && CHANreading(cp));
+    end_channel(cp, fds[1]);
+    free(article);
+
+    cp = new_channel(fds);
+    article = make_group_article("IHAVE", "<overview-ihave@example.invalid>",
+                                 "spool");
+    send_string(cp, fds[1], article);
+    ok_string(43, "335 Send it\r\n437 Can't store overview\r\n",
+              read_replies(fds[1]));
+    ok(44, !HIScheck(History, "<overview-ihave@example.invalid>"));
+    ok(45, was_stored && !in_spool(overview_token));
+    ok_int(46, CSgetcmd, cp->State);
+    ok(47, cp->Type != CTfree && CHANreading(cp));
+    end_channel(cp, fds[1]);
+    free(article);
+
+    /* Self-expiring storage does not rely on overview for expiry. */
+    cp = new_channel(fds);
+    article = make_article("TAKETHIS", "<overview-self@example.invalid>");
+    send_string(cp, fds[1], article);
+    ok_string(48, "239 <overview-self@example.invalid>\r\n",
+              read_replies(fds[1]));
+    ok(49, HIScheck(History, "<overview-self@example.invalid>"));
+    ok(50, SMprobe(SELFEXPIRE, &overview_token, NULL));
+    end_channel(cp, fds[1]);
+    free(article);
+
+    /* Keep partial crossposts so the stored records still refer to a live
+       article.  This does not guarantee eventual expiry. */
+    overview_result = OVADDPARTIAL;
+    cp = new_channel(fds);
+    article = make_group_article(
+        "TAKETHIS", "<overview-partial@example.invalid>", "spool");
+    send_string(cp, fds[1], article);
+    ok_string(51, "239 <overview-partial@example.invalid>\r\n",
+              read_replies(fds[1]));
+    ok(52, HIScheck(History, "<overview-partial@example.invalid>"));
+    ok(53, was_stored && in_spool(overview_token));
+    end_channel(cp, fds[1]);
+    free(article);
+
+    /* With storage class expiry, the article can expire via history. */
+    innconf->groupbaseexpiry = false;
+    overview_result = OVADDREJECTED;
+    cp = new_channel(fds);
+    article = make_group_article("TAKETHIS",
+                                 "<overview-class@example.invalid>", "spool");
+    send_string(cp, fds[1], article);
+    ok_string(54, "239 <overview-class@example.invalid>\r\n",
+              read_replies(fds[1]));
+    ok(55, HIScheck(History, "<overview-class@example.invalid>"));
+    ok(56, was_stored && in_spool(overview_token));
+    end_channel(cp, fds[1]);
+    free(article);
+
+    /* With remembertrash enabled, keep the Message-ID without a token.
+       timecaf queues cancels, so the article would still be readable
+       here if immediatecancel did not flush the queue. */
+    innconf->groupbaseexpiry = true;
+    innconf->remembertrash = true;
+    innconf->immediatecancel = true;
+    cp = new_channel(fds);
+    article = make_group_article(
+        "TAKETHIS", "<overview-cached@example.invalid>", "cached");
+    send_string(cp, fds[1], article);
+    ok_string(57, "439 <overview-cached@example.invalid>\r\n",
+              read_replies(fds[1]));
+    ok(58, HIScheck(History, "<overview-cached@example.invalid>"));
+    ok(59, !HISlookup(History, "<overview-cached@example.invalid>", NULL, NULL,
+                      NULL, NULL));
+    ok(60, was_stored && !in_spool(overview_token));
+    end_channel(cp, fds[1]);
+    free(article);
+
     free(text);
     ICDclose();
     free(errors);

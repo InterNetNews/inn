@@ -1891,14 +1891,14 @@ buffindexed_add(const char *group, ARTNUM artnum, TOKEN token, char *data,
     if (failed)
         return OVADDFAILED;
     if (GROUPLOCempty(gloc)) {
-        return OVADDCOMPLETED;
+        return OVADDSKIPPED;
     }
     GROUPlock(gloc, INN_LOCK_WRITE);
     /* prepend block(s) if needed. */
     ge = &GROUPentries[gloc.recno];
     if (Cutofflow && ge->low > artnum) {
         GROUPlock(gloc, INN_LOCK_UNLOCK);
-        return OVADDCOMPLETED;
+        return OVADDSKIPPED;
     }
     if (len > OV_BLOCKSIZE) {
         GROUPlock(gloc, INN_LOCK_UNLOCK);

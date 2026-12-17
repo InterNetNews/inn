@@ -696,7 +696,7 @@ check_rejected_crosspost(struct overview *overview, bool rejected_first)
     memset(data, 'x', sizeof(data));
     memcpy(data + sizeof(data) - strlen(xref), xref, strlen(xref));
     if (overview == NULL) {
-        result = OVadd(faketoken, data, sizeof(data), 1, 0) == OVADDREJECTED;
+        result = OVadd(faketoken, data, sizeof(data), 1, 0) == OVADDPARTIAL;
     } else {
         struct overview_data article = {0};
 
@@ -717,13 +717,14 @@ check_rejected_crosspost(struct overview *overview, bool rejected_first)
     return result && fitting_count == 1 && rejected_count == 0;
 }
 
-/* The two-digit group would exceed the block size, but it is either
-   absent or below the low water mark.  Neither should reject the article. */
+/* A missing group or an article below the low water mark must count
+   as neither a rejection nor a stored record, whichever group fits. */
 static bool
 check_skipped_group(bool missing)
 {
     char group[] = "example.old";
     char current[] = "example.current";
+    const char *skipped = missing ? "example.absent" : group;
     char flag[] = NF_FLAG_OK_STRING;
     char data[CROSSPOST_SIZE], xref[128];
     bool cutoff = true;
@@ -735,8 +736,22 @@ check_skipped_group(bool missing)
     if (!missing
         && (!OVgroupadd(group, 11, 10, flag) || !OVctl(OVCUTOFFLOW, &cutoff)))
         bail("cannot set up cutoff group");
+
+    /* Only the skipped group fits.  No record was stored. */
+    snprintf(xref, sizeof(xref), "\tXref: inn.example.com %s:1 %s:10", skipped,
+             current);
+    memset(data, 'x', sizeof(data));
+    memcpy(data + sizeof(data) - strlen(xref), xref, strlen(xref));
+    result = OVadd(faketoken, data, sizeof(data), 1, 0);
+    if (result != OVADDREJECTED) {
+        diag("OVadd returned %d after skipping %s and rejecting %s",
+             (int) result, skipped, current);
+        return false;
+    }
+
+    /* Only the skipped group is oversized.  Store the other record. */
     snprintf(xref, sizeof(xref), "\tXref: inn.example.com %s:10 %s:%d",
-             missing ? "example.absent" : group, current, missing ? 1 : 2);
+             skipped, current, missing ? 1 : 2);
     memset(data, 'x', sizeof(data));
     memcpy(data + sizeof(data) - strlen(xref), xref, strlen(xref));
     result = OVadd(faketoken, data, sizeof(data), 1, 0);
