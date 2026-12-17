@@ -45,13 +45,13 @@ history_libinnhist_la_LDFLAGS = -rpath $(libdir) -version-info $(libinnhist_vers
     $(storage_ldflags)
 history_libinnhist_la_LIBADD = storage/libinnstorage.la lib/libinn.la $(storage_libs)
 
-# The storage and history APIs refer to one another when linked statically.
 # Keep the storage search paths with these libraries.  A database prefix
 # may contain unrelated libraries that would otherwise override LDFLAGS.
-inn_libraries = $(storage_ldflags) $(storage_library) $(history_library) \
-    $(storage_library) $(inn_library) $(storage_libs)
+storage_libraries = $(storage_ldflags) $(storage_library) $(inn_library) $(storage_libs)
+# hisv6 uses storage to parse and format tokens.
+inn_libraries = $(storage_ldflags) $(history_library) $(storage_library) \
+    $(inn_library) $(storage_libs)
 
-AM_LIBTOOLFLAGS = $(program_libtoolflags)
 AM_LDFLAGS = $(profile_link_flags)
 
 include support/programs.am
