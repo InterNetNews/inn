@@ -8,9 +8,11 @@
 
 #include "portable/system.h"
 
+#include <errno.h>
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <sys/uio.h>
+#include <sys/wait.h>
 
 #include "inn/innconf.h"
 #include "inn/libinn.h"
@@ -21,6 +23,68 @@
 #include "inn/vector.h"
 #include "inn/wire.h"
 #include "tap/basic.h"
+
+/* Run the overview API on a copy of tdx-data.c whose file operations can
+   be interrupted at chosen points.  Fail the next missing_data read-only
+   DAT opens.  Exit as a crash would once a rebuild has moved its old DAT
+   aside.  Record the group inode when the audit first repairs a record, and
+   optionally fail that repair. */
+static int missing_data;
+static bool crash_after_backup;
+static bool fail_repair;
+static const ino_t *repair_inode;
+static ino_t repair_inode_seen;
+static bool repair_seen;
+
+static int
+data_open(const char *path, int flags, mode_t mode)
+{
+    size_t length = strlen(path);
+
+    if (missing_data > 0 && (flags & O_ACCMODE) == O_RDONLY && length >= 4
+        && strcmp(path + length - 4, ".DAT") == 0) {
+        missing_data--;
+        errno = ENOENT;
+        return -1;
+    }
+    return open(path, flags, mode);
+}
+
+static int
+rebuild_rename(const char *from, const char *to)
+{
+    size_t length = strlen(to);
+    int status;
+
+    status = rename(from, to);
+    if (status == 0 && crash_after_backup && length >= 8
+        && strcmp(to + length - 8, ".DAT-BAK") == 0)
+        _exit(0);
+    return status;
+}
+
+static ssize_t
+audit_xpwrite(int fd, const void *buffer, size_t size, off_t offset)
+{
+    if (repair_inode != NULL && !repair_seen) {
+        repair_inode_seen = *repair_inode;
+        repair_seen = true;
+    }
+    if (fail_repair) {
+        errno = EIO;
+        return -1;
+    }
+    return xpwrite(fd, buffer, size, offset);
+}
+
+#define open(path, flags, mode) data_open(path, flags, mode)
+#define rename                  rebuild_rename
+#define xpwrite(fd, buffer, size, offset) \
+    audit_xpwrite(fd, buffer, size, offset)
+#include "../../storage/tradindexed/tdx-data.c"
+#undef open
+#undef rename
+#undef xpwrite
 
 /* Used as the artificial token for all articles inserted into overview. */
 static const TOKEN faketoken = {1, 1, ""};
@@ -351,6 +415,7 @@ test_rebuild_failure(int n, TOKEN token)
     char group[] = "example.rebuild";
     char new_index[] = "ov-tmp/e/r/example.rebuild.IDX-NEW";
     const char *data = "ov-tmp/e/r/example.rebuild.DAT";
+    const char *new_data = "ov-tmp/e/r/example.rebuild.DAT-NEW";
     struct overview *overview;
     struct overview_group stats = {0, 0, 0, NF_FLAG_OK};
     struct overview_data article = {0};
@@ -383,8 +448,132 @@ test_rebuild_failure(int n, TOKEN token)
     if (overview == NULL)
         die("Cannot reopen overview");
     ok(n++, stat(data, &after) == 0 && before.st_ino == after.st_ino);
+    ok(n++, access(new_data, F_OK) < 0 && errno == ENOENT);
     ok(n++, overview_group(overview, group, &stats) && stats.count == 1);
     ok(n++, overview_token(overview, group, 1, &found));
+    overview_close(overview);
+
+    /* Installing a rebuild briefly leaves no DAT.  A reader that cannot
+       open it must retry under the group lock. */
+    overview = overview_open(OV_READ);
+    if (overview == NULL)
+        die("Cannot reopen overview");
+    missing_data = 1;
+    ok(n++, overview_token(overview, group, 1, &found) && missing_data == 0);
+    overview_close(overview);
+    vector_free(innconf->extraoverviewadvertised);
+    vector_free(innconf->extraoverviewhidden);
+}
+
+/* Expire all but the second article in a group. */
+static bool
+retain_second(void *cookie, const char *message_id UNUSED)
+{
+    int *calls = cookie;
+
+    return ++*calls == 2;
+}
+
+/* A crash after a rebuild moves the old DAT aside leaves the old IDX and no
+   DAT, while the group entry already describes the new files.  A writer
+   must not create a DAT under that IDX.  Repair must restore the old DAT and
+   publish the inode only after removing the records that the new base no
+   longer matches, and not at all if removing one fails. */
+static void
+test_interrupted_install(int n, TOKEN token)
+{
+    const char *group = "example.crash";
+    const char *idx = "ov-tmp/e/c/example.crash.IDX";
+    const char *dat = "ov-tmp/e/c/example.crash.DAT";
+    const char *backup = "ov-tmp/e/c/example.crash.DAT-BAK";
+    struct overview_group stats = {0, 0, 0, NF_FLAG_OK};
+    struct overview_data article = {0}, result;
+    struct overview_expire expire = {0};
+    struct overview *overview;
+    struct group_index *index;
+    struct group_entry *entry;
+    struct stat before, st;
+    void *search;
+    ARTNUM low;
+    TOKEN found;
+    pid_t pid;
+    int calls = 0, status;
+    bool stray = false, kept;
+
+    innconf->groupbaseexpiry = false;
+    innconf->extraoverviewadvertised = vector_new();
+    innconf->extraoverviewhidden = vector_new();
+    article.token = token;
+    article.overview = "Subject\tAuthor\tDate\t<crash@example.com>\t\t100\t2";
+    article.overlen = strlen(article.overview);
+    overview = overview_open(OV_READ | OV_WRITE);
+    if (overview == NULL || !overview_group_add(overview, group, &stats)
+        || !overview_add_xref(overview, "example.crash:200", &article)
+        || !overview_add_xref(overview, "example.crash:300", &article)
+        || stat(dat, &before) < 0)
+        die("Cannot create group %s", group);
+    overview_close(overview);
+
+    /* Dropping article 200 raises the base of the new files. */
+    fflush(stdout);
+    pid = fork();
+    if (pid < 0)
+        sysdie("Cannot fork expiration");
+    if (pid == 0) {
+        alarm(5);
+        overview = overview_open(OV_READ | OV_WRITE);
+        expire.cookie = &calls;
+        expire.has_token = retain_second;
+        crash_after_backup = true;
+        if (overview != NULL)
+            overview_expire(overview, group, &low, &expire);
+        _exit(1);
+    }
+    alarm(10);
+    if (waitpid(pid, &status, 0) != pid || !WIFEXITED(status)
+        || WEXITSTATUS(status) != 0 || access(dat, F_OK) == 0
+        || stat(backup, &st) < 0 || st.st_ino != before.st_ino)
+        die("Expiration did not stop after moving %s aside", dat);
+    alarm(0);
+
+    overview = overview_open(OV_READ | OV_WRITE);
+    if (overview == NULL)
+        die("Cannot reopen overview");
+    ok(n++, !overview_add_xref(overview, "example.crash:301", &article));
+    ok(n++, access(dat, F_OK) < 0 && errno == ENOENT);
+    overview_close(overview);
+
+    if (stat(idx, &st) < 0)
+        sysdie("Cannot stat %s", idx);
+    index = tdx_index_open(true);
+    entry = tdx_index_entry(index, group);
+    if (entry == NULL || !tdx_index_rebuild_start(index, entry))
+        die("Cannot lock group %s", group);
+    fail_repair = true;
+    tdx_data_audit(group, entry, true);
+    fail_repair = false;
+    kept = entry->indexinode != st.st_ino;
+    repair_inode = &entry->indexinode;
+    tdx_data_audit(group, entry, true);
+    repair_inode = NULL;
+    ok(n++, kept && repair_seen && repair_inode_seen != st.st_ino
+                && entry->indexinode == st.st_ino);
+    tdx_index_rebuild_abort(index, entry);
+    tdx_index_close(index);
+    ok(n++, stat(dat, &st) == 0 && st.st_ino == before.st_ino);
+
+    overview = overview_open(OV_READ | OV_WRITE);
+    if (overview == NULL)
+        die("Cannot reopen repaired overview");
+    search = overview_search_open(overview, group, 1, 400);
+    while (search != NULL && overview_search(overview, search, &result))
+        if (strtoul(result.overview, NULL, 10) != result.number)
+            stray = true;
+    if (search != NULL)
+        overview_search_close(overview, search);
+    ok(n++, !stray);
+    ok(n++, overview_add_xref(overview, "example.crash:301", &article)
+                && overview_token(overview, group, 301, &found));
     overview_close(overview);
     vector_free(innconf->extraoverviewadvertised);
     vector_free(innconf->extraoverviewhidden);
@@ -502,9 +691,10 @@ main(void)
     }
 
     /* Seven group/article pairs, four inserts, the count, eighteen
-       cancellation checks, seventeen expiration checks, four
-       rebuild checks and one allocation check. */
-    test_init(7 * 4 + 4 + 5 + 16 + 17 + 4 + 1);
+       cancellation checks, seventeen expiration checks, six rebuild
+       checks, six interrupted installation checks and one allocation
+       check. */
+    test_init(7 * 4 + 4 + 5 + 16 + 17 + 6 + 6 + 1);
 
     fake_innconf();
     overview = overview_init();
@@ -560,7 +750,8 @@ main(void)
     overview_close(overview);
     test_cancel_after_expire(n, token, trash);
     test_rebuild_failure(n + 16, token);
-    test_expire(n + 20, token, trash);
+    test_interrupted_install(n + 22, token);
+    test_expire(n + 28, token, trash);
 
     if (system("/bin/rm -rf ov-tmp spool") < 0)
         sysdie("Cannot rm ov-tmp spool");

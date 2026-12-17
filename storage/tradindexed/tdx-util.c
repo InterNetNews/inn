@@ -14,6 +14,7 @@
 
 #include "portable/system.h"
 
+#include "portable/mmap.h"
 #include <ctype.h>
 #include <dirent.h>
 #include <sys/stat.h>
@@ -23,6 +24,7 @@
 #include "inn/innconf.h"
 #include "inn/libinn.h"
 #include "inn/messages.h"
+#include "inn/mmap.h"
 #include "inn/newsuser.h"
 #include "inn/ov.h"
 #include "inn/overview.h"
@@ -308,6 +310,8 @@ group_rebuild(const char *group, const char *path)
     struct group_entry *entry, info;
     struct article artdata;
     struct stat st;
+    ARTNUM old_base;
+    ino_t old_inode;
 
     index = tdx_index_open(true);
     if (index == NULL)
@@ -320,12 +324,14 @@ group_rebuild(const char *group, const char *path)
         if (entry == NULL)
             die("cannot find group %s", group);
     }
-    info = *entry;
-    data = tdx_data_rebuild_start(group);
-    if (data == NULL)
-        die("cannot start data rebuild for %s", group);
     if (!tdx_index_rebuild_start(index, entry))
         die("cannot start index rebuild for %s", group);
+    info = *entry;
+    data = tdx_data_rebuild_start(group);
+    if (data == NULL) {
+        tdx_index_rebuild_abort(index, entry);
+        die("cannot start data rebuild for %s", group);
+    }
 
     histpath = concatpath(innconf->pathhistory, INN_PATH_HISTORY);
     flags = HIS_RDONLY | HIS_ONDISK;
@@ -399,10 +405,20 @@ group_rebuild(const char *group, const char *path)
 
     info.indexinode = data->indexinode;
     info.base = data->base;
+    old_inode = entry->indexinode;
+    old_base = entry->base;
+    entry->indexinode = info.indexinode;
+    entry->base = info.base;
+    inn_msync_page(entry, sizeof(*entry), MS_ASYNC);
+    if (!tdx_data_rebuild_finish(group)) {
+        entry->base = old_base;
+        entry->indexinode = old_inode;
+        inn_msync_page(entry, sizeof(*entry), MS_ASYNC);
+        tdx_index_rebuild_abort(index, entry);
+        die("cannot finish rebuilding data for group %s", group);
+    }
     if (!tdx_index_rebuild_finish(index, entry, &info))
         die("cannot update group index for %s", group);
-    if (!tdx_data_rebuild_finish(group))
-        die("cannot finish rebuilding data for group %s", group);
     tdx_data_close(data);
     HISclose(history);
     tdx_index_close(index);

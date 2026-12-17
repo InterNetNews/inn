@@ -45,7 +45,7 @@
 **   2) Write out new index and data files to new temporary file names.
 **   3) Store the new index inode into the main index.
 **   4) Update the high, low, and base article numbers in the main index.
-**   5) Rename the data file to its correct name.
+**   5) Move the old data file aside and rename the new one into place.
 **   6) Rename the index file to its correct name.
 **   7) Release the write lock.
 **
@@ -62,8 +62,9 @@
 **  rebuilt we'll continue looking at the same files.  They may have further
 **  data appended to them, but that's safe.
 **
-**  If the index inode doesn't match, someone's rebuilt the file while we were
-**  trying to open it.  Continue with the following procedure:
+**  If opening the files fails or the index inode doesn't match, someone may
+**  have rebuilt the files while we were trying to open them (step 5 briefly
+**  leaves no data file).  Continue with the following procedure:
 **
 **   4) Close the data files that we opened.
 **   5) Obtain a read lock on the group entry in the main index.
@@ -894,6 +895,7 @@ tdx_data_open(struct group_index *index, const char *group,
     struct group_data *data;
     ARTNUM high, base;
     ptrdiff_t offset;
+    bool opened;
 
     if (entry == NULL) {
         entry = tdx_index_entry(index, group);
@@ -907,15 +909,15 @@ tdx_data_open(struct group_index *index, const char *group,
        this probably means that as we were opening the index file, someone
        else rewrote it (either expire or repack).  Obtain a lock and try
        again.  If there's still a mismatch, go with what we get; there's some
-       sort of corruption.
+       sort of corruption.  Also retry a failed open under the lock, since a
+       rebuild briefly removes the data file while installing a new one.
 
        This code is very sensitive to order and parallelism.  See the comment
        at the beginning of this file for methodology. */
-    if (!tdx_data_open_files(data))
-        goto fail;
+    opened = tdx_data_open_files(data);
     high = entry->high;
     base = entry->base;
-    if (entry->indexinode != data->indexinode) {
+    if (!opened || entry->indexinode != data->indexinode) {
         index_lock_group(index->fd, offset, INN_LOCK_READ);
         if (!tdx_data_open_files(data)) {
             index_lock_group(index->fd, offset, INN_LOCK_UNLOCK);
@@ -1060,6 +1062,17 @@ tdx_index_rebuild_start(struct group_index *index, struct group_entry *entry)
 }
 
 
+/* Release the group lock without changing its index entry. */
+bool
+tdx_index_rebuild_abort(struct group_index *index, struct group_entry *entry)
+{
+    ptrdiff_t offset;
+
+    offset = entry - index->entries;
+    return index_lock_group(index->fd, offset, INN_LOCK_UNLOCK);
+}
+
+
 /*
 **  Finish a rebuild of the group data for a newsgroup.  Takes the old and new
 **  entry and writes the data from the new entry into the group index, and
@@ -1098,7 +1111,6 @@ tdx_expire(const char *group, ARTNUM *low,
     struct group_entry *entry;
     struct group_entry new_entry;
     struct group_data *data = NULL;
-    ptrdiff_t offset;
     ARTNUM old_base, old_low, old_high;
     ino_t old_inode;
 
@@ -1158,8 +1170,7 @@ tdx_expire(const char *group, ARTNUM *low,
     return true;
 
 fail:
-    offset = entry - index->entries;
-    index_lock_group(index->fd, offset, INN_LOCK_UNLOCK);
+    tdx_index_rebuild_abort(index, entry);
     if (data != NULL)
         tdx_data_close(data);
     tdx_index_close(index);
