@@ -341,7 +341,11 @@ B<--with-innd-port> at configure time.
 This requires a build with libevent and OpenSSL.  Set I<tlscertfile>
 to a PEM file containing the server certificate followed by any
 intermediate certificates, and I<tlskeyfile> to its private key.
-Restart B<innd> after replacing either file.
+B<innd> reads both files only at startup; C<ctlinnd reload> does not
+reread them.  After replacing either file, run C<ctlinnd xexec innd> or
+restart B<innd>, for example from a Certbot deploy hook.  If the new key
+file is not a regular file readable by B<innd>, or has any permissions
+set for other users, B<innd> exits rather than keep the old certificate.
 
 Peer selection and authentication still use incoming.conf(5).  This
 listener serves transit connections only.  It never hands a connection
