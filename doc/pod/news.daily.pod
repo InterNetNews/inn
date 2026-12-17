@@ -131,8 +131,9 @@ I<enableoverview> is set to true in F<inn.conf>.
 =item B<expireoverflags>=I<args>
 
 Pass these flags to B<expireover> when it runs.  By default, B<expireover>
-opens the history database.  Use B<expireoverflags=-s> to have it check
-the spool directly for every article without opening history.  B<news.daily>
+opens the history database if a storage method such as tradspool or
+timehash is configured.  Use B<expireoverflags=-s> to have it check the
+spool directly for every article without opening history.  B<news.daily>
 appends any flags required by B<delayrm> and B<lowmark>.
 
 =item B<flags>=I<args>

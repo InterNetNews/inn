@@ -42,11 +42,12 @@ database.
 
 =item *
 
-B<expireover> now requires a readable history database even at sites
-using only CNFS, timecaf or trash, where it checks the spool directly
-for every article.  To run B<expireover> without opening history, use
-B<-s> or pass B<expireoverflags=-s> to B<news.daily>.  B<news.daily>
-continues if B<expireover> fails, so check the daily report for errors.
+B<expireover> now stops if it needs the history database and cannot
+open it.  It needs history only if checking the spool is expensive for
+a storage method configured in F<storage.conf>, such as tradspool or
+timehash.  To run B<expireover> without opening history, use B<-s> or
+pass B<expireoverflags=-s> to B<news.daily>.  B<news.daily> continues
+if B<expireover> fails, so check the daily report for errors.
 
 =item *
 
@@ -115,11 +116,14 @@ early reply could stall the connection or terminate B<innfeed>.
 
 =item *
 
-B<expireover> now stops if it cannot open the history database.
-Previously, it could remove overview entries for articles still in
-the spool when using a storage method such as tradspool or timehash.
-With B<-s>, B<expireover> checks the spool directly and no longer
-opens the history database.
+B<expireover> now stops if it needs the history database and cannot
+open it.  Previously, it could remove overview entries for articles
+still in the spool when using a storage method such as tradspool or
+timehash.  B<expireover> now opens history only if such a method is
+configured.  At sites using only CNFS, timecaf or trash, it no longer
+reads the whole history database to build its Bloom filter.  With
+B<-s>, B<expireover> checks the spool directly and no longer opens the
+history database.
 
 =item *
 
