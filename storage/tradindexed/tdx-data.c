@@ -238,6 +238,27 @@ tdx_data_new(const char *group, bool writable)
 
 
 /*
+**  Whether an interrupted rebuild left the group's old DAT in DAT-BAK.  A new
+**  DAT beside the old IDX would make its entries point at the wrong records,
+**  so writers wait for tdx-util -F to restore the backup.
+*/
+static bool
+data_moved_aside(const char *path)
+{
+    struct stat st;
+    char *dat, *backup;
+    bool moved;
+
+    dat = concat(path, ".DAT", (char *) 0);
+    backup = concat(path, ".DAT-BAK", (char *) 0);
+    moved = stat(dat, &st) < 0 && errno == ENOENT && stat(backup, &st) == 0;
+    free(dat);
+    free(backup);
+    return moved;
+}
+
+
+/*
 **  Open the index and data files for a group.
 */
 bool
@@ -249,6 +270,12 @@ tdx_data_open_files(struct group_data *data)
     data->data = NULL;
     if (!file_open_index(data, NULL))
         goto fail;
+    if (data->writable && data_moved_aside(data->path)) {
+        warn("tradindexed: %s.DAT is missing but %s.DAT-BAK exists; run"
+             " tdx-util -F",
+             data->path, data->path);
+        goto fail;
+    }
     if (!file_open_data(data, NULL))
         goto fail;
     return true;
@@ -815,47 +842,54 @@ fail:
 bool
 tdx_data_rebuild_finish(const char *group)
 {
-    char *base, *newidx, *bakidx, *idx, *newdat, *dat;
+    char *base, *newidx, *idx, *newdat, *bakdat, *dat;
+    bool installed = false;
     bool saved = false;
 
     base = group_path(group);
     idx = concat(base, ".IDX", (char *) 0);
     newidx = concat(base, ".IDX-NEW", (char *) 0);
-    bakidx = concat(base, ".IDX-BAK", (char *) 0);
     dat = concat(base, ".DAT", (char *) 0);
     newdat = concat(base, ".DAT-NEW", (char *) 0);
+    bakdat = concat(base, ".DAT-BAK", (char *) 0);
     free(base);
-    if (rename(idx, bakidx) < 0) {
-        syswarn("tradindexed: cannot rename %s to %s", idx, bakidx);
-        goto fail;
-    } else {
+
+    /* The index is the commit point for a rebuild.  Install the new data
+       first, keeping the old data aside until the new index is in place. */
+    if (rename(dat, bakdat) == 0)
         saved = true;
-    }
-    if (rename(newidx, idx) < 0) {
-        syswarn("tradindexed: cannot rename %s to %s", newidx, idx);
+    else if (errno != ENOENT) {
+        syswarn("tradindexed: cannot back up %s as %s", dat, bakdat);
         goto fail;
     }
     if (rename(newdat, dat) < 0) {
         syswarn("tradindexed: cannot rename %s to %s", newdat, dat);
         goto fail;
     }
-    if (unlink(bakidx) < 0)
-        syswarn("tradindexed: cannot remove backup %s", bakidx);
+    installed = true;
+    if (rename(newidx, idx) < 0) {
+        syswarn("tradindexed: cannot rename %s to %s", newidx, idx);
+        goto fail;
+    }
+    if (saved && unlink(bakdat) < 0)
+        syswarn("tradindexed: cannot remove backup %s", bakdat);
     free(idx);
     free(newidx);
-    free(bakidx);
     free(dat);
     free(newdat);
+    free(bakdat);
     return true;
 
 fail:
-    if (saved && rename(bakidx, idx) < 0)
-        syswarn("tradindexed: cannot restore old index %s", bakidx);
+    if (saved && rename(bakdat, dat) < 0)
+        syswarn("tradindexed: cannot restore old data for %s", dat);
+    else if (!saved && installed && unlink(dat) < 0)
+        syswarn("tradindexed: cannot remove installed data %s", dat);
     free(idx);
     free(newidx);
-    free(bakidx);
     free(dat);
     free(newdat);
+    free(bakdat);
     return false;
 }
 
@@ -1014,9 +1048,10 @@ tdx_data_index_dump(struct group_data *data, FILE *output)
 /*
 **  Audit a specific index entry for a particular article.  If there's
 **  anything wrong with it, we delete it; to repair a particular group, it's
-**  best to just regenerate it from scratch.
+**  best to just regenerate it from scratch.  Returns false if a needed
+**  deletion could not be written.
 */
-static void
+static bool
 entry_audit(struct group_data *data, struct index_entry *entry,
             const char *group, ARTNUM article, bool fix)
 {
@@ -1028,7 +1063,7 @@ entry_audit(struct group_data *data, struct index_entry *entry,
              article);
         if (fix)
             goto clear;
-        return;
+        return true;
     }
     if (entry->offset < 0 || entry->offset > data->datalen
         || (off_t) entry->length > data->datalen) {
@@ -1037,7 +1072,7 @@ entry_audit(struct group_data *data, struct index_entry *entry,
              group, article);
         if (fix)
             goto clear;
-        return;
+        return true;
     }
     if ((off_t) entry->length > data->datalen - entry->offset) {
         warn("tradindexed: offset %lu plus length %lu out of bounds for"
@@ -1046,7 +1081,7 @@ entry_audit(struct group_data *data, struct index_entry *entry,
              group, article);
         if (fix)
             goto clear;
-        return;
+        return true;
     }
     if (!overview_check(data->data + entry->offset, entry->length, article)) {
         warn("tradindexed: malformed overview data for %s:%lu", group,
@@ -1054,15 +1089,18 @@ entry_audit(struct group_data *data, struct index_entry *entry,
         if (fix)
             goto clear;
     }
-    return;
+    return true;
 
 clear:
     new_entry = *entry;
     new_entry.offset = 0;
     new_entry.length = 0;
     offset = (entry - data->index) * sizeof(struct index_entry);
-    if (xpwrite(data->indexfd, &new_entry, sizeof(new_entry), offset) != 0)
-        warn("tradindexed: unable to repair %s:%lu", group, article);
+    if (xpwrite(data->indexfd, &new_entry, sizeof(new_entry), offset) < 0) {
+        syswarn("tradindexed: unable to repair %s:%lu", group, article);
+        return false;
+    }
+    return true;
 }
 
 
@@ -1081,8 +1119,26 @@ tdx_data_audit(const char *group, struct group_entry *index, bool fix)
     unsigned long entries, current;
     ARTNUM low = 0;
     bool changed = false;
+    bool fix_inode = false;
+    bool failed = false;
 
     data = tdx_data_new(group, true);
+    /* An interrupted rebuild can leave the old DAT in DAT-BAK.  Restore it
+       before auditing. */
+    if (data_moved_aside(data->path)) {
+        char *backup = concat(data->path, ".DAT-BAK", (char *) 0);
+        char *dat = concat(data->path, ".DAT", (char *) 0);
+        bool restored = fix && rename(backup, dat) == 0;
+
+        if (!restored)
+            warn("tradindexed: restore %s before repairing %s", backup, group);
+        free(backup);
+        free(dat);
+        if (!restored) {
+            tdx_data_close(data);
+            return;
+        }
+    }
     if (!tdx_data_open_files(data)) {
         tdx_data_close(data);
         return;
@@ -1092,15 +1148,14 @@ tdx_data_audit(const char *group, struct group_entry *index, bool fix)
     if (!map_data(data))
         goto end;
 
-    /* Check the inode of the index. */
+    /* Check the inode of the index.  Readers trust files whose inode
+       matches, so record the correction only once every other correction
+       has been written. */
     if (data->indexinode != index->indexinode) {
         warn("tradindexed: index inode mismatch for %s: %lu != %lu", group,
              (unsigned long) data->indexinode,
              (unsigned long) index->indexinode);
-        if (fix) {
-            index->indexinode = data->indexinode;
-            changed = true;
-        }
+        fix_inode = fix;
     }
 
     /* Check the index size. */
@@ -1111,8 +1166,10 @@ tdx_data_audit(const char *group, struct group_entry *index, bool fix)
              (unsigned long) (data->indexlen - expected), data->path);
         if (fix) {
             unmap_index(data);
-            if (ftruncate(data->indexfd, expected) < 0)
+            if (ftruncate(data->indexfd, expected) < 0) {
                 syswarn("tradindexed: cannot truncate %s.IDX", data->path);
+                failed = true;
+            }
             if (!map_index(data))
                 goto end;
         }
@@ -1126,7 +1183,8 @@ tdx_data_audit(const char *group, struct group_entry *index, bool fix)
         entry = &data->index[current];
         if (entry->length == 0)
             continue;
-        entry_audit(data, entry, group, index->base + current, fix);
+        if (!entry_audit(data, entry, group, index->base + current, fix))
+            failed = true;
         if (entry->length != 0) {
             if (low == 0)
                 low = index->base + current;
@@ -1148,6 +1206,11 @@ tdx_data_audit(const char *group, struct group_entry *index, bool fix)
             index->count = count;
             changed = true;
         }
+    }
+
+    if (fix_inode && !failed) {
+        index->indexinode = data->indexinode;
+        changed = true;
     }
 
     /* All done.  Close things down and flush the data we changed, if
