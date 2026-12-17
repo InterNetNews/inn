@@ -800,7 +800,7 @@ parsedate_rfc5322_lax(const char *date)
         if (*p == '-' || *p == '+') {
             zone_sign = (*p == '+') ? 1 : -1;
             start = p + 1;
-            p = parse_by_rule(start, zone_rule, ARRAY_SIZE(zone_rule), values);
+            p = parse_number(start, &zone_rule[0], &values[0]);
             if (p == NULL)
                 return (time_t) -1;
             if (p - start < 3)
