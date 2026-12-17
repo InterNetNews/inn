@@ -227,7 +227,7 @@ jobs:
           printf 'revision=%s\n' "$revision" >> "$GITHUB_OUTPUT"
           printf 'FILNIX_INPUT=github:mbrock/filnix/%s\n' "$revision" \
             >> "$GITHUB_ENV"
-      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
         with:
           extra_nix_config: |
             extra-substituters = https://filc.cachix.org https://cache.filnix.org
@@ -505,7 +505,7 @@ jobs:
       - name: Install MIT Kerberos test tools
         run: sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y krb5-admin-server krb5-kdc
       - name: Install gcovr
-        run: pipx install gcovr==8.8
+        run: pipx install gcovr==8.9
       - name: Run the full test suite with coverage
         env:
           COVERAGE_FILE_LINK: ${{ github.server_url }}/${{ github.repository }}/blob/${{ github.sha }}/{file}
