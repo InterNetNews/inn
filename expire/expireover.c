@@ -168,14 +168,13 @@ main(int argc, char *argv[])
     OVGE ovge;
     char *active_path = NULL;
     char *lowmark_path = NULL;
-    char *path;
     char *tombstone_path = NULL;
     char *tombstone_path_new = NULL;
     FILE *lowmark = NULL;
     bool purge_deleted = false;
     bool always_stat = false;
     bool tombstone_clean = true;
-    struct history *history;
+    struct history *history = NULL;
     struct bloom_filter *bloom = NULL;
     struct bloom_filter *null_bloom = NULL;
 
@@ -278,10 +277,16 @@ main(int argc, char *argv[])
     }
     free(active_path);
 
-    /* open up the history manager */
-    path = concatpath(innconf->pathhistory, INN_PATH_HISTORY);
-    history = HISopen(path, innconf->hismethod, HIS_RDONLY);
-    free(path);
+    /* With -s every article is checked directly.  Otherwise a failed
+       history open would make every Message-ID lookup report a miss. */
+    if (!always_stat) {
+        char *path = concatpath(innconf->pathhistory, INN_PATH_HISTORY);
+
+        history = HISopen(path, innconf->hismethod, HIS_RDONLY);
+        free(path);
+        if (history == NULL)
+            die("can't open history in %s", innconf->pathhistory);
+    }
 
     /* Initialize the storage manager.  We only need to initialize it in
        read/write mode if we're not going to be writing a separate file for
@@ -483,7 +488,7 @@ main(int argc, char *argv[])
        used as a positive-only cache: hits skip the slow history lookup, misses
        fall through to HISlookup for correctness (handles articles added after
        the walk). */
-    if (innconf->expirebloomfp > 0 && !always_stat) {
+    if (innconf->expirebloomfp > 0 && history != NULL) {
         size_t estimated = 0;
 
         /* Each history backend derives a conservative overestimate of its
@@ -534,7 +539,8 @@ main(int argc, char *argv[])
     QIOclose(qp);
     OVclose();
     SMshutdown();
-    HISclose(history);
+    if (history != NULL)
+        HISclose(history);
     if (lowmark != NULL)
         if (fclose(lowmark) == EOF)
             syswarn("can't close %s", lowmark_path);
