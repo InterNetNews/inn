@@ -417,7 +417,7 @@ crossposts to up to 30 groups when followups are set to poster.
 
 Note that if an article does not contain a Followup-To header field,
 the number of groups followups would appear in is the number of groups
-it is posted to.
+it is posted to.  A I<count> of C<0> disables this check.
 
 =item B<F> I<name>
 
@@ -433,7 +433,7 @@ If this flag is specified, an article will only be sent to this site if it
 is posted to no more than I<count> newsgroups.  This has the problem of
 filtering out many FAQs, as well as newsgroup creation postings and
 similar administrative announcements.  Either the B<C> flag or the B<U>
-flag is a better solution.
+flag is a better solution.  A I<count> of C<0> disables this check.
 
 =item B<H> I<count>
 
@@ -556,7 +556,8 @@ for a file feed.
 
 If this flag is specified, an article will only be sent to this site if
 followups to this article would be posted to no more than I<count>
-newsgroups.  (Also see B<C> for a more complex way of handling this.)
+newsgroups.  A I<count> of C<0> disables this check.  (Also see B<C> for a
+more complex way of handling this.)
 
 =item B<W> I<items>
 
