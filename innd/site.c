@@ -228,6 +228,20 @@ SITECHANbilge(SITE *sp)
     return true;
 }
 
+/* Reopen a buffered file feed.  After a failure, wait for another
+   flush point's worth of data before the next automatic attempt.
+   An explicit flush always retries immediately. */
+static bool
+SITEunbuffer(SITE *sp)
+{
+    if (!SITEsetup(sp) || sp->Buffered) {
+        sp->RetryOffset = sp->Buffer.left;
+        return false;
+    }
+    sp->RetryOffset = 0;
+    return true;
+}
+
 /*
 **  Check if we need to write out the site's buffer.  If we're buffered
 **  or the feed is backed up, this gets a bit complicated.
@@ -240,11 +254,11 @@ SITEflushcheck(SITE *sp, struct buffer *bp)
 
     /* If we're buffered, and we hit the flushpoint, do an LRU. */
     if (sp->Buffered) {
-        if (bp->left < sp->Flushpoint)
+        if (bp->left - sp->RetryOffset < sp->Flushpoint)
             return;
         while (SITEcount >= MaxOutgoing)
             SITEbufferoldest();
-        if (!SITEsetup(sp) || sp->Buffered)
+        if (!SITEunbuffer(sp))
             return;
         WCHANsetfrombuffer(sp->Channel, bp);
         WCHANadd(sp->Channel);
@@ -963,9 +977,9 @@ SITEflush(SITE *sp, const bool Restart)
             bool opened;
 
             SITEcount = 0;
-            opened = SITEsetup(sp);
+            opened = SITEunbuffer(sp);
             SITEcount += count;
-            if (!opened || sp->Buffered) {
+            if (!opened) {
                 syslog(L_ERROR, "%s cant unbuffer to flush", sp->Name);
                 return;
             }

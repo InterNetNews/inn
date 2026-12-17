@@ -535,6 +535,7 @@ typedef struct _SITE {
     int Process;
     pid_t pid;
     size_t Flushpoint;
+    size_t RetryOffset; /* Bytes queued at the last failed reopen. */
     struct buffer Buffer;
     bool Buffered;
     char **Originator;

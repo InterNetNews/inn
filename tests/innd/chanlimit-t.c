@@ -159,13 +159,54 @@ done:
     nSites = 0;
 }
 
+/* An empty path forces a failed open without relying on permissions.
+   Count errors to distinguish actual retries from queued records. */
+static void
+check_feed_retry(void)
+{
+    SITE site = {0};
+    ARTDATA article = {0};
+    char path[] = "";
+    int i, errors = ErrorCount;
+
+    MaxOutgoing = 1;
+    site.Name = "retry";
+    site.Type = FTfile;
+    site.Param = path;
+    site.Funnel = NOSITE;
+    site.Buffered = true;
+    site.Flushpoint = 6;
+    site.FileFlags[0] = FEED_SITE;
+    article.Feedsite = "a";
+    article.FeedsiteLength = 1;
+
+    /* Three two-byte records per flush interval. */
+    for (i = 0; i < 5; i++)
+        SITEsend(&site, &article);
+    is_int(errors - 1, ErrorCount, "only one attempt after five records");
+    SITEsend(&site, &article);
+    is_int(errors - 2, ErrorCount, "retry after another flush interval");
+    SITEsend(&site, &article);
+    SITEflush(&site, true);
+    is_int(errors - 3, ErrorCount, "explicit flush retries immediately");
+    SITEsend(&site, &article);
+    SITEsend(&site, &article);
+    is_int(errors - 3, ErrorCount, "wait for a full interval after a flush");
+    SITEsend(&site, &article);
+    is_int(errors - 4, ErrorCount, "automatic retries resume after a flush");
+    is_int(20, site.Buffer.left, "all ten records remain buffered");
+
+    ErrorCount = errors;
+    free(site.Buffer.data);
+}
+
 int
 main(void)
 {
     int low, high;
     CHANNEL *cp;
 
-    plan(21);
+    plan(27);
     initialize();
     message_handlers_notice(0);
     alarm(30);
@@ -217,5 +258,6 @@ main(void)
     CHANshutdown();
     check_file_feed(false);
     check_file_feed(true);
+    check_feed_retry();
     return 0;
 }
