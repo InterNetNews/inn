@@ -23,7 +23,6 @@
 #include "inn/newsuser.h"
 #include "inn/nntp.h"
 #include "inn/paths.h"
-#include "inn/storage.h"
 #include "inn/wire.h"
 
 

@@ -42,12 +42,12 @@ storage_libinnstorage_la_LIBADD = lib/libinn.la $(storage_libs)
 
 history_libinnhist_la_SOURCES = history/his.c history/hismethods.c \
     $(history_method_sources)
-history_libinnhist_la_LDFLAGS = -rpath $(libdir) -version-info $(libinnhist_version) \
-    $(storage_ldflags)
-history_libinnhist_la_LIBADD = storage/libinnstorage.la lib/libinn.la $(storage_libs)
+history_libinnhist_la_LDFLAGS = -rpath $(libdir) -version-info $(libinnhist_version)
+history_libinnhist_la_LIBADD = storage/libinnstorage.la lib/libinn.la
 
 # Keep the storage search paths with these libraries.  A database prefix
 # may contain unrelated libraries that would otherwise override LDFLAGS.
+history_libraries = $(history_library) $(inn_library)
 storage_libraries = $(storage_ldflags) $(storage_library) $(inn_library) $(storage_libs)
 # hisv6 uses storage to parse and format tokens.
 inn_libraries = $(storage_ldflags) $(history_library) $(storage_library) \
