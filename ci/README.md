@@ -97,7 +97,7 @@ DragonFly BSD, NetBSD and Solaris build with embedded Perl and Python.
 DragonFly BSD uses packaged OpenSSL for both nnrpd and the TLS test
 client because its base LibreSSL libraries are private.
 The NetBSD job uses the 2026Q3 binary packages for NetBSD 11, which
-include DBD::SQLite on SPARC64. FreeBSD 15.1 has no official ports
+include DBD::SQLite on SPARC64. FreeBSD 15 has no official ports
 packages for either PowerPC architecture. Each FreeBSD job builds Perl
 from source on a cache miss and caches only the installed Perl tree.
 Run `freebsd-powerpc64` and `freebsd-ppc64le` on `main` to populate
