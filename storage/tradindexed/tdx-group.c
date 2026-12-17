@@ -1132,6 +1132,7 @@ tdx_expire(const char *group, ARTNUM *low,
     entry->base = new_entry.base;
     inn_msync_page(entry, sizeof(*entry), MS_ASYNC);
     tdx_data_close(data);
+    data = NULL;
     if (!tdx_data_rebuild_finish(group)) {
         entry->base = old_base;
         entry->indexinode = old_inode;
