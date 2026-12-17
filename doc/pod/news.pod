@@ -106,6 +106,14 @@ before upgrading.
 
 =item *
 
+B<expireover> now stops if it cannot open the history database.
+Previously, it could remove overview entries for articles still in
+the spool when using a storage method such as tradspool or timehash.
+With B<-s>, B<expireover> checks the spool directly and no longer
+opens the history database.
+
+=item *
+
 B<innd> now unfolds header fields when writing single-line items to feeds
 configured in F<newsfeeds>.  Folded Newsgroups, Distribution, Path and Xref
 header fields could previously split a feed record across multiple lines.

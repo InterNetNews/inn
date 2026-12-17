@@ -63,6 +63,10 @@ controlled by the I<expirebloomfp> setting in F<inn.conf>.  Setting it
 to C<0> disables the Bloom filter.  The Bloom filter is also disabled
 when the B<-s> flag is used.
 
+If the history database cannot be opened, B<expireover> exits with an
+error before changing overview.  With B<-s>, B<expireover> checks the
+spool directly and does not open the history database.
+
 =head1 OPTIONS
 
 =over 4
