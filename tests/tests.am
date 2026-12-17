@@ -3,6 +3,7 @@
 compiled_tests = tests/authprogs/ident.t tests/authprogs/ident-response.t \
     tests/expire/tombstone.t tests/expire/tombstone-hisexpire.t \
     tests/innd/artparse.t tests/innd/chan.t tests/innd/chanlimit.t \
+    tests/innd/crosscount.t \
     tests/innd/discard.t tests/innd/feedline.t tests/innd/maxartsize.t \
     tests/innd/hooks.t \
     tests/innd/peer-limit.t tests/innd/program-feed.t tests/innd/rcident.t \
@@ -132,6 +133,13 @@ tests_innd_chanlimit_t_SOURCES = tests/innd/chanlimit-t.c \
 tests_innd_chanlimit_t_LDFLAGS = $(innd_ldflags)
 tests_innd_chanlimit_t_LDADD = $(innd_objects) tests/tap/libtap.a \
     $(innd_libs)
+
+tests_innd_crosscount_t_SOURCES = tests/innd/crosscount-t.c \
+    tests/innd/fakeinnd.c
+tests_innd_crosscount_t_CPPFLAGS = $(AM_CPPFLAGS) $(SYSTEMD_CFLAGS)
+tests_innd_crosscount_t_LDFLAGS = $(innd_ldflags)
+tests_innd_crosscount_t_LDADD = $(innd_objects:innd/art.o=) \
+    tests/tap/libtap.a $(innd_libs)
 
 tests_innd_discard_t_SOURCES = tests/innd/discard-t.c tests/innd/fakeinnd.c
 tests_innd_discard_t_LDFLAGS = $(innd_ldflags)

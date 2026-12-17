@@ -1776,14 +1776,15 @@ ARTpropagate(ARTDATA *data, const char **hops, int hopcount, char **list,
 {
     HDRCONTENT *hc = data->HdrContent;
     SITE *sp, *funnel;
-    int i, j, Groupcount, Followcount, Crosscount;
+    int i, j, Groupcount, Followcount;
+    long long Crosscount;
     char *p, *q, *begin, savec;
     bool sendit;
 
     /* Work out which sites should really get it. */
     Groupcount = data->Groupcount;
     Followcount = data->Followcount;
-    Crosscount = Groupcount + Followcount * Followcount;
+    Crosscount = Groupcount + (long long) Followcount * Followcount;
     for (sp = Sites, i = nSites; --i >= 0; sp++) {
         if ((sp->IgnoreControl && ControlStore)
             || (sp->NeedOverviewCreation && !OverviewCreated))
