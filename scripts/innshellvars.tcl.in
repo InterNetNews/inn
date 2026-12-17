@@ -103,7 +103,7 @@ set inn_uncompress "@UNCOMPRESS@"
 set inn_log_compress "@LOG_COMPRESS@"
 set inn_z "@LOG_COMPRESSEXT@"
 
-if { $inn_ovmethod == "ovdb" } {
+if { [info exists inn_ovmethod] && $inn_ovmethod == "ovdb" } {
     set inn_db_home "${inn_pathoverview}"
     set env(DB_HOME) "${inn_db_home}"
 }
