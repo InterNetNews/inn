@@ -81,7 +81,9 @@ static const struct test_date test_dates_lax[] = {
     {"21 Apr 1998 15:42:04",                    893198524UL },
     {"Sat, 22 May 2004 23:41:27 -0700 EST",     1085287287UL},
     {"21 Apr 1998 15:42:04 and other bits",     893173324UL },
-    {"21 Apr 1998 15:42:04 GM",                 893173324UL }
+    {"21 Apr 1998 15:42:04 GM",                 893173324UL },
+    {"1 Jul 1988 12:00:00 KDT",                 583725600UL },
+    {"1 Jul 1988 12:00:00 KST",                 583729200UL }
 };
 
 static void
