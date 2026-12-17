@@ -107,7 +107,7 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       FREEBSD_RELEASE: '15.2'
-      FREEBSD_PERL: '5.42.3'
+      FREEBSD_PERL: '5.44.0'
     # A FreeBSD cache miss requires compiling Perl under emulation.
     timeout-minutes: ${{ startsWith(matrix.target, 'freebsd-') && 300 || 180 }}
     strategy:
@@ -206,7 +206,7 @@ jobs:
             cd /tmp
             src=perl-${{ env.FREEBSD_PERL }}
             fetch "https://www.cpan.org/src/5.0/$src.tar.xz"
-            sha256 -c c9387e1473a1866935cb047ece7c2e0a80767a3acdecb79d4a375f8a95970ddc "$src.tar.xz"
+            sha256 -c 505cf43912e9480495c344c70260452e32aa2a73c546a026b3f100053b23ce91 "$src.tar.xz"
             tar xf "$src.tar.xz"
             cd "$src"
             sh Configure -des -Dprefix=/opt/perl -Uinstallusrbinperl \
