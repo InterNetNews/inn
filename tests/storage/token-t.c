@@ -10,9 +10,14 @@
 int
 main(void)
 {
-    static const TOKEN token = {0x01, 0xab, "\xcd\xef"};
+    static const TOKEN token = {
+        0xab,
+        0xcd,
+        {0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b,
+          0x0c, 0x0d, 0x0e, 0x0f, 0x10}
+    };
     static const TOKEN empty = {0};
-    static const char text[] = "@01ABCDEF0000000000000000000000000000@";
+    static const char text[] = "@ABCD0102030405060708090A0B0C0D0E0F10@";
     static const char *const invalid[] = {
         NULL,
         "",
