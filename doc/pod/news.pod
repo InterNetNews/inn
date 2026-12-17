@@ -6,11 +6,23 @@
 
 =item *
 
+B<expireover> now requires a readable history database even at sites
+using only CNFS, timecaf or trash, where it checks the spool directly
+for every article.  To run B<expireover> without opening history, use
+B<-s> or pass B<expireoverflags=-s> to B<news.daily>.  B<news.daily>
+continues if B<expireover> fails, so check the daily report for errors.
+
+=item *
+
 Programs using B<OVexpiregroup> or B<overview_expire> must replace the
 history handle with a callback and its argument, or pass NULL to check
 the spool directly.  See libinnstorage(3) for an example.  The
 C<OVTOKENCACHE> control has been removed.  B<expireover> now manages
 its own Bloom filter.
+
+B<overview_expire> now honors the I<statall> member of
+C<struct overview_expire>.  Set it to true to check the spool for every
+article.  The C<OVSTATALL> control now affects only B<OVexpiregroup>.
 
 Programs that relied on F<inn/ov.h> to include F<inn/history.h> must
 now include F<inn/history.h> explicitly.

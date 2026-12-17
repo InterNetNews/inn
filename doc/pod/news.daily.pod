@@ -128,10 +128,10 @@ I<enableoverview> is set to true in F<inn.conf>.
 
 =item B<expireoverflags>=I<args>
 
-If the B<expireover> keyword is used, this keyword may be used to specify
-the flags to be passed to B<expireover>.  If the B<delayrm> keyword is used,
-then the default value is B<-z> and the list of deleted files; otherwise, the
-default value is B<-s>.
+Pass these flags to B<expireover> when it runs.  By default, B<expireover>
+opens the history database.  Use B<expireoverflags=-s> to have it check
+the spool directly for every article without opening history.  B<news.daily>
+appends any flags required by B<delayrm> and B<lowmark>.
 
 =item B<flags>=I<args>
 
