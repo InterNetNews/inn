@@ -112,6 +112,7 @@ overview/ovsqlite-retry
 overview/ovsqlite
 overview/ovsqlite-corrupt
 overview/ovsqlite-integ
+overview/tdx-cache
 overview/tdx-group
 overview/tradindexed
 overview/xref
