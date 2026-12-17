@@ -331,7 +331,7 @@ process_cmd(struct reader *r)
         close(r->fd);
         free(r->buf);
         r->buf = NULL;
-        break;
+        return 0;
     }
 
     return 0;
@@ -359,6 +359,7 @@ again:
         close(r->fd);
         free(r->buf);
         r->buf = NULL;
+        return;
     }
     r->bufpos += n;
 
@@ -385,6 +386,7 @@ handle_write(struct reader *r)
         close(r->fd);
         free(r->buf);
         r->buf = NULL;
+        return;
     }
     r->bufpos += n;
 
