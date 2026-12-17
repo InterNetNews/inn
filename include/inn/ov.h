@@ -37,7 +37,9 @@ typedef enum {
     OVADDCOMPLETED,
     OVADDFAILED,
     OVADDGROUPNOMATCH,
-    OVADDREJECTED
+    OVADDREJECTED,
+    OVADDPARTIAL,
+    OVADDSKIPPED /* Returned only by individual overview methods. */
 } OVADDRESULT;
 
 typedef struct _OVGE {

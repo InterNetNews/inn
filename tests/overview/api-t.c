@@ -540,13 +540,28 @@ overview_tests(int n)
     struct overview *overview;
     struct verify verify;
     void *search;
-    struct overview_data data;
+    struct overview_data data = {0};
+    struct overview_group stats = {0, 0, 0, NF_FLAG_OK};
     TOKEN token;
 
     overview = overview_init();
     if (overview == NULL)
         die("Opening the overview database failed, cannot continue");
     ok(n++, true);
+
+    /* Skipping a missing group still succeeds through the Boolean API.
+       The next group in the Xref must get its record. */
+    data.number = 1;
+    data.overview = "test";
+    data.overlen = strlen(data.overview);
+    data.token = faketoken;
+    data.arrived = 1;
+    ok(n++, overview_add(overview, "example.absent", &data));
+    if (!overview_group_add(overview, "example.present", &stats))
+        bail("cannot create crosspost group");
+    ok(n++,
+       overview_add_xref(overview, "example.absent:1 example.present:2", &data)
+           && overview_token(overview, "example.present", 2, &token));
 
     groups = overview_load("overview/basic", overview);
     ok(n++, true);
@@ -743,8 +758,8 @@ overview_ovdb_tests(int n)
     /* ovdb refuses to open the database unless it runs as runasuser. */
     pwd = getpwuid(geteuid());
     if (pwd == NULL) {
-        skip_block(n, 29, "cannot find the name of the current user");
-        return n + 29;
+        skip_block(n, 31, "cannot find the name of the current user");
+        return n + 31;
     }
     free(innconf->runasuser);
     innconf->runasuser = xstrdup(pwd->pw_name);
@@ -753,8 +768,8 @@ overview_ovdb_tests(int n)
     diag("ovdb");
     return overview_tests(n);
 #else
-    skip_block(n, 29, "ovdb not available (INN built without Berkeley DB)");
-    return n + 29;
+    skip_block(n, 31, "ovdb not available (INN built without Berkeley DB)");
+    return n + 31;
 #endif
 }
 
@@ -845,7 +860,7 @@ main(void)
     }
 
     /* Cancels can't be tested with mmap, so there are only 21 tests there. */
-    test_init(27 * 2 + 29 + 21 + 14);
+    test_init(29 * 2 + 31 + 21 + 14);
 
     fake_innconf();
     innconf->ovmethod = xstrdup("tradindexed");
