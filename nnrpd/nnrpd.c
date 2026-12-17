@@ -935,6 +935,33 @@ WaitChild(int s NO_SIGACTION_UNUSED)
 }
 
 
+/*
+**  For implicit TLS, defer accept until the kernel has buffered the first
+**  TLS record or at least some data.  A missing filter returns ENOENT.
+**  Plain NNTP clients, including those using STARTTLS, wait for our greeting.
+*/
+static void
+SetTLSAcceptFilter(int fd UNUSED)
+{
+#if defined(HAVE_OPENSSL) && defined(SO_ACCEPTFILTER)
+    static const struct accept_filter_arg filters[] = {
+        {.af_name = "tlsready"},
+        {.af_name = "dataready"},
+    };
+    const struct accept_filter_arg *af;
+
+    for (af = filters; af < ARRAY_END(filters); af++) {
+        if (setsockopt(fd, SOL_SOCKET, SO_ACCEPTFILTER, af, sizeof(*af)) == 0)
+            return;
+        if (errno != ENOENT) {
+            syswarn("cannot install %s accept filter", af->af_name);
+            return;
+        }
+    }
+#endif
+}
+
+
 static void
 SetupDaemon(void)
 {
@@ -1245,6 +1272,9 @@ main(int argc, char *argv[])
                     continue;
                 syslog(L_ERROR, "can't listen to socket");
             } else {
+                if (initialSSL)
+                    SetTLSAcceptFilter(lfds[j]);
+
                 /* Remember the largest descriptor number
                  * that is to be tested by select(). */
                 FD_SET(lfds[j], &lfdset);
