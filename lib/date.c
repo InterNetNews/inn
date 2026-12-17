@@ -66,8 +66,8 @@ static const struct {
     {"CUT",  0                  }, /* Coordinated Universal */
     {"WET",  0                  }, /* Western European */
     {"BST",  1 * 60 * 60        }, /* British Summer */
-    {"NDT",  (-2 * 60 + 30) * 60}, /* Newfoundland Daylight */
-    {"NST",  (-3 * 60 + 30) * 60}, /* Newfoundland Standard */
+    {"NDT",  -(2 * 60 + 30) * 60}, /* Newfoundland Daylight */
+    {"NST",  -(3 * 60 + 30) * 60}, /* Newfoundland Standard */
     {"ADT",  -3 * 60 * 60       }, /* Atlantic Daylight */
     {"AST",  -4 * 60 * 60       }, /* Atlantic Standard */
     {"YDT",  -8 * 60 * 60       }, /* Yukon Daylight */
@@ -98,7 +98,7 @@ static const struct {
     {"EAST", 10 * 60 * 60       }, /* Eastern Australian Standard */
     {"EADT", 11 * 60 * 60       }, /* Eastern Australian Daylight */
     {"NZST", 12 * 60 * 60       }, /* New Zealand Standard */
-    {"NZST", 13 * 60 * 60       }, /* New Zealand Daylight */
+    {"NZDT", 13 * 60 * 60       }, /* New Zealand Daylight */
 };
 
 
