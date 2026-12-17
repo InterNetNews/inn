@@ -34,7 +34,8 @@ lib_libinn_la_SOURCES = $(libinn_sources)
 
 storage_libinnstorage_la_SOURCES = storage/expire.c storage/interface.c \
     storage/methods.c storage/ov.c storage/overdata.c storage/overview.c \
-    storage/ovmethods.c storage/tombstone.c $(storage_method_sources)
+    storage/ovmethods.c storage/token.c storage/tombstone.c \
+    $(storage_method_sources)
 storage_libinnstorage_la_LDFLAGS = -rpath $(libdir) -version-info $(libinnstorage_version) \
     $(storage_ldflags)
 storage_libinnstorage_la_LIBADD = lib/libinn.la $(storage_libs)
