@@ -301,18 +301,6 @@ main(int argc, char *argv[])
     }
     free(active_path);
 
-    /* With -s every article is checked directly.  Otherwise a failed
-       history open would make every Message-ID lookup report a miss. */
-    if (!always_stat) {
-        char *path = concatpath(innconf->pathdb, INN_PATH_HISTORY);
-
-        lookup.history = HISopen(path, innconf->hismethod, HIS_RDONLY);
-        free(path);
-        if (lookup.history == NULL)
-            die("can't open history in %s", innconf->pathdb);
-        check_history = has_token;
-    }
-
     /* Initialize the storage manager.  We only need to initialize it in
        read/write mode if we're not going to be writing a separate file for
        the use of fastrm. */
@@ -326,6 +314,19 @@ main(int argc, char *argv[])
         die("can't setup storage manager");
     if (!SMinit())
         die("can't initialize storage manager: %s", SMerrorstr);
+
+    /* With -s every article is checked directly.  Otherwise, open history
+       only if a configured method is expensive to check.  Passing a NULL
+       history handle to HISlookup would make every lookup report a miss. */
+    if (!always_stat && SMprobe(EXPENSIVESTAT, NULL, NULL)) {
+        char *path = concatpath(innconf->pathdb, INN_PATH_HISTORY);
+
+        lookup.history = HISopen(path, innconf->hismethod, HIS_RDONLY);
+        free(path);
+        if (lookup.history == NULL)
+            die("can't open history in %s", innconf->pathdb);
+        check_history = has_token;
+    }
 
     /* Initialize and configure the overview subsystem. */
     if (!OVopen(OV_READ | OV_WRITE))
