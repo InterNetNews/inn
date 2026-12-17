@@ -26,6 +26,7 @@
 #include "inn/innconf.h"
 #include "inn/network.h"
 #include "innd.h"
+#include "ovinterface.h"
 
 /* These errno values don't exist on all systems, but may be returned as an
    (ignorable) error to setting the accept socket nonblocking.  Define them
@@ -150,12 +151,17 @@ int
 CHANtablesize(int fdlimit, int selectlimit)
 {
     int count = fdlimit < selectlimit ? fdlimit : selectlimit;
-    unsigned long estimate;
+    unsigned long estimate, reserve;
 
     if (count <= 5000 || innconf->maxconnections >= (unsigned long) count)
         return count;
 
     estimate = innconf->maxconnections + MaxOutgoing + 20;
+    reserve = OVfdreserve(count);
+    if (estimate >= (unsigned long) count
+        || reserve >= (unsigned long) count - estimate)
+        return count;
+    estimate += reserve;
     if (estimate < 5000)
         estimate = 5000;
     if (estimate >= (unsigned long) count)

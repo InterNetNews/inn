@@ -24,6 +24,7 @@ bool ovdb_expiregroup(const char *group, int *lo,
                       const struct overview_lookup *lookup);
 bool ovdb_ctl(OVCTLTYPE type, void *val);
 void ovdb_close(void);
+#define ovdb_fdreserve NULL
 
 END_DECLS
 
