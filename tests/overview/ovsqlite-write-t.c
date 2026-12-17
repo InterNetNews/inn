@@ -28,6 +28,8 @@
 /* The same fake token used by overview-t.c. */
 static const TOKEN faketoken = {1, 1, ""};
 
+#define OVERSIZED_LENGTH 100001
+
 #ifdef HAVE_SQLITE3
 /* The server commits a WAL transaction after 250 ms without a modifying
    request.  Stay clearly below that when deciding that no commit may have
@@ -233,6 +235,22 @@ write_burst(struct snapshot *snap, const char *group, long long before,
 }
 #endif
 
+/* An oversized record can only be rejected if the server would have
+   stored it.  Exercise the cutoff on both sides of the low water mark. */
+static OVADDRESULT
+add_oversized(const char *xref)
+{
+    char *data;
+    OVADDRESULT result;
+
+    data = xmalloc(OVERSIZED_LENGTH);
+    memset(data, 'x', OVERSIZED_LENGTH);
+    memcpy(data + OVERSIZED_LENGTH - strlen(xref), xref, strlen(xref));
+    result = OVadd(faketoken, data, OVERSIZED_LENGTH, 1, 0);
+    free(data);
+    return result;
+}
+
 /* Parse a line from the overview data file.  Nul-terminates the group name
  * at the beginning of the buffer and returns a pointer to the start of the
  * overview data (the artnum field).  Sets *artnum via the passed pointer.
@@ -342,8 +360,10 @@ main(int argc, char *argv[])
 {
     FILE *f;
     char buffer[4096];
+    char group[] = "example.large";
     char *start;
     unsigned long artnum;
+    bool cutoff = true;
     char flag[] = NF_FLAG_OK_STRING;
     /* Track which groups we've already added. */
     char *seen_groups[64];
@@ -362,7 +382,7 @@ main(int argc, char *argv[])
         skip_all("SQLite support not compiled");
 #endif
     }
-    test_init(4);
+    test_init(8);
     /* The fresh server's configured 30-second transaction limit cannot
        produce a false pass before this whole-writer deadline. */
     alarm(20);
@@ -371,6 +391,22 @@ main(int argc, char *argv[])
 
     /* Test 1: open overview in read/write mode (connects to server). */
     ok(1, OVopen(OV_READ | OV_WRITE));
+
+    /* Tests 2-5: a missing group and an article excluded by the cutoff
+       are successful skips.  Disable the cutoff before loading the data. */
+    if (!OVgroupadd(group, 11, 10, flag) || !OVctl(OVCUTOFFLOW, &cutoff))
+        bail("cannot set up oversized record tests");
+    ok(2, add_oversized("\tXref: inn.example.com example.absent:10")
+              == OVADDCOMPLETED);
+    ok(3, add_oversized("\tXref: inn.example.com example.large:10")
+              == OVADDCOMPLETED);
+    ok(4, add_oversized("\tXref: inn.example.com example.large:11")
+              == OVADDREJECTED);
+    cutoff = false;
+    if (!OVctl(OVCUTOFFLOW, &cutoff))
+        bail("cannot disable low water mark cutoff");
+    ok(5, add_oversized("\tXref: inn.example.com example.large:10")
+              == OVADDREJECTED);
 
     /* Load test data from the same file used by overview-t.c. */
     f = fopen("overview/basic", "r");
@@ -428,10 +464,10 @@ main(int argc, char *argv[])
     }
     fclose(f);
 
-    /* Test 2: all articles were loaded. */
-    ok(2, narticles > 0);
+    /* Test 6: all articles were loaded. */
+    ok(6, narticles > 0);
 
-    /* Test 3: idle commit makes rows visible before the writer disconnects.
+    /* Test 7: idle commit makes rows visible before the writer disconnects.
        Direct readers see only committed rows, so use an independent
        connection while the writer stays open.  This needs WAL mode. */
 #ifdef HAVE_SQLITE3
@@ -441,18 +477,18 @@ main(int argc, char *argv[])
 
         wal = snapshot_open(&snap);
         if (wal == 0)
-            skip(3, "SQLite did not enable WAL mode");
+            skip(7, "SQLite did not enable WAL mode");
         else
-            ok(3, wal > 0 && wait_for_commit(&snap, narticles, NULL, NULL));
+            ok(7, wal > 0 && wait_for_commit(&snap, narticles, NULL, NULL));
         snapshot_close(&snap);
     }
 #else
-    skip(3, "SQLite support not compiled");
+    skip(7, "SQLite support not compiled");
 #endif
 
-    /* Test 4: close succeeds. */
+    /* Test 8: close succeeds. */
     OVclose();
-    ok(4, true);
+    ok(8, true);
 
     for (i = 0; i < ngroups; i++)
         free(seen_groups[i]);

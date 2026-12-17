@@ -218,7 +218,8 @@ main(int argc UNUSED, char **argv UNUSED)
     int len, i, prev;
     time_t arrived;
     TOKEN token;
-    bool added, ordered;
+    OVADDRESULT added;
+    bool ordered;
     FILE *conf;
 
     fake_innconf();
@@ -274,7 +275,8 @@ main(int argc UNUSED, char **argv UNUSED)
         bail("OVgroupadd failed");
     for (i = 1; i <= NARTS; i++) {
         data = make_overview(i, &len);
-        if (!ovdb_add(ovgroup, i, faketoken, data, len, ARRIVED(i), 0))
+        if (ovdb_add(ovgroup, i, faketoken, data, len, ARRIVED(i), 0)
+            != OVADDCOMPLETED)
             bail("ovdb_add %d failed", i);
         free(data);
     }
@@ -299,7 +301,7 @@ main(int argc UNUSED, char **argv UNUSED)
                      ARRIVED(NARTS + 1), 0);
     alarm(0);
     free(data);
-    ok(added, "ovdb_add returns while a search is open");
+    ok(added == OVADDCOMPLETED, "ovdb_add returns while a search is open");
 
     /* With the fix the same open search still returns the rest of the range,
        complete and in order: 2 to NARTS, each once. */
@@ -322,7 +324,8 @@ main(int argc UNUSED, char **argv UNUSED)
         bail("OVgroupadd failed");
     for (i = 1; i <= NMANY; i++) {
         data = make_overview(i, &len);
-        if (!ovdb_add(manygroup, i, faketoken, data, len, ARRIVED(i), 0))
+        if (ovdb_add(manygroup, i, faketoken, data, len, ARRIVED(i), 0)
+            != OVADDCOMPLETED)
             bail("ovdb_add %d failed", i);
         free(data);
     }
@@ -405,7 +408,8 @@ main(int argc UNUSED, char **argv UNUSED)
         bail("OVgroupadd failed");
     for (i = 1; i <= NMANY; i++) {
         data = make_overview(i, &len);
-        if (!ovdb_add(againgroup, i, faketoken, data, len, ARRIVED(i), 0))
+        if (ovdb_add(againgroup, i, faketoken, data, len, ARRIVED(i), 0)
+            != OVADDCOMPLETED)
             bail("ovdb_add %d failed", i);
         free(data);
     }
@@ -420,7 +424,8 @@ main(int argc UNUSED, char **argv UNUSED)
         bail("OVgroupadd failed");
     for (i = BATCH + 1; i <= NMANY; i++) {
         data = make_overview(i, &len);
-        if (!ovdb_add(againgroup, i, faketoken, data, len, REARRIVED(i), 0))
+        if (ovdb_add(againgroup, i, faketoken, data, len, REARRIVED(i), 0)
+            != OVADDCOMPLETED)
             bail("ovdb_add %d failed", i);
         free(data);
     }

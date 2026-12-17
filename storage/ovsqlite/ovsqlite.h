@@ -25,8 +25,8 @@ bool ovsqlite_groupstats(const char *group, int *lo, int *hi, int *count,
                          int *flag);
 bool ovsqlite_groupadd(const char *group, ARTNUM lo, ARTNUM hi, char *flag);
 bool ovsqlite_groupdel(const char *group);
-bool ovsqlite_add(const char *group, ARTNUM artnum, TOKEN token, char *data,
-                  int len, time_t arrived, time_t expires);
+OVADDRESULT ovsqlite_add(const char *group, ARTNUM artnum, TOKEN token,
+                         char *data, int len, time_t arrived, time_t expires);
 bool ovsqlite_cancel(const char *group, ARTNUM artnum);
 void *ovsqlite_opensearch(const char *group, int low, int high);
 bool ovsqlite_search(void *handle, ARTNUM *artnum, char **data, int *len,

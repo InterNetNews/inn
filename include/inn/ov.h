@@ -36,7 +36,8 @@ typedef enum {
 typedef enum {
     OVADDCOMPLETED,
     OVADDFAILED,
-    OVADDGROUPNOMATCH
+    OVADDGROUPNOMATCH,
+    OVADDREJECTED
 } OVADDRESULT;
 
 typedef struct _OVGE {

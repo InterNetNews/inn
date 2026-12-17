@@ -25,6 +25,7 @@
 #include "inn/libinn.h"
 #include "inn/messages.h"
 #include "inn/ov.h"
+#include "inn/overview.h"
 #include "inn/storage.h"
 #include "inn/vector.h"
 #include "tap/basic.h"
@@ -128,9 +129,9 @@ overview_init_buffindexed(void)
     close(fd);
 }
 
-/* Initialize the overview database. */
-static bool
-overview_init(int fdlimit)
+/* Prepare an empty database for either overview API. */
+static void
+overview_reset(void)
 {
     if (system("/bin/rm -rf ov-tmp") < 0)
         sysdie("Cannot rm ov-tmp");
@@ -138,6 +139,12 @@ overview_init(int fdlimit)
         sysdie("Cannot mkdir ov-tmp");
     if (strcmp(innconf->ovmethod, "buffindexed") == 0)
         overview_init_buffindexed();
+}
+
+static bool
+overview_init(int fdlimit)
+{
+    overview_reset();
     if (fdlimit > 0)
         return OVopen_with_fdlimit(OV_READ | OV_WRITE, fdlimit);
     return OVopen(OV_READ | OV_WRITE);
@@ -218,9 +225,10 @@ overview_load(const char *data)
         /* Do the actual insert of the data.  Note that we set the arrival
            time and expires time in a deterministic fashion so that we can
            check later if that data is being stored properly. */
-        if (!OV_ADD(OVTYPE, group->group, artnum, faketoken, start,
-                    strlen(start), artnum * 10,
-                    (artnum % 5 == 0) ? artnum * 100 : artnum))
+        if (OV_ADD(OVTYPE, group->group, artnum, faketoken, start,
+                   strlen(start), artnum * 10,
+                   (artnum % 5 == 0) ? artnum * 100 : artnum)
+            != OVADDCOMPLETED)
             die("Cannot insert %s:%lu into overview", group->group, artnum);
     }
     fclose(overview);
@@ -641,8 +649,9 @@ check_cache(int test, int fdlimit, unsigned long configured, int expected)
     for (i = 0; i < 80; i++) {
         snprintf(group, sizeof(group), "example.group%d", i);
         if (!OVgroupadd(group, 1, 0, flag)
-            || !OV_ADD(OVTYPE, group, 1, faketoken, line, sizeof(line) - 1, 1,
-                       0))
+            || OV_ADD(OVTYPE, group, 1, faketoken, line, sizeof(line) - 1, 1,
+                      0)
+                   != OVADDCOMPLETED)
             break;
     }
     held = open_descriptors(limit) - before;
@@ -656,6 +665,120 @@ check_cache(int test, int fdlimit, unsigned long configured, int expected)
     ok(test, result);
 }
 
+/* After adding the article number, tab and CRLF, an 8188-byte payload
+   fits in a buffindexed block for article 1 but not for article 10. */
+#define CROSSPOST_SIZE 8188
+
+/* Exercise both OVadd (innd) and overview_add_xref (overchan).  Each must
+   report the rejection and still store the fitting record in either order. */
+static bool
+check_rejected_crosspost(struct overview *overview, bool rejected_first)
+{
+    const char *fitting =
+        rejected_first ? "example.fit-after" : "example.fit-before";
+    const char *rejected =
+        rejected_first ? "example.large-first" : "example.large-last";
+    const char prefix[] = "\tXref: inn.example.com ";
+    char flag[] = NF_FLAG_OK_STRING;
+    char data[CROSSPOST_SIZE], xref[256];
+    int fitting_count, rejected_count;
+    bool result;
+
+    if (!buffindexed_groupadd(fitting, 0, 0, flag)
+        || !buffindexed_groupadd(rejected, 0, 0, flag))
+        bail("cannot create crosspost groups");
+    if (rejected_first)
+        snprintf(xref, sizeof(xref), "%s%s:10 %s:1", prefix, rejected,
+                 fitting);
+    else
+        snprintf(xref, sizeof(xref), "%s%s:1 %s:10", prefix, fitting,
+                 rejected);
+    memset(data, 'x', sizeof(data));
+    memcpy(data + sizeof(data) - strlen(xref), xref, strlen(xref));
+    if (overview == NULL) {
+        result = OVadd(faketoken, data, sizeof(data), 1, 0) == OVADDREJECTED;
+    } else {
+        struct overview_data article = {0};
+
+        article.token = faketoken;
+        article.arrived = 1;
+        article.overview = data;
+        article.overlen = sizeof(data);
+        result = !overview_add_xref(overview, xref + strlen(prefix), &article);
+    }
+    if (!buffindexed_groupstats(fitting, NULL, NULL, &fitting_count, NULL)
+        || !buffindexed_groupstats(rejected, NULL, NULL, &rejected_count,
+                                   NULL))
+        bail("cannot get crosspost group counts");
+    if (!result || fitting_count != 1 || rejected_count != 0)
+        diag("%s: rejection reported %d, %s count %d, %s count %d",
+             overview == NULL ? "OVadd" : "overview_add_xref", result, fitting,
+             fitting_count, rejected, rejected_count);
+    return result && fitting_count == 1 && rejected_count == 0;
+}
+
+/* The two-digit group would exceed the block size, but it is either
+   absent or below the low water mark.  Neither should reject the article. */
+static bool
+check_skipped_group(bool missing)
+{
+    char group[] = "example.old";
+    char current[] = "example.current";
+    char flag[] = NF_FLAG_OK_STRING;
+    char data[CROSSPOST_SIZE], xref[128];
+    bool cutoff = true;
+    TOKEN token;
+    OVADDRESULT result;
+
+    if (!OVgroupadd(current, 1, 0, flag))
+        bail("cannot create fitting group");
+    if (!missing
+        && (!OVgroupadd(group, 11, 10, flag) || !OVctl(OVCUTOFFLOW, &cutoff)))
+        bail("cannot set up cutoff group");
+    snprintf(xref, sizeof(xref), "\tXref: inn.example.com %s:10 %s:%d",
+             missing ? "example.absent" : group, current, missing ? 1 : 2);
+    memset(data, 'x', sizeof(data));
+    memcpy(data + sizeof(data) - strlen(xref), xref, strlen(xref));
+    result = OVadd(faketoken, data, sizeof(data), 1, 0);
+    return result == OVADDCOMPLETED
+           && OVgetartinfo(current, missing ? 1 : 2, &token);
+}
+
+/* Make the fitting group's data write fail by temporarily replacing the
+   buffer descriptor with a read-only one.  OVadd must report the failure
+   even though the first group already rejected this record. */
+static bool
+check_failed_crosspost(void)
+{
+    const char xref[] = "\tXref: inn.example.com example.large-first:10"
+                        " example.fit-after:2";
+    char data[CROSSPOST_SIZE];
+    struct stat buffer, st;
+    int fd, saved, readonly, limit = getfdlimit();
+    OVADDRESULT result;
+
+    if (stat("ov-tmp/buffer", &buffer) < 0)
+        sysbail("cannot stat overview buffer");
+    for (fd = 0; fd < limit; fd++)
+        if (fstat(fd, &st) == 0 && st.st_dev == buffer.st_dev
+            && st.st_ino == buffer.st_ino)
+            break;
+    if (fd == limit)
+        bail("cannot find overview buffer descriptor");
+    saved = dup(fd);
+    readonly = open("ov-tmp/buffer", O_RDONLY);
+    if (saved < 0 || readonly < 0 || dup2(readonly, fd) < 0)
+        sysbail("cannot replace overview buffer descriptor");
+    close(readonly);
+    memset(data, 'x', sizeof(data));
+    memcpy(data + sizeof(data) - strlen(xref), xref, strlen(xref));
+    result = OVadd(faketoken, data, sizeof(data), 1, 0);
+    if (dup2(saved, fd) < 0)
+        sysbail("cannot restore overview buffer descriptor");
+    close(saved);
+    return result == OVADDFAILED;
+}
+
 int
 main(void)
 {
@@ -664,7 +787,7 @@ main(void)
     int fd;
     char trailing = 0;
 
-    test_init(30);
+    test_init(37);
 
     if (access("../data/overview/basic", F_OK) == 0) {
         if (chdir("../data") < 0) {
@@ -762,6 +885,29 @@ main(void)
     }
 
     if (strcmp(innconf->ovmethod, "buffindexed") == 0) {
+        struct overview *overview;
+
+        if (!overview_init(0))
+            bail("cannot open buffindexed with OVopen");
+        ok(23, check_rejected_crosspost(NULL, true));
+        ok(24, check_rejected_crosspost(NULL, false));
+        ok(25, check_failed_crosspost());
+        ok(26, check_skipped_group(true));
+        ok(27, check_skipped_group(false));
+        OVclose();
+
+        overview_reset();
+        overview = overview_open(OV_READ | OV_WRITE);
+        if (overview == NULL)
+            bail("cannot open buffindexed with overview_open");
+        ok(28, check_rejected_crosspost(overview, true));
+        ok(29, check_rejected_crosspost(overview, false));
+        overview_close(overview);
+    } else {
+        skip_block(23, 7, "crosspost size tests are buffindexed-specific");
+    }
+
+    if (strcmp(innconf->ovmethod, "buffindexed") == 0) {
         key_t key = ftok("ov-tmp/buffer", 0);
 
         if (key == (key_t) -1 || key == IPC_PRIVATE)
@@ -771,32 +917,32 @@ main(void)
             sysbail("cannot append partial group.index entry");
         close(fd);
         status = OVopen(OV_READ | OV_WRITE);
-        ok(23, !status);
+        ok(30, !status);
         if (status)
             OVclose();
-        ok(24, shmget(key, 1, 0) == -1 && errno == ENOENT);
-        ok(25, semget(key, 0, 0) == -1 && errno == ENOENT);
+        ok(31, shmget(key, 1, 0) == -1 && errno == ENOENT);
+        ok(32, semget(key, 0, 0) == -1 && errno == ENOENT);
     } else {
-        skip(23, "partial group.index test is buffindexed-specific");
-        skip(24, "shared memory is buffindexed-specific");
-        skip(25, "semaphores are buffindexed-specific");
+        skip(30, "partial group.index test is buffindexed-specific");
+        skip(31, "shared memory is buffindexed-specific");
+        skip(32, "semaphores are buffindexed-specific");
     }
 
     /* Run last since this lowers the process descriptor limit. */
     if (strcmp(innconf->ovmethod, "tradindexed") != 0) {
-        skip_block(26, 4, "descriptor limit tests are tradindexed-specific");
+        skip_block(33, 4, "descriptor limit tests are tradindexed-specific");
     } else if (getfdlimit() < 128 || setfdlimit(128) < 0
                || getfdlimit() != 128) {
-        skip_block(26, 4, "cannot set a limit of 128 descriptors");
+        skip_block(33, 4, "cannot set a limit of 128 descriptors");
     } else {
-        check_cache(26, 64, 64, 16);  /* Caller sets a lower limit. */
-        check_cache(27, 64, 8, 8);    /* Keep a smaller cache. */
-        check_cache(28, 256, 64, 32); /* Process limit wins. */
-        check_cache(29, 0, 64, 32);   /* Ordinary OVopen. */
+        check_cache(33, 64, 64, 16);  /* Caller sets a lower limit. */
+        check_cache(34, 64, 8, 8);    /* Keep a smaller cache. */
+        check_cache(35, 256, 64, 32); /* Process limit wins. */
+        check_cache(36, 0, 64, 32);   /* Ordinary OVopen. */
     }
     if (system("/bin/rm -rf ov-tmp") < 0)
         sysdie("Cannot rm ov-tmp");
-    ok(30, true);
+    ok(37, true);
 
     return 0;
 }
