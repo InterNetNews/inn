@@ -2679,10 +2679,9 @@ ARTpost(CHANNEL *cp)
         TMRstart(TMR_OVERV);
         ARTmakeoverview(cp);
         if (innconf->enableoverview && !innconf->useoverchan) {
-            if ((result =
-                     OVadd(token, data->Overview.data, data->Overview.left,
-                           data->Arrived, data->Expires))
-                == OVADDFAILED) {
+            result = OVadd(token, data->Overview.data, data->Overview.left,
+                           data->Arrived, data->Expires);
+            if (result == OVADDFAILED) {
                 if (OVctl(OVSPACE, (void *) &f)
                     && (int) (f + 0.01f) == OV_NOSPACE)
                     IOError("creating overview", ENOSPC);
@@ -2690,13 +2689,11 @@ ARTpost(CHANNEL *cp)
                     IOError("creating overview", 0);
                 syslog(L_ERROR, "%s cant store overview for %s", LogName,
                        TokenToText(token));
-                OverviewCreated = false;
-            } else {
-                if (result == OVADDCOMPLETED)
-                    OverviewCreated = true;
-                else
-                    OverviewCreated = false;
+            } else if (result == OVADDREJECTED) {
+                syslog(L_NOTICE, "%s overview record rejected for %s", LogName,
+                       TokenToText(token));
             }
+            OverviewCreated = result == OVADDCOMPLETED;
         }
         TMRstop(TMR_OVERV);
     }

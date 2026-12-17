@@ -257,15 +257,15 @@ else
     tail -n 40 "$tmpdir/server.log" | sed 's/^/# /'
 fi
 
-# Tests 4-7: run the writer (4 TAP tests from inside), including visibility
-# on an independent connection before the writer closes.
+# Tests 4-7: run the writer (8 TAP tests from inside), including oversized
+# records and visibility on an independent connection before the writer closes.
 writer_output=$($writer 2>&1)
 writer_rc=$?
 writer_count=$(echo "$writer_output" | grep -c "^ok ")
-if [ $writer_rc -eq 0 ] && [ "$writer_count" -eq 4 ]; then
+if [ $writer_rc -eq 0 ] && [ "$writer_count" -eq 8 ]; then
     printcount "ok" "# writer open"
-    printcount "ok" "# writer load"
-    if echo "$writer_output" | grep -qi '^ok 3.*# *skip'; then
+    printcount "ok" "# writer load and oversized record handling"
+    if echo "$writer_output" | grep -qi '^ok 7.*# *skip'; then
         printcount "ok" "# skip SQLite did not enable WAL mode"
     else
         printcount "ok" "# idle commit visible while writer remains open"
@@ -341,8 +341,9 @@ else
     else
         printcount "not ok" "# page count statistic"
     fi
-    if echo "$stats_output" | grep -q '^Total groups: 11$' \
-        && echo "$stats_output" | grep -q '^Active groups: 11$' \
+    # Eleven groups from overview/basic and the empty size test group.
+    if echo "$stats_output" | grep -q '^Total groups: 12$' \
+        && echo "$stats_output" | grep -q '^Active groups: 12$' \
         && echo "$stats_output" | grep -q '^Deleted groups: 0$'; then
         printcount "ok" "# group count statistics"
     else
@@ -381,7 +382,7 @@ else
 
     stats_after=$("${PERL:-perl}" "$util_source" -s -p "$tmpdir" 2>&1)
     if echo "$stats_after" | grep -q '^Total articles: 99$' \
-        && echo "$stats_after" | grep -q '^Total groups: 11$'; then
+        && echo "$stats_after" | grep -q '^Total groups: 12$'; then
         printcount "ok" "# counts after vacuum"
     else
         echo "# unexpected counts after vacuum:"
@@ -616,14 +617,14 @@ if start_fallback_server server.log block; then
         sed 's/^/# /' "$fbdir/server.log"
         printcount "not ok" "# probe failure reported"
     fi
-    # The writer must see a database not in WAL mode, which its test 3 gives
+    # The writer must see a database not in WAL mode, which its test 7 gives
     # as the reason for its skip.
     writer_output=$($writer 2>&1)
     writer_rc=$?
     writer_count=$(echo "$writer_output" | grep -c "^ok ")
-    if [ $writer_rc -eq 0 ] && [ "$writer_count" -eq 4 ] \
+    if [ $writer_rc -eq 0 ] && [ "$writer_count" -eq 8 ] \
         && echo "$writer_output" \
-        | grep -q '^ok 3 # skip SQLite did not enable WAL mode'; then
+        | grep -q '^ok 7 # skip SQLite did not enable WAL mode'; then
         printcount "ok" "# writer works in rollback mode"
     else
         echo "# Writer failed (rc=$writer_rc):"

@@ -155,6 +155,7 @@ FlushOverTmpFile(void)
     char *SortedTmpPath;
     int i, pid, fd;
     float f;
+    OVADDRESULT result;
     TOKEN token;
     QIOSTATE *qp;
     int count;
@@ -299,8 +300,9 @@ FlushOverTmpFile(void)
             continue;
         }
         token = TextToToken(q);
-        if (OVadd(token, r, strlen(r), arrived, expires) == OVADDFAILED) {
-            if (OVctl(OVSPACE, (void *) &f)
+        result = OVadd(token, r, strlen(r), arrived, expires);
+        if (result == OVADDFAILED || result == OVADDREJECTED) {
+            if (result == OVADDFAILED && OVctl(OVSPACE, (void *) &f)
                 && (int) (f + 0.01f) == OV_NOSPACE) {
                 warn("no space left for overview");
                 OVclose();
@@ -345,6 +347,7 @@ WriteOverLine(TOKEN *token, const char *xrefs, int xrefslen, char *overdata,
     const char *p, *q, *r;
     int fd;
     float f;
+    OVADDRESULT result;
 
     /* If WriteStdout is set, just print the overview information to standard
        output and return. */
@@ -366,9 +369,11 @@ WriteOverLine(TOKEN *token, const char *xrefs, int xrefslen, char *overdata,
             if (fwrite(overdata, 1, overlen, Overchan) != (size_t) overlen)
                 sysdie("writing overview failed");
             fputc('\n', Overchan);
-        } else if (OVadd(*token, overdata, overlen, arrived, expires)
-                   == OVADDFAILED) {
-            if (OVctl(OVSPACE, (void *) &f)
+        } else {
+            result = OVadd(*token, overdata, overlen, arrived, expires);
+            if (result != OVADDFAILED && result != OVADDREJECTED)
+                return;
+            if (result == OVADDFAILED && OVctl(OVSPACE, (void *) &f)
                 && (int) (f + 0.01f) == OV_NOSPACE) {
                 warn("no space left for overview");
                 OVclose();
