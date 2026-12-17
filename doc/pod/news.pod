@@ -89,6 +89,13 @@ could run out of file descriptors when caching was disabled.
 
 =item *
 
+The C<tradindexed> overview cache now tracks the order in which groups
+are used, even when several groups are accessed in the same second.
+When the cache is full, this can reduce how often B<innd> and
+B<overchan> reopen overview files for busy groups.
+
+=item *
+
 B<innd> now unfolds header fields when writing single-line items to feeds
 configured in F<newsfeeds>.  Folded Newsgroups, Distribution, Path and Xref
 header fields could previously split a feed record across multiple lines.

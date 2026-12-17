@@ -9,8 +9,6 @@
 
 #include "portable/system.h"
 
-#include <time.h>
-
 #include "inn/hashtab.h"
 #include "inn/libinn.h"
 #include "inn/messages.h"
@@ -25,6 +23,7 @@ struct cache {
     unsigned int max;
     unsigned long queries;
     unsigned long hits;
+    uint64_t sequence; /* Order of cache hits and insertions. */
 };
 
 /* A cache entry, holding a group_data struct and some additional information
@@ -32,7 +31,7 @@ struct cache {
 struct cache_entry {
     struct group_data *data;
     HASH hash;
-    time_t lastused;
+    uint64_t lastused;
 };
 
 
@@ -92,10 +91,8 @@ entry_delete(void *data)
 
 
 /*
-**  Called by hash_traverse, this function finds the oldest entry with the
-**  smallest refcount and stores it in the provided pointer so that it can be
-**  freed.  This is used when the cache is full to drop the least useful
-**  entry.
+**  Prefer evicting the group with the fewest references.  Among groups
+**  with the same reference count, evict the least recently used.
 */
 static void
 entry_find_oldest(void *data, void *cookie)
@@ -103,15 +100,10 @@ entry_find_oldest(void *data, void *cookie)
     struct cache_entry *entry = (struct cache_entry *) data;
     struct cache_entry **oldest = (struct cache_entry **) cookie;
 
-    if (*oldest == NULL) {
+    if (*oldest == NULL || entry->data->refcount < (*oldest)->data->refcount
+        || (entry->data->refcount == (*oldest)->data->refcount
+            && entry->lastused < (*oldest)->lastused))
         *oldest = entry;
-        return;
-    }
-    if (entry->data->refcount > (*oldest)->data->refcount)
-        return;
-    if (entry->lastused > (*oldest)->lastused)
-        return;
-    *oldest = data;
 }
 
 
@@ -130,6 +122,7 @@ tdx_cache_create(unsigned int size)
     cache->max = size;
     cache->queries = 0;
     cache->hits = 0;
+    cache->sequence = 0;
     cache->hashtable = hash_create(size * 4 / 3, entry_hash, entry_key,
                                    entry_equal, entry_delete);
     return cache;
@@ -148,7 +141,7 @@ tdx_cache_lookup(struct cache *cache, HASH hash)
     entry = hash_lookup(cache->hashtable, &hash);
     if (entry != NULL) {
         cache->hits++;
-        entry->lastused = time(NULL);
+        entry->lastused = ++cache->sequence;
     }
     return (entry == NULL) ? NULL : entry->data;
 }
@@ -181,7 +174,7 @@ tdx_cache_insert(struct cache *cache, HASH hash, struct group_data *data)
     entry = xmalloc(sizeof(struct cache_entry));
     entry->data = data;
     entry->hash = hash;
-    entry->lastused = time(NULL);
+    entry->lastused = ++cache->sequence;
     if (!hash_insert(cache->hashtable, &entry->hash, entry)) {
         warn("tradindexed: duplicate cache entry for %s", HashToText(hash));
         free(entry);

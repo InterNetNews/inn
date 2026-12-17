@@ -1139,6 +1139,7 @@ tests/overview/ovsqlite-read-t.c      Direct reader verification for integration
 tests/overview/ovsqlite-retry-t.c     Listener and transaction deadlines
 tests/overview/ovsqlite-t.c           Unit tests for ovsqlite direct reader
 tests/overview/ovsqlite-write-t.c     Writer helper for ovsqlite integration test
+tests/overview/tdx-cache-t.c          Tests for tradindexed cache eviction
 tests/overview/tdx-group-t.c          Tests for tradindexed group index sizes
 tests/overview/xref-t.c               Test storing overview data by Xref
 tests/perl                            Test suite for Perl scripts (Directory)
