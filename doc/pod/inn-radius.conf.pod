@@ -71,9 +71,10 @@ prepended.
 
 =item I<suffix>
 
-Append the value of this parameter to all usernames before passing them to
-the RADIUS server.  This is often something like C<@example.com>,
-depending on how your RADIUS server is set up.  If not set, nothing is
+Append the value of this parameter to usernames that do not already contain
+C<@> before passing them to the RADIUS server.  This is often something like
+C<@example.com>, depending on how your RADIUS server is set up.  Usernames
+that contain C<@> are sent without the suffix.  If not set, nothing is
 appended.
 
 =item I<ignore-source>
@@ -104,10 +105,10 @@ to keep working with RADIUS servers which do not send it.
 
 =head1 EXAMPLE
 
-Here is a configuration for a news server named news.example.com,
-authenticating users against radius.example.com and appending
-C<@example.com> to all client-supplied usernames before passing them to
-the RADIUS server:
+In this example, news.example.com authenticates users against
+radius.example.com.  B<radius> appends C<@example.com> only to usernames
+that do not already contain C<@>.  It sends C<alice> as
+C<alice@example.com> and leaves C<alice@example.org> unchanged.
 
     server example {
         radhost: radius.example.com
