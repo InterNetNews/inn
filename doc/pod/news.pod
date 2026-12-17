@@ -71,6 +71,12 @@ opens the history database.
 
 =item *
 
+With I<overcachesize> set to C<0>, B<tradindexed> now closes group
+files after each operation or when a search ends.  Previously, writers
+could run out of file descriptors when caching was disabled.
+
+=item *
+
 B<innd> now unfolds header fields when writing single-line items to feeds
 configured in F<newsfeeds>.  Folded Newsgroups, Distribution, Path and Xref
 header fields could previously split a feed record across multiple lines.
