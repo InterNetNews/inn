@@ -2534,7 +2534,12 @@ processResponse205(Connection cxn, char *response UNUSED)
     switch (cxn->state) {
     case cxnFlushingS:
     case cxnClosingS:
-        ASSERT(cxn->articleQTotal == 0);
+        if (cxn->articleQTotal != 0) {
+            warn("%s:%u cxnsleep response unexpected: %d",
+                 hostPeerName(cxn->myHost), cxn->ident, 205);
+            cxnSleepOrDie(cxn);
+            return;
+        }
 
         cxnLogStats(cxn, true);
 
@@ -2962,7 +2967,7 @@ processResponse335(Connection cxn, char *response UNUSED)
         return;
     }
 
-    if (cxn->checkRespHead == NULL) {
+    if (cxn->checkRespHead == NULL || writeIsPending(cxn->myEp)) {
         warn("%s:%u cxnsleep response unexpected: %d",
              hostPeerName(cxn->myHost), cxn->ident, 335);
         cxnSleepOrDie(cxn);
@@ -3108,8 +3113,13 @@ processResponse436(Connection cxn, char *response UNUSED)
         return;
     }
 
-    ASSERT(cxn->articleQTotal == 1);
-    ASSERT(cxn->takeRespHead != NULL || cxn->checkRespHead != NULL);
+    if (cxn->articleQTotal != 1
+        || (cxn->takeRespHead == NULL && cxn->checkRespHead == NULL)) {
+        warn("%s:%u cxnsleep response unexpected: %d",
+             hostPeerName(cxn->myHost), cxn->ident, 436);
+        cxnSleepOrDie(cxn);
+        return;
+    }
     VALIDATE_CONNECTION(cxn);
 
     cxn->articleQTotal--;
