@@ -89,7 +89,8 @@ tests_runtests_CPPFLAGS = $(AM_CPPFLAGS) \
     -DC_TAP_BUILD='"$(abs_top_builddir)/tests"'
 
 test_libs = tests/tap/libtap.a lib/libinn.la
-test_storage_libs = tests/tap/libtap.a $(inn_libraries)
+test_storage_libs = tests/tap/libtap.a $(storage_libraries)
+test_inn_libs = tests/tap/libtap.a $(inn_libraries)
 test_portable_libs = tests/lib/libportable-test.a $(test_libs)
 
 tests_authprogs_ident_test_SOURCES = tests/authprogs/ident-program.c \
@@ -107,7 +108,7 @@ tests_expire_tombstone_t_LDADD = $(test_storage_libs)
 
 tests_expire_tombstone_hisexpire_t_SOURCES = \
     tests/expire/tombstone-hisexpire-t.c
-tests_expire_tombstone_hisexpire_t_LDADD = $(test_storage_libs)
+tests_expire_tombstone_hisexpire_t_LDADD = $(test_inn_libs)
 
 tests_innd_artparse_t_SOURCES = tests/innd/artparse-t.c \
     tests/innd/fakeinnd.c
@@ -207,7 +208,7 @@ tests_lib_bloom_t_SOURCES = tests/lib/bloom-t.c
 tests_lib_bloom_t_LDADD = $(test_libs)
 
 tests_lib_bloom_hiswalk_t_SOURCES = tests/lib/bloom-hiswalk-t.c
-tests_lib_bloom_hiswalk_t_LDADD = $(test_storage_libs)
+tests_lib_bloom_hiswalk_t_LDADD = $(test_inn_libs)
 
 tests_lib_buffer_t_SOURCES = tests/lib/buffer-t.c
 tests_lib_buffer_t_LDADD = $(test_libs)
@@ -261,10 +262,10 @@ tests_lib_hex_t_SOURCES = tests/lib/hex-t.c
 tests_lib_hex_t_LDADD = $(test_libs)
 
 tests_lib_hissqlite_t_SOURCES = tests/lib/hissqlite-t.c
-tests_lib_hissqlite_t_LDADD = $(test_storage_libs)
+tests_lib_hissqlite_t_LDADD = $(test_inn_libs)
 
 tests_lib_hissqlite_convert_t_SOURCES = tests/lib/hissqlite-convert-t.c
-tests_lib_hissqlite_convert_t_LDADD = $(test_storage_libs)
+tests_lib_hissqlite_convert_t_LDADD = $(test_inn_libs)
 
 tests_lib_inet_aton_t_SOURCES = tests/lib/inet_aton-t.c
 tests_lib_inet_aton_t_LDADD = $(test_portable_libs)
@@ -441,7 +442,7 @@ tests_overview_ovsqlite_write_t_SOURCES = tests/overview/ovsqlite-write-t.c
 tests_overview_ovsqlite_write_t_LDADD = $(test_storage_libs)
 
 tests_lib_history_bench_SOURCES = tests/lib/history-bench.c
-tests_lib_history_bench_LDADD = $(test_storage_libs)
+tests_lib_history_bench_LDADD = $(test_inn_libs)
 
 tests_nnrpd_auth_ext_t_DEPENDENCIES = nnrpd/auth-ext.o $(test_libs) tests/nnrpd/auth-test
 test_scripts = tests/authprogs/krb5.t tests/clients/server-list tests/docs/pod.t \

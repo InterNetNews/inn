@@ -61,11 +61,6 @@ object_cflags = $(object_warnings) $(perl_cflags)
 @BMAKE_FALSE@endif
 @BMAKE_FALSE@endif
 
-# Keep duplicate libraries for executable links (static storage/history),
-# but let Libtool deduplicate dependencies recorded in .la files.
-@BMAKE_TRUE@program_libtoolflags = ${@:N*.la:S,$@,--preserve-dup-deps,}
-@BMAKE_FALSE@program_libtoolflags = $(if $(filter-out %.la,$@),--preserve-dup-deps)
-
 # Tools under profile/<component>/ need the profiling linker flags.
 @BMAKE_TRUE@link_area = ${@:H:H}
 @BMAKE_FALSE@link_area = $(@D:profile/%=profile)
