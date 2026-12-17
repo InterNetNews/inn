@@ -451,9 +451,11 @@ sometimes more appropriate for some uses of this flag.)
 
 The flag specifies the size of the internal buffer for a file feed.  If
 there are more file feeds than allowed by the system, they will be
-buffered internally in least-recently-used order.  If the internal buffer
-grows bigger than I<size> bytes, however, the data will be written out to
-the appropriate file.  The default value is S<C<16> KB>.
+buffered internally in least-recently-used order.  When the buffer
+reaches I<size> bytes, B<innd> tries to write the data to the batch file.
+If the file cannot be reopened, B<innd> keeps the queued records in
+memory and retries after another I<size> bytes have accumulated.
+An explicit flush retries immediately.  The default value is S<C<16> KB>.
 
 =item B<N> I<status>
 

@@ -147,6 +147,11 @@ table.  B<innd> preserves higher inherited limits for ordinary files and
 child processes.  On builds with a large descriptor range, it enforces
 the channel table's memory cap when accepting connections.
 
+If B<innd> cannot reopen a buffered batch file, it keeps the queued
+records and retries after another buffer's worth of data or on an
+explicit flush.  Repeated I/O errors can cause B<innd> to throttle.
+See the B<I> flag in newsfeeds(5).
+
 =item *
 
 XBATCH transfers now use unique spool file names.  Previously, two batches
