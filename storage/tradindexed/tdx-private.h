@@ -18,7 +18,7 @@
 #include "inn/storage.h"
 
 /* Forward declarations to avoid unnecessary includes. */
-struct history;
+struct overview_lookup;
 
 /* Opaque data structure used by the cache. */
 struct cache;
@@ -125,7 +125,8 @@ bool tdx_index_rebuild_finish(struct group_index *, struct group_entry *,
                               struct group_entry *new);
 
 /* Expire a single group. */
-bool tdx_expire(const char *group, ARTNUM *low, struct history *);
+bool tdx_expire(const char *group, ARTNUM *low,
+                const struct overview_lookup *);
 
 
 /* tdx-data.c */
@@ -168,7 +169,8 @@ bool tdx_data_rebuild_finish(const char *group);
 /* Start the expiration of a newsgroup and do most of the work, filling out
    the provided group_entry struct.  Complete with tdx_data_rebuild_finish. */
 bool tdx_data_expire_start(const char *group, struct group_data *,
-                           struct group_entry *, struct history *);
+                           struct group_entry *,
+                           const struct overview_lookup *);
 
 /* Dump the contents of the index file for a group. */
 void tdx_data_index_dump(struct group_data *, FILE *);

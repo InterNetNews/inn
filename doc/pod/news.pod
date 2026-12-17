@@ -6,6 +6,17 @@
 
 =item *
 
+Programs using B<OVexpiregroup> or B<overview_expire> must replace the
+history handle with a callback and its argument, or pass NULL to check
+the spool directly.  See libinnstorage(3) for an example.  The
+C<OVTOKENCACHE> control has been removed.  B<expireover> now manages
+its own Bloom filter.
+
+Programs that relied on F<inn/ov.h> to include F<inn/history.h> must
+now include F<inn/history.h> explicitly.
+
+=item *
+
 INN can now be built with GNU B<make>, B<bmake>, or OpenBSD B<make>.
 On FreeBSD, NetBSD, and OpenBSD, B<configure> selects the system
 B<make> by default.  To use GNU make there, run C<MAKE=gmake ./configure>

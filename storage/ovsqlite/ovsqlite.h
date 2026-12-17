@@ -16,6 +16,8 @@
 #include "inn/ov.h"
 #include "inn/storage.h"
 
+struct overview_lookup;
+
 BEGIN_DECLS
 
 bool ovsqlite_open(int mode);
@@ -31,7 +33,8 @@ bool ovsqlite_search(void *handle, ARTNUM *artnum, char **data, int *len,
                      TOKEN *token, time_t *arrived);
 void ovsqlite_closesearch(void *handle);
 bool ovsqlite_getartinfo(const char *group, ARTNUM artnum, TOKEN *token);
-bool ovsqlite_expiregroup(const char *group, int *lo, struct history *h);
+bool ovsqlite_expiregroup(const char *group, int *lo,
+                          const struct overview_lookup *lookup);
 bool ovsqlite_ctl(OVCTLTYPE type, void *val);
 void ovsqlite_close(void);
 

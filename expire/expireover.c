@@ -34,6 +34,11 @@
  * declare it here rather than exporting it via the public ov.h header. */
 extern FILE *OVtombstonefile;
 
+struct history_lookup {
+    struct history *history;
+    struct bloom_filter *bloom;
+};
+
 static const char usage[] = "\
 Usage: expireover [-ekNpqs] [-f file] [-w offset] [-z rmfile] [-Z lowmarkfile]\n";
 
@@ -57,9 +62,29 @@ fatal_signal(int sig)
 
 
 /*
-**  Callback for HISwalk that adds history entries with storage tokens to the
-**  Bloom filter.  Entries without tokens (remembered message-IDs) are skipped
-**  so that OVhisthasmsgid correctly identifies them as missing.
+**  Use the Bloom filter as a positive-only cache.  A hit skips the history
+**  lookup.  A false positive can delay removal of a stale entry until the
+**  next run.  Check misses against history to find articles added since the
+**  walk.  Use HISlookup since HIScheck also finds remembered Message-IDs
+**  that have no storage token.
+*/
+static bool
+has_token(void *cookie, const char *message_id)
+{
+    const struct history_lookup *lookup = cookie;
+
+    if (lookup->bloom != NULL) {
+        HASH hash = HashMessageID(message_id);
+
+        if (bloom_check(lookup->bloom, &hash))
+            return true;
+    }
+    return HISlookup(lookup->history, message_id, NULL, NULL, NULL, NULL);
+}
+
+
+/*
+**  Add only history entries with storage tokens to the Bloom filter.
 */
 static bool
 build_bloom_cb(void *cookie, const HASH *hash, time_t arrived UNUSED,
@@ -174,9 +199,7 @@ main(int argc, char *argv[])
     bool purge_deleted = false;
     bool always_stat = false;
     bool tombstone_clean = true;
-    struct history *history = NULL;
-    struct bloom_filter *bloom = NULL;
-    struct bloom_filter *null_bloom = NULL;
+    struct history_lookup lookup = {0};
 
     umask(NEWSUMASK);
     /* First thing, set up logging and our identity. */
@@ -282,9 +305,9 @@ main(int argc, char *argv[])
     if (!always_stat) {
         char *path = concatpath(innconf->pathdb, INN_PATH_HISTORY);
 
-        history = HISopen(path, innconf->hismethod, HIS_RDONLY);
+        lookup.history = HISopen(path, innconf->hismethod, HIS_RDONLY);
         free(path);
-        if (history == NULL)
+        if (lookup.history == NULL)
             die("can't open history in %s", innconf->pathdb);
     }
 
@@ -487,7 +510,7 @@ main(int argc, char *argv[])
        spools (1B+ articles).  The Bloom filter is used as a positive-only
        cache: hits skip the slow history lookup, misses fall through to
        HISlookup for correctness (handles articles added after the walk). */
-    if (innconf->expirebloomfp > 0 && history != NULL) {
+    if (innconf->expirebloomfp > 0 && lookup.history != NULL) {
         struct stat st;
         char *histpath;
         size_t estimated = 0;
@@ -501,14 +524,13 @@ main(int argc, char *argv[])
             estimated = st.st_size / min_history_line;
         else
             warn("can't stat %s, Bloom filter will be undersized", histpath);
-        bloom = bloom_create(estimated, innconf->expirebloomfp);
-        if (!HISwalk(history, NULL, bloom, build_bloom_cb)) {
+        lookup.bloom = bloom_create(estimated, innconf->expirebloomfp);
+        if (!HISwalk(lookup.history, NULL, lookup.bloom, build_bloom_cb)) {
             warn("can't walk history for Bloom filter, using per-article"
                  " lookups");
-            bloom_free(bloom);
-            bloom = NULL;
+            bloom_free(lookup.bloom);
+            lookup.bloom = NULL;
         }
-        OVctl(OVTOKENCACHE, &bloom);
         free(histpath);
     }
 
@@ -522,7 +544,7 @@ main(int argc, char *argv[])
         p = strchr(line, '\t');
         if (p != NULL)
             *p = '\0';
-        if (!OVexpiregroup(line, &low, history))
+        if (!OVexpiregroup(line, &low, &lookup, has_token))
             warn("can't expire %s", line);
         else if (lowmark != NULL && low != 0)
             fprintf(lowmark, "%s %d\n", line, low);
@@ -533,19 +555,17 @@ main(int argc, char *argv[])
 
     /* If desired, purge all deleted newsgroups. */
     if (!signalled && purge_deleted)
-        if (!OVexpiregroup(NULL, NULL, history))
+        if (!OVexpiregroup(NULL, NULL, &lookup, has_token))
             warn("can't expire deleted newsgroups");
 
     /* Close everything down in an orderly fashion. */
-    if (bloom) {
-        OVctl(OVTOKENCACHE, &null_bloom);
-        bloom_free(bloom);
-    }
+    if (lookup.bloom != NULL)
+        bloom_free(lookup.bloom);
     QIOclose(qp);
     OVclose();
     SMshutdown();
-    if (history != NULL)
-        HISclose(history);
+    if (lookup.history != NULL)
+        HISclose(lookup.history);
     if (lowmark != NULL)
         if (fclose(lowmark) == EOF)
             syswarn("can't close %s", lowmark_path);

@@ -15,6 +15,7 @@
 #include "inn/innconf.h"
 #include "inn/libinn.h"
 #include "inn/messages.h"
+#include "inn/ov.h"
 #include "inn/overview.h"
 #include "inn/storage.h"
 #include "inn/vector.h"
@@ -192,6 +193,89 @@ overview_verify_count(int n, struct overview *overview, int count)
     ok_int(n, count, seen);
 }
 
+struct lookup {
+    int calls;
+    bool found;
+};
+
+static bool
+has_token(void *cookie, const char *message_id)
+{
+    struct lookup *lookup = cookie;
+
+    if (strcmp(message_id, "<example-3@example.com>") != 0)
+        die("Unexpected Message-ID %s", message_id);
+    lookup->calls++;
+    return lookup->found;
+}
+
+/* Use the article in tradspool to exercise both expiration interfaces.
+   A direct stat will always find the article, even if the callback doesn't. */
+static void
+test_expire(int n, TOKEN token, TOKEN trash)
+{
+    char group[] = "example.expire";
+    struct overview *overview;
+    struct overview_group stats = {0, 0, 0, NF_FLAG_OK};
+    struct overview_data article = {0};
+    struct overview_expire expire = {0};
+    struct lookup present = {0, true};
+    struct lookup absent = {0, false};
+    bool statall;
+    ARTNUM low;
+    int lo, count = -1;
+
+    innconf->groupbaseexpiry = false;
+    innconf->extraoverviewadvertised = vector_new();
+    innconf->extraoverviewhidden = vector_new();
+    overview = overview_open(OV_READ | OV_WRITE);
+    if (overview == NULL || !overview_group_add(overview, group, &stats))
+        die("Cannot create group %s", group);
+    article.token = token;
+    article.overview =
+        "Subject\tAuthor\tDate\t<example-3@example.com>\t\t100\t2";
+    article.overlen = strlen(article.overview);
+    if (!overview_add_xref(overview, "example.expire:1", &article))
+        die("Cannot add article to %s", group);
+
+    /* A stat in trash is cheap and always fails.  Only the tradspool
+       article should reach the callback. */
+    article.token = trash;
+    if (!overview_add_xref(overview, "example.expire:2", &article))
+        die("Cannot add trash article to %s", group);
+    expire.cookie = &present;
+    expire.has_token = has_token;
+    ok(n++, overview_expire(overview, group, &low, &expire));
+    ok_int(n++, 1, present.calls);
+    ok(n++, overview_group(overview, group, &stats));
+    ok_int(n++, 1, stats.count);
+    expire.statall = true;
+    expire.cookie = &absent;
+    ok(n++, overview_expire(overview, group, &low, &expire));
+    ok_int(n++, 0, absent.calls);
+    overview_close(overview);
+
+    if (!OVopen(OV_READ | OV_WRITE))
+        die("Cannot reopen overview");
+    ok(n++, OVexpiregroup(group, &lo, NULL, NULL));
+    ok(n++, OVgroupstats(group, NULL, NULL, &count, NULL));
+    ok_int(n++, 1, count);
+    /* expireover -s sets OVSTATALL through the old interface. */
+    statall = true;
+    ok(n++, OVctl(OVSTATALL, &statall));
+    ok(n++, OVexpiregroup(group, &lo, &absent, has_token));
+    ok_int(n++, 0, absent.calls);
+    statall = false;
+    ok(n++, OVctl(OVSTATALL, &statall));
+    ok(n++, OVexpiregroup(group, &lo, &absent, has_token));
+    ok_int(n++, 1, absent.calls);
+    ok(n++, OVgroupstats(group, NULL, NULL, &count, NULL));
+    ok_int(n++, 0, count);
+    OVclose();
+    vector_free(innconf->extraoverviewadvertised);
+    vector_free(innconf->extraoverviewhidden);
+}
+
 int
 main(void)
 {
@@ -202,7 +286,7 @@ main(void)
     char *article, *wire;
     size_t size;
     ARTHANDLE handle = ARTHANDLE_INITIALIZER;
-    TOKEN token;
+    TOKEN token, trash, found;
 
     if (access("../data/overview/xref", F_OK) == 0) {
         if (chdir("../data") < 0) {
@@ -218,9 +302,9 @@ main(void)
         }
     }
 
-    /* 7 group/article pairs plus one check for each insert plus the final
-       check for the count. */
-    test_init(7 * 4 + 4 + 5);
+    /* Seven group/article pairs, four inserts, the count, four cancellation
+       checks, and seventeen expiration checks. */
+    test_init(7 * 4 + 4 + 5 + 17);
 
     fake_innconf();
     overview = overview_init();
@@ -260,15 +344,21 @@ main(void)
     handle.groups = (char *) "example.test:1";
     handle.groupslen = strlen("example.test:1");
     token = SMstore(handle);
-    free(wire);
-    free(handle.iov);
     if (token.type == TOKEN_EMPTY)
         die("Cannot store article: %s", SMerrorstr);
+    handle.groups = (char *) "example.trash:2";
+    handle.groupslen = strlen("example.trash:2");
+    trash = SMstore(handle);
+    if (trash.type == TOKEN_EMPTY)
+        die("Cannot store article in trash: %s", SMerrorstr);
+    free(wire);
+    free(handle.iov);
     ok(n++, overview_cancel_xref(overview, token));
-    ok(n++, !overview_token(overview, "example.test1", 4, &token));
-    ok(n++, !overview_token(overview, "example.test3", 2, &token));
-    ok(n++, overview_token(overview, "example.test3", 3, &token));
+    ok(n++, !overview_token(overview, "example.test1", 4, &found));
+    ok(n++, !overview_token(overview, "example.test3", 2, &found));
+    ok(n++, overview_token(overview, "example.test3", 3, &found));
     overview_close(overview);
+    test_expire(n, token, trash);
 
     if (system("/bin/rm -rf ov-tmp spool") < 0)
         sysdie("Cannot rm ov-tmp spool");
