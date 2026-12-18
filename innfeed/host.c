@@ -546,9 +546,15 @@ hostReconfigure(Host h, HostParams params)
     unsigned int i;
     double oldBacklogFilter;
 
-    if (strcmp(h->params->ipName, params->ipName) != 0) {
-        free(h->params->ipName);
-        h->params->ipName = xstrdup(params->ipName);
+    /* Each cached socket address includes the port.  A failed lookup
+       after a reload must not send articles to the old destination. */
+    if (h->params->portNum != params->portNum
+        || strcmp(h->params->ipName, params->ipName) != 0) {
+        free(h->ipAddrData);
+        free(h->ipAddrs);
+        h->ipAddrData = NULL;
+        h->ipAddrs = NULL;
+        h->nextIpAddr = 0;
         h->nextIpLookup = 0;
     }
 
