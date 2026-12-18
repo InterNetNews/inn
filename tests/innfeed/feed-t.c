@@ -47,12 +47,12 @@ test_readiness(void)
 /* Inspect the client verification result before releasing the session. */
 #    include "../../lib/feed-tls.c"
 
-/* Drive both halves in the same event loop.  The sender must retain
-   the original data until the transport reports a completed write. */
-static bool
+/* Drive both halves in the same event loop.  Return the byte count of
+   the first completed write, or zero if the transfer fails. */
+static size_t
 transfer(int from, int to, const char *message)
 {
-    size_t sent = 0, received = 0, length = strlen(message);
+    size_t first = 0, sent = 0, received = 0, length = strlen(message);
     char data[4096];
     int n = (from > to ? from : to) + 1;
 
@@ -76,53 +76,58 @@ transfer(int from, int to, const char *message)
             count = feed_tls_read(to, data, sizeof(data));
             if (count <= 0 || (size_t) count > length - received
                 || memcmp(data, message + received, count) != 0)
-                return false;
+                return 0;
             received += count;
         }
         if (FD_ISSET(from, &writes)) {
             struct iovec iov[2];
-            size_t half = (length - sent) / 2;
+            size_t left = length - sent;
+            size_t half = left == 1 ? 1 : left / 2;
 
-            /* Two buffers exercise the batching into one record. */
+            /* Split even the short greeting across two buffers. */
             iov[0].iov_base = (char *) message + sent;
             iov[0].iov_len = half;
             iov[1].iov_base = (char *) message + sent + half;
-            iov[1].iov_len = length - sent - half;
+            iov[1].iov_len = left - half;
             count = feed_tls_writev(from, iov, 2);
             if (count < 0 && errno == EAGAIN)
                 continue;
-            if (count <= 0 || (size_t) count > length - sent)
-                return false;
+            if (count <= 0 || (size_t) count > left)
+                return 0;
+            if (sent == 0)
+                first = count;
             sent += count;
         }
     }
-    return true;
+    return first;
 }
 
 static void
 test_tls(const char *name, long expected)
 {
+    static const char greeting[] = "200 ready\r\n";
     int fd[2];
     char payload[70001];
     bool valid = (expected == X509_V_OK);
-    bool success;
-    size_t i;
+    size_t first, i;
 
     if (socketpair(AF_UNIX, SOCK_STREAM, 0, fd) < 0)
         sysbail("socketpair failed");
     if (!feed_tls_start(fd[0], NULL) || !feed_tls_start(fd[1], name))
         bail("cannot set up TLS");
-    success = transfer(fd[0], fd[1], "200 ready\r\n");
-    ok(success == valid, "greeting for %s", name);
+    first = transfer(fd[0], fd[1], greeting);
+    ok((first > 0) == valid, "greeting for %s", name);
     if (!valid) {
         is_int(expected, SSL_get_verify_result(sessions[fd[1]]->ssl),
                "certificate mismatch for %s", name);
     } else {
+        is_int(sizeof(greeting) - 1, first,
+               "both greeting buffers complete in one write for %s", name);
         /* Number each 8-byte block, so a repeated or skipped chunk fails
            the comparison. */
         for (i = 0; i + 8 < sizeof(payload); i += 8)
             snprintf(payload + i, 9, "%07lu\n", (unsigned long) i);
-        ok(success && transfer(fd[1], fd[0], payload),
+        ok(first > 0 && transfer(fd[1], fd[0], payload),
            "client sends multiple TLS records to %s", name);
     }
     feed_forget(fd[0]);
@@ -360,7 +365,7 @@ int
 main(void)
 {
     alarm(60);
-    plan(23);
+    plan(25);
     test_readiness();
 #ifdef HAVE_LIBEVENT
     {
@@ -406,7 +411,7 @@ main(void)
             sysbail("cannot create certificate directory");
         inside = true;
         if (!make_certificate()) {
-            skip_block(14, "openssl command unavailable");
+            skip_block(16, "openssl command unavailable");
         } else {
             innconf = &config;
             config.tlscertfile = config.tlscafile = (char *) "cert.pem";
@@ -422,7 +427,7 @@ main(void)
         cleanup(1, 1);
     }
 #else
-    skip_block(14, "feed TLS or Unix sockets unavailable");
+    skip_block(16, "feed TLS or Unix sockets unavailable");
 #endif
     test_readiness();
     return 0;
