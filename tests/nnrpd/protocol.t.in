@@ -231,7 +231,7 @@ my @short_fields = (
 my @long_commands = ('HDR References', 'XHDR References', 'XPAT References');
 my @xref_commands = qw(HEAD ARTICLE HDR);
 print '1..',
-  scalar(@short_fields) + @long_commands + @xref_cases * @xref_commands + 15,
+  scalar(@short_fields) + @long_commands + @xref_cases * @xref_commands + 18,
   "\n";
 
 check_reader(
@@ -599,5 +599,36 @@ for my $case (@posthost_configs) {
             expect_reply($client, qr/^205 /);
         },
     );
+}
+my $rate_config = $posthost_auth . <<'END_RATE';
+group local {
+    max_rate: 1024
+    access local {
+        users: reader
+        read: "*"
+    }
+}
+END_RATE
+check_config(
+    'group blocks accept max_rate', $rate_config,
+    sub {
+        my ($client) = @_;
+        expect_reply($client, qr/^20[01] /);
+        print {$client} "QUIT\r\n";
+        expect_reply($client, qr/^205 /);
+    },
+);
+for my $rate ('-1', '10k') {
+    my $invalid_rate = sprintf($readers, 'false');
+    $invalid_rate =~ s/access local \{/access local {\n    max_rate: $rate/;
+    my $rate_error = reader_session(
+        $root, $invalid_rate, 1,
+        sub { expect_reply($_[0], qr/^400 /) },
+    );
+    $number++;
+    print($rate_error ? 'not ok' : 'ok',
+        " $number - reject invalid max_rate $rate\n",
+    );
+    print "# $_\n" for split(/\n/, $rate_error);
 }
 chdir $cwd or die "chdir $cwd: $!";

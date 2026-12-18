@@ -48,6 +48,14 @@ now include F<inn/history.h> explicitly.
 
 =item *
 
+Before upgrading, check every I<max_rate> in F<readers.conf> and the
+files it includes.  Use a nonnegative decimal integer in bytes per
+second, or C<0> to disable the limit.  For example, earlier versions of
+B<nnrpd> read C<10k> as C<10>.  An invalid rate now causes B<nnrpd> to
+return 400 to every reader until the configuration is corrected.
+
+=item *
+
 INN can now be built with GNU B<make>, B<bmake>, or OpenBSD B<make>.
 On FreeBSD, NetBSD, and OpenBSD, B<configure> selects the system
 B<make> by default.  To use GNU make there, run C<MAKE=gmake ./configure>
@@ -441,6 +449,12 @@ B<overchan> use the same clock for their timing statistics.  B<buffchan>
 uses it for the intervals between flushing and reopening feed files.
 B<nnrpd> and B<overchan> now accumulate sub-millisecond overview timings
 before converting the totals to milliseconds.
+
+=item *
+
+B<nnrpd> now accepts I<max_rate> in a group block in F<readers.conf>
+and rejects invalid rates.  A negative value could previously leave
+B<nnrpd> in a loop when sending a multi-line response.
 
 =item *
 
