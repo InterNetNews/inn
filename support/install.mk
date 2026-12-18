@@ -166,8 +166,7 @@ install-scripts-data:
 	done
 
 install-perl:
-	@set -e; for f in INN/Config.pm INN/Utils/Shlock.pm INN/Utils/Syslog.pm \
-	        INN/ovsqlite_client.pm; do \
+	@set -e; for f in INN/Config.pm INN/Utils/Shlock.pm INN/ovsqlite_client.pm; do \
 	    s=perl/$$f; test -f "$$s" || s=$(srcdir)/$$s; \
 	    $(CP_RPUB) "$$s" "$D$(PATHLIBPERL)/$$f"; \
 	done
@@ -194,7 +193,7 @@ SEC3	= libinn.3 libinn_clientlib.3 libinn_dbz.3 libinn_inndcomm.3 \
 	libinnauth.3 libinnhist.3 libinnstorage.3
 
 SEC3PM	= INN__Config.3pm \
-	INN__Utils__Shlock.3pm INN__Utils__Syslog.3pm INN__ovsqlite_client.3pm
+	INN__Utils__Shlock.3pm INN__ovsqlite_client.3pm
 
 SEC5	= active.5 active.times.5 buffindexed.conf.5 control.ctl.5 \
 	cycbuff.conf.5 distrib.pats.5 distributions.5 expire.ctl.5 \

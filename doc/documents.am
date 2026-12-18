@@ -85,9 +85,6 @@ doc/man/INN__Config.3pm: $(srcdir)/perl/INN/Config.pm.in
 doc/man/INN__Utils__Shlock.3pm: $(srcdir)/perl/INN/Utils/Shlock.pm.in
 	$(make_doc_dir)
 	$(pod_to_man) -s 3pm -n "INN::Utils::Shlock" "$?" > "$(doc_output)"
-doc/man/INN__Utils__Syslog.3pm: $(srcdir)/perl/INN/Utils/Syslog.pm
-	$(make_doc_dir)
-	$(pod_to_man) -s 3pm -n "INN::Utils::Syslog" "$?" > "$(doc_output)"
 doc/man/INN__ovsqlite_client.3pm: $(srcdir)/perl/INN/ovsqlite_client.pm
 	$(make_doc_dir)
 	$(pod_to_man) -s 3pm -n "INN::ovsqlite_client" "$?" > "$(doc_output)"
@@ -95,5 +92,5 @@ doc/man/INN__ovsqlite_client.3pm: $(srcdir)/perl/INN/ovsqlite_client.pm
 embedded_manuals = doc/man/delayer.8 doc/man/send-uucp.8 \
     doc/man/perl-nocem.8 doc/man/pgpverify.1 doc/man/mailpost.8 \
     doc/man/INN__Config.3pm doc/man/INN__Utils__Shlock.3pm \
-    doc/man/INN__Utils__Syslog.3pm doc/man/INN__ovsqlite_client.3pm
+    doc/man/INN__ovsqlite_client.3pm
 documents = $(text_documents) $(pod_man1) $(pod_man3) $(pod_man5) $(pod_man8) $(embedded_manuals)
