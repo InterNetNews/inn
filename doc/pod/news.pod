@@ -316,6 +316,12 @@ L</Upgrading to 2.7.5>.
 
 =item *
 
+When a peer's I<port-number> changes on reload, B<innfeed> now discards
+its cached addresses.  Previously, new connections could still use the
+old port until the next DNS refresh.
+
+=item *
+
 B<innfeed> now keeps track of the allocation underlying a peer's resolved
 addresses.  Removing IPv4 addresses after a successful IPv6 connection could
 previously cause an address refresh or peer removal to free an interior
