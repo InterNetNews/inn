@@ -3,6 +3,7 @@
 */
 
 #include "portable/system.h"
+#include "portable/clock.h"
 
 #include <ctype.h>
 #include <errno.h>
@@ -528,6 +529,9 @@ main(int ac, char *av[])
             break;
         }
 
+        /* Control commands can also reopen files and reset their timers. */
+        Now = inn_deadline_now().tv_sec;
+
         /* Command? */
         if (*line == EXP_CONTROL && *++line != EXP_CONTROL) {
             Process(line);
@@ -545,9 +549,6 @@ main(int ac, char *av[])
         /* Add a newline, get the length of all leading fields. */
         *p++ = '\n';
         i = p - line;
-
-        /* Update the current time. */
-        Now = time(NULL);
 
         /* Rest of the line is space-separated list of filenames. */
         for (; *p; p = next) {
