@@ -391,7 +391,13 @@ my ($current_year, $local_timezone);
 {
     my $local_time = localtime(time);
     $current_year = $local_time->year;
+
+    # Reverse the sign of the host's UTC offset once, here, rather than add
+    # the offset to every UTC-logged line below.  strptime subtracts the
+    # offset given in a "%z" field, so appending this reversed-sign offset to
+    # a UTC timestamp shifts it to local time inside strptime.
     $local_timezone = $local_time->strftime("%z");
+    $local_timezone =~ tr/+-/-+/;
 }
 
 my $HTML_header = '';
@@ -502,11 +508,14 @@ while (!eof()) {
                 my $timezone = "$3$4";
                 my $t;
 
-                # Use the local time zone if logging is in UTC.
+                # Shift UTC to the current local offset if logging is in UTC.
+                # strptime applies the reversed-sign host offset computed once
+                # at startup (see $local_timezone), which avoids adding the
+                # offset to every line.
                 if ("$timezone" eq "+0000") {
                     $t = Time::Piece->strptime(
-                        "$1 " . $local_timezone,
-                        "%Y-%m-%dT%T %z",
+                        "$1$local_timezone",
+                        "%Y-%m-%dT%T%z",
                     );
                 } else {
                     $t = Time::Piece->strptime("$1", "%Y-%m-%dT%T");
