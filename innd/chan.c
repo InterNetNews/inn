@@ -263,7 +263,8 @@ CHANcreate(int fd, enum channel_type type, enum channel_state state,
     cp->Reader = reader;
     cp->WriteDone = write_done;
     cp->Started = Now.tv_sec;
-    cp->Started_checkpoint = Now.tv_sec;
+    cp->StartedTick = channels.tick;
+    cp->CheckpointTick = channels.tick;
     CHANactivity(cp);
     cp->In = in;
     cp->Out = out;
@@ -414,13 +415,14 @@ CHANclose_nntp(CHANNEL *cp, const char *name)
     NCclearwip(cp);
     if (cp->State == CScancel)
         notice("%s closed seconds %lu cancels %lu", name,
-               (unsigned long) (Now.tv_sec - cp->Started), cp->Received);
+               (unsigned long) (channels.tick - cp->StartedTick),
+               cp->Received);
     else {
         notice(
             "%s checkpoint seconds %lu accepted %lu refused %lu rejected %lu"
             " duplicate %lu accepted size %llu duplicate size %llu"
             " rejected size %llu",
-            name, (unsigned long) (Now.tv_sec - cp->Started_checkpoint),
+            name, (unsigned long) (channels.tick - cp->CheckpointTick),
             cp->Received - cp->Received_checkpoint,
             cp->Refused - cp->Refused_checkpoint,
             cp->Rejected - cp->Rejected_checkpoint,
@@ -431,9 +433,9 @@ CHANclose_nntp(CHANNEL *cp, const char *name)
         notice("%s closed seconds %lu accepted %lu refused %lu rejected %lu"
                " duplicate %lu accepted size %llu duplicate size %llu"
                " rejected size %llu",
-               name, (unsigned long) (Now.tv_sec - cp->Started), cp->Received,
-               cp->Refused, cp->Rejected, cp->Duplicate, cp->Size,
-               cp->DuplicateSize, cp->RejectSize);
+               name, (unsigned long) (channels.tick - cp->StartedTick),
+               cp->Received, cp->Refused, cp->Rejected, cp->Duplicate,
+               cp->Size, cp->DuplicateSize, cp->RejectSize);
     }
     if (cp->Data.Newsgroups.Data != NULL) {
         free(cp->Data.Newsgroups.Data);
@@ -1403,9 +1405,9 @@ CHANreadloop(void)
     time_t last_sync;
     int fd = 0;
 
-    STATUSinit();
     gettimeofday(&Now, NULL);
     channels.tick = inn_deadline_now().tv_sec;
+    STATUSinit();
     last_sync = channels.tick;
 
     while (1) {
@@ -1472,11 +1474,10 @@ CHANreadloop(void)
             continue;
         }
 
-        STATUSmainloophook();
-
         /* Update the "reasonably accurate" time. */
         gettimeofday(&Now, NULL);
         channels.tick = inn_deadline_now().tv_sec;
+        STATUSmainloophook();
         if (channels.tick > last_sync + TimeOut.tv_sec) {
             HISsync(History);
             if (ICDactivedirty != 0) {
