@@ -82,10 +82,6 @@ if ($opt{'s'}) {
             Sys::Syslog::setlogsock('unix')
               if $^O =~ /linux|dec_osf|freebsd|darwin/;
         }
-        eval {
-            require INN::Utils::Syslog;
-            INN::Utils::Syslog::fix_newline();
-        };
         openlog('cnfsstat', 'pid', $INN::Config::syslog_facility);
     } else {
         print STDERR "Syslog is not available.  -s option is ignored.\n";

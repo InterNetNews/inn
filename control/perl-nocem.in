@@ -139,7 +139,6 @@ if ($syslog_available) {
         Sys::Syslog::setlogsock('unix')
           if $^O =~ /linux|dec_osf|freebsd|darwin/;
     }
-    eval { require INN::Utils::Syslog; INN::Utils::Syslog::fix_newline() };
     openlog('nocem', '', $INN::Config::syslog_facility);
 }
 

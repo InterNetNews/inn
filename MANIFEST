@@ -153,7 +153,6 @@ doc/hook-python                       Python hook notes
 doc/man                               nroff documentation (Directory)
 doc/man/INN__Config.3pm               Manpage for INN::Config Perl module
 doc/man/INN__Utils__Shlock.3pm        Manpage for INN::Utils::Shlock Perl module
-doc/man/INN__Utils__Syslog.3pm        Manpage for INN::Utils::Syslog Perl module
 doc/man/INN__ovsqlite_client.3pm      Manpage for INN::ovsqlite_client module
 doc/man/active.5                      Manpage for active database
 doc/man/active.times.5                Manpage for active.times file
@@ -725,7 +724,6 @@ perl/INN                              INN Perl modules (Directory)
 perl/INN/Config.pm.in                 INN::Config module
 perl/INN/Utils                        INN::Utils Perl modules (Directory)
 perl/INN/Utils/Shlock.pm.in           INN::Utils::Shlock module
-perl/INN/Utils/Syslog.pm              INN::Utils::Syslog module
 perl/INN/ovsqlite_client.pm           INN::ovsqlite_client module
 readme.pod                            Master file for README
 samples                               Prototype INN config files (Directory)
@@ -1159,7 +1157,6 @@ tests/overview/tdx-group-t.c          Tests for tradindexed group index sizes
 tests/overview/xref-t.c               Test storing overview data by Xref
 tests/perl                            Test suite for Perl scripts (Directory)
 tests/perl/minimum-version.t.in       Tests for not too-new features of Perl
-tests/perl/syslog.t                   Tests for INN::Utils::Syslog
 tests/runtests.c                      The test suite driver program
 tests/storage                         Test suite for storage (Directory)
 tests/storage/archive-path-t.c        Tests for archive path buffer growth
