@@ -4,10 +4,15 @@
 #include "portable/system.h"
 #include "portable/clock.h"
 
+#include <errno.h>
 #include <signal.h>
+#ifdef HAVE_SYS_SELECT_H
+#    include <sys/select.h>
+#endif
 #include <time.h>
 
 #include "inn/innconf.h"
+#include "inn/timer.h"
 #include "tap/basic.h"
 
 #include "../../innfeed/buffer.h"
@@ -16,10 +21,31 @@
 #include "../../innfeed/innfeed.h"
 
 static struct timeval elapsed;
+static bool interrupt_wait;
 
-#define inn_deadline_now() elapsed
+static int
+test_select(int nfds, fd_set *r, fd_set *w, fd_set *e, struct timeval *tv)
+{
+    if (interrupt_wait) {
+        interrupt_wait = false;
+        errno = EINTR;
+        return -1;
+    }
+    return select(nfds, r, w, e, tv);
+}
+
+/* A profiling summary can change errno when it logs the results. */
+#undef select
+#define select                     test_select
+#define TMRnow()                   2000UL
+#define TMRsummary(prefix, labels) ((void) (labels), errno = EIO)
+
+#define inn_deadline_now()         elapsed
 #include "../../innfeed/endpoint.c"
 #undef inn_deadline_now
+#undef TMRsummary
+#undef TMRnow
+#undef select
 
 /* The event loop also services the feed configuration, logging and host
    statistics in the daemon. */
@@ -188,7 +214,7 @@ main(void)
     TimeoutId next = 0;
     size_t i;
 
-    plan(29);
+    plan(30);
     alarm(30);
     innconf = &config;
     setSigHandler(SIGHUP, SIG_IGN);
@@ -234,6 +260,14 @@ main(void)
     ok(getTimeout(&timeout) == &timeout && timeout.tv_sec == 30,
        "next wait measured from after a slow callback");
     removeTimeout(next);
+
+    /* The interrupted select must leave the immediate timer pending
+       for the next pass through the event loop. */
+    config.timer = 1;
+    interrupt_wait = true;
+    next = prepareSleep(stop_timer, 0, NULL);
+    Run();
+    ok(!removeTimeout(next), "profiling cannot hide an interrupted wait");
 
     innconf = NULL;
     return 0;
