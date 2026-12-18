@@ -6,6 +6,13 @@ Dec  6 02:40:32 news innd: peer2.example.org:22 checkpoint seconds 600 accepted 
 Dec  6 02:41:00 news innd: rejecting[python] <a1@example.com> 437 Crosspost Limit Exceeded
 Dec  6 02:41:10 news innd: rejecting[python] <a2@example.com> 437 Crosspost Limit Exceeded
 Dec  6 02:41:20 news innd: rejecting[python] <a3@example.com> 437 EMP Body Reject
+Dec  6 02:41:21 news innd: rejecting[python] <a4@example.com> 437 Rule #012
+Dec  6 02:45:00 news innd: ME status seconds 900 accepted 445 refused 232 rejected 10 duplicate 0 accepted size 1413120 duplicate size 0 rejected size 22528#012
+Dec  6 02:45:01 news controlchan[51]: [ID 123456 news.notice] control_newgroup, alt.test y admin@example.org admin@example.org @token@, , , UTF-8, peer, doit, 1#012
+Dec  6 02:46:00 news cnfsstat[52]: Class ALT for groups matching "alt.*" Buffer T3, len: 1024.00  Mbytes, used: 256.00 Mbytes (25.0%)   0 cycles
+Dec  6 02:48:00 news cnfsstat[52]: Class ALT for groups matching "alt.*" Buffer T3, len: 1024.00  Mbytes, used: 271.00 Mbytes (26.5%)   0 cycles#012
+Dec  6 02:49:00 news nocem: Article <n1@example.org>: processed notice 1 by a#012b@example.org for spam (3 ids, 1 skipped, 0.05000 s, 80.0/s)#012
+Dec  6 02:49:30 news nocem: Article <n2@example.org>: bad signature from a#012b@example.org for spam#012
 Dec  6 02:50:00 news innd: ME HISstats 1200 hitpos 300 hitneg 80 missed 20 dne
 Dec  6 02:50:00 news innd: ME time 600000 hishave 1200(2400) hisgrep 0(0) hiswrite 900(450) hissync 10(1) idle 590000(30000) artclean 300(450) artwrite 4000(450) artcncl 0(0) hisstat 0(0) overv 1500(450) perl 0(0) python 900(460) nntpread 600(12000) artparse 400(30000) artlog 200(450) datamove 80(12000)
 Dec  6 03:00:31 news innd: peer1.example.net:21 closed seconds 1800 accepted 820 refused 30 rejected 15 duplicate 0 accepted size 2621440 duplicate size 0 rejected size 40960

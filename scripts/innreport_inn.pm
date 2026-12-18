@@ -733,12 +733,13 @@ sub collect($$$$$$;$) {
         }
 
         # logstatus (information written in inn_status.html)
+        # Older innd status lines may end in a newline escaped by rsyslog.
         return 1
           if (
               $left =~ /\S+\ status\ seconds\ \d+\ accepted\ \d+
                         \ refused\ \d+\ rejected\ \d+\ duplicate\ \d+
                         \ accepted\ size\ \d+\ duplicate\ size\ \d+
-                        (?:\ rejected\ size\ \d+)?
+                        (?:\ rejected\ size\ \d+)?(?:\#012)?
                         $/ox
           );
 
@@ -2498,6 +2499,13 @@ sub collect($$$$$$;$) {
             return 1;
         }
         return 1;
+    }
+
+    # On illumos, Sys::Syslog and libc can each add a newline.  rsyslog
+    # drops one and escapes the other as #012.  Ignore that suffix only
+    # for the Perl programs below, since it can be part of other messages.
+    if ($prog eq 'nocem' || $prog eq 'controlchan' || $prog eq 'cnfsstat') {
+        $left =~ s/#012\z//;
     }
 
     ########
