@@ -525,7 +525,7 @@ RCaccept(int fd, const struct sockaddr_storage *remote)
     memcpy(&tempchan.Address, remote, sizeof(tempchan.Address));
     reject_message = NULL;
     if (RemoteTimer != 0) {
-        now = time(NULL);
+        now = CHANtick();
         i = remotefirst;
         count = remotecount;
         found = 0;
