@@ -10,11 +10,14 @@ Dec  6 03:10:22 news nnrpd[104]: 203.0.113.40 auth: program error: ckpasswd: pam
 
 Log entries by program:
 Program name                                     Lines  %Lines      Size  %Size
-nnrpd                                             1078   98.4%   82.2 KB  97.9%
-innd                                                12    1.1%    1.4 KB   1.7%
-inn                                                  5    0.5%    0.4 KB   0.5%
+nnrpd                                             1078   97.8%   82.2 KB  96.8%
+innd                                                14    1.3%    1.6 KB   1.8%
+inn                                                  5    0.5%    0.4 KB   0.4%
+cnfsstat                                             2    0.2%    0.3 KB   0.4%
+nocem                                                2    0.2%    0.3 KB   0.3%
+controlchan                                          1    0.1%    0.2 KB   0.2%
 
-TOTAL: 3                                          1095  100.0%   84.0 KB 100.0%
+TOTAL: 6                                          1102  100.0%   84.9 KB 100.0%
 
 History cache:
 Reason                                                         Count     %Count
@@ -47,6 +50,12 @@ site send        00:00:00.000   0.0%          0     0.000      0.000      0.000
 
 TOTAL: 17        00:10:00.090 100.0%          -         -          -          -
 
+Control channel:
+Sender                    newgroup  rmgroup    Other  Bad PGP     DoIt       OK
+admin@example.org                1        0        0        0        1        1
+
+TOTAL                            1        0        0        0        1        1
+
 Incoming feeds (innd):
 Server                Connects  Offered   Taken Refused  Reject %Accpt  Elapsed
 peer1.example.net            1      865     820      30      15   94%  00:30:00
@@ -68,6 +77,12 @@ Dec  6 03:00:00 - 03:57:00         2    50.0%    0.00    4.0 KB   40.0%    0.00
 
 TOTAL: 01:26:31                    4   100.0%    0.00   10.0 KB  100.0%    0.00
 
+CNFS buffer status:
+Buffer        Class              Size      Used   %Used Cycles  KB/sec     Days
+T3            ALT           1024.0 MB  271.0 MB   26.5%      0  128.00     0.09
+
+TOTAL: 1      -             1024.0 MB  271.0 MB   26.5%      0  128.00        -
+
 Sites sending bad articles:
 Server                   Total  Group  Dist Duplic Unapp TooOld Site Line Other
 peer2.example.org            1      0     0      1     0      0    0    0     0
@@ -78,8 +93,15 @@ Python filter (innd) [Top 20]:
 Reason                                                                    Count
 Crosspost Limit Exceeded                                                      2
 EMP Body Reject                                                               1
+Rule #012                                                                     1
 
-TOTAL: 2                                                                      3
+TOTAL: 3                                                                      4
+
+NoCeM on spool:
+Issuer (type)                            Notices Bad PGP  Cancel   Skip   Total
+a#012b@example.org (spam)                      1       1       3      1       4
+
+TOTAL: 1                                       1       1       3      1       4
 
 NNRP readership statistics [Top 100]:
 System                         Conn   Arts      Size Groups Post  Rej   Elapsed
