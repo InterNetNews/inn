@@ -1137,10 +1137,18 @@ accessdecl_parse(ACCESSGROUP *curaccess, CONFFILE *f, CONFTOKEN *tok)
         curaccess->newsmaster = xstrdup(tok->name);
         SET_CONFIG(oldtype);
         break;
-    case PERMmaxbytespersecond:
-        curaccess->maxbytespersecond = atol(tok->name);
+    case PERMmaxbytespersecond: {
+        char *end;
+        long rate;
+
+        errno = 0;
+        rate = strtol(tok->name, &end, 10);
+        if (errno == ERANGE || end == tok->name || *end != '\0' || rate < 0)
+            ReportError(f, "max_rate must be a nonnegative integer.");
+        curaccess->maxbytespersecond = rate;
         SET_CONFIG(oldtype);
         break;
+    }
     case PERMgroupexactcount:
         curaccess->groupexactcount = strtoul(tok->name, NULL, 10);
         SET_CONFIG(oldtype);
@@ -1388,6 +1396,7 @@ PERMreadfile(char *filename)
             case PERMcheckincludedtext:
             case PERMclienttimeout:
             case PERMlocalmaxartsize:
+            case PERMmaxbytespersecond:
             case PERMreadertrack:
             case PERMstrippostcc:
             case PERMaddcanlockuser:

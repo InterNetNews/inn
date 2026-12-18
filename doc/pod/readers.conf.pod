@@ -647,10 +647,9 @@ server to be in the same time zone as the client.
 
 =item I<max_rate>
 
-If this parameter is present (and non-zero), it is used for B<nnrpd>'s
-rate-limiting code.  The client will only be able to download at this
-speed (in bytes/second).  Note that if an encryption layer is being used,
-limiting is applied to the pre-encryption datastream.
+Sets the maximum download rate in bytes per second.  The value must be a
+nonnegative integer.  The default of C<0> disables rate limiting.  If an
+encryption layer is in use, B<nnrpd> applies the limit before encryption.
 
 =item I<newsgroups>
 
