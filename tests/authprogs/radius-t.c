@@ -100,8 +100,8 @@ enum t_reply {
     R_ACCEPT,        /* Access-Accept without Message-Authenticator */
     R_ACCEPT_MA,     /* Access-Accept with Message-Authenticator */
     R_REJECT_MA,     /* Access-Reject with Message-Authenticator */
-    R_CHALLENGE,     /* Access-Challenge */
-    R_PADDED,        /* Access-Accept followed by padding */
+    R_CHALLENGE,     /* Access-Challenge with Message-Authenticator */
+    R_PADDED,        /* authenticated Access-Accept followed by padding */
     R_WRONG_ID,      /* forged accept: another identifier */
     R_WRONG_AUTH,    /* forged accept: wrong Response Authenticator */
     R_BAD_MA,        /* forged accept: wrong Message-Authenticator */
@@ -217,7 +217,14 @@ t_build_reply(enum t_reply kind, const unsigned char *req, unsigned char *p)
     unsigned char digest[MD5_DIGESTSIZE];
 
     memset(p, 0, T_PACKET);
-    p[0] = (kind == R_REJECT_MA) ? T_REJECT : T_ACCEPT;
+    if (kind == R_REJECT_MA)
+        p[0] = T_REJECT;
+    else if (kind == R_CHALLENGE)
+        p[0] = T_CHALLENGE;
+    else if (kind == R_OTHER_CODE)
+        p[0] = 5; /* Accounting-Response */
+    else
+        p[0] = T_ACCEPT;
     p[1] = req[1];
     if (kind == R_WRONG_ID)
         p[1] ^= 0x5a;
@@ -225,6 +232,13 @@ t_build_reply(enum t_reply kind, const unsigned char *req, unsigned char *p)
     switch (kind) {
     case R_ACCEPT_MA:
     case R_REJECT_MA:
+    case R_CHALLENGE:
+    case R_PADDED:
+    case R_WRONG_ID:
+    case R_WRONG_AUTH:
+    case R_OTHER_CODE:
+    case R_OTHER_HOST:
+    case R_OTHER_PORT:
     case R_BAD_MA:
     case R_TWO_MA:
     case R_TWO_MA_LAST:
@@ -275,12 +289,6 @@ t_build_reply(enum t_reply kind, const unsigned char *req, unsigned char *p)
         return n;
     case R_TRUNCATED:
         return 3;
-    case R_CHALLENGE:
-        p[0] = T_CHALLENGE;
-        break;
-    case R_OTHER_CODE:
-        p[0] = 5; /* Accounting-Response */
-        break;
     default:
         break;
     }
@@ -542,7 +550,7 @@ reset(void)
 static void
 setup(rad_config_t *config)
 {
-    memset(config, 0, sizeof(*config));
+    initialize_radconf(config);
     config->radhost = t_host;
     config->lochost = t_host;
     config->secret = t_secret;
@@ -923,12 +931,12 @@ test_replies(void)
                       "%s: malformed attributes", bad[i].name);
     }
 
-    /* Replies that are fine. */
+    /* Replies that are fine, and the secure default. */
     reset();
     setup(&config);
     script[0][0] = R_ACCEPT;
-    is_int(0, auth(&config, "user", "password"),
-           "accept without Message-Authenticator is accepted by default");
+    is_int(-2, auth(&config, "user", "password"),
+           "accept without Message-Authenticator is discarded by default");
     reset();
     setup(&config);
     script[0][0] = R_PADDED;
@@ -1256,7 +1264,7 @@ read_bad_config(void *path)
     rad_config_t config;
 
     alarm(10);
-    memset(&config, 0, sizeof(config));
+    initialize_radconf(&config);
     read_config(path, &config);
 }
 
@@ -1270,24 +1278,28 @@ check_bad_config(const char *text, const char *error, const char *name)
     unlink(path);
 }
 
-/* Read a single-server configuration and exercise it in this process. */
+/* Read a configuration with one or two servers.  Only the last replies. */
 static int
 auth_config(const char *text, enum t_reply kind)
 {
     char path[] = "radius-t.XXXXXX";
-    rad_config_t config;
+    rad_config_t *config, *next;
     int result;
 
     write_config(path, text);
     reset();
-    memset(&config, 0, sizeof(config));
-    read_config(path, &config);
+    config = get_radconf();
+    read_config(path, config);
     unlink(path);
-    script[0][0] = kind;
-    result = auth(&config, "user", "password");
-    free(config.radhost);
-    free(config.lochost);
-    free(config.secret);
+    script[config->next == NULL ? 0 : 1][0] = kind;
+    result = auth(config, "user", "password");
+    for (; config != NULL; config = next) {
+        next = config->next;
+        free(config->radhost);
+        free(config->lochost);
+        free(config->secret);
+        free(config);
+    }
     return result;
 }
 
@@ -1317,6 +1329,11 @@ test_config(void)
     snprintf(text, sizeof(text), "%s%s", base, "    ignore-source: true\n}\n");
     is_int(0, auth_config(text, R_OTHER_HOST),
            "ignore-source permits a reply from another address");
+    snprintf(text, sizeof(text), "%s%s", base, "}\n");
+    is_int(-2, auth_config(text, R_ACCEPT),
+           "default: accept without Message-Authenticator discarded");
+    is_int(0, auth_config(text, R_ACCEPT_MA),
+           "default: accept with Message-Authenticator accepted");
     snprintf(text, sizeof(text), "%s%s", base,
              "    require-message-authenticator: true\n}\n");
     is_int(-2, auth_config(text, R_ACCEPT),
@@ -1327,6 +1344,22 @@ test_config(void)
              "    require-message-authenticator: false\n}\n");
     is_int(0, auth_config(text, R_ACCEPT),
            "require-message-authenticator false: accept without it accepted");
+    is_int(-2, auth_config(text, R_BAD_MA),
+           "require-message-authenticator false: invalid attribute discarded");
+
+    snprintf(text, sizeof(text),
+             "%s    require-message-authenticator: false\n}\n"
+             "server backup {\n"
+             "    radhost: 127.0.0.2\n"
+             "    radport: 1812\n"
+             "    lochost: 127.0.0.1\n"
+             "    secret: test-secret\n}\n",
+             base);
+    is_int(-2, auth_config(text, R_ACCEPT),
+           "primary's opt-out does not apply to the backup");
+    is_int(0, auth_config(text, R_ACCEPT_MA),
+           "backup accepts a valid Message-Authenticator");
+    is_int(2, nsent, "backup answered after the primary timed out");
 }
 
 int
