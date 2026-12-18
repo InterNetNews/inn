@@ -71,6 +71,7 @@ needs the Go standard library:
 | `TestFeedTLSInnfeedOldVersion` | innd, innfeed | a peer limited to TLS 1.1 is refused (innfeed offers no older version, as `openssl s_client` with the same minimum) and the same certificate limited to TLS 1.2 is accepted; a subtest records whether the system OpenSSL refuses TLS 1.1 on its own |
 | `TestFeedTLSInnfeedToInnd` | innd, innfeed, nnrpd | an article posted on one site reaches another through innfeed `tls: true` and feedtlsport |
 | `TestFeedTLSInnfeedPortChange` | innd, innfeed | after a port-number change and SIGHUP, innfeed connects to the new port |
+| `TestFeedTLSInnfeedRejectedReload` | innd, innfeed | after SIGHUP with a non-boolean `tls`, innfeed writes to the reopened log and delivers to the original peer |
 | `TestFeedTLSInnfeedNamedTLS` | innd, innfeed | a group and a peer named tls are accepted by `innfeed -C` and fed |
 | `TestFeedTLSRefusedWithoutBuild` | innd, innfeed | without feed TLS built, innd refuses feedtlsport and innfeed refuses `tls: true`; skipped when it is built |
 | `TestCompress` | innd, nnrpd | COMPRESS DEFLATE: 206, no COMPRESS or STARTTLS in CAPABILITIES afterwards, a 3000-line article with dot-stuffed lines posted and read back intact, pipelining, 502 for COMPRESS, STARTTLS and AUTHINFO (RFC 8054) |
@@ -119,8 +120,9 @@ are known but not fixed yet are skipped; `INN_E2E_KNOWN_ISSUES=1` runs them.
 build directory). With `1` they fail unless `innconfval` knows `feedtlsport` and
 `innfeed -C` accepts `tls: true`; with `0` they skip, and
 `TestFeedTLSRefusedWithoutBuild` checks the refusals instead.
-`TestFeedTLSInnfeedPortChange` and `TestFeedTLSInnfeedNamedTLS` need no TLS and
-run either way. The syslog subtests of the `TestFeedTLS` tests skip when the
+`TestFeedTLSInnfeedPortChange`, `TestFeedTLSInnfeedRejectedReload` and
+`TestFeedTLSInnfeedNamedTLS` need no TLS and run either way.
+The syslog subtests of the `TestFeedTLS` tests skip when the
 syslog cannot be read (no journal access or `INN_E2E_SYSLOG` file, or no answer
 from `journalctl` within 10 seconds); `INN_E2E_REQUIRE_SYSLOG=1` makes them fail
 instead. Where the innfeed tests compare a refused handshake with
