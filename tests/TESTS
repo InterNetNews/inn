@@ -102,6 +102,7 @@ nnrpd/auth-ext
 nnrpd/auth-program
 nnrpd/path-host
 nnrpd/protocol
+nnrpd/rate
 nnrpd/tls
 nnrpd/tlscompress
 nnrpd/trackpost

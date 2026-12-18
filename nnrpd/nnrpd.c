@@ -1020,6 +1020,11 @@ Usage(void)
 }
 
 
+/* Tests rename main when linking their own entry point. */
+#ifdef main
+int main(int, char **);
+#endif
+
 int
 main(int argc, char *argv[])
 {

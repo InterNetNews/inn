@@ -462,6 +462,15 @@ B<nnrpd> in a loop when sending a multi-line response.
 
 =item *
 
+B<nnrpd> could skip a one-second delay when enforcing I<max_rate> in
+F<readers.conf> if the clock returned the same time before and after
+a write.  This affected systems such as FreeBSD that reject a timeout
+with a microseconds field of 1,000,000.  Interrupted waits now resume
+for the remaining delay.  The limit also applies to buffered replies,
+including overview data from B<ovsqlite> and B<ovdb>.
+
+=item *
+
 When reader tracking is enabled, B<nnrpd> now saves posts whose Message-ID
 contains a C</> or would make the tracking file name too long.  The canonical
 32-digit hash of such a Message-ID is used in the file name.
