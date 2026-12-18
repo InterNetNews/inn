@@ -91,15 +91,18 @@ address).
 
 Can be set to C<true>, C<yes>, C<on>, C<false>, C<no> or C<off>.  The RADIUS
 authenticator always sends a Message-Authenticator attribute (RFC 3579) in
-its requests, and discards replies whose Message-Authenticator attribute
-does not match.  If this parameter is set to true, replies without
-a Message-Authenticator attribute are discarded too.  This protects
-against an attacker able to intercept and modify the traffic between
-the news server and the RADIUS server, who could otherwise turn a reject
-into an accept (CVE-2024-3596, also known as Blast-RADIUS).  It should
-be set to true if the RADIUS server always sends this attribute in its
-replies, as recent versions of FreeRADIUS do.  The default is false, so as
-to keep working with RADIUS servers which do not send it.
+its requests and discards replies with an invalid Message-Authenticator.
+When this parameter is true (the default), it also discards replies without
+the attribute.  This protects against an attacker able to intercept and
+modify the traffic between the news server and the RADIUS server, who could
+otherwise turn a reject into an accept (CVE-2024-3596, also known as
+Blast-RADIUS).
+
+Configure the RADIUS server to require this attribute in requests and
+include it in replies.  Set this parameter to false only for compatibility
+with an older server which does not send it.  Doing so accepts replies
+protected only by the legacy Response Authenticator and does not protect
+against Blast-RADIUS.
 
 =back
 
