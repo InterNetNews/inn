@@ -1,8 +1,7 @@
 package e2e
 
-// Configuration changes that came with feed TLS: innfeed's port change on reload, peers and
-// groups named tls, and the refusal of feedtlsport in a build without feed TLS. The innfeed
-// tests need no TLS: they also run against INN builds without it, or from before it.
+// Configuration changes that came with feed TLS. The innfeed reload and naming tests
+// also run against INN builds without feed TLS.
 
 import (
 	"fmt"
@@ -42,6 +41,50 @@ func TestFeedTLSInnfeedPortChange(t *testing.T) {
 	waitFor(t, 45*time.Second, "innfeed to deliver to the new port after SIGHUP", func() bool { return newGot.has(second...) })
 	if oldGot.has(second...) {
 		t.Errorf("the article after the port change reached the old port")
+	}
+}
+
+// TestFeedTLSInnfeedRejectedReload checks that SIGHUP reopens the log even when
+// innfeed rejects the new configuration and keeps the previous peer.
+func TestFeedTLSInnfeedRejectedReload(t *testing.T) {
+	requirePeerIP(t)
+	peer, got := newPeer(t, &fakeserver.PeerOptions{})
+	conf := "debug-level: 1\n" + innfeedConf("fake", "127.0.0.1", peer.Port())
+	s := NewSite(t, SiteOptions{
+		Newsfeeds: innfeedNewsfeeds("fake"),
+		Etc:       map[string]string{"innfeed.conf": conf},
+	})
+	first := s.Inject(t, "e2e.test", 1)
+	waitFor(t, 30*time.Second, "delivery before SIGHUP", func() bool { return got.has(first...) })
+	pid := innfeedPid(t, s)
+	entry := fmt.Sprintf("[%d]: Giving article to peer: fake", pid)
+	if !strings.Contains(s.ReadFile(t, "log/innfeed.log"), entry) {
+		t.Fatalf("missing %q in innfeed.log before rotation", entry)
+	}
+
+	// A non-boolean tls parses but fails validation in either build. A syntax
+	// error would make innfeed exit instead of keeping its old configuration.
+	s.WriteEtc(t, "innfeed.conf", "tls: 42\n")
+	out, err := s.TryRun("innfeed", "-C")
+	if err == nil || !strings.Contains(out, "tls must be a boolean") {
+		t.Fatalf("innfeed -C did not reject the tls value: %v\n%s", err, out)
+	}
+	logFile := filepath.Join(s.Dir, "log", "innfeed.log")
+	if err := os.Rename(logFile, logFile+".old"); err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Kill(pid, syscall.SIGHUP); err != nil {
+		t.Fatalf("SIGHUP to innfeed: %v", err)
+	}
+	waitFor(t, 10*time.Second, "innfeed to reopen its log after rejecting the reload", func() bool {
+		_, err := os.Stat(logFile)
+		return err == nil
+	})
+
+	second := s.Inject(t, "e2e.test", 1)
+	waitFor(t, 30*time.Second, "delivery to the original peer after SIGHUP", func() bool { return got.has(second...) })
+	if !strings.Contains(s.ReadFile(t, "log/innfeed.log"), entry) {
+		t.Errorf("missing %q in the reopened innfeed.log", entry)
 	}
 }
 
