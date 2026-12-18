@@ -1,4 +1,4 @@
-/* Test the accept loop shared by both nnrpd daemon modes. */
+/* Test listener retries and broken pipe handling in nnrpd. */
 
 #include "portable/system.h"
 #include "inn/macros.h"
@@ -8,6 +8,7 @@
 
 #define LIBTEST_NEW_FORMAT 1
 #include "tap/basic.h"
+#include "tap/process.h"
 
 static long slept_ms;
 static int failure;
@@ -56,6 +57,29 @@ ignore_log(int priority UNUSED, const char *format UNUSED, ...)
 #undef nanosleep
 #undef accept
 
+/* The handler must return before the normal write path shuts down. */
+static void
+broken_pipe(void *data UNUSED)
+{
+    struct innconf config = {0};
+    int fds[2];
+
+    alarm(5);
+    innconf = &config;
+    if (pipe(fds) < 0)
+        sysbail("pipe");
+    close(fds[0]);
+    if (dup2(fds[1], STDIN_FILENO) < 0)
+        sysbail("dup2");
+    close(fds[1]);
+    xsignal(SIGPIPE, CatchPipe);
+    if (write(STDIN_FILENO, "x", 1) != -1 || errno != EPIPE)
+        sysbail("expected EPIPE");
+    puts("write returned");
+    write_buffer("x", 1);
+    puts("write loop continued");
+}
+
 int
 main(void)
 {
@@ -64,8 +88,10 @@ main(void)
     fd_set ready;
     size_t i;
 
-    plan(ARRAY_SIZE(errors) + 1);
+    plan(ARRAY_SIZE(errors) + 4);
     alarm(10);
+    is_function_output(broken_pipe, NULL, 0, "write returned\n",
+                       "clean shutdown outside the SIGPIPE handler");
     errno = EMFILE;
     WaitChild(SIGCHLD);
     is_int(EMFILE, errno, "reaping children preserves the accept error");

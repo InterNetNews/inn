@@ -123,6 +123,7 @@ PushIOvHelper(struct iovec *vec, int *countp)
 #endif
 
     TMRstop(TMR_NNTPWRITE);
+    CheckPipe();
 
     if (result == -1) {
         /* We can't recover, since we can't resynchronise with our

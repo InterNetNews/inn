@@ -257,6 +257,7 @@ extern char *TrackPostPath(const char *directory, const char *message_id,
 extern FILE *TrackPostOpen(char *directory, const char *message_id,
                            char **path);
 extern int RateLimit(long *sleeptime, char *path);
+extern void CheckPipe(void);
 extern void ExitWithStats(int x, bool readconf) __attribute__((__noreturn__));
 extern char *GetHeader(const char *header, bool stripspaces);
 extern void GRPreport(void);
