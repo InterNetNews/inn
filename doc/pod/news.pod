@@ -642,6 +642,14 @@ without process IDs.
 
 =item *
 
+B<innreport> now recognizes a trailing C<#012> written by B<rsyslog> on
+illumos in messages from B<cnfsstat>, B<controlchan> and B<perl-nocem>,
+and in status lines from older versions of B<innd>.  Previously, CNFS
+buffer samples could be missing from daily reports, a NoCeM issuer could
+appear twice, and control messages could cause numeric warnings.
+
+=item *
+
 B<innreport> now recognizes the logs of cleanfeed-ng and Postfilter-NG, the
 maintained continuations of the historical Cleanfeed and Postfilter filters,
 respectively for B<innd> and B<nnrpd>.  Dedicated sections are also generated
