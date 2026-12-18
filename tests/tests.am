@@ -33,7 +33,8 @@ compiled_tests = tests/authprogs/ident.t tests/authprogs/ident-response.t \
     tests/lib/strlcpy.t tests/lib/tst.t tests/lib/uwildmat.t \
     tests/lib/vector.t tests/lib/wire.t tests/lib/xwrite.t \
     tests/nnrpd/accept.t \
-    tests/nnrpd/auth-ext.t tests/nnrpd/path-host.t tests/nnrpd/tlscompress.t \
+    tests/nnrpd/auth-ext.t tests/nnrpd/path-host.t tests/nnrpd/rate.t \
+    tests/nnrpd/tlscompress.t \
     tests/nnrpd/trackpost.t tests/overview/api.t \
     tests/overview/buffindexed.t tests/overview/expire-hdr.t \
     tests/overview/ovdb-retry.t \
@@ -417,6 +418,13 @@ tests_nnrpd_auth_ext_t_LDADD = nnrpd/auth-ext.o $(test_libs)
 tests_nnrpd_path_host_t_SOURCES = tests/nnrpd/path-host-t.c
 tests_nnrpd_path_host_t_CPPFLAGS = $(AM_CPPFLAGS) $(nnrpd_cppflags)
 tests_nnrpd_path_host_t_LDADD = nnrpd/virtual-path.o $(test_libs)
+
+nnrpd_rate_sources = $(nnrpd_sources:nnrpd/article.c=)
+tests_nnrpd_rate_t_SOURCES = tests/nnrpd/rate-t.c nnrpd/nnrpd.c
+tests_nnrpd_rate_t_CPPFLAGS = $(AM_CPPFLAGS) $(nnrpd_cppflags) -Dmain=nnrpd_main
+tests_nnrpd_rate_t_LDFLAGS = $(nnrpd_nnrpd_LDFLAGS)
+tests_nnrpd_rate_t_LDADD = $(nnrpd_rate_sources:.c=.o) tests/tap/libtap.a \
+    $(nnrpd_nnrpd_LDADD)
 
 tests_nnrpd_tlscompress_t_SOURCES = tests/nnrpd/tlscompress-t.c
 tests_nnrpd_tlscompress_t_CPPFLAGS = $(AM_CPPFLAGS) $(nnrpd_cppflags)

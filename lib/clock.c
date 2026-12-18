@@ -11,7 +11,6 @@
 struct timeval
 inn_deadline_now_r(struct inn_deadline_state *state)
 {
-    struct timeval now;
     int64_t sample;
     int oerrno = errno;
 #ifdef HAVE_CLOCK_MONOTONIC
@@ -22,6 +21,8 @@ inn_deadline_now_r(struct inn_deadline_state *state)
     } else
 #endif
     {
+        struct timeval now;
+
 #ifdef HAVE_CLOCK_MONOTONIC
         /* Never subtract readings from different clocks. */
         if (!state->use_wall_clock) {
@@ -36,10 +37,8 @@ inn_deadline_now_r(struct inn_deadline_state *state)
         state->elapsed += sample - state->previous;
     state->previous = sample;
     state->initialized = true;
-    now.tv_sec = state->elapsed / 1000000;
-    now.tv_usec = state->elapsed % 1000000;
     errno = oerrno;
-    return now;
+    return inn_timeval_from_usec(state->elapsed);
 }
 
 struct timeval
