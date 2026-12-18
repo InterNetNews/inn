@@ -111,7 +111,7 @@ victim.example.com group alt.test 7                                           1
 TOTAL: 6                                                                      6
 
 NNRP total resource statistics [Top 20]:
-System                                   User(ms) System(ms)  Idle(ms)  Elapsed
+System                                    User(s) System(s)   Idle(s)  Elapsed
 reader4.example.net                         5.000     2.000     0.000  00:30:00
 crawler.example.net                         1.000     0.500     0.000  00:16:00
 reader1.example.com                         0.070     0.030     0.000  00:02:03
