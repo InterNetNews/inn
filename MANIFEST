@@ -1099,7 +1099,7 @@ tests/lib/xmalloc.t                   Tests for lib/xmalloc.c
 tests/lib/xwrite-t.c                  Tests for lib/xwrite.c
 tests/nnrpd                           Test suite for nnrpd (Directory)
 tests/nnrpd/ReaderTest.pm             Reader session test helpers
-tests/nnrpd/accept-t.c                Tests for nnrpd listener retries
+tests/nnrpd/accept-t.c                Tests for nnrpd listener retries and SIGPIPE
 tests/nnrpd/auth-ext-t.c              Tests for auth_external in nnrpd
 tests/nnrpd/auth-program.t.in         Reader authentication and process-title tests
 tests/nnrpd/auth-test.in              Helper program for external auth tests
