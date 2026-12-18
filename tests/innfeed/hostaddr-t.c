@@ -4,6 +4,7 @@
 
 #include "portable/system.h"
 
+#include "portable/clock.h"
 #include "portable/socket.h"
 #include <assert.h>
 #include <ctype.h>
@@ -34,23 +35,27 @@
 #ifdef HAVE_INET6
 
 static bool ipv4Only;
+static bool lookup_failed;
+static struct timeval elapsed;
 
 /* The resolver answer: an IPv4 address first, then an IPv6 address. */
 static int
-fake_getaddrinfo(const char *node UNUSED, const char *service UNUSED,
+fake_getaddrinfo(const char *node UNUSED, const char *service,
                  const struct addrinfo *hints UNUSED, struct addrinfo **res)
 {
     struct addrinfo *v4, *v6;
     struct sockaddr_in *sin;
     struct sockaddr_in6 *sin6;
 
+    if (lookup_failed)
+        return EAI_AGAIN;
     sin = xcalloc(1, sizeof(*sin));
     sin->sin_family = AF_INET;
-    sin->sin_port = htons(119);
+    sin->sin_port = htons(atoi(service));
     sin->sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     sin6 = xcalloc(1, sizeof(*sin6));
     sin6->sin6_family = AF_INET6;
-    sin6->sin6_port = htons(119);
+    sin6->sin6_port = htons(atoi(service));
     sin6->sin6_addr = in6addr_loopback;
 
     v4 = xcalloc(1, sizeof(*v4));
@@ -120,14 +125,16 @@ track_free(void *ptr)
 #ifdef HAVE_INET6
 #    undef getaddrinfo
 #    undef freeaddrinfo
-#    define getaddrinfo  fake_getaddrinfo
-#    define freeaddrinfo fake_freeaddrinfo
-#    define free         track_free
+#    define getaddrinfo        fake_getaddrinfo
+#    define freeaddrinfo       fake_freeaddrinfo
+#    define free               track_free
+#    define inn_deadline_now() elapsed
 #endif
 
 #include "../../innfeed/host.c"
 
 #ifdef HAVE_INET6
+#    undef inn_deadline_now
 #    undef free
 #    undef freeaddrinfo
 #    undef getaddrinfo
@@ -176,7 +183,7 @@ main(void)
     unsigned int savedBaseFrees;
     unsigned int savedInteriorFrees;
 
-    plan(15);
+    plan(18);
     message_handlers_warn(1, message_log_stderr);
 
     memset(&params, 0, sizeof(params));
@@ -190,21 +197,48 @@ main(void)
     dnsExpPeriod = 60;
 
     /* A wall clock step must not expire a cached answer. */
+    elapsed.tv_sec = 10;
     PrivateTime = 10000;
     lookup_and_compact(host);
+    elapsed.tv_sec += 59;
     PrivateTime += 3600;
     addr = hostIpAddr(host);
     ok(addr != NULL && addr->sa_family == AF_INET6,
        "clock step leaves the compacted address list in use");
 
-    /* An address refresh after the list was compacted. */
-    host->nextIpLookup = 0;
+    /* Expire at the original deadline despite a backward wall step. */
+    PrivateTime -= 7200;
+    elapsed.tv_sec++;
     hostIpAddr(host);
     is_int(0, interiorFrees, "refresh frees no interior address pointer");
     is_int(1, baseFrees, "refresh frees the old address storage");
     ok(host->ipAddrs[0] != NULL && host->ipAddrs[0]->sa_family == AF_INET,
        "refresh restores the IPv4 address");
     is_int(0, duplicateFrees, "refresh frees its address storage once");
+
+    /* Reload just the port.  Keep the connection array empty. */
+    elapsed.tv_sec++;
+    lastBase = 0;
+    host->params = xmalloc(sizeof(params));
+    *host->params = params;
+    host->params->absMaxConnections = 1;
+    host->maxConnections = 1;
+    params.ipName = xstrdup("dual.example");
+    params.peerName = xstrdup("dual");
+    params.portNum = 1119;
+    hostReconfigure(host, &params);
+    lookup_failed = true;
+    dnsRetPeriod = 5;
+    message_handlers_warn(0);
+    ok(hostIpAddr(host) == NULL, "a failed lookup cannot return the old port");
+    lookup_failed = false;
+    elapsed.tv_sec += dnsRetPeriod;
+    addr = hostIpAddr(host);
+    ok(addr != NULL && addr->sa_family == AF_INET
+           && ((struct sockaddr_in *) (void *) addr)->sin_port == htons(1119),
+       "changing the port refreshes the cached addresses immediately");
+    is_int(elapsed.tv_sec + dnsExpPeriod, host->nextIpLookup,
+           "the replacement has a full cache lifetime");
 
     /* Refresh after all addresses were removed from an IPv4-only answer. */
     ipv4Only = true;
