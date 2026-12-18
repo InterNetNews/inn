@@ -9,6 +9,7 @@
 
 #include "portable/system.h"
 
+#include "portable/clock.h"
 #include "portable/mmap.h"
 #include <ctype.h>
 #include <errno.h>
@@ -66,6 +67,8 @@ static CNFSEXPIRERULES *metaexprulestab = (CNFSEXPIRERULES *) NULL;
 static long pagesize = 0;
 static int metabuff_update = METACYCBUFF_UPDATE;
 static int refresh_interval = REFRESH_INTERVAL;
+static time_t last_refresh;
+static bool refreshed;
 
 static CYCBUFF *CNFSgetcycbuffbyname(char *name);
 
@@ -1145,16 +1148,18 @@ CNFSUsedBlock(CYCBUFF *cycbuff, off_t offset, bool set_operation,
 static int
 CNFSArtMayBeHere(CYCBUFF *cycbuff, off_t offset, uint32_t cycnum)
 {
-    static time_t lastupdate = 0;
+    static struct inn_deadline_state timer;
     CYCBUFF *tmp;
 
     if (SMpreopen && !SMopenmode) {
-        if ((time(NULL) - lastupdate)
-            > refresh_interval) { /* XXX Changed to refresh every 30sec - cmo*/
+        time_t now = inn_deadline_now_r(&timer).tv_sec;
+
+        if (!refreshed || now - last_refresh > refresh_interval) {
             for (tmp = cycbufftab; tmp != (CYCBUFF *) NULL; tmp = tmp->next) {
                 CNFSReadFreeAndCycle(tmp);
             }
-            lastupdate = time(NULL);
+            last_refresh = inn_deadline_now_r(&timer).tv_sec;
+            refreshed = true;
         } else if (cycnum == cycbuff->cyclenum + 1) { /* rollover ? */
             CNFSReadFreeAndCycle(cycbuff);
         }
@@ -2102,6 +2107,7 @@ cnfs_printfiles(FILE *file, TOKEN token, char **xref UNUSED,
 void
 cnfs_shutdown(void)
 {
+    refreshed = false;
     CNFScleancycbuff();
     CNFScleanmetacycbuff();
     CNFScleanexpirerule();
