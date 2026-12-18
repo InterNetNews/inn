@@ -389,8 +389,9 @@ typedef struct _CHANNEL {
     innd_callback_func Reader;
     innd_callback_func WriteDone;
     time_t WakeTick;
-    time_t Started;
-    time_t Started_checkpoint;
+    time_t Started;        /* Wall time for the channel creation date. */
+    time_t StartedTick;    /* Elapsed seconds at creation. */
+    time_t CheckpointTick; /* Start of the current reporting interval. */
     innd_callback_func Waker;
     void *Argument;
     void *Event;
