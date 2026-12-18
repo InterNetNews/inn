@@ -45,6 +45,11 @@ Valid values for I<file> are:
     readers.conf
     storage.conf
 
+When checking F<readers.conf>, B<inncheck> follows C<include>
+directives and checks I<max_rate> in access blocks and group defaults.
+Like B<nnrpd>, it resolves relative include paths against I<pathetc>,
+even when checking an alternate F<readers.conf>.
+
 =head1 OPTIONS
 
 =over 4

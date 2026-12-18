@@ -138,6 +138,7 @@ storage/tradspool-artnum
 storage/tradspool-xpost
 util/convdate
 util/innbind
+util/inncheck
 util/inndf
 util/innreport
 util/innupgrade

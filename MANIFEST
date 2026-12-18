@@ -1183,6 +1183,7 @@ tests/tests.am                        Build and run the test suite
 tests/util                            Test suite for utilities (Directory)
 tests/util/convdate.t                 Tests for expire/convdate
 tests/util/innbind-t.c                Tests for backends/innbind
+tests/util/inncheck.t                 Tests for scripts/inncheck
 tests/util/inndf.t                    Tests for backends/inndf
 tests/util/innreport.t                Tests for scripts/innreport
 tests/util/innupgrade.t               Tests for scripts/innupgrade

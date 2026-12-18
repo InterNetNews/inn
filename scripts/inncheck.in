@@ -8,6 +8,7 @@ use strict;
 use warnings;
 
 use Getopt::Long;
+use POSIX qw(strtol);
 
 ##  inncheck extensively uses octal numbers in bitwise operations and file
 ##  modes.  Let's keep these numbers as-is for readability.
@@ -166,6 +167,46 @@ sub get_config_word {
     return shift @stack;
 }
 
+# nnrpd resolves relative include paths against pathetc, even for nested
+# includes.  Only reject files already on the current include chain.
+sub include_readers_file {
+    my ($name, $parents) = @_;
+    if (!defined $name) {
+        eprint "$file:$line: missing include filename\n";
+        return;
+    }
+    my $path = $name =~ m{^/} ? $name : "$INN::Config::pathetc/$name";
+    my $input;
+    if (!-f $path) {
+        eprint "$file:$line: included file $path missing or not a file\n";
+        return;
+    }
+    if (!open($input, '<', $path)) {
+        eprint "$file:$line: cannot open included file $path: $!\n";
+        return;
+    }
+    my ($dev, $ino) = stat $input;
+    for my $handle ($IN, map { $_->[0] } @{$parents}) {
+        my ($device, $inode) = stat $handle;
+        if ($dev == $device && $ino == $inode) {
+            eprint "$file:$line: recursive include of $path\n";
+            return;
+        }
+    }
+    push @{$parents}, [$IN, $file, $line, @stack];
+    ($IN, $file, $line, @stack) = ($input, $path, 0);
+    return;
+}
+
+# Match the signed long range and decimal syntax of nnrpd's strtol call.
+sub valid_max_rate {
+    my ($value) = @_;
+    return 0 unless defined $value && length $value;
+    local $! = 0;
+    my ($rate, $left) = strtol($value, 10);
+    return !$! && $left == 0 && $rate >= 0;
+}
+
 ##  Build regular expressions used for checking configuration values.
 my $dot = '\.';
 my $wildmat = '\[\]\*\?-';                        # anybody needing ^ ! @ ??
@@ -230,7 +271,15 @@ sub parse_config {
     my $parse_error = 0;    # stop printing errors when we've seen
                             # unknown text, until re-sync
 
-    while (my $word = get_config_word()) {
+    my @parents;
+    while (1) {
+        my $word = get_config_word();
+        if (!defined $word) {
+            last if !@parents;
+            close($IN);
+            ($IN, $file, $line, @stack) = @{ pop @parents };
+            next;
+        }
         if (defined $options->{$word}) {
             # $word starts a new group definition: "peer news.example.com {"
             my ($name, $curly);
@@ -280,10 +329,19 @@ sub parse_config {
             next;
         }
 
-        # include-file hack: ignore; user needs to check it separately
         if (defined $options->{'<include>'}{$word}) {
             $parse_error = 0;
-            my $includefile_unused = get_config_word();
+            my $name = get_config_word();
+            if ($options->{'<include>'}{$word} eq 'read') {
+                if ($group->{type} eq '<global scope>'
+                    || $group->{type} eq 'group')
+                {
+                    include_readers_file($name, \@parents);
+                } else {
+                    eprint
+                      "$file:$line: cannot include a file in $group->{type}\n";
+                }
+            }
             next;
         }
 
@@ -308,8 +366,13 @@ sub parse_config {
             $parse_error = 0;
             my $value = get_config_word();
             $group->{$word} = $value;
-            eprint "$file:$line: not a valid $type: '$value'\n"
-              unless $value =~ /$type_regex{$type}/;
+            if ($type eq 'max_rate') {
+                eprint "$file:$line: max_rate must be a nonnegative integer\n"
+                  unless valid_max_rate($value);
+            } else {
+                eprint "$file:$line: not a valid $type: '$value'\n"
+                  unless $value =~ /$type_regex{$type}/;
+            }
         } else {
             eprint "$file:$line: not a valid option name: $word\n"
               unless $parse_error;
@@ -954,8 +1017,24 @@ sub passwd_nntp {
 ##
 ##  readers.conf
 ##
+sub parse_reader_blocks {
+    my ($options) = @_;
+
+    # A group can set defaults for the auth and access blocks inside it.
+    my %defaults = %{ $options->{access} };
+    delete $defaults{key};
+    for my $key (qw(hosts require_encryption auth res default default-domain))
+    {
+        $defaults{$key} = $options->{auth}{$key};
+    }
+    $options->{group} = \%defaults;
+    $options->{'<global scope>'} = \%defaults;
+    parse_config($options);
+    return;
+}
+
 sub readers_conf {
-    parse_config(
+    parse_reader_blocks(
         {
             'auth' => {
                 'hosts'          => 'list of hostnames or netblocks',
@@ -983,7 +1062,7 @@ sub readers_conf {
                 'access'      => 'set of access permission letters',
                 'key'         => 'string',
                 'reject_with' => 'string',
-                'max_rate'    => 'number',
+                'max_rate'    => 'max_rate',
                 'groupexactcount' => 'number',
                 'localtime'       => 'boolean',
                 'newsmaster'      => 'string',    # email address
@@ -1033,7 +1112,7 @@ sub readers_conf {
                 'log'         => 1,
             },
             '<include>' => {
-                'include' => 'ignore',
+                'include' => 'read',
             },
         }
     );
