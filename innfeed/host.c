@@ -219,18 +219,22 @@ struct host_s {
     unsigned int gNoQueue;
 
     time_t firstConnectTime; /* time of first connect. */
-    time_t connectTime;      /* the time the first connection was fully
-                                set up (MODE STREAM and everything
-                                else). */
-    time_t connectTime_checkpoint;
+    time_t firstConnectElapsed;
+    time_t connectTime; /* the time the first connection was fully
+                           set up (MODE STREAM and everything
+                           else). */
+    time_t connectElapsed;
+    time_t connectElapsed_checkpoint;
 
     time_t spoolTime; /* the time the Host had to revert to
                          spooling articles to tape. */
-    time_t spoolTime_checkpoint;
+    time_t spoolElapsed;
+    time_t spoolElapsed_checkpoint;
 
     time_t lastSpoolTime; /* the time the last time the Host had to
                              revert to spooling articles to tape. */
-    time_t nextIpLookup;  /* elapsed time of next name lookup */
+    time_t lastSpoolElapsed;
+    time_t nextIpLookup; /* elapsed time of next name lookup */
 
     char *blockedReason; /* what the 400 from the remote says. */
 
@@ -338,6 +342,7 @@ static unsigned int maxIpNameLen = 0;
 static unsigned int maxPeerNameLen = 0;
 
 static time_t start;
+static time_t startElapsed;
 static char startTime[30]; /* for timeToString */
 static pid_t myPid;
 static char *statusFile = NULL;
@@ -1050,11 +1055,15 @@ newHost(InnListener listener, HostParams p)
     nh->gNoQueue = 0;
 
     nh->firstConnectTime = 0;
+    nh->firstConnectElapsed = 0;
     nh->connectTime = 0;
-    nh->connectTime_checkpoint = 0;
+    nh->connectElapsed = 0;
+    nh->connectElapsed_checkpoint = 0;
 
     nh->spoolTime = 0;
-    nh->spoolTime_checkpoint = 0;
+    nh->spoolElapsed = 0;
+    nh->spoolElapsed_checkpoint = 0;
+    nh->lastSpoolElapsed = 0;
 
     nh->blNone = 0;
     nh->blFull = 0;
@@ -1079,6 +1088,7 @@ newHost(InnListener listener, HostParams p)
 
     if (maxIpNameLen == 0) {
         start = theTime();
+        startElapsed = inn_deadline_now().tv_sec;
         timeToString(start, startTime, sizeof(startTime));
         myPid = getpid();
     }
@@ -1474,6 +1484,7 @@ hostClose(Host host)
     clearTimer(host->deferredId);
 
     host->connectTime = 0;
+    host->connectElapsed = 0;
 
     /* when we call cxnTerminate() on the last Connection, the Host objects
        will end up getting deleted out from under us (via hostCxnGone()). If
@@ -1818,6 +1829,7 @@ void
 hostRemoteStreams(Host host, Connection cxn, bool doesStreaming)
 {
     unsigned int i;
+    time_t now;
 
     host->blockedCxn = NULL;
     if (host->blockedReason != NULL)
@@ -1853,11 +1865,15 @@ hostRemoteStreams(Host host, Connection cxn, bool doesStreaming)
         host->remoteStreams =
             (host->params->wantStreaming ? doesStreaming : false);
 
+        now = inn_deadline_now().tv_sec;
         host->connectTime = theTime();
-        host->connectTime_checkpoint = host->connectTime;
+        host->connectElapsed = now;
+        host->connectElapsed_checkpoint = now;
 
-        if (host->firstConnectTime == 0)
+        if (host->firstConnectTime == 0) {
             host->firstConnectTime = host->connectTime;
+            host->firstConnectElapsed = now;
+        }
     } else if (host->remoteStreams != doesStreaming
                && host->params->wantStreaming)
         notice("%s remote MODE STREAM change", host->params->peerName);
@@ -1901,6 +1917,7 @@ hostCxnDead(Host host, Connection cxn)
                     clearTimer(host->ChkCxnsId);
                     hostLogStats(host, true);
                     host->connectTime = 0;
+                    host->connectElapsed = 0;
                 }
             } else if (host->cxnSleeping[i]) /* cxnNuke can be called on
                                                 sleepers */
@@ -2001,7 +2018,7 @@ hostCxnGone(Host host, Connection cxn)
 
     /* remove the host if it has no connexions */
     if (!oneThere) {
-        time_t now = theTime();
+        time_t now = inn_deadline_now().tv_sec;
         unsigned int hostsLeft;
 
         if (host->firstConnectTime > 0) {
@@ -2010,10 +2027,11 @@ hostCxnGone(Host host, Connection cxn)
             notice("%s global seconds %ld offered %u accepted %u refused %u"
                    " rejected %u missing %u %s spooled %u unspooled %u",
                    host->params->peerName,
-                   (long) (now - host->firstConnectTime), host->gArtsOffered,
-                   host->gArtsAccepted, host->gArtsNotWanted,
-                   host->gArtsRejected, host->gArtsMissing, msgstr,
-                   host->gArtsToTape, host->gArtsFromTape);
+                   (long) (now - host->firstConnectElapsed),
+                   host->gArtsOffered, host->gArtsAccepted,
+                   host->gArtsNotWanted, host->gArtsRejected,
+                   host->gArtsMissing, msgstr, host->gArtsToTape,
+                   host->gArtsFromTape);
         }
 
         hostsLeft = listenerHostGone(host->listener, host);
@@ -2025,9 +2043,9 @@ hostCxnGone(Host host, Connection cxn)
                      (double) procArtsSizeRejected);
             notice("ME global seconds %ld offered %ld accepted %ld refused %ld"
                    " rejected %ld missing %ld %s spooled %ld unspooled %ld",
-                   (long) (now - start), procArtsOffered, procArtsAccepted,
-                   procArtsNotWanted, procArtsRejected, procArtsMissing,
-                   msgstr, procArtsToTape, procArtsFromTape);
+                   (long) (now - startElapsed), procArtsOffered,
+                   procArtsAccepted, procArtsNotWanted, procArtsRejected,
+                   procArtsMissing, msgstr, procArtsToTape, procArtsFromTape);
         }
 
         /* return true if that was the last host */
@@ -2467,7 +2485,7 @@ void
 gHostStats(void)
 {
     Host h;
-    time_t now = theTime();
+    time_t now = inn_deadline_now().tv_sec;
     char msgstr[SMBUF];
 
     for (h = gHostList; h != NULL; h = h->next)
@@ -2476,7 +2494,7 @@ gHostStats(void)
                      h->gArtsSizeAccepted, h->gArtsSizeRejected);
             notice("%s global seconds %ld offered %u accepted %u refused %u"
                    " rejected %u missing %u %s spooled %u unspooled %u",
-                   h->params->peerName, (long) (now - h->firstConnectTime),
+                   h->params->peerName, (long) (now - h->firstConnectElapsed),
                    h->gArtsOffered, h->gArtsAccepted, h->gArtsNotWanted,
                    h->gArtsRejected, h->gArtsMissing, msgstr, h->gArtsToTape,
                    h->gArtsFromTape);
@@ -2808,6 +2826,7 @@ hostStopSpooling(Host host)
     hostLogStats(host, true);
 
     host->spoolTime = 0;
+    host->spoolElapsed = 0;
 }
 
 
@@ -2818,26 +2837,35 @@ hostStopSpooling(Host host)
 static void
 hostStartSpooling(Host host)
 {
+    time_t now;
+
     ASSERT(host->spoolTime == 0);
 
     queuesToTape(host);
 
     hostLogStats(host, true);
 
+    now = inn_deadline_now().tv_sec;
     host->spoolTime = theTime();
-    host->spoolTime_checkpoint = host->spoolTime;
+    host->spoolElapsed = now;
+    host->spoolElapsed_checkpoint = now;
 
-    if (host->firstConnectTime == 0)
+    if (host->firstConnectTime == 0) {
         host->firstConnectTime = host->spoolTime;
+        host->firstConnectElapsed = now;
+    }
 
     /* don't want to log too frequently */
     if (SPOOL_LOG_PERIOD > 0
-        && (host->spoolTime - host->lastSpoolTime) > SPOOL_LOG_PERIOD) {
+        && (host->lastSpoolTime == 0
+            || (now - host->lastSpoolElapsed) > SPOOL_LOG_PERIOD)) {
         notice("%s spooling no active connections", host->params->peerName);
         host->lastSpoolTime = host->spoolTime;
+        host->lastSpoolElapsed = now;
     }
 
     host->connectTime = 0;
+    host->connectElapsed = 0;
 
     host->notifiedChangedRemBlckd = false;
 
@@ -2853,36 +2881,36 @@ hostStartSpooling(Host host)
 static void
 hostLogStats(Host host, bool final)
 {
-    time_t now = theTime();
-    time_t *startPeriod;
+    time_t now = inn_deadline_now().tv_sec;
+    time_t *startPeriodElapsed;
     double cnt = (host->blCount) ? (host->blCount) : 1.0;
 
     if (host->spoolTime == 0 && host->connectTime == 0)
         return; /* host has never connected and never started spooling. */
 
-    startPeriod =
-        (host->spoolTime != 0 ? &host->spoolTime : &host->connectTime);
+    startPeriodElapsed =
+        host->spoolTime != 0 ? &host->spoolElapsed : &host->connectElapsed;
 
-    if (now - *startPeriod >= statsResetPeriod)
+    if (now - *startPeriodElapsed >= statsResetPeriod)
         final = true;
 
     if (host->spoolTime != 0) {
         /* Log a checkpoint in any case. */
         notice("%s checkpoint seconds %ld spooled %u on_close %u sleeping %u",
                host->params->peerName,
-               (long) (now - host->spoolTime_checkpoint),
+               (long) (now - host->spoolElapsed_checkpoint),
                host->artsToTape - host->artsToTape_checkpoint,
                host->artsHostClose - host->artsHostClose_checkpoint,
                host->artsHostSleep - host->artsHostSleep_checkpoint);
 
-        host->spoolTime_checkpoint = now;
+        host->spoolElapsed_checkpoint = now;
         host->artsToTape_checkpoint = host->artsToTape;
         host->artsHostClose_checkpoint = host->artsHostClose;
         host->artsHostSleep_checkpoint = host->artsHostSleep;
 
         if (final) {
             notice("%s final seconds %ld spooled %u on_close %u sleeping %u",
-                   host->params->peerName, (long) (now - host->spoolTime),
+                   host->params->peerName, (long) (now - host->spoolElapsed),
                    host->artsToTape, host->artsHostClose, host->artsHostSleep);
         }
     } else {
@@ -2896,7 +2924,7 @@ hostLogStats(Host host, bool final)
             " on_close %u unspooled %u deferred %u/%.1f requeued %u"
             " queue %.1f/%u:%.0f,%.0f,%.0f,%.0f,%.0f,%.0f",
             host->params->peerName,
-            (long) (now - host->connectTime_checkpoint),
+            (long) (now - host->connectElapsed_checkpoint),
             host->artsOffered - host->artsOffered_checkpoint,
             host->artsAccepted - host->artsAccepted_checkpoint,
             host->artsNotWanted - host->artsNotWanted_checkpoint,
@@ -2916,7 +2944,7 @@ hostLogStats(Host host, bool final)
             (100.0 * host->blQuartile[2]) / cnt,
             (100.0 * host->blQuartile[3]) / cnt, (100.0 * host->blFull) / cnt);
 
-        host->connectTime_checkpoint = now;
+        host->connectElapsed_checkpoint = now;
         host->artsOffered_checkpoint = host->artsOffered;
         host->artsAccepted_checkpoint = host->artsAccepted;
         host->artsNotWanted_checkpoint = host->artsNotWanted;
@@ -2935,7 +2963,7 @@ hostLogStats(Host host, bool final)
                    " rejected %u missing %u accsize %.0f rejsize %.0f"
                    " spooled %u on_close %u unspooled %u deferred %u/%.1f"
                    " requeued %u queue %.1f/%u:%.0f,%.0f,%.0f,%.0f,%.0f,%.0f",
-                   host->params->peerName, (long) (now - host->connectTime),
+                   host->params->peerName, (long) (now - host->connectElapsed),
                    host->artsOffered, host->artsAccepted, host->artsNotWanted,
                    host->artsRejected, host->artsMissing,
                    host->artsSizeAccepted, host->artsSizeRejected,
@@ -2994,7 +3022,11 @@ hostLogStats(Host host, bool final)
         host->artsSizeRejected = 0;
         host->artsSizeRejected_checkpoint = 0;
 
-        *startPeriod = theTime(); /* in case of STATS_RESET_PERIOD */
+        *startPeriodElapsed = now; /* in case of STATS_RESET_PERIOD */
+        if (host->spoolTime != 0)
+            host->spoolTime = theTime();
+        else
+            host->connectTime = theTime();
     }
 
     /* Reset these each log period. */
@@ -3090,6 +3122,7 @@ hostLogStatus(void)
         flogged = true;
     } else {
         char timeString[30];
+        time_t nowElapsed;
         time_t now;
         long sec;
         long offered;
@@ -3099,7 +3132,8 @@ hostLogStatus(void)
         flogged = false;
 
         now = time(NULL);
-        sec = (long) (now - start);
+        nowElapsed = inn_deadline_now().tv_sec;
+        sec = (long) (nowElapsed - startElapsed);
         timeToString(now, timeString, sizeof(timeString));
 
         if (genHtml) {
@@ -3293,7 +3327,7 @@ hostLogStatus(void)
 static void
 hostPrintStatus(Host host, FILE *fp)
 {
-    time_t now = theTime();
+    time_t now = inn_deadline_now().tv_sec;
     double cnt = (host->blCount) ? (host->blCount) : 1.0;
     double size;
     char *tsize;
@@ -3341,8 +3375,9 @@ hostPrintStatus(Host host, FILE *fp)
     }
 
     fprintf(fp, "   seconds: %-7ld   art. timeout: %-5u        ip name: %s\n",
-            host->firstConnectTime > 0 ? (long) (now - host->firstConnectTime)
-                                       : 0,
+            host->firstConnectTime > 0
+                ? (long) (now - host->firstConnectElapsed)
+                : 0,
             host->params->articleTimeout, host->params->ipName);
 
     fprintf(fp, "   offered: %-7ld  resp. timeout: %-5u           port: %u\n",
@@ -3432,7 +3467,7 @@ hostPrintStatus(Host host, FILE *fp)
     tapeLogStatus(host->myTape, fp);
 
     {
-        time_t sec = (time_t) (now - host->connectTime);
+        time_t sec = (time_t) (now - host->connectElapsed);
         double or, ar, rr, jr;
         double ars, jrs;
         char *tars, *tjrs;
@@ -3458,8 +3493,7 @@ hostPrintStatus(Host host, FILE *fp)
 
 #ifdef XXX_STATSHACK
     {
-        time_t now2 = time(NULL);
-        time_t sec2 = (long) (now2 - host->connectTime);
+        time_t sec2 = (long) (now - host->connectElapsed);
         double or, ar, rr, jr;
 
         if (sec2 != 0) {

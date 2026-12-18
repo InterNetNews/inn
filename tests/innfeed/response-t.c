@@ -4,6 +4,7 @@
 
 #include "portable/system.h"
 
+#include "portable/clock.h"
 #include <sys/wait.h>
 
 #include "inn/innconf.h"
@@ -12,7 +13,10 @@
 #include "inn/paths.h"
 #include "tap/basic.h"
 
+static struct timeval elapsed;
+#define inn_deadline_now() elapsed
 #include "../../innfeed/connection.c"
+#undef inn_deadline_now
 
 /*
  * Fakes for the Host, Article, EndPoint and config file code, so that the
@@ -23,6 +27,7 @@ static int fakeArticle;
 static const char fakeMsgId[] = "<a@test.invalid>";
 static unsigned int takenBack, notWanted, cxnDeadCalls;
 static unsigned int noCrWarnings;
+static long checkpointSeconds;
 
 scope *topScope = NULL;
 time_t PrivateTime = 0;
@@ -297,6 +302,22 @@ count_warning(size_t len, const char *format, va_list args, int error)
     message_log_stderr(len, format, args, error);
 }
 
+/* Save the duration from a connection checkpoint. */
+static void __attribute__((__format__(printf, 2, 0)))
+capture_notice(size_t len UNUSED, const char *format, va_list args,
+               int error UNUSED)
+{
+    va_list copy;
+
+    if (strstr(format, "checkpoint seconds") == NULL)
+        return;
+    va_copy(copy, args);
+    (void) va_arg(copy, const char *);
+    (void) va_arg(copy, unsigned int);
+    checkpointSeconds = va_arg(copy, long);
+    va_end(copy);
+}
+
 /* A streaming connection that is feeding and has no endpoint. */
 static Connection
 feeding_connection(void)
@@ -310,6 +331,8 @@ feeding_connection(void)
     cxn->state = cxnFeedingS;
     cxn->doesStreaming = true;
     cxn->timeCon = theTime();
+    cxn->timeConElapsed = elapsed.tv_sec;
+    cxn->timeConElapsed_checkpoint = elapsed.tv_sec;
     return cxn;
 }
 
@@ -336,7 +359,7 @@ main(void)
     Buffer *bufs;
     unsigned int savedWarnings;
 
-    plan(10);
+    plan(11);
 
     /* d_printf looks up the local host name once; avoid DNS for that. */
     innconf = xcalloc(1, sizeof(*innconf));
@@ -422,6 +445,17 @@ main(void)
     responseIsRead(NULL, IoDone, bufs, cxn);
     is_int('\r', storage[0], "byte before the response buffer unchanged");
     is_int(cxnSleepingS, cxn->state, "empty response line puts it to sleep");
+
+    /* Connection statistics must ignore a backward wall clock step. */
+    PrivateTime = 10000;
+    elapsed.tv_sec = 10;
+    cxn = feeding_connection();
+    PrivateTime -= 3600;
+    elapsed.tv_sec = 15;
+    message_handlers_notice(1, capture_notice);
+    cxnLogStats(cxn, false);
+    is_int(5, checkpointSeconds,
+           "connection checkpoint uses the elapsed clock");
 
     return 0;
 }
