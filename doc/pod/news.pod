@@ -432,6 +432,18 @@ alive indefinitely during shutdown.
 
 =item *
 
+If B<innreport> archives HTML reports of logs with UTC timestamps like
+C<2023-07-23T04:15:01+00:00>, the file names of new archives change, because
+the start time in the name is now shifted to local time in the other
+direction.  A new name can match that of a report archived before the
+upgrade, which is then overwritten, along with its matching entry in
+F<innreport.db> and its graph images, which carry the same name in the
+picture directory (normally F<pics/>).  Keep a copy of the whole HTML report
+directory, including F<innreport.db> and the picture directory, before
+upgrading if you need the existing archives.
+
+=item *
+
 Check named authentication methods inside the auth groups in
 F<readers.conf>.  Each such method must specify C<program:>.  Add the
 missing program or remove the unused method before upgrading, or
@@ -1029,6 +1041,20 @@ article received on a connection was not freed when the connection was
 closed, so each connection of a peer, and each article posted through
 B<nnrpd>, could leak memory up to the size of the header fields of an
 article.
+
+=item *
+
+Fixed the time of day at which B<innreport> reports events logged with a
+UTC timestamp like C<2023-07-23T04:15:01+00:00>.  Instead of being converted
+to local time, these timestamps were shifted by the offset of the local time
+zone in the opposite direction, so daily Usenet reports counted the events
+in the wrong hour.  Every C<+00:00> timestamp is now shifted by one offset,
+the offset of the report host when B<innreport> runs; other offsets are
+taken as written.  Events can therefore be an hour off when daylight saving
+time at report time differs from that at log time.  A UTC time shifted onto
+a local daylight saving time change, in the skipped or repeated hour, is
+handled like a syslog line at that local time, so the report range and
+elapsed time can be wrong, as for syslog logs.
 
 =back
 
