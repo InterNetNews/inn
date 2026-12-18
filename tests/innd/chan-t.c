@@ -16,6 +16,7 @@
 #include "tap/basic.h"
 
 #include "../../innd/innd.h"
+#include "../../lib/feed.h"
 #include "fakeinnd.h"
 
 /* Prototypes. */
@@ -113,7 +114,7 @@ main(void)
     int fd;
     CHANNEL *cp;
 
-    test_init(51);
+    test_init(53);
     initialize();
     message_handlers_notice(0);
 
@@ -327,9 +328,75 @@ test_xbatch_size(void)
     close(sockets[1]);
 }
 
+static int sleeper;
+static int empty_pipe[2];
+
+/* Leave a free channel on the sleep list.  CHANreadloop must close it
+   during this pass, before dispatching the next reader. */
+static void
+free_reader(CHANNEL *cp)
+{
+    RCHANremove(cp);
+    SCHANadd(cp, 0, NULL, NULL, NULL);
+    cp->Type = CTfree;
+}
+
+/* Reuse both regular file descriptors for an empty pipe, keeping the
+   same read interest.  A stale registration makes the pipe look like
+   an always-readable regular file, even on systems without kqueue. */
 __attribute__((__noreturn__)) static void
+check_reuse(CHANNEL *cp)
+{
+    int fd = cp->fd;
+    char spool[] = "output";
+    SITE site = {0};
+    fd_set reads, writes;
+    struct timeval timeout = {0, 0};
+
+    if (fcntl(sleeper, F_GETFD) != -1 || errno != EBADF)
+        die("sleeping channel still open");
+    if (dup2(empty_pipe[0], sleeper) < 0)
+        sysdie("cannot reuse sleeping channel");
+
+    /* A write to the read-only file forces SITEflush to spool the data. */
+    site.Name = "test";
+    site.Type = FTchannel;
+    site.SpoolName = spool;
+    site.Channel = cp;
+    WCHANset(cp, "!", 1);
+    SITEflush(&site, false);
+    if (site.Channel != NULL || cp->Out.left != 0 || fcntl(fd, F_GETFD) != -1
+        || errno != EBADF)
+        die("cannot spool channel");
+    if (dup2(empty_pipe[0], fd) < 0)
+        sysdie("cannot reuse spooled channel");
+
+    FD_ZERO(&reads);
+    FD_SET(sleeper, &reads);
+    FD_SET(fd, &reads);
+    FD_ZERO(&writes);
+    if (feed_wait(fd + 1, &reads, &writes, NULL, &timeout) < 0)
+        sysdie("cannot check pipe readiness");
+    ok(52, !FD_ISSET(sleeper, &reads));
+    ok(53, !FD_ISSET(fd, &reads));
+    feed_forget(sleeper);
+    feed_forget(fd);
+    close(sleeper);
+    close(fd);
+    close(empty_pipe[0]);
+    close(empty_pipe[1]);
+    free(status_file);
+    rmdir(innconf->pathlog);
+    CHANshutdown();
+    unlink("output");
+    exit(0);
+}
+
+static void
 wakeup(CHANNEL *cp)
 {
+    int fd;
+
     ok(19, true);
     ok_string(20, "some random text", cp->Argument);
     CHANclose(cp, CHANname(cp));
@@ -349,11 +416,14 @@ wakeup(CHANNEL *cp)
     ok(46, unlink(status_file) < 0 && errno == ENOENT);
     test_compaction_totals();
     ok(51, flush_ok);
-    free(status_file);
-    rmdir(innconf->pathlog);
-    CHANshutdown();
-    unlink("output");
-    exit(0);
+
+    /* Both readers are ready on the next pass, in descriptor order. */
+    message_handlers_warn(0);
+    if (pipe(empty_pipe) < 0 || (sleeper = open("output", O_RDONLY)) < 0
+        || (fd = dup(sleeper)) < 0)
+        sysdie("cannot prepare channels for reuse");
+    RCHANadd(CHANcreate(sleeper, CTany, CSwaiting, free_reader, NULL));
+    RCHANadd(CHANcreate(fd, CTany, CSwaiting, check_reuse, NULL));
 }
 
 /* ARTstore fills the header buffer of an NNTP channel when a feed uses the
