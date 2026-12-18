@@ -65,7 +65,7 @@ run_innreport() {
     ' "$innreport" -f "$config" -notdaily "$1"
 }
 
-echo 1..26
+echo 1..27
 
 # Generate a session large enough to exercise the walker bitmap instead of
 # storing a thousand group lines in the fixture.
@@ -500,6 +500,28 @@ for pids in with without; do
         cat "$output"
     fi
 done
+
+# A log timestamped in UTC (offset +00:00) must be reported in the host's
+# local time, so an event does not land in the wrong hour.  In a fixed
+# UTC+2 zone, 04:15 UTC is 06:15 local; the buggy conversion shifted it the
+# other way to 02:15.  The report's date range shows the hour.  Use a POSIX
+# TZ (the offset sign is inverted) so the test needs no zoneinfo database,
+# which a minimal or musl-based host may lack.
+cat >"$log" <<'EOF'
+2023-07-23T04:15:01+00:00 news nnrpd[11]: reader.example.org (192.0.2.2) connect - port 119
+2023-07-23T04:15:02+00:00 news nnrpd[11]: reader.example.org exit articles 3 groups 1
+2023-07-23T04:15:03+00:00 news nnrpd[11]: reader.example.org times user 0.001 system 0.001 idle 0.0 elapsed 2.0
+EOF
+TZ=XXX-2
+export TZ
+if run_innreport "$log" >"$output" 2>&1 \
+    && grep 'from Jul 23 06:' "$output" >/dev/null; then
+    printcount "ok" "- UTC timestamps reported in local time"
+else
+    printcount "not ok" "- UTC timestamps reported in local time"
+    cat "$output"
+fi
+unset TZ
 
 # A parser module without collect_session() is called with the six arguments
 # of collect().  Copy the module without that function, failing if collect()
