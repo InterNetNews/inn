@@ -283,8 +283,7 @@ NCpostit(CHANNEL *cp)
                "%s checkpoint seconds %lu accepted %lu refused %lu rejected "
                "%lu duplicate %lu"
                " accepted size %llu duplicate size %llu rejected size %llu",
-               CHANname(cp),
-               (unsigned long) (Now.tv_sec - cp->Started_checkpoint),
+               CHANname(cp), (unsigned long) (CHANtick() - cp->CheckpointTick),
                cp->Received - cp->Received_checkpoint,
                cp->Refused - cp->Refused_checkpoint,
                cp->Rejected - cp->Rejected_checkpoint,
@@ -293,7 +292,7 @@ NCpostit(CHANNEL *cp)
                cp->DuplicateSize - cp->DuplicateSize_checkpoint,
                cp->RejectSize - cp->RejectSize_checkpoint);
         cp->Reported = 0;
-        cp->Started_checkpoint = Now.tv_sec;
+        cp->CheckpointTick = CHANtick();
         cp->Received_checkpoint = cp->Received;
         cp->Refused_checkpoint = cp->Refused;
         cp->Rejected_checkpoint = cp->Rejected;

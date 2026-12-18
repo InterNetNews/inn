@@ -2,6 +2,7 @@
 
 #include "portable/system.h"
 
+#include <errno.h>
 #include <fcntl.h>
 #ifdef HAVE_SYS_TIME_H
 #    include <sys/time.h>
@@ -9,6 +10,7 @@
 #include <time.h>
 
 #include "inn/buffer.h"
+#include "inn/concat.h"
 #include "inn/innconf.h"
 #include "inn/libinn.h"
 #include "tap/basic.h"
@@ -24,6 +26,21 @@ static void test_wip(void);
 
 static struct buffer original_input;
 static struct timeval elapsed;
+static bool checkpoint_ok, duration_ok;
+static char *status_file;
+
+static void __attribute__((__format__(printf, 2, 0)))
+record_duration(size_t length UNUSED, const char *fmt, va_list args,
+                int error UNUSED)
+{
+    char line[SMBUF];
+
+    vsnprintf(line, sizeof(line), fmt, args);
+    if (strstr(line, " checkpoint seconds 0 ") != NULL)
+        checkpoint_ok = true;
+    if (strstr(line, " closed seconds 0 ") != NULL)
+        duration_ok = true;
+}
 
 struct timeval chan_test_now(void);
 void *chan_test_realloc(void *, size_t, const char *, int);
@@ -62,6 +79,13 @@ initialize(void)
     Log = fopen("/dev/null", "w");
     if (Log == NULL)
         sysdie("cannot open /dev/null");
+    free(innconf->pathlog);
+    innconf->pathlog = xstrdup("chan-XXXXXX");
+    if (mkdtemp(innconf->pathlog) == NULL)
+        sysdie("cannot create status directory");
+    status_file = concatpath(innconf->pathlog, "inn.status");
+    innconf->htmlstatus = false;
+    innconf->status = 10;
     TimeOut.tv_sec = 60;
     CHANsetup(32);
     gettimeofday(&Now, NULL);
@@ -78,7 +102,7 @@ main(void)
     int fd;
     CHANNEL *cp;
 
-    test_init(42);
+    test_init(46);
     initialize();
     message_handlers_notice(0);
 
@@ -113,7 +137,7 @@ writedone(CHANNEL *cp)
     CHANNEL *newcp;
     int fd;
 
-    ok(5, true);
+    ok(5, access(status_file, F_OK) < 0 && errno == ENOENT);
     ok_int(6, cp->Out.left, 0);
     close(cp->fd);
     cp->fd = -1;
@@ -265,6 +289,17 @@ wakeup(CHANNEL *cp)
     test_xbatch_size();
     test_close_nntp();
     test_wip();
+    ok(43, checkpoint_ok);
+    ok(44, duration_ok);
+
+    /* The reader ran at the first status deadline.  A wall clock step
+       alone must not cause another report. */
+    ok(45, unlink(status_file) == 0);
+    Now.tv_sec += 3600;
+    STATUSmainloophook();
+    ok(46, unlink(status_file) < 0 && errno == ENOENT);
+    free(status_file);
+    rmdir(innconf->pathlog);
     CHANshutdown();
     unlink("output");
     exit(0);
@@ -292,9 +327,11 @@ test_close_nntp(void)
     Now.tv_sec -= 300;
     ok(35, CHANidle(cp) == 0 && cp->LastActive == Now.tv_sec + 300);
     ok(36, CHANwaketime(cp) == Now.tv_sec + 60);
-    Now.tv_sec += 300;
     SCHANremove(cp);
+    message_handlers_notice(1, record_duration);
     CHANclose(cp, "test nntp");
+    message_handlers_notice(0);
+    Now.tv_sec += 300;
     ok(37, cp->Data.Headers.data == NULL);
     ok(38, cp->Data.Headers.size == 0 && cp->Data.Headers.used == 0
                && cp->Data.Headers.left == 0);

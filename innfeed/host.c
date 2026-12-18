@@ -3081,7 +3081,7 @@ hostLogStatus(void)
     if (!anyToLog)
         return;
 
-    lastStatusLog = theTime();
+    lastStatusLog = inn_deadline_now().tv_sec;
 
     TMRstart(TMR_STATUSFILE);
     if ((fp = fopen(statusFile, "w")) == NULL) {
@@ -3486,14 +3486,13 @@ static void
 hostStatsTimeoutCbk(TimeoutId tid UNUSED, void *data)
 {
     Host host = (Host) data;
-    time_t now = theTime();
 
     ASSERT(tid == host->statsId);
 
     if (!amClosing(host))
         hostLogStats(host, false);
 
-    if (now - lastStatusLog >= statsPeriod)
+    if (inn_deadline_now().tv_sec - lastStatusLog >= statsPeriod)
         hostLogStatus();
 
     host->statsId = prepareSleep(hostStatsTimeoutCbk, statsPeriod, host);
