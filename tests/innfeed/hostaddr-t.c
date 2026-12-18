@@ -32,11 +32,12 @@
 #include "../../innfeed/innlistener.h"
 #include "../../innfeed/tape.h"
 
+static struct timeval elapsed;
+
 #ifdef HAVE_INET6
 
 static bool ipv4Only;
 static bool lookup_failed;
-static struct timeval elapsed;
 
 /* The resolver answer: an IPv4 address first, then an IPv6 address. */
 static int
@@ -125,27 +126,87 @@ track_free(void *ptr)
 #ifdef HAVE_INET6
 #    undef getaddrinfo
 #    undef freeaddrinfo
-#    define getaddrinfo        fake_getaddrinfo
-#    define freeaddrinfo       fake_freeaddrinfo
-#    define free               track_free
-#    define inn_deadline_now() elapsed
+#    define getaddrinfo  fake_getaddrinfo
+#    define freeaddrinfo fake_freeaddrinfo
+#    define free         track_free
 #endif
 
+#define inn_deadline_now() elapsed
 #include "../../innfeed/host.c"
+#undef inn_deadline_now
 
 #ifdef HAVE_INET6
-#    undef inn_deadline_now
 #    undef free
 #    undef freeaddrinfo
 #    undef getaddrinfo
 #endif
+
+static long checkpointSeconds, globalSeconds;
+
+/* Save durations from host checkpoint and global messages. */
+static void __attribute__((__format__(printf, 2, 0)))
+capture_stats(size_t len UNUSED, const char *format, va_list args,
+              int error UNUSED)
+{
+    va_list copy;
+
+    va_copy(copy, args);
+    if (strstr(format, "checkpoint seconds") != NULL) {
+        (void) va_arg(copy, const char *);
+        checkpointSeconds = va_arg(copy, long);
+    } else if (strstr(format, "global seconds") != NULL) {
+        (void) va_arg(copy, const char *);
+        globalSeconds = va_arg(copy, long);
+    }
+    va_end(copy);
+}
+
+/* Check host statistics and their reset interval across wall clock steps. */
+static void
+check_stats(void)
+{
+    struct host_param_s params = {0};
+    struct host_s host = {0};
+    char peer[] = "stats";
+
+    params.peerName = peer;
+    host.params = &params;
+    host.artsOffered = 1;
+    PrivateTime = 10000;
+    elapsed.tv_sec = 10;
+    host.firstConnectTime = PrivateTime;
+    host.firstConnectElapsed = elapsed.tv_sec;
+    host.connectTime = PrivateTime;
+    host.connectElapsed = elapsed.tv_sec;
+    host.connectElapsed_checkpoint = elapsed.tv_sec;
+    statsResetPeriod = 100;
+    gHostList = &host;
+    message_handlers_notice(1, capture_stats);
+
+    PrivateTime += 3600;
+    elapsed.tv_sec = 15;
+    hostLogStats(&host, false);
+    is_int(5, checkpointSeconds, "host checkpoint uses the elapsed clock");
+    is_int(1, host.artsOffered, "wall step does not reset host statistics");
+    gHostStats();
+    is_int(5, globalSeconds, "peer lifetime uses the elapsed clock");
+
+    PrivateTime -= 7200;
+    elapsed.tv_sec = 110;
+    hostLogStats(&host, false);
+    is_int(0, host.artsOffered, "elapsed interval resets host statistics");
+    gHostList = NULL;
+    message_handlers_notice(1, message_log_stderr);
+}
 
 #ifndef HAVE_INET6
 
 int
 main(void)
 {
-    skip_all("IPv6 not supported");
+    plan(4);
+    check_stats();
+    return 0;
 }
 
 #else
@@ -183,7 +244,8 @@ main(void)
     unsigned int savedBaseFrees;
     unsigned int savedInteriorFrees;
 
-    plan(18);
+    plan(22);
+    check_stats();
     message_handlers_warn(1, message_log_stderr);
 
     memset(&params, 0, sizeof(params));

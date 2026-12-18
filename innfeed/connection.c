@@ -49,6 +49,7 @@
 #include "portable/system.h"
 
 #include "innfeed.h"
+#include "portable/clock.h"
 #include "portable/socket.h"
 
 #include <assert.h>
@@ -181,7 +182,8 @@ struct connection_s {
 
     time_t timeCon; /* the time the connect happened (including
                        the MODE STREAM command) */
-    time_t timeCon_checkpoint;
+    time_t timeConElapsed;
+    time_t timeConElapsed_checkpoint;
 
     /*
      * STATISTICS
@@ -944,7 +946,7 @@ void
 cxnLogStats(Connection cxn, bool final)
 {
     const char *peerName;
-    time_t now = theTime();
+    time_t now = inn_deadline_now().tv_sec;
 
     ASSERT(cxn != NULL);
 
@@ -964,7 +966,7 @@ cxnLogStats(Connection cxn, bool final)
     /* Log a checkpoint in any case. */
     notice("%s:%u checkpoint seconds %ld offered %u accepted %u refused %u"
            " rejected %u accsize %.0f rejsize %.0f",
-           peerName, cxn->ident, (long) (now - cxn->timeCon_checkpoint),
+           peerName, cxn->ident, (long) (now - cxn->timeConElapsed_checkpoint),
            cxn->checksIssued - cxn->checksIssued_checkpoint,
            cxn->takesOkayed - cxn->takesOkayed_checkpoint,
            cxn->checksRefused - cxn->checksRefused_checkpoint,
@@ -975,7 +977,7 @@ cxnLogStats(Connection cxn, bool final)
     if (final) {
         notice("%s:%u final seconds %ld offered %u accepted %u refused %u"
                " rejected %u accsize %.0f rejsize %.0f",
-               peerName, cxn->ident, (long) (now - cxn->timeCon),
+               peerName, cxn->ident, (long) (now - cxn->timeConElapsed),
                cxn->checksIssued, cxn->takesOkayed, cxn->checksRefused,
                cxn->takesRejected, cxn->takesSizeOkayed,
                cxn->takesSizeRejected);
@@ -990,10 +992,11 @@ cxnLogStats(Connection cxn, bool final)
 
         if (cxn->timeCon > 0) {
             cxn->timeCon = theTime();
+            cxn->timeConElapsed = now;
         }
     }
 
-    cxn->timeCon_checkpoint = now;
+    cxn->timeConElapsed_checkpoint = now;
     cxn->checksIssued_checkpoint = cxn->checksIssued;
     cxn->takesOkayed_checkpoint = cxn->takesOkayed;
     cxn->checksRefused_checkpoint = cxn->checksRefused;
@@ -1649,6 +1652,7 @@ getModeResponse(EndPoint e, IoStatus i, Buffer *b, void *d)
     char *q;
     Buffer *buffers;
     const char *peerName;
+    time_t now;
 
     ASSERT(e == cxn->myEp);
     ASSERT(b[0] == cxn->respBuffer);
@@ -1722,8 +1726,10 @@ getModeResponse(EndPoint e, IoStatus i, Buffer *b, void *d)
             }
 
             /* now we consider ourselves completely connected. */
+            now = inn_deadline_now().tv_sec;
             cxn->timeCon = theTime();
-            cxn->timeCon_checkpoint = theTime();
+            cxn->timeConElapsed = now;
+            cxn->timeConElapsed_checkpoint = now;
 
             if (cxn->articleQTotal == 0)
                 cxnIdle(cxn);
@@ -3430,6 +3436,7 @@ resetConnection(Connection cxn)
     cxn->quitWasIssued = false;
     cxn->needsChecks = true;
     cxn->timeCon = 0;
+    cxn->timeConElapsed = 0;
 
     cxn->artsTaken = 0;
     cxn->checksIssued = 0;
@@ -3439,7 +3446,7 @@ resetConnection(Connection cxn)
     cxn->takesSizeRejected = 0;
     cxn->takesSizeOkayed = 0;
 
-    cxn->timeCon_checkpoint = 0;
+    cxn->timeConElapsed_checkpoint = 0;
     cxn->checksIssued_checkpoint = 0;
     cxn->checksRefused_checkpoint = 0;
     cxn->takesRejected_checkpoint = 0;
@@ -4074,6 +4081,7 @@ delConnection(Connection cxn)
 
     cxn->ident = 0;
     cxn->timeCon = 0;
+    cxn->timeConElapsed = 0;
 
     free(cxn->ipName);
 
