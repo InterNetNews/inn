@@ -115,6 +115,7 @@ static double STATstart;
 static double STATfinish;
 static char *PushedBack;
 static volatile sig_atomic_t ChangeTrace;
+static volatile sig_atomic_t GotPipe;
 static bool DaemonMode = false;
 static bool ForeGroundMode = false;
 static const char *HostErrorStr;
@@ -207,8 +208,9 @@ ExitWithStats(int x, bool readconf)
     double usertime;
     double systime;
 
-    /* A failed write during shutdown must not reenter ExitWithStats. */
+    /* Ignore further write failures during shutdown. */
     xsignal(SIGPIPE, SIG_IGN);
+    GotPipe = 0;
     line_free(&NNTPline);
     fflush(stdout);
     STATfinish = TMRnow_double();
@@ -739,7 +741,7 @@ write_buffer(const char *buff, ssize_t len)
     }
 #endif /* HAVE_ZLIB */
 
-    while (len > 0) {
+    while (len > 0 && !GotPipe) {
         const char *out;
         unsigned outlen;
 
@@ -801,6 +803,7 @@ write_buffer(const char *buff, ssize_t len)
     }
 
     TMRstop(TMR_NNTPWRITE);
+    CheckPipe();
 }
 
 
@@ -908,12 +911,20 @@ ToggleTrace(int s NO_SIGACTION_UNUSED)
 }
 
 /*
-**  Got a SIGPIPE; exit cleanly.
+**  A write may still be inside stdio or TLS.  Leave logging, timers and
+**  connection cleanup to the caller once the write has returned.
 */
-__attribute__((__noreturn__)) static void
+static void
 CatchPipe(int s UNUSED)
 {
-    ExitWithStats(0, false);
+    GotPipe = 1;
+}
+
+void
+CheckPipe(void)
+{
+    if (GotPipe)
+        ExitWithStats(0, false);
 }
 
 
@@ -1509,6 +1520,7 @@ main(int argc, char *argv[])
         TMRstart(TMR_NNTPWRITE);
         fflush(stdout);
         TMRstop(TMR_NNTPWRITE);
+        CheckPipe();
         if (ChangeTrace) {
             Tracing = Tracing ? false : true;
             syslog(L_TRACE, "trace %sabled", Tracing ? "en" : "dis");
