@@ -356,6 +356,7 @@
 /tests/storage/archive-path.t
 /tests/storage/caf.t
 /tests/storage/cancel-tombstone.t
+/tests/storage/cnfs-refresh.t
 /tests/storage/token.t
 /tests/util/innbind.t
 **/.libs/

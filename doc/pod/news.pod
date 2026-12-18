@@ -535,6 +535,12 @@ measures profiling intervals and listener retry delays.
 
 =item *
 
+CNFS readers now use elapsed time for I<refreshinterval> in
+F<cycbuff.conf>.  On systems with a monotonic clock, a backward clock
+adjustment no longer delays the periodic refresh of cycbuff headers.
+
+=item *
+
 Fixed a memory leak in B<overchan> that caused its memory use to grow with
 each article processed by an overview channel.
 
