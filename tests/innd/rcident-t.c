@@ -99,11 +99,14 @@ main(void)
     char buf[256];
     CHANNEL *cp;
 
-    test_init(7);
+    test_init(10);
     initialize();
     message_handlers_notice(0);
     alarm(30);
 
+    RemoteTimer = 60;
+    RemoteTotal = 1;
+    RemoteLimit = 1;
     /* A peer without identd is accepted as a feed. */
     fd = connect_peer(&cp);
     ok(1, cp != NULL);
@@ -115,15 +118,29 @@ main(void)
     ok(3, strncmp(buf, "200 ", 4) == 0);
     close(fd);
 
+    ok(4, remotetable[0].Expires == CHANtick() + RemoteTimer);
+
+    Now.tv_sec += 3600;
+    fd = connect_peer(&cp);
+    ok(5, cp != NULL && cp->Type == CTreject
+              && cp->Rejected == NNTP_FAIL_TERMINATING);
+    close(fd);
+    Now.tv_sec -= 3600;
+    remotetable[0].Expires = CHANtick();
+    fd = connect_peer(&cp);
+    ok(6, cp != NULL && cp->Type == CTreject);
+    close(fd);
+    RemoteTimer = 0;
+
     /* A peer whose identd check fails is rejected when noreader is set. */
     free(RCpeerlist[0].Identd);
     RCpeerlist[0].Identd = xstrdup("innd-test-feed");
     fd = connect_peer(&cp);
-    ok(4, cp != NULL);
-    ok(5, cp != NULL && cp->Type == CTreject);
-    ok(6, cp != NULL && cp->Rejected == NNTP_ERR_ACCESS);
-    ok(7, cp != NULL && cp->Out.left >= 4
-              && strncmp(&cp->Out.data[cp->Out.used], "502 ", 4) == 0);
+    ok(7, cp != NULL);
+    ok(8, cp != NULL && cp->Type == CTreject);
+    ok(9, cp != NULL && cp->Rejected == NNTP_ERR_ACCESS);
+    ok(10, cp != NULL && cp->Out.left >= 4
+               && strncmp(&cp->Out.data[cp->Out.used], "502 ", 4) == 0);
     close(fd);
 
     return 0;
