@@ -54,6 +54,10 @@ second, or C<0> to disable the limit.  For example, earlier versions of
 B<nnrpd> read C<10k> as C<10>.  An invalid rate now causes B<nnrpd> to
 return 400 to every reader until the configuration is corrected.
 
+Use the version of B<inncheck> supplied with S<INN 2.7.5> to check these
+rates.  Earlier versions skip included files and miss values too large
+for B<nnrpd>.
+
 =item *
 
 INN can now be built with GNU B<make>, B<bmake>, or OpenBSD B<make>.
