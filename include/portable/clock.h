@@ -55,6 +55,17 @@ inn_deadline_seconds(void)
     return (double) now.tv_sec + (double) now.tv_usec / 1000000;
 }
 
+/* Split a nonnegative interval into seconds and microseconds for select. */
+static inline struct timeval
+inn_timeval_from_usec(int64_t usec)
+{
+    struct timeval tv;
+
+    tv.tv_sec = usec / 1000000;
+    tv.tv_usec = usec % 1000000;
+    return tv;
+}
+
 /* Accumulate short intervals before rounding to milliseconds. */
 static inline int64_t
 inn_elapsed_usec(struct timeval start, struct timeval end)

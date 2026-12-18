@@ -108,13 +108,15 @@ independent_clocks(void)
 int
 main(void)
 {
+    struct timeval waittime;
+
 #ifdef HAVE_CLOCK_MONOTONIC
     struct timeval now;
 
-    plan(23);
+    plan(25);
     initial_failure();
 #else
-    plan(19);
+    plan(21);
 #endif
     ok(inn_elapsed_msec((struct timeval) {1, 999500},
                         (struct timeval) {2, 1000})
@@ -124,6 +126,12 @@ main(void)
            inn_elapsed_usec((struct timeval) {1, 999900},
                             (struct timeval) {2, 500}),
            "statistics retain sub-millisecond intervals");
+    waittime = inn_timeval_from_usec(999999);
+    ok(waittime.tv_sec == 0 && waittime.tv_usec == 999999,
+       "a fractional delay stays in microseconds");
+    waittime = inn_timeval_from_usec(1000000);
+    ok(waittime.tv_sec == 1 && waittime.tv_usec == 0,
+       "a full second is a valid select timeout");
     check_time(0, 0, "first reading sets the origin");
     check_time(0, 0, "identical readings leave the clock unchanged");
 #ifdef HAVE_CLOCK_MONOTONIC

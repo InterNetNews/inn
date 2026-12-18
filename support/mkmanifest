@@ -421,6 +421,7 @@ tests/nnrpd/auth-program.t
 tests/nnrpd/auth-test
 tests/nnrpd/path-host.t
 tests/nnrpd/protocol.t
+tests/nnrpd/rate.t
 tests/nnrpd/tls.t
 tests/nnrpd/tlscompress.t
 tests/nnrpd/trackpost.t

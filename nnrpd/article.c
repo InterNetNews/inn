@@ -5,7 +5,6 @@
 #include "portable/system.h"
 #include "portable/clock.h"
 
-#include <assert.h>
 #include <ctype.h>
 #include <limits.h>
 #include <sys/stat.h>
@@ -133,54 +132,59 @@ PushIOvHelper(struct iovec *vec, int *countp)
     *countp = 0;
 }
 
+/* Limit both buffered and vectored replies in chunks of at most one
+   second's allowance.  A write counts towards the delay for its chunk. */
 static void
-PushIOvRateLimited(void)
+PushIOvRateLimited(struct iovec *vec, int count)
 {
-    double start, end, elapsed, target;
-    struct iovec newiov[IOV_MAX > 1024 ? 1024 : IOV_MAX];
-    int newiov_len;
-    int sentiov;
-    int i;
-    int bytesfound;
-    int chunkbittenoff;
-    struct timeval waittime;
+    struct iovec chunk[ARRAY_SIZE(iov)];
+    size_t rate = MaxBytesPerSecond;
 
-    while (queued_iov) {
-        bytesfound = newiov_len = 0;
-        sentiov = 0;
-        for (i = 0; (i < queued_iov) && (bytesfound < MaxBytesPerSecond);
-             i++) {
-            if ((signed) iov[i].iov_len + bytesfound > MaxBytesPerSecond) {
-                chunkbittenoff = MaxBytesPerSecond - bytesfound;
-                newiov[newiov_len].iov_base = iov[i].iov_base;
-                newiov[newiov_len++].iov_len = chunkbittenoff;
-                iov[i].iov_base = (char *) iov[i].iov_base + chunkbittenoff;
-                iov[i].iov_len -= chunkbittenoff;
-                bytesfound += chunkbittenoff;
+    while (count > 0) {
+        struct timeval start, now, waittime;
+        int64_t target, remaining;
+        size_t bytes = 0;
+        int n = 0;
+
+        while (count > 0 && bytes < rate) {
+            size_t len = vec->iov_len;
+
+            chunk[n] = *vec;
+            if (len > rate - bytes) {
+                len = rate - bytes;
+                chunk[n].iov_len = len;
+                vec->iov_base = (char *) vec->iov_base + len;
+                vec->iov_len -= len;
             } else {
-                newiov[newiov_len++] = iov[i];
-                sentiov++;
-                bytesfound += iov[i].iov_len;
+                vec++;
+                count--;
+            }
+            bytes += len;
+            n++;
+        }
+
+        target = (int64_t) ((double) bytes / (double) rate * 1000000);
+        start = inn_deadline_now();
+        PushIOvHelper(chunk, &n);
+        now = inn_deadline_now();
+        while ((remaining = target - inn_elapsed_usec(start, now)) > 0) {
+            struct timeval before = now;
+            int64_t idle;
+            int status;
+
+            waittime = inn_timeval_from_usec(remaining);
+            status = select(0, NULL, NULL, NULL, &waittime);
+            now = inn_deadline_now();
+            idle = inn_elapsed_usec(before, now);
+            IDLEtime += (double) idle / 1000000;
+            if (status == 0)
+                break;
+            if (errno != EINTR) {
+                syswarn("%s: select in PushIOvRateLimited failed",
+                        Client.host);
+                break;
             }
         }
-        assert(sentiov <= queued_iov);
-        start = TMRnow_double();
-        PushIOvHelper(newiov, &newiov_len);
-        end = TMRnow_double();
-        target = (double) bytesfound / (double) MaxBytesPerSecond;
-        elapsed = end - start;
-        if (elapsed < 1 && elapsed < target) {
-            waittime.tv_sec = 0;
-            waittime.tv_usec = (long) ((target - elapsed) * 1e6);
-            start = TMRnow_double();
-            if (select(0, NULL, NULL, NULL, &waittime) != 0)
-                syswarn("%s: select in PushIOvRateLimit failed", Client.host);
-            end = TMRnow_double();
-            IDLEtime += end - start;
-        }
-        memmove(iov, &iov[sentiov],
-                (queued_iov - sentiov) * sizeof(struct iovec));
-        queued_iov -= sentiov;
     }
 }
 
@@ -190,9 +194,10 @@ PushIOv(void)
     TMRstart(TMR_NNTPWRITE);
     fflush(stdout);
     TMRstop(TMR_NNTPWRITE);
-    if (MaxBytesPerSecond != 0)
-        PushIOvRateLimited();
-    else
+    if (MaxBytesPerSecond > 0) {
+        PushIOvRateLimited(iov, queued_iov);
+        queued_iov = 0;
+    } else
         PushIOvHelper(iov, &queued_iov);
 }
 
@@ -211,7 +216,7 @@ SendIOv(const char *p, int len)
     }
     iov[queued_iov].iov_base = (char *) p;
     iov[queued_iov++].iov_len = len;
-    if (queued_iov == IOV_MAX)
+    if ((size_t) queued_iov == ARRAY_SIZE(iov))
         PushIOv();
 }
 
@@ -221,6 +226,14 @@ static int highwater = 0;
 static void
 PushIOb(void)
 {
+    if (MaxBytesPerSecond > 0 && highwater > 0) {
+        struct iovec vec = {_IO_buffer_, highwater};
+
+        PushIOvRateLimited(&vec, 1);
+        highwater = 0;
+        return;
+    }
+
 #if defined(HAVE_ZLIB)
     /* Last line of a multi-line data block response.
      * Time to flush the compressed output stream. */

@@ -1129,6 +1129,7 @@ tests/nnrpd/auth-program.t.in         Reader authentication and process-title te
 tests/nnrpd/auth-test.in              Helper program for external auth tests
 tests/nnrpd/path-host-t.c             Test bounded virtual-host Path matching
 tests/nnrpd/protocol.t.in             Reader protocol regression tests
+tests/nnrpd/rate-t.c                  Tests for reader output rate limits
 tests/nnrpd/tls.t.in                  Reader TLS connection tests
 tests/nnrpd/tlscompress-t.c           Tests for nnrpd input with TLS compression
 tests/nnrpd/trackpost-t.c             Tests for tracked post file names

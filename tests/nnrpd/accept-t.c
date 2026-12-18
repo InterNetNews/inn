@@ -44,7 +44,6 @@ ignore_log(int priority UNUSED, const char *format UNUSED, ...)
 {
 }
 
-int nnrpd_main(int, char **);
 #undef accept
 #undef syslog
 #define accept    try_accept
