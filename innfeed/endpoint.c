@@ -501,7 +501,7 @@ Run(void)
     while (keepSelecting) {
         struct timeval timeout;
         struct timeval *twait;
-        int sval;
+        int sval, select_error;
         unsigned int idx;
         bool modifiedTime = false;
 
@@ -535,6 +535,7 @@ Run(void)
 
         TMRstart(TMR_IDLE);
         sval = select(highestFd + 1, &rSet, &wSet, &eSet, twait);
+        select_error = errno;
         TMRstop(TMR_IDLE);
 
         timePasses();
@@ -544,9 +545,10 @@ Run(void)
 
         if (sval == 0 && twait == NULL)
             die("No fd's ready and no timeouts");
-        else if (sval < 0 && errno == EINTR) {
+        else if (sval < 0 && select_error == EINTR) {
             handleSignals();
         } else if (sval < 0) {
+            errno = select_error;
             syswarn("ME exception: select failed: %d", sval);
             stopRun();
         } else if (sval > 0) {
