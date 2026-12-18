@@ -34,6 +34,34 @@ client(const char *host)
     close(fd);
 }
 
+/* Read a child's combined output through EOF.  A diagnostic may be split
+   across writes or reads, and waiting for EOF also ensures it is complete. */
+static bool
+read_output(int fd, char *buffer, size_t size)
+{
+    char discard[BUFSIZ];
+    size_t used = 0;
+    ssize_t status;
+
+    while (true) {
+        if (used < size - 1) {
+            status = read(fd, buffer + used, size - 1 - used);
+            if (status > 0)
+                used += (size_t) status;
+        } else {
+            status = read(fd, discard, sizeof(discard));
+        }
+        if (status > 0)
+            continue;
+        if (status == 0)
+            break;
+        if (errno != EINTR)
+            return false;
+    }
+    buffer[used] = '\0';
+    return true;
+}
+
 /* The server side of the connection.  Listen on port 11119, fork off a client
    connection, accept the connection, and then run the ident resolver to get
    the results. */
@@ -112,17 +140,16 @@ server_ipv4(int n)
         if (fclose(infile) == EOF)
             sysdie("cannot flush output to ident");
         ok(n++, true);
-        status = read(output[0], buffer, sizeof(buffer) - 1);
-        if (status < 0)
+        if (!read_output(output[0], buffer, sizeof(buffer)))
             ok(n++, false);
         else {
-            buffer[status] = '\0';
             if (strncmp("ident: ", buffer, 7) == 0) {
                 skip(n++, "ident server not running or not responding");
                 success = false;
             } else
                 ok_string(n++, wanted, buffer);
         }
+        close(output[0]);
         result = waitpid(child, &status, 0);
         if (result != child)
             die("cannot wait for innbind");
