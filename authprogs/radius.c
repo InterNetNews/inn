@@ -111,13 +111,20 @@ static CONFTOKEN radtoks[] = {
     {0,          NULL                                     }
 };
 
+static void
+initialize_radconf(rad_config_t *config)
+{
+    memset(config, '\0', sizeof(*config));
+    config->require_ma = 1;
+}
+
 static rad_config_t *
 get_radconf(void)
 {
     rad_config_t *new;
 
-    new = xcalloc(1, sizeof(rad_config_t));
-    new->next = NULL;
+    new = xmalloc(sizeof(*new));
+    initialize_radconf(new);
 
     return new;
 }
@@ -849,7 +856,7 @@ main(int argc, char *argv[])
     if (!innconf_read(NULL))
         exit(1);
 
-    memset(&radconfig, '\0', sizeof(rad_config_t));
+    initialize_radconf(&radconfig);
     haveother = havefile = 0;
 
     while ((opt = getopt(argc, argv, "f:h")) != -1) {
@@ -860,7 +867,7 @@ main(int argc, char *argv[])
             if (!havefile) {
                 /* override the standard config completely if the user
                  * specifies an alternate config file */
-                memset(&radconfig, '\0', sizeof(rad_config_t));
+                initialize_radconf(&radconfig);
                 havefile = 1;
             }
             read_config(optarg, &radconfig);

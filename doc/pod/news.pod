@@ -50,13 +50,12 @@ continues if B<expireover> fails, so check the daily report for errors.
 
 =item *
 
-If you use the B<radius> authenticator, configure the RADIUS server to send
-Message-Authenticator attributes in its replies, and then set
-I<require-message-authenticator> to true in F<inn-radius.conf>.  B<radius>
-now sends this attribute in every request and validates it whenever a reply
-contains one, but accepts replies without it by default for compatibility
-with older servers.  Requiring it protects against Blast-RADIUS
-(CVE-2024-3596).
+If you use the B<radius> authenticator, configure the RADIUS server to require
+Message-Authenticator attributes in requests and include them in replies.
+B<radius> now sends this attribute in every request and requires it in replies
+by default, which protects against Blast-RADIUS (CVE-2024-3596).  Set
+I<require-message-authenticator> to false in F<inn-radius.conf> only if an
+older server does not send the attribute; doing so disables this protection.
 
 Check that the I<lochost> for each server resolves to a local IPv4
 address.  B<radius> now skips a server with a warning if it cannot bind
@@ -241,9 +240,8 @@ identifiers and authenticators before using them.  Rejected replies can no
 longer change the length of later requests.  B<radius> checks attribute
 lengths and generates unpredictable request identifiers and Request
 Authenticators.  Password hashing and reply verification now feed the
-shared secret and packet data separately to MD5.  Requests now include
-a Message-Authenticator attribute.  Set I<require-message-authenticator>
-to true in F<inn-radius.conf> to require that attribute in replies.
+shared secret and packet data separately to MD5.  Requests now include a
+Message-Authenticator attribute, which is required in replies by default.
 
 B<radius> now uses each server's I<lochost> as the source address and
 resolves addresses only when it first tries that server.  A slow lookup
