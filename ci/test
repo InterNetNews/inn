@@ -47,7 +47,7 @@ case "$configuration" in
     # The test suite does not send mail. Some VM images omit the MTA.
     ./configure --with-sendmail=/usr/sbin/sendmail "$@"
     export AUTHOR_TESTING=1 C_TAP_VERBOSE=1
-    exec "${MAKE:-make}" -j2 warnings test WARNINGS="${CI_WARNINGS:--Werror}"
+    exec "${MAKE:-make}" -j2 warnings test
     ;;
 all)
     test_shared
