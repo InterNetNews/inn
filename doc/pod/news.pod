@@ -121,6 +121,13 @@ B<overchan> reopen overview files for busy groups.
 
 =item *
 
+The C<C> flag in F<newsfeeds> now also holds back articles with tens of
+thousands of newsgroups in their Followup-To header field, or, without one,
+in their Newsgroups header field.  The crosspost count used by this flag
+could previously overflow before it was compared with the configured limit.
+
+=item *
+
 B<innd> now unfolds header fields when writing single-line items to feeds
 configured in F<newsfeeds>.  Folded Newsgroups, Distribution, Path and Xref
 header fields could previously split a feed record across multiple lines.

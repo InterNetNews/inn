@@ -21,6 +21,7 @@ expire/tombstone-hisexpire
 innd/artparse
 innd/chan
 innd/chanlimit
+innd/crosscount
 innd/discard
 innd/feedline
 innd/hooks
