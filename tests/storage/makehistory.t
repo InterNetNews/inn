@@ -75,7 +75,7 @@ export INNCONF
 mkdir -p spool
 
 # Print out the number of tests
-echo 13
+echo 16
 
 # First, store the articles.
 $sm -s <articles/1 >spool/tokens
@@ -127,6 +127,68 @@ compare spool/tokens-test spool/tokens
 # arrival date since we can't really check it, but we leave the expires time.
 sed 's/^[^ ]* [^ ]* //' <spool/overview >spool/stripped
 compare spool/stripped overview/1-4
+
+# With buffindexed, -F pipes the articles to overchan.  Article 2 is
+# crossposted to both groups but is below the low mark in example.test.
+run_buffindexed() {
+    INNCONF="$data/$work/inn.conf" INN_TESTSUITE=1 "${PERL:-perl}" \
+        -e 'alarm 15; exec @ARGV or die "exec $ARGV[0]: $!\n"' "$@"
+}
+
+# Use a fresh database for each run.  inndf sums over active, so give it
+# just one group at a time to check both copies of the crosspost.
+check_buffindexed() {
+    expected_test=$1
+    expected_config=$2
+    shift 2
+    rm -f "$work/group.index"
+    dd if=/dev/zero of="$work/buffer" bs=1024 count=1024 2>/dev/null || exit 1
+    cat "$work/test" "$work/config" >"$work/active"
+    if run_buffindexed "$makehistory" -x -O -F "$@" 2>"$work/error"; then
+        cp "$work/test" "$work/active"
+        test_count=$(run_buffindexed ../../backends/inndf -n)
+        cp "$work/config" "$work/active"
+        config_count=$(run_buffindexed ../../backends/inndf -n)
+        if [ "$test_count" = "$expected_test overview records stored" ] \
+            && [ "$config_count" = "$expected_config overview records stored" ]; then
+            printcount "ok" "# buffindexed -F $*"
+            return
+        fi
+        echo "# example.test: $test_count, example.config: $config_count"
+    fi
+    cat "$work/error" >&2
+    printcount "not ok" "# buffindexed -F $*"
+}
+
+cp etc/inn-bfx.conf "$work/inn.conf"
+cat >>"$work/inn.conf" <<EOF
+pathbin: "../../backends"
+pathdb: "$work"
+pathetc: "$work"
+pathrun: "$work"
+useoverchan: true
+EOF
+cp etc/storage.conf "$work/storage.conf"
+echo "0:$work/buffer:1024" >"$work/buffindexed.conf"
+echo 'example.test 0000000003 0000000003 y' >"$work/test"
+echo 'example.config 0000000002 0000000002 y' >"$work/config"
+check_buffindexed 3 2
+check_buffindexed 1 1 -I
+
+# Drain the pipe before failing so that makehistory must check pclose.
+sed "s,^pathbin:.*,pathbin: $work," "$work/inn.conf" >"$work/failed.conf"
+mv "$work/failed.conf" "$work/inn.conf"
+printf '%s\n' '#! /bin/sh' 'cat >/dev/null' 'exit 1' >"$work/overchan"
+chmod +x "$work/overchan"
+rm -f "$work/.rebuildoverview"
+if ! run_buffindexed "$makehistory" -x -O -F -I 2>"$work/error" \
+    && grep -F 'overchan failed' "$work/error" >/dev/null \
+    && [ ! -f "$work/.rebuildoverview" ]; then
+    printcount "ok" "# failed overchan"
+else
+    cat "$work/error" >&2
+    printcount "not ok" "# failed overchan"
+fi
 
 # Done with the first test.  Clean up.
 rm -rf spool

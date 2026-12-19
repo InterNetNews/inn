@@ -4,7 +4,7 @@ overchan - Batch update the INN overview database
 
 =head1 SYNOPSIS
 
-B<overchan> [I<file> ...]
+B<overchan> [B<-I>] [I<file> ...]
 
 =head1 DESCRIPTION
 
@@ -37,6 +37,18 @@ article in seconds since epoch or 0 if there is none, and <data> is the
 tab-separated overview data.  Each of these fields must be separated by a
 single space.
 
+=head1 OPTIONS
+
+=over 4
+
+=item B<-I>
+
+Skip articles numbered below the low water mark of each newsgroup in
+the overview database.  With the buffindexed overview method,
+C<makehistory -O -F -I> passes this option to B<overchan>.
+
+=back
+
 =head1 HISTORY
 
 Written by Rob Robertson <rob@violet.berkeley.edu> and Rich $alz
@@ -45,6 +57,6 @@ Allbery <eagle@eyrie.org>.
 
 =head1 SEE ALSO
 
-inn.conf(5), innd(8), newsfeeds(5)
+inn.conf(5), innd(8), makehistory(8), newsfeeds(5)
 
 =cut
