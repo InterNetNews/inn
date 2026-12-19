@@ -446,8 +446,4 @@ implementation and handles the official support/release of BIND.  You can
 learn more about the ISC's goals and accomplishments from the web page at
 L<https://www.isc.org/>.
 
-                                        Russ Allbery
-                                        Katsuhiro Kondou
-                                        <inn@isc.org>
-
 =cut

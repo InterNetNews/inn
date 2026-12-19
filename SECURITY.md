@@ -33,9 +33,8 @@ newsgroup because they are all **public**.
 
 Instead, please report them **privately** using the [GitHub Security
 Advisories](https://github.com/InterNetNews/inn/security/advisories/) of the
-INN project.  This creates a private advisory that only the INN maintainers
-(Russ Allbery and Julien Élie) can see until it is resolved and you both
-agree to disclose it.
+INN project.  The advisory remains private until the issue is resolved and
+both you and the INN maintainers agree to disclose it.
 
 When reporting, please include as much of the following as you can:
 - a description of the vulnerability and its potential impact (for instance
