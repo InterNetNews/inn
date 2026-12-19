@@ -25,7 +25,9 @@
 
 #include "config.h"
 
-#if HAVE_STDBOOL_H
+/* Older Autoconf tests reject C23 headers since bool, true and false
+   are keywords instead of macros. */
+#if HAVE_STDBOOL_H || (defined(__STDC_VERSION__) && __STDC_VERSION__ > 201710L)
 #    include <stdbool.h>
 #else
 #    if HAVE__BOOL
