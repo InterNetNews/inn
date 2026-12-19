@@ -107,6 +107,14 @@ be a positive integer.
 
 =item *
 
+B<innfeed> now puts a non-streaming connection to sleep if a peer replies
+to the initial C<IHAVE> command with C<235> or C<437>.  If the peer replies
+while B<innfeed> is still sending the article, the next C<IHAVE> or C<QUIT>
+is sent as soon as the write completes.  Previously, an unexpected or
+early reply could stall the connection or terminate B<innfeed>.
+
+=item *
+
 B<expireover> now stops if it cannot open the history database.
 Previously, it could remove overview entries for articles still in
 the spool when using a storage method such as tradspool or timehash.
