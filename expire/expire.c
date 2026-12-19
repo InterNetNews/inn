@@ -358,7 +358,7 @@ EXPkeepit(const TOKEN *token, time_t when, time_t Expires)
 **  An article can be removed.  Either print a note, or actually remove it.
 **  Also fill in the article size.
 */
-static void
+static bool
 EXPremove(const TOKEN *token)
 {
     /* Turn into a filename and get the size if we need it. */
@@ -368,20 +368,26 @@ EXPremove(const TOKEN *token)
     if (EXPtracing) {
         EXPunlinked++;
         printf("%s\n", TokenToText(*token));
-        return;
+        return true;
     }
 
-    EXPunlinked++;
     if (EXPunlinkfile) {
         fprintf(EXPunlinkfile, "%s\n", TokenToText(*token));
-        if (!ferror(EXPunlinkfile))
-            return;
+        if (!ferror(EXPunlinkfile)) {
+            EXPunlinked++;
+            return true;
+        }
         syswarn("cannot write to -z file (will ignore it for rest of run)");
         fclose(EXPunlinkfile);
         EXPunlinkfile = NULL;
     }
-    if (!SMcancel(*token) && SMerrno != SMERR_NOENT && SMerrno != SMERR_UNINIT)
-        warn("cannot unlink %s", TokenToText(*token));
+    if (!SMcancel(*token) && SMerrno != SMERR_NOENT
+        && SMerrno != SMERR_UNINIT) {
+        warn("cannot unlink %s: %s", TokenToText(*token), SMerrorstr);
+        return false;
+    }
+    EXPunlinked++;
+    return true;
 }
 
 
@@ -624,9 +630,13 @@ EXPdoline(void *cookie, time_t arrived, time_t posted, time_t expires,
         if (kr == Remove) {
             if (EXPverbose > 3)
                 printf("%s (to remember or forget)\n", TokenToText(*token));
-            EXPremove(token);
-            EXPallgone++;
-            r = false;
+            if (EXPremove(token)) {
+                EXPallgone++;
+                r = false;
+            } else {
+                EXPstillhere++;
+                r = true;
+            }
         } else {
             if (EXPverbose > 3)
                 printf("%s (to keep)\n", TokenToText(*token));

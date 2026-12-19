@@ -17,7 +17,8 @@ libinnstorage - Routines for managing INN storage
 
     typedef enum {
         SM_RDWR,
-        SM_PREOPEN
+        SM_PREOPEN,
+        SM_PRIMARY_WRITER
     } SMSETUP;
 
     typedef unsigned char STORAGECLASS;
@@ -219,6 +220,13 @@ Allow read/write open for storage files (default is false).
 =item C<SM_PREOPEN>
 
 Open all storage files at startup time and keep them (default is false).
+
+=item C<SM_PRIMARY_WRITER>
+
+Identify the process that maintains the CNFS write position, normally
+B<innd> (default is false).  Its local position remains authoritative
+after a header flush.  Set this only for the sole writer of the CNFS
+buffers.
 
 =back
 

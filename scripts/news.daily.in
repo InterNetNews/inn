@@ -340,7 +340,11 @@ if ${DOGROUPBASEEXPIRY} && ${DOEXPIREOVER}; then
         if ${DOEXPLOG}; then
             echo "expirerm start $(date)" >>${EXPLOG}
         fi
-        expirerm ${RMFILE}
+        if ! expirerm ${RMFILE}; then
+            ##  Keep the numbered removal list for a manual retry.
+            echo "expirerm failed; removal list retained at ${RMFILE}"
+            RMFILE=
+        fi
         if ${DOEXPLOG}; then
             echo "expirerm end $(date)" >>${EXPLOG}
         fi

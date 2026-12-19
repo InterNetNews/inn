@@ -79,6 +79,7 @@ typedef struct _ARTOVERFIELD {
 #define DEFAULT_SEGSIZE 10000
 
 static bool NukeBadArts;
+static bool CancelFailed;
 static char *ActivePath = NULL;
 static struct history *History;
 static FILE *Overchan;
@@ -614,6 +615,18 @@ ARTreadschema(bool Overview)
     }
 }
 
+/* Report articles that -b could not remove instead of claiming a clean
+ * rebuild. */
+static void
+CancelBadArticle(TOKEN token)
+{
+    if (!SMcancel(token) && SMerrno != SMERR_NOENT) {
+        warn("cannot remove malformed article %s: %s", TokenToText(token),
+             SMerrorstr);
+        CancelFailed = true;
+    }
+}
+
 /*
 **  Handle a single article.  This routine's fairly complicated.
 */
@@ -769,7 +782,7 @@ DoArt(ARTHANDLE *art)
     if (!Msgidp->HasHeader) {
         warn("no Message-ID header field in %s", TokenToText(*art->token));
         if (NukeBadArts)
-            SMcancel(*art->token);
+            CancelBadArticle(*art->token);
         return;
     }
 
@@ -782,7 +795,7 @@ DoArt(ARTHANDLE *art)
     if (*MessageID == '\0') {
         warn("no Message-ID header field in %s", TokenToText(*art->token));
         if (NukeBadArts)
-            SMcancel(*art->token);
+            CancelBadArticle(*art->token);
         return;
     }
 
@@ -1084,7 +1097,7 @@ main(int argc, char **argv)
     while ((art = SMnext(art, RETR_ALL)) != NULL) {
         if (art->len == 0) {
             if (NukeBadArts && art->data == NULL && art->token != NULL)
-                SMcancel(*art->token);
+                CancelBadArticle(*art->token);
             continue;
         }
 
@@ -1130,5 +1143,5 @@ main(int argc, char **argv)
     }
     if (!Fork && !WriteStdout)
         OVclose();
-    exit(0);
+    exit(CancelFailed ? 1 : 0);
 }
