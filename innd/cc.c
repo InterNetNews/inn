@@ -354,6 +354,7 @@ CCallow(char *av[])
 static const char *
 CCbegin(char *av[])
 {
+    SITE newme = {0};
     SITE *sp;
     int i;
     int length;
@@ -380,8 +381,9 @@ CCbegin(char *av[])
     if (p == NULL)
         return CCnosite;
 
-    if (p[0] == 'M' && p[1] == 'E' && p[2] == NF_FIELD_SEP)
-        sp = &ME;
+    /* Keep the active ME entry until its replacement has parsed. */
+    if (SITEisme(p))
+        sp = &newme;
     else {
         /* Get space for the new site entry, and space for it in all
          * the groups. */
@@ -414,7 +416,12 @@ CCbegin(char *av[])
         return "1 Parse error";
     }
 
-    if (sp != &ME && (!SITEsetup(sp) || !SITEfunnelpatch()))
+    if (sp == &newme) {
+        SITEfree(&ME);
+        ME = newme;
+        return NULL;
+    }
+    if (!SITEsetup(sp) || !SITEfunnelpatch())
         return "1 Startup error";
     SITEforward(sp, "begin");
     return NULL;

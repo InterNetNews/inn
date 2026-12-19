@@ -181,7 +181,7 @@ NGparsefile(void)
     /* Count the number of sites. */
     SawMe = false;
     for (strings = SITEreadfile(true), i = 0; (p = strings[i]) != NULL; i++)
-        if (*p == 'M' && *++p == 'E' && *++p == ':')
+        if (SITEisme(p))
             SawMe = true;
     if (i == 0 || (i == 1 && SawMe)) {
         syslog(L_ERROR, "%s bad_newsfeeds no feeding sites", LogName);
