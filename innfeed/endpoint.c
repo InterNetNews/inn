@@ -44,9 +44,13 @@
 #include "endpoint.h"
 #include "host.h"
 
-static const char *const timer_name[] = {"idle",   "blstats", "stsfile",
-                                         "newart", "readart", "prepart",
-                                         "read",   "write",   "cb"};
+static const char *const timer_name[TMR_MAX] = {
+    [TMR_IDLE] = "idle",          [TMR_BACKLOGSTATS] = "blstats",
+    [TMR_STATUSFILE] = "stsfile", [TMR_NEWARTICLE] = "newart",
+    [TMR_READART] = "readart",    [TMR_PREPART] = "prepart",
+    [TMR_READ] = "read",          [TMR_WRITE] = "write",
+    [TMR_CALLBACK] = "cb",
+};
 
 #if !defined(NSIG)
 #    define NSIG 32
@@ -540,7 +544,7 @@ Run(void)
 
         timePasses();
         if (innconf->timer != 0 && TMRnow() > innconf->timer * 1000) {
-            TMRsummary("ME", timer_name);
+            TMRsummary("ME", timer_name + TMR_APPLICATION);
         }
 
         if (sval == 0 && twait == NULL)
