@@ -90,7 +90,10 @@ main(void)
     };
     size_t i;
 
-    plan(10);
+    plan(10 + count_request_codes);
+    for (i = 0; i < count_request_codes; i++)
+        ok(dispatch[i] != NULL, "request %zu has a handler", i);
+
     alarm(10);
     message_handlers_warn(0);
     listensock = 3;
