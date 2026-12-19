@@ -21,6 +21,8 @@
 
 #ifdef HAVE_OPENSSL
 
+#    include <openssl/rand.h>
+
 /* We must keep some of the info available. */
 static bool tls_initialized = false;
 
