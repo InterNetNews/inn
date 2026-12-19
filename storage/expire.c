@@ -102,6 +102,8 @@ static int ARTfieldsize;
 static bool ReadOverviewfmt = false;
 
 static char *ACTIVE;
+/* The Name and Rest fields in Groups point into this buffer. */
+static char *ActiveData;
 
 /* FIXME: The following variables are shared between this file and ov.c.
    This should be cleaned up with a better internal interface. */
@@ -696,7 +698,6 @@ static void
 OVfindheaderindex(void)
 {
     FILE *F;
-    char *active;
     char *path;
     int i;
 
@@ -704,11 +705,12 @@ OVfindheaderindex(void)
         return;
     if (innconf->groupbaseexpiry) {
         ACTIVE = concatpath(innconf->pathdb, INN_PATH_ACTIVE);
-        if ((active = ReadInFile(ACTIVE, (struct stat *) NULL)) == NULL) {
+        ActiveData = ReadInFile(ACTIVE, NULL);
+        if (ActiveData == NULL) {
             fprintf(stderr, "Can't read %s, %s\n", ACTIVE, strerror(errno));
             exit(1);
         }
-        BuildGroups(active);
+        BuildGroups(ActiveData);
         arts = xmalloc(nGroups * sizeof(char *));
         krps = xmalloc(nGroups * sizeof(enum KRP));
         path = concatpath(innconf->pathetc, INN_PATH_EXPIRECTL);
@@ -922,6 +924,8 @@ OVEXPcleanup(void)
         free(Groups);
         Groups = NULL;
     }
+    free(ActiveData);
+    ActiveData = NULL;
     for (i = 0, htp = NGHtable; i < NGH_SIZE; i++, htp++) {
         if (htp->Groups != NULL) {
             free(htp->Groups);
