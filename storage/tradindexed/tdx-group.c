@@ -49,24 +49,28 @@
 **   6) Rename the index file to its correct name.
 **   7) Release the write lock.
 **
-**  We use the following procedure to read the data:
+**  If step 6 fails, we restore the old data file, base and index inode
+**  before unlocking.  A writer opening the files between steps 5 and 6
+**  could then cache the old index with the discarded data file.  The index
+**  inode would still match on subsequent writes.  Writers therefore take
+**  a read lock when filling the cache and a write lock for each update.
+**
+**  Read-only clients use the following procedure:
 **
 **   1) Open the group data files (both index and data).
 **   2) Store copies of the current high water mark and base in variables.
 **   3) Check to be sure the index inode matches the master index file.
 **
-**  If it does match, then we have a consistent set of data, since the high
-**  water mark and base values have to match the index we have (the inode
-**  value is updated first).  It may not be the most current set of data, but
-**  since we have those index and data files open, even if they're later
-**  rebuilt we'll continue looking at the same files.  They may have further
-**  data appended to them, but that's safe.
+**  For a successful rebuild, a match means the high water mark and base
+**  correspond to the index we opened (the inode value is updated first).
+**  Even if the files are later rebuilt, we continue reading the same open
+**  files.  They may have further data appended to them, but that's safe.
 **
 **  If the index inode doesn't match, someone's rebuilt the file while we were
 **  trying to open it.  Continue with the following procedure:
 **
-**   4) Close the data files that we opened.
-**   5) Obtain a read lock on the group entry in the main index.
+**   4) Obtain a read lock on the group entry in the main index.
+**   5) Close the data files that we opened.
 **   6) Reopen the data files.
 **   7) Grab the current high water mark and base.
 **   8) Release the read lock.
@@ -881,18 +885,14 @@ tdx_index_close(struct group_index *index)
 
 
 /*
-**  Open the data files for a particular group.  The interface to this has to
-**  be in this file because we have to lock the group and retry if the inode
-**  of the opened index file doesn't match the one recorded in the group index
-**  file.  Optionally take a pointer to the group index entry if the caller
-**  has already gone to the work of finding it.
+**  Open the data files for a particular group.  Callers that have already
+**  looked up the group index entry can pass it in to avoid a second lookup.
 */
 struct group_data *
 tdx_data_open(struct group_index *index, const char *group,
               struct group_entry *entry)
 {
     struct group_data *data;
-    ARTNUM high, base;
     ptrdiff_t offset;
 
     if (entry == NULL) {
@@ -903,32 +903,30 @@ tdx_data_open(struct group_index *index, const char *group,
     offset = entry - index->entries;
     data = tdx_data_new(group, index->writable);
 
-    /* Check to see if the inode of the index file matches.  If it doesn't,
-       this probably means that as we were opening the index file, someone
-       else rewrote it (either expire or repack).  Obtain a lock and try
-       again.  If there's still a mismatch, go with what we get; there's some
-       sort of corruption.
-
-       This code is very sensitive to order and parallelism.  See the comment
-       at the beginning of this file for methodology. */
-    if (!tdx_data_open_files(data))
-        goto fail;
-    high = entry->high;
-    base = entry->base;
-    if (entry->indexinode != data->indexinode) {
-        index_lock_group(index->fd, offset, INN_LOCK_READ);
-        if (!tdx_data_open_files(data)) {
-            index_lock_group(index->fd, offset, INN_LOCK_UNLOCK);
+    /* Readers can try an unlocked open.  Copy the article range before
+       checking the inode as described at the top of this file. */
+    if (!index->writable) {
+        if (!tdx_data_open_files(data))
             goto fail;
-        }
-        if (entry->indexinode != data->indexinode)
-            warn("tradindexed: index inode mismatch for %s", group);
-        high = entry->high;
-        base = entry->base;
-        index_lock_group(index->fd, offset, INN_LOCK_UNLOCK);
+        data->high = entry->high;
+        data->base = entry->base;
+        if (entry->indexinode == data->indexinode)
+            return data;
     }
-    data->high = high;
-    data->base = base;
+
+    /* Wait for a rebuild to commit or roll back before opening either
+       file for writing or retrying a read after an inode mismatch. */
+    if (!index_lock_group(index->fd, offset, INN_LOCK_READ))
+        goto fail;
+    if (!tdx_data_open_files(data)) {
+        index_lock_group(index->fd, offset, INN_LOCK_UNLOCK);
+        goto fail;
+    }
+    if (entry->indexinode != data->indexinode)
+        warn("tradindexed: index inode mismatch for %s", group);
+    data->high = entry->high;
+    data->base = entry->base;
+    index_lock_group(index->fd, offset, INN_LOCK_UNLOCK);
     return data;
 
 fail:
@@ -952,9 +950,9 @@ tdx_data_add(struct group_index *index, struct group_entry *entry,
     ino_t old_inode;
     ptrdiff_t offset = entry - index->entries;
 
-    if (!index->writable)
+    if (!index->writable
+        || !index_lock_group(index->fd, offset, INN_LOCK_WRITE))
         return false;
-    index_lock_group(index->fd, offset, INN_LOCK_WRITE);
 
     /* Make sure we have the most current data files and that we have the
        right base article number. */
