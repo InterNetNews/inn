@@ -117,12 +117,13 @@ early reply could stall the connection or terminate B<innfeed>.
 =item *
 
 B<innd> now lets the operating system size the send and receive buffers
-for incoming peer connections.  Previously, B<innd> requested S<24 KiB>
-for each buffer.  This could disable automatic buffer tuning and limit
-throughput on connections with long round-trip times.  On FreeBSD systems
-with a loopback MTU of 65535, shrinking the receive buffer after accepting
-a connection could also stall large article transfers from a feeder on
-the same host.
+for incoming peer connections.  B<innxbatch> does the same for outgoing
+batch transfers.  Previously, both programs requested S<24 KiB> for each
+buffer.  This could disable automatic buffer tuning and limit throughput
+on connections with long round-trip times.  On FreeBSD systems with a
+loopback MTU of 65535, shrinking the receive buffer after accepting a
+connection could also stall large article transfers from a feeder on the
+same host.
 
 =item *
 
