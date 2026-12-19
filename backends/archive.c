@@ -275,7 +275,7 @@ struct buffer *
 archive_test_build_path(const char *root, const char *group,
                         const char *number)
 {
-    struct config config = {root, NULL, NULL, false, false};
+    struct config config = {.root = root};
 
     return build_path(group, number, &config, NULL);
 }
@@ -371,7 +371,7 @@ process_article(ARTHANDLE *art, const char *token, struct config *config)
 int
 main(int argc, char *argv[])
 {
-    struct config config = {NULL, NULL, NULL, 0, 0};
+    struct config config = {0};
     int option, status;
     bool redirect = true;
     QIOSTATE *qp;
