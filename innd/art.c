@@ -2052,7 +2052,8 @@ ARTmakeoverview(CHANNEL *cp)
 bool
 ARTpost(CHANNEL *cp)
 {
-    char *p, **groups, ControlWord[SMBUF], **hops, *controlgroup;
+    char *p, **groups, **hops, *controlgroup;
+    char *ControlWord = NULL;
     int i, j, *isp, hopcount, oerrno, canpost;
     float f;
     size_t n;
@@ -2320,8 +2321,6 @@ ARTpost(CHANNEL *cp)
                 data->Followcount = 0;
             }
         }
-    } else {
-        data->Followcount = data->Groupcount;
     }
 
     groups = data->Newsgroups.List;
@@ -2330,37 +2329,26 @@ ARTpost(CHANNEL *cp)
     if (HDR_FOUND(HDR__CONTROL)) {
         IsControl = true;
 
-        /* Nip off the first word into lowercase. */
-        strlcpy(ControlWord, HDR(HDR__CONTROL), sizeof(ControlWord));
-        for (p = ControlWord; *p && !ISWHITE(*p); p++)
+        /* Keep a writable copy of the whole field.  Folding whitespace can
+         * put even a short target far from the start of the command. */
+        ControlWord = xstrdup(skip_fws(HDR(HDR__CONTROL)));
+        for (p = ControlWord; *p && !ARTisfws(p); p++)
             if (isupper((unsigned char) *p))
                 *p = tolower((unsigned char) *p);
-        *p = '\0';
+        if (*p != '\0')
+            *p++ = '\0';
         LikeNewgroup = (strcasecmp(ControlWord, "newgroup") == 0
                         || strcasecmp(ControlWord, "rmgroup") == 0);
 
         if (innconf->ignorenewsgroups && LikeNewgroup) {
-            for (p++; *p && ISWHITE(*p); p++)
-                ;
+            p = (char *) skip_fws(p);
             groupbuff[0] = p;
-            for (p++; *p; p++) {
-                if (NG_ISSEP(*p)) {
-                    *p = '\0';
-                    break;
-                }
-            }
-            p = groupbuff[0];
-            for (p++; *p; p++) {
-                if (ISWHITE(*p)) {
-                    *p = '\0';
-                    break;
-                }
-            }
+            while (*p && !NG_ISSEP(*p) && !ARTisfws(p))
+                p++;
+            *p = '\0';
             groupbuff[1] = NULL;
             groups = groupbuff;
-            data->Groupcount = 2;
-            if (data->Followcount == 0)
-                data->Followcount = data->Groupcount;
+            data->Groupcount = 1;
         }
 
         LikeNewgroup =
@@ -2374,6 +2362,10 @@ ARTpost(CHANNEL *cp)
                 && p[2] == 't' && p[3] == 'l')
                 *p = '\0';
     }
+
+    /* Default to the group count after any control article override. */
+    if (!HDR_FOUND(HDR__FOLLOWUPTO))
+        data->Followcount = data->Groupcount;
 
     /* Loop over the newsgroups, see which ones we want, and get the
      * total space needed for the Xref line.  At the end of this section
@@ -2422,6 +2414,7 @@ ARTpost(CHANNEL *cp)
                         syslog(L_ERROR, "%s cant write history %s %m", LogName,
                                HDR(HDR__MESSAGE_ID));
                     ARTreject(REJECT_GROUP, cp);
+                    free(ControlWord);
                     return false;
                 }
             }
@@ -2464,6 +2457,7 @@ ARTpost(CHANNEL *cp)
                 syslog(L_ERROR, "%s cant write history %s %m", LogName,
                        HDR(HDR__MESSAGE_ID));
             ARTreject(REJECT_UNAPP, cp);
+            free(ControlWord);
             return false;
         }
 
@@ -2489,6 +2483,7 @@ ARTpost(CHANNEL *cp)
                      MaxLength(p, p));
             ARTlog(data, ART_REJECT, cp->Error);
             ARTreject(REJECT_GROUP, cp);
+            free(ControlWord);
             return false;
         }
 
@@ -2535,6 +2530,8 @@ ARTpost(CHANNEL *cp)
             }
         }
     }
+
+    free(ControlWord);
 
     /* If !Accepted, then none of the article's newgroups exist in our
      * active file.  Proper action is to drop the article on the floor.
