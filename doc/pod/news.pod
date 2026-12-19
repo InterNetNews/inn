@@ -665,6 +665,14 @@ way remain unreadable and may be removed by B<expireover>.
 
 =item *
 
+When rebuilding ovsqlite overview, C<makehistory -O -I> now checks each
+group in a crosspost against its low water mark in F<active>.  Previously,
+an article below one group's low mark caused a write error and skipped
+all later groups in the Xref header field.  Also, storing a higher-numbered
+article first could exclude lower-numbered articles still in range.
+
+=item *
+
 B<ovsqlite-server> now waits one second before retrying a connection
 when it runs out of file descriptors, socket buffers or memory.  It
 continues to serve existing clients and commit transactions during the

@@ -94,7 +94,7 @@ for prog in "$server" "$writer" "$reader"; do
     fi
 done
 
-echo 41
+echo 45
 
 # Set up temp directory with config files.  Use absolute paths because
 # the C test programs chdir to the test data directory before reading
@@ -454,7 +454,7 @@ else
     printcount "not ok" "# reader after restart"
 fi
 
-# Tests 27-32: the idle commit and the writes that keep postponing it.
+# Tests 27-36: the idle commit, a burst of writes and the low mark cutoff.
 # Start a server once more and let the writer add a burst of articles to
 # one group, one article every 100 milliseconds, while an independent SQL
 # connection checks that nothing is committed during the burst and that the
@@ -482,7 +482,11 @@ if server_ready "$tmpdir" && kill -0 $server_pid 2>/dev/null; then
     forward_result 1 "# burst writer open"
     forward_result 2 "# no commit during a burst of writes"
     forward_result 3 "# idle commit not postponed by read requests"
-    forward_result 4 "# burst writer close"
+    forward_result 4 "# crosspost with below-cutoff group first"
+    forward_result 5 "# lowest stored article before enabling the cutoff"
+    forward_result 6 "# oversized records below and at the original low mark"
+    forward_result 7 "# crosspost with below-cutoff group last"
+    forward_result 8 "# burst writer close"
 else
     echo "# Server start for the burst failed, log:"
     sed 's/^/# /' "$tmpdir/server3.log"
@@ -490,6 +494,10 @@ else
     printcount "not ok" "# burst writer open"
     printcount "not ok" "# no commit during a burst of writes"
     printcount "not ok" "# idle commit not postponed by read requests"
+    printcount "not ok" "# crosspost with below-cutoff group first"
+    printcount "not ok" "# lowest stored article before enabling the cutoff"
+    printcount "not ok" "# oversized records below and at the original low mark"
+    printcount "not ok" "# crosspost with below-cutoff group last"
     printcount "not ok" "# burst writer close"
 fi
 kill $server_pid 2>/dev/null
@@ -501,7 +509,7 @@ else
     printcount "not ok" "# server stop after the burst (status $server_rc)"
 fi
 
-# Tests 33-41: the WAL probe.  A directory in place of the shared-memory
+# Tests 37-45: the WAL probe.  A directory in place of the shared-memory
 # file of the probe's scratch database, ovsqlite.db-probe-<pid>, makes WAL
 # mode unusable there, as on a filesystem where that file cannot be mapped.
 # The server must then warn, keep a new database in rollback mode, and still
