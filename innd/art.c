@@ -418,18 +418,22 @@ ARTlog(const ARTDATA *data, char code, const char *text)
 **  Parse a Path line, splitting it up into NULL-terminated array of strings.
 */
 static int
-ARTparsepath(const char *p, int size, LISTBUFFER *list)
+ARTparsepath(const char *p, int size, LISTBUFFER *list, size_t *firsthoplen)
 {
+    const char *start = p;
     int i;
     char *q, **hp;
+
+    if (firsthoplen != NULL)
+        *firsthoplen = 0;
 
     /* setup buffer */
     SetupListBuffer(size, list);
 
     /* loop over text and copy */
-    for (i = 0, q = list->Data, hp = list->List; *p; p++, *q++ = '\0') {
+    for (i = 0, q = list->Data, hp = list->List; *p; *q++ = '\0') {
         /* skip leading separators. */
-        for (; *p && !ARThostchar(*p) && ISWHITE(*p); p++)
+        for (; *p && !ARThostchar(*p) && ARTisfws(p); p++)
             continue;
         if (*p == '\0')
             break;
@@ -441,8 +445,16 @@ ARTparsepath(const char *p, int size, LISTBUFFER *list)
             hp = &list->List[i];
         }
         /* mark the start of the host, move to the end of it while copying */
-        for (*hp++ = q, i++; *p && ARThostchar(*p) && !ISWHITE(*p);)
+        for (*hp++ = q, i++; *p && ARThostchar(*p) && !ARTisfws(p);)
             *q++ = *p++;
+        /* A Path delimiter may follow folding whitespace.  Keep a host
+         * separated only by whitespace for the next iteration. */
+        while (ARTisfws(p))
+            p++;
+        if (*p != '\0' && !ARThostchar(*p))
+            p++;
+        if (i == 1 && firsthoplen != NULL)
+            *firsthoplen = p - start;
         if (*p == '\0')
             break;
     }
@@ -481,8 +493,8 @@ ARTpreparelogreject(CHANNEL *cp)
         if (HDR_FOUND(HDR__PATH)) {
             HDR_LASTCHAR_SAVE(HDR__PATH);
             HDR_PARSE_START(HDR__PATH);
-            hopcount =
-                ARTparsepath(HDR(HDR__PATH), HDR_LEN(HDR__PATH), &data->Path);
+            hopcount = ARTparsepath(HDR(HDR__PATH), HDR_LEN(HDR__PATH),
+                                    &data->Path, NULL);
             HDR_PARSE_END(HDR__PATH);
             hops = data->Path.List;
             if (hopcount > 0 && hops != NULL && hops[0] != NULL) {
@@ -618,7 +630,7 @@ ARTstore(CHANNEL *cp, bool filtered)
                 /* next to write */
                 p = HDR(HDR__PATH);
                 if (data->Hassamecluster)
-                    p += Pathcluster.used;
+                    p += data->PathFirstHopLength;
             }
             break;
         case HDR__XREF:
@@ -1486,7 +1498,7 @@ ARTparsedist(const char *p, int size, LISTBUFFER *list)
     /* loop over text and copy */
     for (i = 0, q = list->Data, dp = list->List; *p; p++, *q++ = '\0') {
         /* skip leading separators. */
-        for (; *p && ((*p == ',') || ISWHITE(*p)); p++)
+        for (; *p && ((*p == ',') || ARTisfws(p)); p++)
             continue;
         if (*p == '\0')
             break;
@@ -1498,7 +1510,7 @@ ARTparsedist(const char *p, int size, LISTBUFFER *list)
             dp = &list->List[i];
         }
         /* mark the start of the host, move to the end of it while copying */
-        for (*dp++ = q, i++; *p && (*p != ',') && !ISWHITE(*p);)
+        for (*dp++ = q, i++; *p && (*p != ',') && !ARTisfws(p);)
             *q++ = *p++;
         if (*p == '\0')
             break;
@@ -2202,7 +2214,8 @@ ARTpost(CHANNEL *cp)
         ARTreject(REJECT_OTHER, cp);
         return false;
     }
-    hopcount = ARTparsepath(HDR(HDR__PATH), HDR_LEN(HDR__PATH), &data->Path);
+    hopcount = ARTparsepath(HDR(HDR__PATH), HDR_LEN(HDR__PATH), &data->Path,
+                            &data->PathFirstHopLength);
     if (hopcount == 0) {
         snprintf(cp->Error, sizeof(cp->Error), "%d Illegal path element",
                  ihave ? NNTP_FAIL_IHAVE_REJECT : NNTP_FAIL_TAKETHIS_REJECT);
@@ -2251,6 +2264,8 @@ ARTpost(CHANNEL *cp)
     else
         data->Hassamepath = false;
     if (Pathcluster.data != NULL && n == Pathcluster.used - 1
+        && data->PathFirstHopLength > 0
+        && HDR(HDR__PATH)[data->PathFirstHopLength - 1] == '!'
         && strncasecmp(Pathcluster.data, hops[0], Pathcluster.used - 1) == 0)
         data->Hassamecluster = true;
     else

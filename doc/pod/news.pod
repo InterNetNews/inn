@@ -280,6 +280,16 @@ F<newsfeeds> crosspost limits or cause rejection with I<verifygroups>.
 
 =item *
 
+B<innd> now also ignores folding whitespace when splitting Path and
+Distribution header fields.  Folded Path fields no longer count empty
+hops against the C<H> limit in F<newsfeeds>.  Folded Distribution fields
+no longer gain a spurious value that can bypass feed exclusions.  When
+I<pathcluster> is set, leading whitespace and folds around the first
+Path delimiter no longer cause the stored Path or the C<WP> feed item
+to lose part of a host name.
+
+=item *
+
 B<innd> now unfolds header fields when writing single-line items to feeds
 configured in F<newsfeeds>.  Folded Newsgroups, Distribution, Path and Xref
 header fields could previously split a feed record across multiple lines.

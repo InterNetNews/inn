@@ -289,6 +289,9 @@ typedef struct _ARTDATA {
     bool Hassamepath;    /* Whether this article matches Path */
     bool Hassamecluster; /* Whether this article matches
                             Pathcluster */
+
+    /* Offset past the first host and delimiter in the original Path. */
+    size_t PathFirstHopLength;
 } ARTDATA;
 
 
