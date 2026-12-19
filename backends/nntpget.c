@@ -160,8 +160,9 @@ SITEconnect(char *host)
             die("no server specified and server not set in inn.conf");
         i = NNTPlocalopen(&From, &To, NULL, 0);
     }
+    /* Let the caller report the failure; NNTPlocalopen does not use host. */
     if (i < 0)
-        sysdie("cannot connect to %s", host);
+        return NULL;
 
     if (NNTPsendpassword(host, From, To) < 0)
         sysdie("cannot authenticate to %s", host);
