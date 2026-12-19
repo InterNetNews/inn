@@ -634,6 +634,12 @@ articles below the low water marks in F<active> even with B<-I>.
 
 =item *
 
+C<makehistory -O -F> now exits with an error if the last overview
+writer fails.  Previously, it could still create F<.rebuildoverview>,
+causing B<rc.news> to request renumbering after an incomplete rebuild.
+
+=item *
+
 The buffindexed overview method now releases its shared memory and semaphores
 when it cannot open the group index.  Repeated failures with different
 overview buffers could previously exhaust the system's semaphore limit.
