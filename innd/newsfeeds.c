@@ -461,6 +461,11 @@ SITEparseone(char *Entry, SITE *sp, char *subbed, char *poison)
     char *f4;
     char *last;
     bool isme = SITEisme(Entry);
+    bool needheaders = NeedHeaders;
+    bool needoverview = NeedOverview;
+    bool needpath = NeedPath;
+    bool needstoredgroup = NeedStoredGroup;
+    bool needreplicdata = NeedReplicdata;
     bool JustModerated;
     bool JustUnmoderated;
     int isp;
@@ -716,27 +721,27 @@ SITEparseone(char *Entry, SITE *sp, char *subbed, char *poison)
                     sp->FNLwantsnames = true;
                     break;
                 case FEED_HEADERS: /* Article headers */
-                    NeedHeaders = true;
+                    needheaders = true;
                     break;
                 case FEED_OVERVIEW:
-                    NeedOverview = true; /* Overview data */
+                    needoverview = true; /* Overview data */
                     break;
                 case FEED_PATH: /* Path */
-                    NeedPath = true;
+                    needpath = true;
                     break;
                 case FEED_BYTESIZE:    /* Size in bytes */
                 case FEED_FULLNAME:    /* Full filename */
                 case FEED_HASH:        /* Hash */
                 case FEED_HDR_DISTRIB: /* Distribution header field */
                 case FEED_STOREDGROUP: /* Stored newsgroup */
-                    NeedStoredGroup = true;
+                    needstoredgroup = true;
                     break;
                 case FEED_HDR_NEWSGROUP: /* Newsgroup header field */
                 case FEED_MESSAGEID:     /* Message-ID */
                 case FEED_NAME:          /* Filename */
                 case FEED_NEWSGROUP:     /* Newsgroup */
                 case FEED_REPLIC:        /* Replication data */
-                    NeedReplicdata = true;
+                    needreplicdata = true;
                     break;
                 case FEED_SITE:         /* Site that gave it */
                 case FEED_TIMERECEIVED: /* When received */
@@ -806,33 +811,41 @@ SITEparseone(char *Entry, SITE *sp, char *subbed, char *poison)
             return "multiple or no *'s in field 4";
     }
 
+    /* A syntax check must leave the active feeds alone. */
+    if (subbed == NULL)
+        return NULL;
+
+    /* Apply the W flags only after all four fields have parsed. */
+    NeedHeaders = needheaders;
+    NeedOverview = needoverview;
+    NeedPath = needpath;
+    NeedStoredGroup = needstoredgroup;
+    NeedReplicdata = needreplicdata;
+
     /* ME supplies defaults but is never a feed or a duplicate site. */
     if (isme)
         return NULL;
 
     /* Now tell the groups this site gets that they should feed this site. */
-    if (subbed) {
-        isp = sp - Sites;
-        for (p = subbed, u = poison, ngp = Groups, i = nGroups; --i >= 0;
-             ngp++) {
-            if (*p++) {
-                for (j = 0; j < ngp->nSites; j++)
-                    if (ngp->Sites[j] == NOSITE) {
-                        ngp->Sites[j] = isp;
-                        break;
-                    }
-                if (j == ngp->nSites)
-                    ngp->Sites[ngp->nSites++] = isp;
-            }
-            if (*u++) {
-                for (j = 0; j < ngp->nPoison; j++)
-                    if (ngp->Poison[j] == NOSITE) {
-                        ngp->Poison[j] = isp;
-                        break;
-                    }
-                if (j == ngp->nPoison)
-                    ngp->Poison[ngp->nPoison++] = isp;
-            }
+    isp = sp - Sites;
+    for (p = subbed, u = poison, ngp = Groups, i = nGroups; --i >= 0; ngp++) {
+        if (*p++) {
+            for (j = 0; j < ngp->nSites; j++)
+                if (ngp->Sites[j] == NOSITE) {
+                    ngp->Sites[j] = isp;
+                    break;
+                }
+            if (j == ngp->nSites)
+                ngp->Sites[ngp->nSites++] = isp;
+        }
+        if (*u++) {
+            for (j = 0; j < ngp->nPoison; j++)
+                if (ngp->Poison[j] == NOSITE) {
+                    ngp->Poison[j] = isp;
+                    break;
+                }
+            if (j == ngp->nPoison)
+                ngp->Poison[ngp->nPoison++] = isp;
         }
     }
 
