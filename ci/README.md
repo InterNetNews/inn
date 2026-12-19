@@ -6,12 +6,16 @@ derivative), and `ci/test` runs the Linux build and test configurations.
 The GCC jobs run the same suite natively on `ubuntu-latest` (x86-64)
 and `ubuntu-26.04-arm` (arm64).
 
-All CI builds of INN treat C compiler warnings as errors. The GCC matrix
-and the shared Clang build use the full set of flags selected by
-`configure`. The sanitizer and coverage builds use `make warnings` with
-`WARNINGS=-Werror` to keep their own optimization levels. The warning
-flags apply to INN and test objects only. On macOS we exclude the same
-SDK deprecations as the full warning build.
+All CI builds of INN treat C compiler warnings as errors. The GCC matrix,
+the Clang warnings job, and the portability, extended and out-of-tree
+builds use the full set of warning flags selected by `configure`. On
+macOS, `configure` excludes SDK deprecation warnings. Partial builds set
+`inn_warnings=yes` to use the same flags without building every program.
+
+The sanitizer and coverage builds use `WARNINGS=-Werror` to keep their
+own optimization levels. This replaces the full set of flags, which
+also includes `-O3` and `-DDEBUG=1`. The warning flags apply to INN and
+test objects only.
 
 On pull requests, the formatting job runs clang-format, Black, perltidy,
 and shfmt on the changed files each tool handles. It checks whole files

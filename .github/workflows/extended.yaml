@@ -85,7 +85,7 @@ jobs:
                 build-essential flex libsqlite3-dev libtool perl pkg-config
               ./autogen
               ./configure --with-sendmail=/usr/sbin/sendmail
-              make -j2 inn_warnings=yes WARNINGS=-Werror release
+              make -j2 inn_warnings=yes release
             } >&2
             set -- inn-*.tar.gz
             if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then

@@ -379,7 +379,7 @@ jobs:
         run: |
           ./autogen
           # The warnings target would build all programs before the partial build.
-          build=("$MAKE" inn_warnings=yes WARNINGS=-Werror)
+          build=("$MAKE" inn_warnings=yes)
           mkdir "$RUNNER_TEMP/inn-build"
           cd "$RUNNER_TEMP/inn-build"
           "$GITHUB_WORKSPACE/configure" --with-sqlite3 \
@@ -451,9 +451,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Install dependencies, build and test
-        # Match the macOS SDK exception in configure.ac.
-        env:
-          CI_WARNINGS: -Werror -Wno-deprecated-declarations
         run: ci/portable
 
   unix:
