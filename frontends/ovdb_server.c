@@ -165,7 +165,7 @@ do_groupstats(struct reader *r)
 {
     struct rs_groupstats *reply;
     char *group = (char *) (r->buf) + sizeof(struct rs_cmd);
-    reply = xmalloc(sizeof(struct rs_groupstats));
+    reply = xcalloc(1, sizeof(*reply));
 
     debug("OVDB: rs: do_groupstats '%s'", group);
     if (ovdb_groupstats(group, &reply->lo, &reply->hi, &reply->count,
@@ -188,7 +188,7 @@ do_opensrch(struct reader *r)
     struct rs_cmd *cmd = r->buf;
     struct rs_opensrch *reply;
     char *group = (char *) (r->buf) + sizeof(struct rs_cmd);
-    reply = xmalloc(sizeof(struct rs_opensrch));
+    reply = xcalloc(1, sizeof(*reply));
 
     debug("OVDB: rs: do_opensrch '%s' %u %u", group, cmd->artlo, cmd->arthi);
 
@@ -224,6 +224,7 @@ do_srch(struct reader *r)
 
     if (ovdb_search(cmd->handle, &artnum, &data, &len, &token, &arrived)) {
         reply = xmalloc(sizeof(struct rs_srch) + len);
+        memset(reply, 0, sizeof(*reply));
         reply->status = CMD_SRCH;
         reply->artnum = artnum;
         reply->token = token;
@@ -232,7 +233,7 @@ do_srch(struct reader *r)
         memcpy((char *) reply + sizeof(struct rs_srch), data, len);
         r->buflen = sizeof(struct rs_srch) + len;
     } else {
-        reply = xmalloc(sizeof(struct rs_srch));
+        reply = xcalloc(1, sizeof(*reply));
         reply->status = CMD_SRCH | RPLY_ERROR;
         r->buflen = sizeof(struct rs_srch);
     }
@@ -264,16 +265,14 @@ do_artinfo(struct reader *r)
     TOKEN token;
 
     debug("OVDB: rs: do_artinfo: '%s' %u", group, cmd->artlo);
+    reply = xcalloc(1, sizeof(*reply));
     if (ovdb_getartinfo(group, cmd->artlo, &token)) {
-        reply = xmalloc(sizeof(struct rs_artinfo));
         reply->status = CMD_ARTINFO;
         reply->token = token;
-        r->buflen = sizeof(struct rs_artinfo);
     } else {
-        reply = xmalloc(sizeof(struct rs_artinfo));
         reply->status = CMD_ARTINFO | RPLY_ERROR;
-        r->buflen = sizeof(struct rs_artinfo);
     }
+    r->buflen = sizeof(*reply);
     free(r->buf);
     r->buf = reply;
     r->bufpos = 0;
