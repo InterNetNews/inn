@@ -1030,7 +1030,8 @@ main(int argc, char **argv)
         } else {
             OverAddAllNewsgroups();
             if (sorttype == OVNOSORT) {
-                buff = concat(innconf->pathbin, "/", "overchan", NULL);
+                buff = concat(innconf->pathbin, "/overchan",
+                              Cutofflow ? " -I" : "", NULL);
                 if ((Overchan = popen(buff, "w")) == NULL)
                     sysdie("cannot fork overchan process");
                 free(buff);
@@ -1090,10 +1091,17 @@ main(int argc, char **argv)
     }
 
     if (DoOverview) {
-        if (sorttype == OVNOSORT && Fork)
-            if (fflush(Overchan) == EOF || ferror(Overchan)
-                || pclose(Overchan) == EOF)
+        if (Overchan != NULL) {
+            int status;
+
+            if (fflush(Overchan) == EOF || ferror(Overchan))
                 sysdie("cannot flush overview data");
+            status = pclose(Overchan);
+            if (status == -1)
+                sysdie("cannot wait for overchan");
+            if (!WIFEXITED(status) || WEXITSTATUS(status) != 0)
+                die("overchan failed");
+        }
         if (sorttype != OVNOSORT && !WriteStdout) {
             int status;
             FlushOverTmpFile();
