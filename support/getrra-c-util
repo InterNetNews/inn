@@ -7,40 +7,46 @@
 ##  Various bug fixes, code and documentation improvements since then
 ##  in 2014-2018, 2020-2026.
 ##
-##  This script downloads the latest version of the files maintained
-##  in the rra-c-util package that INN uses for most of its utility and
-##  portability functions.  These files are available at
-##  <https://www.eyrie.org/~eagle/software/rra-c-util/>.
-##
-##  Running this script permits keeping up-to-date most of INN utility and
-##  portability functions by automatically fetching the latest version of
-##  the upstream files, and putting them in the expected location in the
-##  INN source code.
-##  The name of the files that have been modified since the last run of the
-##  script are written to standard output.  Have a look at the changes and,
-##  if all looks right, commit the changes.
+##  Run this script to fetch rra-c-util main, or pass the path to a
+##  local rra-c-util repository to use its HEAD without network access.
+##  Review the reported changes before committing them.  See the release
+##  checklist in doc/pod/hacking.pod.
 
-##  URL where the files can be downloaded.
-URL_START="https://raw.githubusercontent.com/rra/rra-c-util/refs/heads/main/"
+set -e
+unset CDPATH
 
-##  This function downloads the files and copies them to the expected
-##  location in the INN source code, after having performed a few minimal
-##  changes to integrate them in the INN build system.
-##  If a file is not found in upstream or has been modified since the last
-##  run of the script, write it on standard output.
-##
-##  This function expects the following arguments:
-##    $1 - full path of the file to download in the upstream package
-##    $2 - directory where the file should be copied in INN source code
-##    $3 - name of the file in INN source code
-download() {
-    TEMP=$3.tmp
+# Update this revision when committing a reviewed upstream sync.
+last_sync=6181f44c90b8c216f3b8f82b02c53de3fae877a0
 
-    rm -f ${TEMP}
-    wget -q "${URL_START}$1" -O ${TEMP}
+# The editing commands below use GNU sed extensions.
+SED="sed"
+if command -v gsed >/dev/null 2>&1; then
+    SED="gsed"
+fi
 
-    if [ ! -s "${TEMP}" ]; then
-        echo "File $1 does not exist in upstream package"
+workdir=$(mktemp -d "${TMPDIR:-/tmp}/getrra-c-util.XXXXXXXX")
+workdir=$(cd "$workdir" && pwd -P)
+trap 'rm -rf "$workdir"' EXIT
+if [ -n "$1" ]; then
+    upstream=$(cd "$1" && pwd)
+else
+    upstream=$workdir/upstream
+    git clone -q --bare --single-branch -b main \
+        https://github.com/rra/rra-c-util.git "$upstream"
+fi
+cd "$(dirname "$0")"
+revision=$(git -C "$upstream" rev-parse --verify HEAD)
+git -C "$upstream" cat-file -e "$last_sync^{commit}"
+echo "Synchronizing with rra-c-util $revision"
+
+# Apply the same path, naming and formatting conventions to both sides of
+# an upstream change before merging it into a file with local changes.
+prepare() {
+    TEMP=$5
+    if ! git -C "$upstream" cat-file blob "$4:$1" >"$TEMP" \
+        || [ ! -s "$TEMP" ]; then
+        echo "Cannot read $1 at $4" >&2
+        exit 1
     else
         # Update the path of included C header files.
         # Change "RRA_" to "INN_", "rra_" to "inn_", and "UTIL_" to "INN_"
@@ -48,20 +54,20 @@ download() {
         # Also remove the first 2 lines containing an internal serial number.
         # Changes in shell, m4 and C files are not the same.
         if [ "$2" = "m4" ]; then
-            sed -i -e 's/RRA_/INN_/g' \
+            "$SED" -i -e 's/RRA_/INN_/g' \
                 -e 's/rra_/inn_/g' \
                 -e '1,2d' \
-                ${TEMP}
+                "$TEMP"
 
             # Remove useless function for INN.
             if [ "$3" = "cc-flags.m4" ]; then
-                sed -i -e '/dnl Provides INN_PROG_CC_WARNINGS_FLAGS/,+4d' \
+                "$SED" -i -e '/dnl Provides INN_PROG_CC_WARNINGS_FLAGS/,+4d' \
                     -e '/AC_PROG_CC/a \ AC_REQUIRE([INN_PROG_CC_CLANG])' \
                     -e '/dnl Determine the full set/,$d' \
-                    ${TEMP}
-                sed -i -e '$d' ${TEMP}
+                    "$TEMP"
+                "$SED" -i -e '$d' "$TEMP"
             elif [ "$3" = "sqlite3.m4" ]; then
-                sed -i -e '49 i \
+                "$SED" -i -e '49 i \
 dnl Checks if SQLite v3 is present. The single argument, if "true", says to\
 dnl fail if the SQLite library could not be found. We do not use pkg-config\
 dnl like the upstream version of this file as we have a specific check to\
@@ -86,43 +92,19 @@ AC_DEFUN([_INN_LIB_SQLITE3_INTERNAL],\
         [AC_MSG_ERROR([cannot find usable SQLite v3 library])])])])\
 ' \
                     -e '49,71d' \
-                    ${TEMP}
+                    "$TEMP"
             fi
         elif [ "$2" = "include/inn" ] || [ "$2" = "include/portable" ] \
             || [ "$2" = "include" ] || [ "$2" = "lib" ] || [ "$2" = "tests/lib" ] \
             || [ "$2" = "tests/lib/network" ] || [ "$2" = "tests/tap" ]; then
             if [ "$3" = "xmalloc.t" ]; then
                 # Path should be updated in this shell script.
-                sed -i -e 's/\$C_TAP_BUILD\/util/\$C_TAP_BUILD\/lib/g' \
-                    ${TEMP}
-                chmod 755 ${TEMP}
+                "$SED" -i -e 's/\$C_TAP_BUILD\/util/\$C_TAP_BUILD\/lib/g' \
+                    "$TEMP"
+                chmod 755 "$TEMP"
             else
-                if [ "$3" = "network.c" ]; then
-                    # Apply specific changes to take into account
-                    # how sourceaddress and sourceaddress6 work.
-                    sed -i -e '61 i \
-#include "inn/innconf.h"' \
-                        -e '456 s/)$/ \&\& innconf == NULL)/' \
-                        -e '457,458d' \
-                        -e '463 i \
-        if (source == NULL && innconf != NULL)\
-            source = innconf->sourceaddress;\
-        if (source == NULL || strcmp(source, "all") == 0\
-            || strcmp(source, "any") == 0)\
-            return true;\
-' \
-                        -e '476 i \
-        if (source == NULL && innconf != NULL)\
-            source = innconf->sourceaddress6;\
-        if (source == NULL || strcmp(source, "all") == 0\
-            || strcmp(source, "any") == 0)\
-            return true;\
-' \
-                        ${TEMP}
-                fi
-
                 if [ "$3" = "sd-daemon.h" ]; then
-                    sed -i -e '53 i \
+                    "$SED" -i -e '53 i \
 /*\
  * See portable/system.h for more information about the following code.\
  *\
@@ -135,25 +117,25 @@ AC_DEFUN([_INN_LIB_SQLITE3_INTERNAL],\
 #    define __FD_SETSIZE LARGE_FD_SETSIZE\
 #endif\
 ' \
-                        ${TEMP}
+                        "$TEMP"
                 fi
 
                 if [ "$3" = "socket.h" ]; then
-                    sed -i -e 's/  If we.*visibility//g' \
+                    "$SED" -i -e 's/  If we.*visibility//g' \
                         -e '190d' \
                         -e 's/__attribute__((__visibility__("hidden")))//g' \
-                        ${TEMP}
+                        "$TEMP"
                 fi
 
                 # Remove the part about CONFIG_H_INCLUDED.
                 if [ "$3" = "stdbool.h" ]; then
-                    sed -i -e '26,30d;32d' \
-                        ${TEMP}
+                    "$SED" -i -e '26,30d;32d' \
+                        "$TEMP"
                 fi
 
                 if [ "$3" = "system.h" ]; then
                     # Add INN-specific stuff.
-                    sed -i -e '49 i \
+                    "$SED" -i -e '49 i \
 /*\
  * Provide a way to increase FD_SETSIZE at build time for servers needing more\
  * than the usual default of 1024 file descriptors.\
@@ -270,16 +252,16 @@ extern char *strtok(char *, const char *);\
 #endif' \
                         -e '/#if !HAVE_ISSETUGID/,+2d' \
                         -e '/#if !HAVE_STRNDUP/,+2d' \
-                        ${TEMP}
+                        "$TEMP"
                 fi
 
                 # Keep inn/system.h as it uses INN_ macros.
                 if [ "$3" = "xmalloc.h" ]; then
-                    sed -i -e 's/<config\.h>$/"inn\/system.h"/g' \
-                        ${TEMP}
+                    "$SED" -i -e 's/<config\.h>$/"inn\/system.h"/g' \
+                        "$TEMP"
                 fi
 
-                sed -i -e 's/UTIL_/INN_/g' \
+                "$SED" -i -e 's/UTIL_/INN_/g' \
                     -e '/^\/\* Default to a hidden visibility for all .* functions\. \*\/$/,+2d' \
                     -e '/^\/\* Undo default visibility change\. \*\/$/,+2d' \
                     -e '/^#.*pragma GCC visibility /d' \
@@ -288,7 +270,7 @@ extern char *strtok(char *, const char *);\
                     -e 's/<portable\/\(.*\)>/"portable\/\1"/g' \
                     -e 's/<tests\/tap\/\(.*\)>/"tap\/\1"/g' \
                     -e 's/<tests\/util\/\(.*\)>/"lib\/\1"/g' \
-                    ${TEMP}
+                    "$TEMP"
 
                 # For compatibility with the integration of C TAP Harness
                 # in INN.
@@ -300,8 +282,8 @@ extern char *strtok(char *, const char *);\
                     xmalloc.c) ;;
 
                     *.c)
-                        sed -i -e "0,/^$/{s/^$/\n#define LIBTEST_NEW_FORMAT 1\n/}" \
-                            ${TEMP}
+                        "$SED" -i -e "0,/^$/{s/^$/\n#define LIBTEST_NEW_FORMAT 1\n/}" \
+                            "$TEMP"
                         ;;
                     esac
                 fi
@@ -310,7 +292,7 @@ extern char *strtok(char *, const char *);\
                 # likely to conflict with other packages.
                 # Please see support/mksystem for more information.
                 if [ "$2" = "include/inn" ]; then
-                    sed -i -e 's/\([^_]\)HAVE_C99_VAMACROS/\1INN_HAVE_C99_VAMACROS/g' \
+                    "$SED" -i -e 's/\([^_]\)HAVE_C99_VAMACROS/\1INN_HAVE_C99_VAMACROS/g' \
                         -e 's/\([^_]\)HAVE_GNU_VAMACROS/\1INN_HAVE_GNU_VAMACROS/g' \
                         -e 's/\([^_]\)HAVE_INET6/\1INN_HAVE_INET6/g' \
                         -e 's/\([^_]\)HAVE_INTTYPES_H/\1INN_HAVE_INTTYPES_H/g' \
@@ -320,31 +302,56 @@ extern char *strtok(char *, const char *);\
                         -e 's/\([^_]\)HAVE__BOOL/\1INN_HAVE__BOOL/g' \
                         -e 's/"portable\/\(.*\)"/"inn\/portable-\1"/g' \
                         -e '/"config\.h"$/d' \
-                        ${TEMP}
+                        "$TEMP"
                 fi
             fi
         fi
 
-        mv -f ${TEMP} ../$2/$3
-
         case "$3" in
         *.c | *.h)
             # Remove values in header guards (for clang-format recognition).
-            sed -i -e 's/^\(#define .*_H\) 1/\1/' ../$2/$3
-            clang-format --style=file -i ../$2/$3
+            "$SED" -i -e 's/^\(#define .*_H\) 1/\1/' "$TEMP"
+            clang-format --style=file:../.clang-format -i "$TEMP"
             ;;
         esac
+    fi
+}
 
-        # Output modified files.
-        GIT_STATUS=$(git status --short ../$2/$3)
-        if [ -n "${GIT_STATUS}" ]; then
-            echo ${GIT_STATUS}
-            if [ "$3" = "network.c" ] || [ "$3" = "network.h" ]; then
-                echo "Changes may need backporting in network-innbind.[ch]"
-            fi
+# Arguments are the upstream path, INN directory, INN file name and,
+# optionally, the last upstream revision reviewed for this file.  Pass
+# that revision to preserve local edits when merging upstream changes.
+# Leave conflicts in the temporary directory for manual review.
+download() {
+    dest=../$2/$3
+    mkdir -p "$workdir/new/$2"
+    new=$workdir/new/$2/$3
+    prepare "$1" "$2" "$3" "$revision" "$new"
+    if [ -n "$4" ]; then
+        mkdir -p "$workdir/base/$2"
+        base=$workdir/base/$2/$3
+        prepare "$1" "$2" "$3" "$4" "$base"
+        if ! git merge-file "$new" "$base" "$dest"; then
+            trap - EXIT
+            echo "Cannot merge $1 into $2/$3. Review $new and $base." >&2
+            failed=1
+            return
+        fi
+    fi
+    if ! cmp -s "$new" "$dest"; then
+        mv -f "$new" "$dest"
+    fi
+
+    # Output modified files.
+    GIT_STATUS=$(git -C .. status --short -- "$2/$3")
+    if [ -n "$GIT_STATUS" ]; then
+        echo "$GIT_STATUS"
+        if [ "$3" = "network.c" ] || [ "$3" = "network.h" ]; then
+            echo "Changes may need backporting in network-innbind.[ch]"
         fi
     fi
 }
+
+failed=0
 
 ##  Synchronize Autoconf macros from upstream.
 download m4/bdb.m4 m4 bdb.m4
@@ -399,7 +406,8 @@ download util/fdflag.h include/inn fdflag.h
 download util/macros.h include/inn macros.h
 download util/messages.c lib messages.c
 download util/messages.h include/inn messages.h
-download util/network.c lib network.c
+# Keep INN's source address selection and deadline handling.
+download util/network.c lib network.c "$last_sync"
 download util/network.h include/inn network.h
 download util/vector.c lib vector.c
 download util/vector.h include/inn vector.h
@@ -442,3 +450,5 @@ download tests/tap/process.c tests/tap process.c
 download tests/tap/process.h tests/tap process.h
 download tests/tap/string.c tests/tap string.c
 download tests/tap/string.h tests/tap string.h
+
+exit "$failed"
