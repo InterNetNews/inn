@@ -10,18 +10,11 @@ select value from misc
 insert or replace into misc (key, value)
     values (?1, ?2);
 
--- .unsetmisc
-delete from misc
-    where key=?1;
-
 -- .begin
 begin immediate transaction;
 
 -- .commit
 commit transaction;
-
--- .rollback
-rollback transaction;
 
 -- .savepoint
 savepoint article_group;
@@ -39,10 +32,19 @@ pragma journal_mode = 'DELETE';
 insert into groupinfo (groupname, flag_alias, low, high)
     values(?1, ?2, ?3, ?4);
 
--- .get_groupinfo
-select low, high, "count", flag_alias from groupinfo
-    where deleted=0
-        and groupname=?1;
+--
+create temp table cutoff (
+    groupid integer primary key,
+    low integer not null);
+
+create temp trigger clear_cutoff after update of expired, deleted on groupinfo
+begin
+    delete from cutoff where groupid=new.groupid;
+end;
+
+-- .set_cutoff
+replace into cutoff
+    values(?1, ?2);
 
 -- .update_groupinfo_flag_alias
 update groupinfo
@@ -57,7 +59,11 @@ update groupinfo
         and groupname=?1;
 
 -- .lookup_groupinfo
-select groupid, low, high, "count" from groupinfo
+select groupid,
+        case when ?2 then coalesce(
+            (select low from cutoff where groupid=groupinfo.groupid), low)
+        else low end, high, "count", flag_alias
+    from groupinfo
     where deleted=0
         and groupname=?1;
 
@@ -158,10 +164,6 @@ select groupid from groupinfo
     where deleted>0
     order by deleted
     limit 1;
-
--- .delete_group
-delete from groupinfo
-    where groupid=?1;
 
 -- .list_articles
 select artnum, arrived, expires, token

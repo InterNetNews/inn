@@ -290,6 +290,48 @@ enter_data_directory(void)
 }
 
 #ifdef HAVE_SQLITE3
+/* makehistory sorts on the first group in Xref.  The first article
+   stored in another group need not have its lowest article number. */
+static void
+check_cutoff(void)
+{
+    char old[] = "example.old";
+    char current[] = "example.current";
+    char flag[] = NF_FLAG_OK_STRING;
+    char first[] =
+        "Test\tXref: inn.example.com example.old:10 example.current:3";
+    char last[] =
+        "Test\tXref: inn.example.com example.current:2 example.old:9";
+    bool cutoff = true;
+    int low, count;
+    TOKEN token;
+
+    if (!OVctl(OVCUTOFFLOW, &cutoff) || !OVgroupadd(old, 11, 10, flag)
+        || !OVgroupadd(current, 2, 3, flag))
+        bail("cannot create cutoff groups");
+    ok(4, OVadd(faketoken, first, strlen(first), 1, 0) == OVADDCOMPLETED
+              && OVgroupstats(old, NULL, NULL, &count, NULL) && count == 0
+              && OVgetartinfo(current, 3, &token));
+
+    /* With -F, each batch has its own connection to the server. */
+    OVclose();
+    if (!OVopen(OV_READ | OV_WRITE))
+        bail("cannot reopen overview");
+    ok(5, OVgroupstats(current, &low, NULL, &count, NULL) && low == 3
+              && count == 1);
+    if (!OVctl(OVCUTOFFLOW, &cutoff))
+        bail("cannot enable low water mark cutoff");
+    ok(6, add_oversized("\tXref: inn.example.com example.current:1")
+                  == OVADDCOMPLETED
+              && add_oversized("\tXref: inn.example.com example.current:2")
+                     == OVADDREJECTED);
+    ok(7, OVadd(faketoken, last, strlen(last), 1, 0) == OVADDCOMPLETED
+              && OVgroupstats(old, NULL, NULL, &count, NULL) && count == 0
+              && OVgetartinfo(current, 2, &token)
+              && OVgroupstats(current, &low, NULL, &count, NULL) && low == 2
+              && count == 2);
+}
+
 /* Burst mode, run by ovsqlite-integ.t on the finished database, which must
    not change any more for the other tests: a burst of writes in the first
    group of the test data is not committed while writes keep coming, and the
@@ -350,8 +392,10 @@ run_burst_tests(void)
             ok(3, commit == 1);
     }
     snapshot_close(&snap);
+
+    check_cutoff();
     OVclose();
-    ok(4, true);
+    ok(8, true);
 }
 #endif
 
@@ -374,7 +418,7 @@ main(int argc, char *argv[])
 
     if (argc > 1 && strcmp(argv[1], "burst") == 0) {
 #ifdef HAVE_SQLITE3
-        test_init(4);
+        test_init(8);
         alarm(30);
         run_burst_tests();
         return 0;

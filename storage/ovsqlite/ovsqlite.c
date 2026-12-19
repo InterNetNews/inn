@@ -973,10 +973,10 @@ ovsqlite_add(const char *group, ARTNUM artnum, TOKEN token, char *data,
         return OVADDFAILED;
     switch (code) {
     case response_ok:
+    case response_old_article:
     case response_no_group:
-        /* Handle unknown newsgroups as a success.
-         * For instance for crossposts to newsgroups not present or no longer
-         * present in active. */
+        /* A missing group or an article below its low mark must not
+           prevent OVadd from trying the rest of a crosspost. */
         return OVADDCOMPLETED;
     default:
         return OVADDFAILED;

@@ -1023,12 +1023,12 @@ main(int argc, char **argv)
             sysdie("cannot open overview");
         if (!OVctl(OVSORT, (void *) &sorttype))
             die("cannot obtain overview sort information");
-        if (!Fork) {
-            if (!OVctl(OVCUTOFFLOW, (void *) &Cutofflow))
-                die("cannot obtain overview cutoff information");
-            OverAddAllNewsgroups();
-        } else {
-            OverAddAllNewsgroups();
+        /* With -F the parent supplies the active low marks and the
+           children write the articles on separate connections. */
+        if (!OVctl(OVCUTOFFLOW, (void *) &Cutofflow))
+            die("cannot obtain overview cutoff information");
+        OverAddAllNewsgroups();
+        if (Fork) {
             if (sorttype == OVNOSORT) {
                 buff = concat(innconf->pathbin, "/", "overchan", NULL);
                 if ((Overchan = popen(buff, "w")) == NULL)
