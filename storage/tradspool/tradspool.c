@@ -1051,14 +1051,14 @@ tradspool_freearticle(ARTHANDLE *article)
 bool
 tradspool_cancel(TOKEN token)
 {
-    char **xrefs;
+    char **xrefs = NULL;
     char *xrefhdr;
     ARTHANDLE *article;
-    unsigned int numxrefs;
+    unsigned int numxrefs = 0;
     char *ng, *p;
     char *path, *linkpath;
     unsigned int i;
-    bool result = true;
+    int error = 0;
     unsigned long artnum;
     size_t length;
 
@@ -1073,22 +1073,14 @@ tradspool_cancel(TOKEN token)
      * going to do good things for performance of fastrm...  -- rmtodd */
     if ((article = OpenArticle(path, RETR_HEAD)) == NULL) {
         free(path);
-        SMseterror(SMERR_UNDEFINED, NULL);
         return false;
     }
 
+    /* INN 1.4 and 1.5 only added Xref to crossposted articles. */
     xrefhdr = wire_findheader(article->data, article->len, "Xref", true);
-    if (xrefhdr == NULL) {
-        /* for backward compatibility; there is no Xref unless crossposted
-           for 1.4 and 1.5 */
-        if (unlink(path) < 0)
-            result = false;
-        free(path);
-        tradspool_freearticle(article);
-        return result;
-    }
-
-    if ((xrefs = CrackXref(xrefhdr, &numxrefs)) == NULL || numxrefs == 0) {
+    if (xrefhdr != NULL
+        && ((xrefs = CrackXref(xrefhdr, &numxrefs)) == NULL
+            || numxrefs == 0)) {
         if (xrefs != NULL)
             free(xrefs);
         free(path);
@@ -1112,19 +1104,22 @@ tradspool_cancel(TOKEN token)
                  artnum);
         /* repeated unlinkings of a crossposted article may fail on account
            of the file no longer existing without it truly being an error */
-        if (unlink(linkpath) < 0)
-            if (errno != ENOENT || i == 1)
-                result = false;
+        if (unlink(linkpath) < 0 && (errno != ENOENT || i == 1))
+            error = errno;
         free(linkpath);
     }
-    if (unlink(path) < 0)
-        if (errno != ENOENT || numxrefs == 1)
-            result = false;
+    if (unlink(path) < 0 && (errno != ENOENT || numxrefs <= 1))
+        error = errno;
     free(path);
     for (i = 0; i < numxrefs; ++i)
         free(xrefs[i]);
     free(xrefs);
-    return result;
+    if (error != 0) {
+        errno = error;
+        SMseterror(SMERR_UNDEFINED, NULL);
+        return false;
+    }
+    return true;
 }
 
 

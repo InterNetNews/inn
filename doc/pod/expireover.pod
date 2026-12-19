@@ -25,9 +25,10 @@ When I<expiretombstone> and I<groupbaseexpiry> are enabled in F<inn.conf>,
 B<expireover> appends each cancelled token to F<expireover.tombstone.NEW>
 in I<pathdb> under an exclusive POSIX lock, and atomically renames the file
 into place on a clean run.  In delayrm mode (B<-z>), the rename is performed
-by B<expirerm> after B<fastrm> succeeds.  The next B<expire> run consumes
-this log to skip per-article storage existence checks.  See inn.conf(5) under
-I<expiretombstone>.
+by B<expirerm> after B<fastrm> succeeds for the removal list named in the
+log.  Use the same name for I<rmfile> when invoking B<expirerm>.  The
+next B<expire> run consumes this log to skip per-article storage existence
+checks.  See inn.conf(5) under I<expiretombstone>.
 
 When I<groupbaseexpiry> is set, the default behavior of B<expireover> is
 to remove the article from the spool once it expires out of all of the

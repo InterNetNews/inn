@@ -81,15 +81,17 @@ tombstone_read(struct hash *h, const char *path, bool *out_error)
         TOKEN t;
         TOKEN *entry;
 
+        /* Metadata such as a removal list path can span buffers. */
+        if (line[0] == '#') {
+            while (strchr(line, '\n') == NULL
+                   && fgets(line, sizeof(line), f) != NULL)
+                ;
+            continue;
+        }
         len = strlen(line);
         while (len > 0 && (line[len - 1] == '\n' || line[len - 1] == '\r'))
             line[--len] = '\0';
         if (len == 0)
-            continue;
-        /* Comment lines (e.g., "# inn-tombstone v1") are reserved for
-         * future format markers and metadata.  Readers ignore them
-         * silently so format evolution is graceful. */
-        if (line[0] == '#')
             continue;
         if (!IsToken(line)) {
             warn("malformed tombstone entry in %s: %s", path, line);

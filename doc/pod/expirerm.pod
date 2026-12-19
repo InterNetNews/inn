@@ -10,9 +10,9 @@ B<expirerm> I<file>
 
 =head1 DESCRIPTION
 
-B<expirerm> is a script that removes a list of files.  The specified
-I<file> lists the files to be removed.  It is usually created by
-B<expire -z>.  This file is sorted, and then fed into a pipeline
+B<expirerm> removes the files listed in I<file>.  A relative path to
+I<file> is resolved from the caller's working directory.  The list is
+usually created by B<expire -z>.  It is sorted and fed into a pipeline
 responsible for doing the removal, normally B<fastrm>.  (You may want
 to edit B<expirerm> to change the flags passed to B<fastrm>.)
 
@@ -21,6 +21,12 @@ sent to the news administrator.  If there were no problems, then
 I<file> is renamed to I<pathlog>/expire.list where it is kept
 (for safety) until the next time expiration is done.
 
+When using I<expiretombstone> with B<expireover -z>, give B<expirerm> the
+same file name passed to B<expireover>.  Use a distinct name for each
+outstanding list.  After B<fastrm> succeeds, B<expirerm> promotes
+F<expireover.tombstone.NEW> only if it names that list.  B<expireover>
+checks any remaining entries against the spool on its next run.
+
 =head1 HISTORY
 
 Written by Landon Curt Noll <chongo@toad.com> and Rich $alz
@@ -28,6 +34,6 @@ Written by Landon Curt Noll <chongo@toad.com> and Rich $alz
 
 =head1 SEE ALSO
 
-expire(8), fastrm(1), newslog(5).
+expire(8), expireover(8), fastrm(1), newslog(5).
 
 =cut

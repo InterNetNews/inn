@@ -102,6 +102,8 @@ static int ARTfieldsize;
 static bool ReadOverviewfmt = false;
 
 static char *ACTIVE;
+/* The Name and Rest fields in Groups point into this buffer. */
+static char *ActiveData;
 
 /* FIXME: The following variables are shared between this file and ov.c.
    This should be cleaned up with a better internal interface. */
@@ -539,14 +541,9 @@ OVEXPremove(TOKEN token, bool deletedgroups, char **xref, int ngroups)
     if (EXPunlinkfile && xref != NULL) {
         SMprintfiles(EXPunlinkfile, token, xref, ngroups);
         if (!ferror(EXPunlinkfile)) {
-            /* Deferred-removal path: actual SMcancel happens later via
-             * expirerm/fastrm.  Record the token in the tombstone log
-             * now so the eventual expire run can consume it.  The
-             * .NEW -> final rename is performed by expirerm after
-             * fastrm succeeds (see expirerm.in); if expirerm fails or
-             * is skipped, the .NEW file is wiped by the next
-             * expireover and never consumed, so a partial rmfile
-             * never lets expire drop history for live articles. */
+            /* Record the token now.  expirerm promotes .NEW only after
+             * fastrm succeeds for this removal list.  The next expireover
+             * checks any entries left pending against the spool. */
             if (OVtombstonefile != NULL) {
                 fprintf(OVtombstonefile, "%s\n", TokenToText(token));
                 if (ferror(OVtombstonefile)) {
@@ -696,7 +693,6 @@ static void
 OVfindheaderindex(void)
 {
     FILE *F;
-    char *active;
     char *path;
     int i;
 
@@ -704,11 +700,12 @@ OVfindheaderindex(void)
         return;
     if (innconf->groupbaseexpiry) {
         ACTIVE = concatpath(innconf->pathdb, INN_PATH_ACTIVE);
-        if ((active = ReadInFile(ACTIVE, (struct stat *) NULL)) == NULL) {
+        ActiveData = ReadInFile(ACTIVE, NULL);
+        if (ActiveData == NULL) {
             fprintf(stderr, "Can't read %s, %s\n", ACTIVE, strerror(errno));
             exit(1);
         }
-        BuildGroups(active);
+        BuildGroups(ActiveData);
         arts = xmalloc(nGroups * sizeof(char *));
         krps = xmalloc(nGroups * sizeof(enum KRP));
         path = concatpath(innconf->pathetc, INN_PATH_EXPIRECTL);
@@ -922,6 +919,8 @@ OVEXPcleanup(void)
         free(Groups);
         Groups = NULL;
     }
+    free(ActiveData);
+    ActiveData = NULL;
     for (i = 0, htp = NGHtable; i < NGH_SIZE; i++, htp++) {
         if (htp->Groups != NULL) {
             free(htp->Groups);

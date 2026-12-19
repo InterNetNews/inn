@@ -23,15 +23,135 @@ lookup(CYCBUFF *buffer, uint32_t cycle)
     (void) CNFSArtMayBeHere(buffer, 0, cycle);
 }
 
+/* A bad article size must leave the writer's next offset alone. */
+static void
+check_bad_size(CYCBUFF *buffer)
+{
+    CNFSARTHEADER article = {0};
+    TOKEN token;
+    FILE *file = tmpfile();
+    off_t offset = buffer->minartoffset;
+    off_t next = buffer->free;
+
+    if (file == NULL)
+        sysbail("cannot create temporary CNFS buffer");
+    buffer->fd = fileno(file);
+    article.size = htonl((uint32_t) buffer->len);
+    if (pwrite(buffer->fd, &article, sizeof(article), offset)
+        != (ssize_t) sizeof(article))
+        sysbail("cannot write CNFS article header");
+    token = CNFSMakeToken(buffer->name, offset, buffer->blksz,
+                          buffer->cyclenum, 0);
+    message_handlers_warn(0);
+    ok(cnfs_retrieve(token, RETR_HEAD) == NULL,
+       "reject an invalid article size");
+    message_handlers_warn(1, message_log_stderr);
+    is_string("CNFSARTHEADER size overflow", SMerrorstr,
+              "report a size error");
+    is_int(next, buffer->free, "a size error preserves the unflushed offset");
+    fclose(file);
+    buffer->fd = -1;
+}
+
+/* One writer and one cancelling process share the mapping but have
+   separate cached positions.  Four one-block articles fill the buffer. */
+static void
+check_cancel(void)
+{
+    CYCBUFF writer = {.name = "TEST"};
+    CYCBUFF *member = &writer;
+    CYCBUFF reader;
+    METACYCBUFF meta = {.count = 1, .members = &member};
+    CNFSEXPIRERULES rule = {.dest = &meta};
+    FILE *file = tmpfile();
+    char data[] = "article";
+    struct iovec iov = {.iov_base = data, .iov_len = sizeof(data) - 1};
+    ARTHANDLE article = {.iov = &iov, .iovcnt = 1, .len = iov.iov_len};
+    bool primary = true;
+    TOKEN old[4], current;
+    size_t i;
+
+    writer.len =
+        CNFS_HDR_PAGESIZE + (ARRAY_SIZE(old) + 1) * CNFS_DFL_BLOCKSIZE;
+    if (file == NULL || ftruncate(fileno(file), writer.len) < 0
+        || (writer.fd = dup(fileno(file))) < 0)
+        sysbail("cannot create temporary CNFS buffer");
+    fclose(file);
+    if (!CNFSinit_disks(&writer))
+        bail("cannot initialize temporary CNFS buffer");
+    metaexprulestab = &rule;
+    reader = writer;
+    cycbufftab = &reader;
+    for (i = 0; i < ARRAY_SIZE(old); i++) {
+        old[i] = cnfs_store(article, 0);
+        if (old[i].type != TOKEN_CNFS)
+            bail("cannot store CNFS article");
+    }
+    current = cnfs_store(article, 0);
+    is_int(2, writer.cyclenum, "the writer has rolled over");
+    ok(cnfs_cancel(current), "cancel an article from a newer cycle");
+    ok(!CNFSUsedBlock(&writer, writer.minartoffset, false, false),
+       "the new article's start bit is clear");
+
+    /* The next two stores reuse blocks in the same cycle, before the
+       next periodic header flush. */
+    if (cnfs_store(article, 0).type != TOKEN_CNFS
+        || cnfs_store(article, 0).type != TOKEN_CNFS)
+        bail("cannot store replacement articles");
+    ok(writer.needflush, "the writer still has a pending header flush");
+    errno = ENOENT;
+    ok(!cnfs_cancel(old[2]), "reject a cancel for a reused block");
+    is_int(SMERR_UNDEFINED, SMerrno,
+           "do not report an uncertain cancel as missing");
+    is_string("cannot safely cancel an article from the previous CNFS cycle",
+              SMerrorstr, "do not report a previous-cycle cancel as removed");
+    ok(CNFSUsedBlock(&writer, writer.free - writer.blksz, false, false),
+       "the replacement article keeps its start bit");
+    ok(!cnfs_cancel(old[3]),
+       "a separate process defers a previous-cycle cancel");
+    ok(CNFSUsedBlock(&writer, writer.free, false, false),
+       "the article at the free pointer remains readable");
+
+    /* A flush does not make innd's position stale.  It can still cancel
+       an old article while its cached header is clean. */
+    if (!CNFSflushhead(&writer))
+        bail("cannot flush temporary CNFS buffer");
+    ok(!writer.needflush, "the writer has flushed its position");
+    cycbufftab = &writer;
+    if (!SMsetup(SM_PRIMARY_WRITER, &primary))
+        bail("cannot identify the CNFS writer");
+    ok(cnfs_cancel(old[3]),
+       "the writer can cancel an old article after flushing");
+    ok(!CNFSUsedBlock(&writer, writer.free, false, false),
+       "the previous article's start bit is clear");
+    primary = false;
+    if (!SMsetup(SM_PRIMARY_WRITER, &primary))
+        bail("cannot clear the CNFS writer flag");
+
+    /* The overwritten block is known to be gone and must not hold up
+       a removal list. */
+    cycbufftab = &reader;
+    ok(!cnfs_cancel(old[2]), "an overwritten old token is absent");
+    is_int(SMERR_NOENT, SMerrno, "report an overwritten old token as missing");
+    ok(CNFSUsedBlock(&writer, writer.free - writer.blksz, false, false),
+       "the replacement article remains readable");
+
+    CNFSshutdowncycbuff(&writer);
+    cycbufftab = NULL;
+    metaexprulestab = NULL;
+}
+
 int
 main(void)
 {
+    struct innconf config = {0};
     CYCBUFF buffer = {0};
     CYCBUFFEXTERN header = {0};
     /* Block 40 needs two bitmap words on systems with 32-bit longs. */
     ULONG map[CNFS_BEFOREBITF / sizeof(ULONG) + 2];
 
-    plan(19);
+    plan(44);
+    innconf = &config;
     SMpreopen = true;
     SMopenmode = false;
     cycbufftab = &buffer;
@@ -111,6 +231,10 @@ main(void)
     lookup(&buffer, 14);
     is_int(0x6000, buffer.free,
            "a lookup preserves an unflushed free pointer");
+    check_bad_size(&buffer);
+    ok(!cnfs_cancel(CNFSMakeToken(buffer.name, 0x5000, buffer.blksz, 11, 0)),
+       "a writer rejects a cancel below its unflushed free pointer");
+    is_int(0x6000, buffer.free, "a cancel preserves the unflushed offset");
     buffer.needflush = false;
 
     /* Both formats wrap to cycle 2.  The first block has been reused,
@@ -124,6 +248,11 @@ main(void)
        "the previous CNFSv4 cycle is still readable at the free pointer");
     ok(!CNFSArtMayBeHere(&buffer, buffer.minartoffset, 0xffffff),
        "an overwritten CNFSv4 article is gone");
+    ok(!cnfs_cancel(
+           CNFSMakeToken(buffer.name, 0x5000, buffer.blksz, 0xffffff, 0)),
+       "defer a previous-cycle cancel after a CNFSv4 wrap");
+    is_string("cannot safely cancel an article from the previous CNFS cycle",
+              SMerrorstr, "a CNFSv4 wrap is not reported as removed");
 
     buffer.magicver = 3;
     buffer.blksz = 512;
@@ -134,5 +263,13 @@ main(void)
        "the previous CNFSv3 cycle is still readable at the free pointer");
     ok(!CNFSArtMayBeHere(&buffer, buffer.minartoffset, UINT32_MAX),
        "an overwritten CNFSv3 article is gone");
+    ok(!cnfs_cancel(
+           CNFSMakeToken(buffer.name, 0x5000, buffer.blksz, UINT32_MAX, 0)),
+       "defer a previous-cycle cancel after a CNFSv3 wrap");
+    is_string("cannot safely cancel an article from the previous CNFS cycle",
+              SMerrorstr, "a CNFSv3 wrap is not reported as removed");
+
+    check_cancel();
+    innconf = NULL;
     return 0;
 }

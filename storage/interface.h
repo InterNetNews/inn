@@ -52,6 +52,7 @@ typedef struct __S_SUB__ {
 
 extern bool SMopenmode;
 extern bool SMpreopen;
+extern bool SMprimarywriter;
 char *SMFindBody(char *article, int len);
 STORAGE_SUB *SMGetConfig(STORAGETYPE type, STORAGE_SUB *sub);
 STORAGE_SUB *SMgetsub(const ARTHANDLE article);

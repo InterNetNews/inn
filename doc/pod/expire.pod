@@ -112,6 +112,12 @@ The control file is normally ignored for articles in storage methods
 which have self-expire functionality.  If the B<-N> flag is used,
 B<expire> still uses the control file for these articles.
 
+If CNFS cannot safely cancel an article, B<expire> warns and keeps its
+history entry for a later run.  With B<-z>, B<expire> queues CNFS tokens
+for removal and keeps their history entries until a subsequent run finds
+the articles gone from the spool.  Queued CNFS articles count as retained
+in the statistics.
+
 This parameter is only useful when I<groupbaseexpiry> is set to false in
 F<inn.conf>.
 

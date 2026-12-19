@@ -3,7 +3,7 @@
 # only storage methods that are cheap to check, history is not needed.
 
 . "${C_TAP_SOURCE:-.}/tap/libtap.sh"
-plan 9
+plan 14
 
 root=$(cd "${C_TAP_BUILD:-.}/.." && pwd) || bail "cannot find build tree"
 data=$(cd "${C_TAP_SOURCE:-.}/data" && pwd) || bail "cannot find test data"
@@ -32,7 +32,7 @@ setup() {
     cat >>"$INNCONF" <<EOF
 runasuser: "$user"
 runasgroup: "$group"
-groupbaseexpiry: false
+groupbaseexpiry: ${3:-false}
 pathhistory: "$work/missing"
 EOF
     echo 'example.test 0000000001 0000000001 y' >db/active
@@ -71,3 +71,32 @@ ok "the timecaf article is still in overview" check_overview
 ok_program "expiration runs again without history" 0 "" "$expireover"
 ok "a removed article leaves overview" \
     test "$("$tdxutil" -O -n example.test -a 1)" = "Article not found"
+
+# rc.news retries every outstanding removal list.  A successful retry of
+# an older list must leave the current batch's tombstone pending.
+setup delayed "$work/timecaf.conf" true
+echo 'expiretombstone: true' >>"$INNCONF"
+printf '/remember/:0\n*:A:0:1:1\n' >etc/expire.ctl
+old="$work/expire.rm.1"
+current="$work/expire.rm.2"
+"$expireover" -q -z "$current" || bail "cannot prepare delayed removal"
+ok "expireover queues the article" grep -q "$token" "$current"
+
+# Run the script template with local settings in place of innshellvars.
+PATH="$root/expire:$PATH"
+SPOOL="$work/delayed"
+PATHDB="$SPOOL/db"
+MOST_LOGS="$work"
+MAILCMD=true
+export PATH SPOOL PATHDB MOST_LOGS MAILCMD
+expirerm="$data/../../expire/expirerm.in"
+touch other
+echo other >"$old"
+sh "$expirerm" "$old" || bail "cannot retry old removal list"
+ok "the old list was processed" test ! -f other
+ok "the current tombstone remains pending" \
+    grep -q "$token" db/expireover.tombstone.NEW
+ok "the old retry publishes no tombstone" test ! -f db/expireover.tombstone
+sh "$expirerm" "$current" || bail "cannot process current removal list"
+ok "the matching list publishes the tombstone" \
+    grep -q "$token" db/expireover.tombstone

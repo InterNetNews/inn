@@ -133,7 +133,8 @@ running, or you can corrupt the history.
 =item B<-b>
 
 Delete any messages found in the spool that do not have valid Message-ID
-header fields in them.
+header fields in them.  If storage refuses a removal, B<makehistory>
+reports the error and exits with failure after completing the scan.
 
 =item B<-F>
 

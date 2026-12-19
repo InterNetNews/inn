@@ -27,7 +27,7 @@ if [ ! -x "$sm" ]; then
     exit 1
 fi
 
-echo 1..6
+echo 1..8
 
 # A private spool, so that sm.t and repeated runs do not interfere.
 tmp="$data/tradspool-xpost.tmp"
@@ -88,6 +88,25 @@ if [ -r spool/example/test/1 ] && [ -r spool/example/config/1 ] \
     printcount "ok" "# article stored under all three groups"
 else
     printcount "not ok" "# article not stored under all three groups"
+fi
+
+# A directory in place of a link makes unlink fail even when running
+# as root.  First cancel a missing article so a stale SMERR_NOENT would
+# make fastrm silently ignore the failure.
+token=$(cat out)
+rm -f spool/example/config/1
+mkdir spool/example/config/1 || exit 1
+printf '%s\n' '@000000000000000000000000000000000000@' "$token" >list
+if "$data/../../expire/fastrm" -e "$tmp" <list >out 2>err; then
+    printcount "not ok" "# fastrm ignored an unlink failure"
+else
+    printcount "ok" "# fastrm reports the failed unlink"
+fi
+if grep -q "can't cancel $token: " err; then
+    printcount "ok" "# fastrm identifies the failed cancellation"
+else
+    printcount "not ok" "# missing cancellation diagnostic"
+    sed 's/^/# fastrm: /' err
 fi
 
 cd "$data" || exit 1

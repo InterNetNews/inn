@@ -355,33 +355,42 @@ EXPkeepit(const TOKEN *token, time_t when, time_t Expires)
 
 
 /*
-**  An article can be removed.  Either print a note, or actually remove it.
-**  Also fill in the article size.
+**  Remove an article or schedule its removal.  Return true if its history
+**  token can be dropped.
 */
-static void
-EXPremove(const TOKEN *token)
+static bool
+EXPremove(const TOKEN *token, bool selfexpiring)
 {
-    /* Turn into a filename and get the size if we need it. */
     if (EXPverbose > 1)
         printf("\tunlink %s\n", TokenToText(*token));
 
     if (EXPtracing) {
         EXPunlinked++;
         printf("%s\n", TokenToText(*token));
-        return;
+        return true;
     }
 
-    EXPunlinked++;
     if (EXPunlinkfile) {
         fprintf(EXPunlinkfile, "%s\n", TokenToText(*token));
-        if (!ferror(EXPunlinkfile))
-            return;
+        if (!ferror(EXPunlinkfile)) {
+            /* fastrm may refuse a previous-cycle CNFS token.  Keep it
+               until the next spool check confirms that it is gone. */
+            if (selfexpiring)
+                return false;
+            EXPunlinked++;
+            return true;
+        }
         syswarn("cannot write to -z file (will ignore it for rest of run)");
         fclose(EXPunlinkfile);
         EXPunlinkfile = NULL;
     }
-    if (!SMcancel(*token) && SMerrno != SMERR_NOENT && SMerrno != SMERR_UNINIT)
-        warn("cannot unlink %s", TokenToText(*token));
+    if (!SMcancel(*token) && SMerrno != SMERR_NOENT
+        && SMerrno != SMERR_UNINIT) {
+        warn("cannot unlink %s: %s", TokenToText(*token), SMerrorstr);
+        return false;
+    }
+    EXPunlinked++;
+    return true;
 }
 
 
@@ -621,10 +630,9 @@ EXPdoline(void *cookie, time_t arrived, time_t posted, time_t expires,
         }
     } else {
         kr = EXPkeepit(token, when, expires);
-        if (kr == Remove) {
+        if (kr == Remove && EXPremove(token, selfexpiring)) {
             if (EXPverbose > 3)
                 printf("%s (to remember or forget)\n", TokenToText(*token));
-            EXPremove(token);
             EXPallgone++;
             r = false;
         } else {

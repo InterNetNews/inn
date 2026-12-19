@@ -9,6 +9,35 @@ intervention may be needed:
 
 =item *
 
+CNFS cancellation now reports an error for an article token from the
+previous buffer cycle when its block may still contain an article and
+the cancelling process is not the CNFS writer.
+The header can lag behind another writer, so the same block may already
+contain a newer article.  Tokens in blocks known to be overwritten are
+treated as missing.  B<fastrm> and B<sm -d> return a failure for an
+uncertain token.  B<expireover -N> warns and does not record a cancel
+tombstone for it, though it may still remove its overview entry.  Review
+these warnings if you use B<-N> with CNFS.  If the old article is still
+present, the buffer eventually overwrites it.
+
+With B<delayrm>, a failed B<fastrm> run leaves the numbered removal list
+in I<pathlog>.  B<rc.news> retries outstanding lists at startup.  Repeated
+failures can leave additional lists and send another failure mail each
+time.  Remove these lists once all their articles have been removed or
+overwritten.  B<expirerm> promotes a pending tombstone only after
+B<fastrm> succeeds for the list named by B<expireover>.  If you run
+these commands by hand, pass B<expirerm> the same file name you gave
+B<expireover -z>.  B<expirerm> now opens a relative file name in the
+caller's working directory.  Previously it changed to the article spool
+before opening the list.
+
+Without I<groupbaseexpiry>, B<expire -N> keeps the history entry when CNFS
+declines a cancel.  With B<-z>, it retains queued CNFS entries until a
+later run finds the articles gone.  B<makehistory -b> reports an error
+and exits with failure if it cannot remove a malformed article from CNFS.
+
+=item *
+
 Building INN now requires a compiler that supports C99 or later.  Remove
 any options that force C89 mode from I<CC> and I<CFLAGS> before running
 B<configure>.  INN also requires C99 versions of snprintf() and
@@ -745,6 +774,18 @@ B<expireover> could remove overview entries for live articles if a CNFS
 buffer rolled over during expiration.  It now refreshes the buffer header
 when an article token indicates a newer cycle, even if the buffer is open
 for writing or has rolled over more than once.
+
+=item *
+
+CNFS cancellation now refreshes a preopened buffer before clearing an
+article's start bit.  A stale cycle or free pointer could previously make
+it clear the bit of a newer article stored in the same block.  A token
+from the previous cycle is rejected when a separate writer may have
+reused its block since the last header update and its block is not yet
+known to be overwritten.  B<innd> can still cancel previous-cycle
+articles after it has flushed the buffer header.  After an unclean
+shutdown, an unflushed replacement article could be hidden by a later
+cancel before B<innd> overwrites its block at the saved write position.
 
 =item *
 
