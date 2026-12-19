@@ -83,6 +83,8 @@ static const struct config config_table[] = {
     {K(maxlisten),                  UNUMBER(128)      },
     {K(mta),                        STRING(NULL)      },
     {K(nicekids),                   NUMBER(4)         },
+    {K(nntprecvbuf),                UNUMBER(0)        },
+    {K(nntpsendbuf),                UNUMBER(0)        },
     {K(ovmethod),                   STRING(NULL)      },
     {K(pathhost),                   STRING(NULL)      },
     {K(rlimitnofile),               NUMBER(-1)        },
@@ -496,6 +498,18 @@ innconf_validate(struct config_group *group)
         config_error_param(group, "datamovethreshold",
                            "maximum value for datamovethreshold is 1MB");
         innconf->datamovethreshold = 1024 * 1024;
+    }
+
+    /* SO_RCVBUF and SO_SNDBUF take an int. */
+    if (innconf->nntprecvbuf > INT_MAX) {
+        config_error_param(group, "nntprecvbuf",
+                           "nntprecvbuf exceeds %d, using 0", INT_MAX);
+        innconf->nntprecvbuf = 0;
+    }
+    if (innconf->nntpsendbuf > INT_MAX) {
+        config_error_param(group, "nntpsendbuf",
+                           "nntpsendbuf exceeds %d, using 0", INT_MAX);
+        innconf->nntpsendbuf = 0;
     }
 
     /* hissqlitepagesize must be a power of two between 512 and 65536, as

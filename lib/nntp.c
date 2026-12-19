@@ -29,7 +29,7 @@
 #include "inn/buffer.h"
 #include "inn/innconf.h"
 #include "inn/libinn.h"
-#include "inn/network.h"
+#include "inn/network-innbind.h"
 #include "inn/nntp.h"
 #include "inn/vector.h"
 
@@ -103,7 +103,7 @@ nntp_connect(const char *host, unsigned short port, size_t maxsize,
 {
     int fd;
 
-    fd = network_connect_host(host, port, NULL, timeout);
+    fd = network_nntp_connect_host(host, port, timeout);
     if (fd < 0)
         return NULL;
     return nntp_new(fd, fd, maxsize, timeout);

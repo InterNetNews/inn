@@ -72,6 +72,7 @@
 #include "inn/innconf.h"
 #include "inn/libinn.h"
 #include "inn/messages.h"
+#include "inn/network-innbind.h"
 #include "inn/network.h"
 
 #include "article.h"
@@ -536,7 +537,7 @@ cxnConnect(Connection cxn)
         return false;
     }
 
-    rval = connect(fd, cxnAddr, len);
+    rval = network_nntp_connect(fd, cxnAddr, len);
     if (rval < 0 && errno != EINPROGRESS) {
         syswarn("%s:%u connect", peerName, cxn->ident);
         hostIpFailed(cxn->myHost);

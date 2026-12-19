@@ -1,5 +1,5 @@
 /*
- * Utility functions for network connections using innbind.
+ * INN-specific network utilities for innbind and NNTP.
  *
  * This is a collection of utility functions for network connections and
  * socket creation, encapsulating some of the complexities of IPv4 and IPv6
@@ -18,14 +18,19 @@
 
 #include "portable/system.h"
 
+#include "portable/clock.h"
 #include "portable/socket.h"
 
 #include <errno.h>
 #ifdef HAVE_STREAMS_SENDFD
 #    include <stropts.h>
 #endif
+#ifdef HAVE_SYS_SELECT_H
+#    include <sys/select.h>
+#endif
 #include <sys/wait.h>
 
+#include "inn/fdflag.h"
 #include "inn/innconf.h"
 #include "inn/libinn.h"
 #include "inn/macros.h"
@@ -377,3 +382,142 @@ network_innbind_all(int type, unsigned short port, socket_type **fds,
 }
 
 #endif /* HAVE_INET6 */
+
+
+/*
+ * Set the buffer sizes before the TCP handshake so that the initial window
+ * reflects the requested receive buffer.  Leave each option alone by
+ * default since setting it can disable automatic buffer tuning.
+ */
+static void
+set_nntp_buffers(socket_type fd)
+{
+    int size;
+
+    if (innconf == NULL)
+        return;
+    size = innconf->nntprecvbuf;
+    if (size > 0
+        && setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &size, sizeof(size)) < 0)
+        syswarn("cannot set SO_RCVBUF to %d", size);
+    size = innconf->nntpsendbuf;
+    if (size > 0
+        && setsockopt(fd, SOL_SOCKET, SO_SNDBUF, &size, sizeof(size)) < 0)
+        syswarn("cannot set SO_SNDBUF to %d", size);
+}
+
+
+/* Set the buffer sizes on the listener before accepting any connections. */
+int
+network_nntp_listen(socket_type fd, int backlog)
+{
+    set_nntp_buffers(fd);
+    return listen(fd, backlog);
+}
+
+
+/* Preserve the caller's blocking mode, in particular for innfeed. */
+int
+network_nntp_connect(socket_type fd, const struct sockaddr *addr,
+                     socklen_t len)
+{
+    set_nntp_buffers(fd);
+    return connect(fd, addr, len);
+}
+
+
+/* Wait for a nonblocking connection, keeping the deadline across signals. */
+static bool
+nntp_connect_wait(socket_type fd, time_t timeout)
+{
+    struct inn_deadline_state timer = {0};
+    struct timeval tv;
+    fd_set writes;
+    int status, error;
+    socklen_t length = sizeof(error);
+
+    while (inn_deadline_remaining(&timer, timeout, &tv)) {
+        FD_ZERO(&writes);
+        FD_SET(fd, &writes);
+        status = select(fd + 1, NULL, &writes, NULL, &tv);
+        if (status < 0 && socket_errno == EINTR)
+            continue;
+        if (status < 0)
+            return false;
+        if (status == 0)
+            break;
+        if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &error, &length) < 0)
+            return false;
+        socket_set_errno(error);
+        return error == 0;
+    }
+    socket_set_errno(ETIMEDOUT);
+    return false;
+}
+
+
+/* Try one address.  The caller closes the socket on failure. */
+static bool
+nntp_connect_address(socket_type fd, const struct addrinfo *ai, time_t timeout)
+{
+    if (timeout == 0)
+        return network_nntp_connect(fd, ai->ai_addr, ai->ai_addrlen) == 0;
+
+    if (!isvalidfd(fd)) {
+        socket_set_errno(EMFILE);
+        return false;
+    }
+    if (!fdflag_nonblocking(fd, true))
+        return false;
+    if (network_nntp_connect(fd, ai->ai_addr, ai->ai_addrlen) < 0
+        && (socket_errno != EINPROGRESS || !nntp_connect_wait(fd, timeout)))
+        return false;
+    return fdflag_nonblocking(fd, false);
+}
+
+
+/*
+ * network_connect_host does not expose the socket before connect.  When
+ * buffer sizes are configured, create each socket with network_client_create
+ * to retain the source address selection and give each address its own
+ * timeout, as in network_connect.
+ */
+socket_type
+network_nntp_connect_host(const char *host, unsigned short port,
+                          time_t timeout)
+{
+    struct addrinfo hints, *addresses, *ai;
+    char service[16];
+    socket_type fd = INVALID_SOCKET;
+    int status, error;
+
+    if (innconf == NULL
+        || (innconf->nntprecvbuf == 0 && innconf->nntpsendbuf == 0))
+        return network_connect_host(host, port, NULL, timeout);
+
+    memset(&hints, 0, sizeof(hints));
+    hints.ai_family = AF_UNSPEC;
+    hints.ai_socktype = SOCK_STREAM;
+    status = snprintf(service, sizeof(service), "%hu", port);
+    if (status < 0 || (size_t) status >= sizeof(service)) {
+        socket_set_errno_einval();
+        return INVALID_SOCKET;
+    }
+    if (getaddrinfo(host, service, &hints, &addresses) != 0)
+        return INVALID_SOCKET;
+    for (ai = addresses; ai != NULL; ai = ai->ai_next) {
+        fd = network_client_create(ai->ai_family, ai->ai_socktype, NULL);
+        if (fd == INVALID_SOCKET)
+            continue;
+        if (nntp_connect_address(fd, ai, timeout))
+            break;
+        error = socket_errno;
+        socket_close(fd);
+        socket_set_errno(error);
+        fd = INVALID_SOCKET;
+    }
+    error = socket_errno;
+    freeaddrinfo(addresses);
+    socket_set_errno(error);
+    return fd;
+}

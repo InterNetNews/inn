@@ -64,6 +64,7 @@ read_ticks(clockid_t id, struct timespec *ts)
 
 #undef select
 #define select interrupt_wait
+#include "../../../lib/network-innbind.c"
 #include "../../../lib/network.c"
 #undef select
 #undef inn_deadline_now_r
@@ -85,7 +86,7 @@ main(void)
     char buf[2] = {0};
     bool failed;
 
-    plan(4);
+    plan(5);
     alarm(10);
     if (pipe(fds) < 0)
         sysbail("pipe");
@@ -94,6 +95,10 @@ main(void)
     failed = connect_wait(fds[1], 1) == -1;
     ok(failed && socket_errno == ETIMEDOUT && calls == 2 && reduced,
        "connect keeps its deadline across signals");
+    restart();
+    failed = !nntp_connect_wait(fds[1], 1);
+    ok(failed && socket_errno == ETIMEDOUT && calls == 2 && reduced,
+       "NNTP connect keeps its deadline across signals");
     restart();
     failed = !network_write(fds[1], buf, sizeof(buf), 1);
     ok(failed && socket_errno == ETIMEDOUT && calls == 2 && reduced,

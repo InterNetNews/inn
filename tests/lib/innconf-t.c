@@ -39,7 +39,7 @@ main(void)
         }
     }
 
-    test_init(9);
+    test_init(13);
 
     if (system(cat) != 0)
         die("Unable to create stripped configuration file");
@@ -83,6 +83,29 @@ main(void)
     innconf_free(innconf);
     innconf = NULL;
     ok(9, true);
+
+    /* Socket buffer sizes must fit in the int taken by setsockopt. */
+    if (system(grep) != 0)
+        die("Unable to create stripped configuration file");
+    config = fopen("config/tmp", "a");
+    if (config == NULL)
+        sysdie("Unable to open stripped configuration file for append");
+    fprintf(config, "nntprecvbuf: %lu\nnntpsendbuf: 16384\n",
+            (unsigned long) INT_MAX + 1);
+    fclose(config);
+    errors_capture();
+    if (!innconf_read("config/tmp"))
+        bail("cannot read generated config/tmp");
+    ok(10, true);
+    ok(11, innconf->nntprecvbuf == 0);
+    ok(12, innconf->nntpsendbuf == 16384);
+    ok(13, errors != NULL && strstr(errors, "nntprecvbuf exceeds") != NULL);
+    errors_uncapture();
+    free(errors);
+    errors = NULL;
+    unlink("config/tmp");
+    innconf_free(innconf);
+    innconf = NULL;
 
     return 0;
 }
