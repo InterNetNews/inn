@@ -32,7 +32,7 @@ compiled_tests = tests/authprogs/ident.t tests/authprogs/ident-response.t \
     tests/lib/pread.t tests/lib/pwrite.t tests/lib/qio.t tests/lib/readin.t \
     tests/lib/reallocarray.t tests/lib/reservedfd.t tests/lib/setenv.t \
     tests/lib/setproctitle.t tests/lib/strlcat.t \
-    tests/lib/strlcpy.t tests/lib/tst.t tests/lib/uwildmat.t \
+    tests/lib/strlcpy.t tests/lib/timer.t tests/lib/tst.t tests/lib/uwildmat.t \
     tests/lib/vector.t tests/lib/wire.t tests/lib/xwrite.t \
     tests/nnrpd/accept.t \
     tests/nnrpd/auth-ext.t tests/nnrpd/path-host.t tests/nnrpd/rate.t \
@@ -413,6 +413,9 @@ tests_lib_strlcat_t_LDADD = $(test_portable_libs)
 
 tests_lib_strlcpy_t_SOURCES = tests/lib/strlcpy-t.c
 tests_lib_strlcpy_t_LDADD = $(test_portable_libs)
+
+tests_lib_timer_t_SOURCES = tests/lib/timer-t.c
+tests_lib_timer_t_LDADD = $(test_libs)
 
 tests_lib_tst_t_SOURCES = tests/lib/tst-t.c
 tests_lib_tst_t_LDADD = $(test_libs)
