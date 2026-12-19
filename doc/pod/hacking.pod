@@ -5,6 +5,9 @@ Normal users can safely skip reading it.  It is intended primarily as a
 guide, resource, and accumulation of tips for maintainers and
 contributors, and secondarily as documentation of some of INN's internals.
 
+To discuss INN development, join the C<#inn> IRC channel on Libera.Chat
+(L<https://web.libera.chat/#inn>).
+
 First of all, if you plan on working on INN source, please start from the
 current development tree.  There may be significant changes from the
 previous full release, so starting from development sources will make it
