@@ -29,7 +29,7 @@ static const char fakeMsgId[] = "<a@test.invalid>";
 static unsigned int accepted, rejected, takenBack, notWanted, cxnDeadCalls;
 static unsigned int noCrWarnings;
 static long checkpointSeconds;
-static bool writePending = true;
+static EndpRWCB pendingWrite;
 
 scope *topScope = NULL;
 time_t PrivateTime = 0;
@@ -100,7 +100,7 @@ hostCxnDead(Host h UNUSED, Connection c UNUSED)
 bool
 hostCxnGone(Host h UNUSED, Connection c UNUSED)
 {
-    return true;
+    die("unexpected connection deletion");
 }
 
 void
@@ -256,12 +256,12 @@ prepareRead(EndPoint ep UNUSED, Buffer *b, EndpRWCB f UNUSED, void *d UNUSED,
 }
 
 int
-prepareWrite(EndPoint ep UNUSED, Buffer *b, EndpRWCB p UNUSED,
-             EndpRWCB f UNUSED, void *d UNUSED)
+prepareWrite(EndPoint ep UNUSED, Buffer *b, EndpRWCB p UNUSED, EndpRWCB f,
+             void *d UNUSED)
 {
-    if (writePending)
+    if (pendingWrite != NULL)
         return 0;
-    writePending = true;
+    pendingWrite = f;
     freeBufferArray(b);
     return 1;
 }
@@ -269,7 +269,7 @@ prepareWrite(EndPoint ep UNUSED, Buffer *b, EndpRWCB p UNUSED,
 bool
 writeIsPending(EndPoint ep UNUSED)
 {
-    return writePending;
+    return pendingWrite != NULL;
 }
 
 TimeoutId
@@ -378,30 +378,35 @@ nonstreaming_connection(void)
     return cxn;
 }
 
-/* Queue one article with fakeMsgId as waiting for a CHECK reply. */
+/* Queue one article with fakeMsgId as waiting for a CHECK or IHAVE reply. */
 static void
 pending_check(Connection cxn)
 {
+    pendingWrite = commandWriteDone;
+    cxn->readTimeout = RESPTOUT;
     appendArtHolder(newArtHolder((Article) &fakeArticle), &cxn->checkRespHead,
                     &cxn->articleQTotal);
 }
 
-/* Queue one article as waiting for the response to an IHAVE body. */
+/* Queue one article as waiting for a reply to an IHAVE body or TAKETHIS. */
 static void
 pending_take(Connection cxn)
 {
-    writePending = true;
+    pendingWrite = cxn->doesStreaming ? commandWriteDone : ihaveBodyDone;
     cxn->readTimeout = RESPTOUT;
     appendArtHolder(newArtHolder((Article) &fakeArticle), &cxn->takeRespHead,
                     &cxn->articleQTotal);
 }
 
-/* The endpoint clears the pending write before calling ihaveBodyDone. */
+/* The endpoint clears the pending write before calling its callback. */
 static void
-finish_body(Connection cxn, IoStatus status)
+finish_write(Connection cxn, IoStatus status)
 {
-    writePending = false;
-    ihaveBodyDone(NULL, status, makeBufferArray(newBuffer(0), NULL), cxn);
+    EndpRWCB done = pendingWrite;
+
+    ASSERT(done != NULL);
+    pendingWrite = NULL;
+    done(NULL, status, makeBufferArray(newBuffer(0), NULL), cxn);
 }
 
 /* Drive one complete response through the connection's line reader. */
@@ -419,6 +424,44 @@ read_response(Connection cxn, const char *response)
     responseIsRead(NULL, IoDone, bufs, cxn);
 }
 
+/* A reply can empty the queue before the endpoint finishes the write.
+   In that case closing must leave QUIT to the write completion callback. */
+static void
+check_shutdown(void (*stop)(Connection), bool flushing, unsigned int code)
+{
+    char description[100];
+    Connection cxn;
+
+    snprintf(description, sizeof(description),
+             "%s%s defers QUIT after an early %u",
+             stop == cxnClose ? "close" : "terminate",
+             flushing ? " during flush" : "", code);
+    if (!in_child(description))
+        return;
+
+    cxn = feeding_connection();
+    cxn->doesStreaming = (code == 239);
+    if (code == 435) {
+        pending_check(cxn);
+        read_response(cxn, "435 article not wanted\r\n");
+    } else {
+        pending_take(cxn);
+        read_response(cxn, cxn->doesStreaming
+                               ? "239 <a@test.invalid> accepted\r\n"
+                               : "235 article accepted\r\n");
+    }
+    ASSERT(cxn->articleQTotal == 0 && cxn->state == cxnFeedingS);
+    if (flushing)
+        cxnFlush(cxn);
+    stop(cxn);
+    ASSERT(cxn->state == cxnClosingS && !cxn->quitWasIssued);
+    finish_write(cxn, IoDone);
+    ASSERT(pendingWrite == quitWritten && cxn->readBlockedTimerId == 0);
+    finish_write(cxn, IoDone);
+    ASSERT(pendingWrite == NULL && cxn->readBlockedTimerId != 0);
+    exit(0);
+}
+
 int
 main(void)
 {
@@ -434,7 +477,7 @@ main(void)
     Buffer *bufs;
     unsigned int savedWarnings;
 
-    plan(25);
+    plan(39);
 
     /* d_printf looks up the local host name once; avoid DNS for that. */
     innconf = xcalloc(1, sizeof(*innconf));
@@ -472,15 +515,15 @@ main(void)
         read_response(cxn, "235 article accepted\r\n");
         ASSERT(accepted == 1 && cxn->takeRespHead == NULL);
         ASSERT(cxn->articleQTotal == 0 && cxn->state == cxnFeedingS);
-        finish_body(cxn, IoDone);
+        finish_write(cxn, IoDone);
         ASSERT(cxn->state == cxnIdleS);
         exit(0);
     }
 
     cxn = nonstreaming_connection();
     pending_take(cxn);
-    finish_body(cxn, IoDone);
-    ok(cxn->readBlockedTimerId != 0 && !writePending,
+    finish_write(cxn, IoDone);
+    ok(cxn->readBlockedTimerId != 0 && pendingWrite == NULL,
        "body write starts a timer while awaiting a response");
     read_response(cxn, "235 article accepted\r\n");
     ok(accepted == 1 && cxn->takeRespHead == NULL && cxn->articleQTotal == 0
@@ -493,20 +536,18 @@ main(void)
         read_response(cxn, "437 article rejected\r\n");
         ASSERT(rejected == 1 && cxn->takeRespHead == NULL);
         ASSERT(cxn->articleQTotal == 0 && cxn->state == cxnFeedingS);
-        finish_body(cxn, IoDone);
+        finish_write(cxn, IoDone);
         ASSERT(cxn->state == cxnIdleS);
         exit(0);
     }
 
     cxn = nonstreaming_connection();
     pending_take(cxn);
-    finish_body(cxn, IoDone);
+    finish_write(cxn, IoDone);
     read_response(cxn, "437 article rejected\r\n");
     ok(rejected == 1 && cxn->takeRespHead == NULL && cxn->articleQTotal == 0
            && cxn->state == cxnIdleS,
        "437 rejects an article after its body write finished");
-
-    writePending = true;
 
     /* A 439 reply without a message-ID to a pending CHECK. */
     cxn = feeding_connection();
@@ -582,8 +623,8 @@ main(void)
         read_response(cxn, "235 article accepted\r\n");
         if (!cxnTakeArticle(cxn, (Article) &nextArticle))
             die("cannot queue next article");
-        finish_body(cxn, IoDone);
-        ASSERT(writePending && cxn->checkHead == NULL);
+        finish_write(cxn, IoDone);
+        ASSERT(pendingWrite == commandWriteDone && cxn->checkHead == NULL);
         ASSERT(cxn->checkRespHead != NULL);
         ASSERT(cxn->checkRespHead->article == (Article) &nextArticle);
         ASSERT(cxn->readBlockedTimerId == 0);
@@ -597,8 +638,8 @@ main(void)
         read_response(cxn, "436 try again later\r\n");
         if (!cxnTakeArticle(cxn, (Article) &nextArticle))
             die("cannot queue next article");
-        finish_body(cxn, IoDone);
-        ASSERT(writePending && cxn->checkRespHead != NULL);
+        finish_write(cxn, IoDone);
+        ASSERT(pendingWrite == commandWriteDone && cxn->checkRespHead != NULL);
         ASSERT(cxn->checkRespHead->article == (Article) &nextArticle);
         exit(0);
     }
@@ -608,9 +649,8 @@ main(void)
         pending_take(cxn);
         cxnFlush(cxn);
         read_response(cxn, "437 article rejected\r\n");
-        finish_body(cxn, IoDone);
-        ASSERT(writePending && cxn->quitWasIssued
-               && cxn->readBlockedTimerId == 0);
+        finish_write(cxn, IoDone);
+        ASSERT(pendingWrite == quitWritten && cxn->readBlockedTimerId == 0);
         exit(0);
     }
 
@@ -620,8 +660,8 @@ main(void)
         read_response(cxn, "235 article accepted\r\n");
         cxn->flushTimerId = 1;
         flushCxnCbk(cxn->flushTimerId, cxn);
-        finish_body(cxn, IoDone);
-        ASSERT(cxn->state == cxnFlushingS && writePending);
+        finish_write(cxn, IoDone);
+        ASSERT(cxn->state == cxnFlushingS && pendingWrite == quitWritten);
         ASSERT(cxn->quitWasIssued && cxn->readBlockedTimerId == 0);
         exit(0);
     }
@@ -631,9 +671,8 @@ main(void)
         pending_take(cxn);
         cxnClose(cxn);
         read_response(cxn, "235 article accepted\r\n");
-        finish_body(cxn, IoDone);
-        ASSERT(writePending && cxn->quitWasIssued
-               && cxn->readBlockedTimerId == 0);
+        finish_write(cxn, IoDone);
+        ASSERT(pendingWrite == quitWritten && cxn->readBlockedTimerId == 0);
         exit(0);
     }
 
@@ -646,7 +685,7 @@ main(void)
         read_response(cxn, "437 article rejected\r\n");
         if (!cxnTakeArticle(cxn, (Article) &nextArticle))
             die("cannot queue next article");
-        finish_body(cxn, IoFailed);
+        finish_write(cxn, IoFailed);
         ASSERT(cxn->state == cxnSleepingS && cxn->articleQTotal == 0);
         ASSERT(takenBack == 1 && returnedArticle == (Article) &nextArticle);
         exit(0);
@@ -658,9 +697,72 @@ main(void)
         pending_take(cxn);
         takenBack = 0;
         read_response(cxn, "235 article accepted\r\n");
-        finish_body(cxn, IoFailed);
+        finish_write(cxn, IoFailed);
         exit(cxn->state == cxnSleepingS && takenBack == 0 ? 0 : 1);
     }
+
+    check_shutdown(cxnClose, false, 235);
+    check_shutdown(cxnTerminate, false, 235);
+    check_shutdown(cxnClose, true, 235);
+    check_shutdown(cxnTerminate, true, 235);
+    check_shutdown(cxnClose, false, 239);
+    check_shutdown(cxnTerminate, false, 239);
+    check_shutdown(cxnClose, true, 239);
+    check_shutdown(cxnTerminate, true, 239);
+    check_shutdown(cxnTerminate, false, 435);
+
+    /* A work callback scheduled for a missing article can still run. */
+    if (in_child("a pending work callback leaves QUIT to the writer")) {
+        cxn = feeding_connection();
+        pending_take(cxn);
+        read_response(cxn, "239 <a@test.invalid> accepted\r\n");
+        cxnFlush(cxn);
+        cxnWorkProc(NULL, cxn);
+        ASSERT(cxn->state == cxnFlushingS && !cxn->quitWasIssued);
+        finish_write(cxn, IoDone);
+        ASSERT(pendingWrite == quitWritten);
+        exit(0);
+    }
+
+    if (in_child("an early 435 allows the next IHAVE after the write")) {
+        cxn = nonstreaming_connection();
+        pending_check(cxn);
+        read_response(cxn, "435 article not wanted\r\n");
+        if (!cxnTakeArticle(cxn, (Article) &nextArticle))
+            die("cannot queue next article");
+        finish_write(cxn, IoDone);
+        ASSERT(pendingWrite == commandWriteDone
+               && cxn->readBlockedTimerId == 0);
+        ASSERT(cxn->checkRespHead != NULL);
+        ASSERT(cxn->checkRespHead->article == (Article) &nextArticle);
+        exit(0);
+    }
+
+    /* If the write finishes first, wait for the reply before sending QUIT. */
+    cxn = nonstreaming_connection();
+    pending_check(cxn);
+    cxnTerminate(cxn);
+    finish_write(cxn, IoDone);
+    ok(pendingWrite == NULL && cxn->readBlockedTimerId != 0,
+       "termination waits for the outstanding IHAVE response");
+
+    cxn = feeding_connection();
+    pending_take(cxn);
+    cxnClose(cxn);
+    finish_write(cxn, IoDone);
+    ok(pendingWrite == NULL && cxn->readBlockedTimerId != 0,
+       "close waits for the outstanding TAKETHIS response");
+
+    /* With no write in progress, termination can send QUIT immediately. */
+    pendingWrite = NULL;
+    cxn = nonstreaming_connection();
+    appendArtHolder(newArtHolder((Article) &nextArticle), &cxn->checkHead,
+                    &cxn->articleQTotal);
+    takenBack = 0;
+    cxnTerminate(cxn);
+    ok(takenBack == 1 && returnedArticle == (Article) &nextArticle
+           && pendingWrite == quitWritten,
+       "termination returns the unsent article and sends QUIT immediately");
 
     /* Connection statistics must ignore a backward wall clock step. */
     PrivateTime = 10000;
