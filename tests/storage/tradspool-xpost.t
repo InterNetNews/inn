@@ -22,12 +22,17 @@ for dir in $dirs; do
 done
 data=$(pwd)
 sm="$data/../../frontends/sm"
+fastrm="$data/../../expire/fastrm"
 if [ ! -x "$sm" ]; then
     echo "Could not find sm" >&2
     exit 1
 fi
+if [ ! -x "$fastrm" ]; then
+    echo "Could not find fastrm" >&2
+    exit 1
+fi
 
-echo 1..6
+echo 1..12
 
 # A private spool, so that sm.t and repeated runs do not interfere.
 tmp="$data/tradspool-xpost.tmp"
@@ -89,6 +94,60 @@ if [ -r spool/example/test/1 ] && [ -r spool/example/config/1 ] \
 else
     printcount "not ok" "# article not stored under all three groups"
 fi
+
+# A directory in place of a link makes unlink fail even when running
+# as root.  First cancel a missing article so a stale SMERR_NOENT would
+# make fastrm silently ignore the failure.
+token=$(cat out)
+rm -f spool/example/config/1
+mkdir spool/example/config/1 || exit 1
+printf '%s\n' '@000000000000000000000000000000000000@' "$token" >list
+if "$fastrm" -e "$tmp" <list >out 2>err; then
+    printcount "not ok" "# fastrm ignored an unlink failure"
+else
+    printcount "ok" "# fastrm reports the failed unlink"
+fi
+if grep -q "can't cancel $token: " err; then
+    printcount "ok" "# fastrm identifies the failed cancellation"
+else
+    printcount "not ok" "# missing cancellation diagnostic"
+    sed 's/^/# fastrm: /' err
+fi
+
+# Cancel the now missing primary article first.  The next cancellation
+# must report its own error even if open left ENOENT in errno.
+check_cancel_error() {
+    printf '%s\n' "$token" "$1" >list
+    if "$fastrm" -e "$tmp" <list >out 2>err; then
+        printcount "not ok" "# fastrm ignored $3"
+    elif grep -Fq "can't cancel $1: $2" err; then
+        printcount "ok" "# fastrm reports $3"
+    else
+        printcount "not ok" "# wrong diagnostic for $3"
+        sed 's/^/# fastrm: /' err
+    fi
+}
+
+# Newsgroup numbers start at one.
+unmapped=@050000000000000000000000000000000000@
+check_cancel_error "$unmapped" "newsgroup number not in tradspool.map" \
+    "an unmapped newsgroup"
+
+# Store another article to get a valid token, then truncate the first
+# header line.  Both ways of reading the article check for a newline.
+sed 's/example\.test:1$/example.test:2/' "$data/articles/1" >second
+corrupt=$("$sm" -s <second) || exit 1
+for mmap in true false; do
+    cp "$data/etc/inn.conf" etc/inn.conf || exit 1
+    echo "articlemmap: $mmap" >>etc/inn.conf || exit 1
+    printf 'Path: truncated' >spool/example/test/2 || exit 1
+    check_cancel_error "$corrupt" "corrupt article" \
+        "a corrupt article with articlemmap=$mmap"
+done
+
+# A NUL at the start of the Xref body leaves no entries to parse.
+printf 'Path: news\r\nXref: \000\r\n\r\nbody\r\n.\r\n' >spool/example/test/2 || exit 1
+check_cancel_error "$corrupt" "bogus Xref header field body" "a corrupt Xref"
 
 cd "$data" || exit 1
 rm -rf "$tmp"
