@@ -331,6 +331,7 @@ tests/authprogs/ident.t
 tests/authprogs/krb5.t
 tests/authprogs/radius.t
 tests/clients/getlist-active
+tests/clients/nntpget-test
 tests/clients/server-list
 tests/docs/pod.t
 tests/expire/tombstone-hisexpire.t

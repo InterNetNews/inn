@@ -921,6 +921,7 @@ tests/authprogs/radius-t.c            Tests for authprogs/radius
 tests/clients                         Test suite for NNTP clients (Directory)
 tests/clients/getlist-active.c        Test helper for the getlist active filter
 tests/clients/getlist.t               Tests for frontends/getlist
+tests/clients/nntpget.t               Tests for backends/nntpget
 tests/clients/pullnews.t              Tests for frontends/pullnews
 tests/clients/server-list.in          Dummy server for getlist testing
 tests/control                         Test suite for control (Directory)
