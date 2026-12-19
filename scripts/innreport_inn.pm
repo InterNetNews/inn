@@ -2679,7 +2679,7 @@ sub collect($$$$$$;$) {
                 delete $cnfsstat_samples{$buffer};
                 delete $cnfsstat_time{$buffer};
                 $cnfsstat_size{$buffer} = $size;
-            } elsif ($cnfsstat_time{$buffer}) {
+            } elsif (defined($cnfsstat_time{$buffer})) {
                 # We want to gather the rate at which cycbuffs fill.  Store a
                 # running total of bytes/second and a total number of samples.
                 # Ideally we'd want a weighted average of those samples by the
