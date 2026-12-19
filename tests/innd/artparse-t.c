@@ -287,8 +287,18 @@ main(void)
     size_t i;
     int n = 1;
 
-    test_init(ARRAY_SIZE(articles) * 5 * 4
+    test_init(4 + ARRAY_SIZE(articles) * 5 * 4
               + ARRAY_SIZE(unusual_articles) * 9 * 4);
+    /* ARTsetup sorts the table with strcasecmp. */
+    for (i = 0; i < ARRAY_SIZE(ARTheaders); i++)
+        if (ARTheaders[i].Name == NULL)
+            bail("missing name for article header %zu", i);
+
+    /* The former test copy classified these as standard fields. */
+    ok_string(n++, "Lines", ARTheaders[HDR__LINES].Name);
+    ok_int(n++, HTobs, ARTheaders[HDR__LINES].Type);
+    ok_string(n++, "Bytes", ARTheaders[HDR__BYTES].Name);
+    ok_int(n++, HTobs, ARTheaders[HDR__BYTES].Type);
     initialize();
     message_handlers_notice(0);
 

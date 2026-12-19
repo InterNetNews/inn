@@ -136,92 +136,96 @@ typedef struct _HDRCONTENT {
 /*
 **  A way to index into the header table.
 */
-#define HDR_FOUND(_x)                     (hc[(_x)].Length > 0)
-#define HDR_LASTCHAR_SAVE(_x)             hc[(_x)].LastChar = hc[(_x)].Value[hc[_x].Length]
-#define HDR_PARSE_START(_x)               hc[(_x)].Value[hc[_x].Length] = '\0'
-#define HDR(_x)                           (hc[(_x)].Value)
+#define HDR_FOUND(_x)         (hc[(_x)].Length > 0)
+#define HDR_LASTCHAR_SAVE(_x) hc[(_x)].LastChar = hc[(_x)].Value[hc[_x].Length]
+#define HDR_PARSE_START(_x)   hc[(_x)].Value[hc[_x].Length] = '\0'
+#define HDR(_x)               (hc[(_x)].Value)
 /* HDR_LEN does not includes trailing "\r\n" */
-#define HDR_LEN(_x)                       (hc[(_x)].Length)
-#define HDR_PARSE_END(_x)                 hc[(_x)].Value[hc[_x].Length] = hc[(_x)].LastChar
+#define HDR_LEN(_x)           (hc[(_x)].Length)
+#define HDR_PARSE_END(_x)     hc[(_x)].Value[hc[_x].Length] = hc[(_x)].LastChar
 
 
-#define HDR__APPROVED                     0
-#define HDR__CONTROL                      1
-#define HDR__DATE                         2
-#define HDR__DISTRIBUTION                 3
-#define HDR__EXPIRES                      4
-#define HDR__FROM                         5
-#define HDR__LINES                        6
-#define HDR__MESSAGE_ID                   7
-#define HDR__NEWSGROUPS                   8
-#define HDR__PATH                         9
-#define HDR__REPLY_TO                     10
-#define HDR__SENDER                       11
-#define HDR__SUBJECT                      12
-#define HDR__SUPERSEDES                   13
-#define HDR__BYTES                        14
-#define HDR__ALSOCONTROL                  15
-#define HDR__REFERENCES                   16
-#define HDR__XREF                         17
-#define HDR__KEYWORDS                     18
-#define HDR__XTRACE                       19
-#define HDR__DATERECEIVED                 20
-#define HDR__POSTED                       21
-#define HDR__POSTINGVERSION               22
-#define HDR__RECEIVED                     23
-#define HDR__RELAYVERSION                 24
-#define HDR__NNTPPOSTINGHOST              25
-#define HDR__FOLLOWUPTO                   26
-#define HDR__ORGANIZATION                 27
-#define HDR__CONTENTTYPE                  28
-#define HDR__CONTENTBASE                  29
-#define HDR__CONTENTDISPOSITION           30
-#define HDR__XNEWSREADER                  31
-#define HDR__XMAILER                      32
-#define HDR__XNEWSPOSTER                  33
-#define HDR__XCANCELLEDBY                 34
-#define HDR__XCANCELEDBY                  35
-#define HDR__CANCEL_KEY                   36
-#define HDR__USER_AGENT                   37
-#define HDR__X_ORIGINAL_MESSAGE_ID        38
-#define HDR__CANCEL_LOCK                  39
-#define HDR__CONTENT_TRANSFER_ENCODING    40
-#define HDR__FACE                         41
-#define HDR__INJECTION_INFO               42
-#define HDR__LIST_ID                      43
-#define HDR__MIME_VERSION                 44
-#define HDR__ORIGINATOR                   45
-#define HDR__X_AUTH                       46
-#define HDR__X_COMPLAINTS_TO              47
-#define HDR__X_FACE                       48
-#define HDR__X_HTTP_USERAGENT             49
-#define HDR__X_HTTP_VIA                   50
-#define HDR__X_MODBOT                     51
-#define HDR__X_MODTRACE                   52
-#define HDR__X_NO_ARCHIVE                 53
-#define HDR__X_ORIGINAL_TRACE             54
-#define HDR__X_ORIGINATING_IP             55
-#define HDR__X_PGP_KEY                    56
-#define HDR__X_PGP_SIG                    57
-#define HDR__X_POSTER_TRACE               58
-#define HDR__X_POSTFILTER                 59
-#define HDR__X_PROXY_USER                 60
-#define HDR__X_SUBMISSIONS_TO             61
-#define HDR__X_USENET_PROVIDER            62
-#define HDR__IN_REPLY_TO                  63
-#define HDR__INJECTION_DATE               64
-#define HDR__NNTP_POSTING_DATE            65
-#define HDR__X_USER_ID                    66
-#define HDR__X_AUTH_SENDER                67
-#define HDR__X_ORIGINAL_NNTP_POSTING_HOST 68
-#define HDR__ORIGINAL_SENDER              69
-#define HDR__NNTP_POSTING_PATH            70
-#define HDR__ARCHIVE                      71
-#define HDR__ARCHIVED_AT                  72
-#define HDR__SUMMARY                      73
-#define HDR__COMMENTS                     74
-#define HDR__JABBER_ID                    75
-#define MAX_ARTHEADER                     76
+enum {
+    HDR__APPROVED,
+    HDR__CONTROL,
+    HDR__DATE,
+    HDR__DISTRIBUTION,
+    HDR__EXPIRES,
+    HDR__FROM,
+    HDR__LINES,
+    HDR__MESSAGE_ID,
+    HDR__NEWSGROUPS,
+    HDR__PATH,
+    HDR__REPLY_TO,
+    HDR__SENDER,
+    HDR__SUBJECT,
+    HDR__SUPERSEDES,
+    HDR__BYTES,
+    HDR__ALSOCONTROL,
+    HDR__REFERENCES,
+    HDR__XREF,
+    HDR__KEYWORDS,
+    HDR__XTRACE,
+    HDR__DATERECEIVED,
+    HDR__POSTED,
+    HDR__POSTINGVERSION,
+    HDR__RECEIVED,
+    HDR__RELAYVERSION,
+    HDR__NNTPPOSTINGHOST,
+    HDR__FOLLOWUPTO,
+    HDR__ORGANIZATION,
+    HDR__CONTENTTYPE,
+    HDR__CONTENTBASE,
+    HDR__CONTENTDISPOSITION,
+    HDR__XNEWSREADER,
+    HDR__XMAILER,
+    HDR__XNEWSPOSTER,
+    HDR__XCANCELLEDBY,
+    HDR__XCANCELEDBY,
+    HDR__CANCEL_KEY,
+    HDR__USER_AGENT,
+    HDR__X_ORIGINAL_MESSAGE_ID,
+    HDR__CANCEL_LOCK,
+    HDR__CONTENT_TRANSFER_ENCODING,
+    HDR__FACE,
+    HDR__INJECTION_INFO,
+    HDR__LIST_ID,
+    HDR__MIME_VERSION,
+    HDR__ORIGINATOR,
+    HDR__X_AUTH,
+    HDR__X_COMPLAINTS_TO,
+    HDR__X_FACE,
+    HDR__X_HTTP_USERAGENT,
+    HDR__X_HTTP_VIA,
+    HDR__X_MODBOT,
+    HDR__X_MODTRACE,
+    HDR__X_NO_ARCHIVE,
+    HDR__X_ORIGINAL_TRACE,
+    HDR__X_ORIGINATING_IP,
+    HDR__X_PGP_KEY,
+    HDR__X_PGP_SIG,
+    HDR__X_POSTER_TRACE,
+    HDR__X_POSTFILTER,
+    HDR__X_PROXY_USER,
+    HDR__X_SUBMISSIONS_TO,
+    HDR__X_USENET_PROVIDER,
+    HDR__IN_REPLY_TO,
+    HDR__INJECTION_DATE,
+    HDR__NNTP_POSTING_DATE,
+    HDR__X_USER_ID,
+    HDR__X_AUTH_SENDER,
+    HDR__X_ORIGINAL_NNTP_POSTING_HOST,
+    HDR__ORIGINAL_SENDER,
+    HDR__NNTP_POSTING_PATH,
+    HDR__ARCHIVE,
+    HDR__ARCHIVED_AT,
+    HDR__SUMMARY,
+    HDR__COMMENTS,
+    HDR__JABBER_ID,
+    MAX_ARTHEADER
+};
+
+extern const ARTHEADER ARTheaders[MAX_ARTHEADER];
 
 /*
 **  Miscellaneous data we want to keep on an article.  All the fields
@@ -636,7 +640,6 @@ enum timer {
 #else
 #    define EXTERN extern
 #endif
-extern const ARTHEADER ARTheaders[MAX_ARTHEADER];
 extern bool BufferedLogs;
 EXTERN bool AnyIncoming;
 extern bool Debug;

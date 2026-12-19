@@ -18,7 +18,92 @@
 
 typedef struct iovec IOVEC;
 
-#define ARTIOVCNT  16
+#define ARTIOVCNT                 16
+
+/* Indexed by the HDR__ constants in innd.h. */
+#define ARTHEADERINIT(name, type) {name, type, sizeof(name) - 1}
+const ARTHEADER ARTheaders[MAX_ARTHEADER] = {
+    [HDR__APPROVED] = ARTHEADERINIT("Approved", HTstd),
+    [HDR__CONTROL] = ARTHEADERINIT("Control", HTstd),
+    [HDR__DATE] = ARTHEADERINIT("Date", HTreq),
+    [HDR__DISTRIBUTION] = ARTHEADERINIT("Distribution", HTstd),
+    [HDR__EXPIRES] = ARTHEADERINIT("Expires", HTstd),
+    [HDR__FROM] = ARTHEADERINIT("From", HTreq),
+    [HDR__LINES] = ARTHEADERINIT("Lines", HTobs),
+    [HDR__MESSAGE_ID] = ARTHEADERINIT("Message-ID", HTreq),
+    [HDR__NEWSGROUPS] = ARTHEADERINIT("Newsgroups", HTreq),
+    [HDR__PATH] = ARTHEADERINIT("Path", HTreq),
+    [HDR__REPLY_TO] = ARTHEADERINIT("Reply-To", HTstd),
+    [HDR__SENDER] = ARTHEADERINIT("Sender", HTstd),
+    [HDR__SUBJECT] = ARTHEADERINIT("Subject", HTreq),
+    [HDR__SUPERSEDES] = ARTHEADERINIT("Supersedes", HTstd),
+    [HDR__BYTES] = ARTHEADERINIT("Bytes", HTobs),
+    [HDR__ALSOCONTROL] = ARTHEADERINIT("Also-Control", HTobs),
+    [HDR__REFERENCES] = ARTHEADERINIT("References", HTstd),
+    [HDR__XREF] = ARTHEADERINIT("Xref", HTsav),
+    [HDR__KEYWORDS] = ARTHEADERINIT("Keywords", HTstd),
+    [HDR__XTRACE] = ARTHEADERINIT("X-Trace", HTobs),
+    [HDR__DATERECEIVED] = ARTHEADERINIT("Date-Received", HTobs),
+    [HDR__POSTED] = ARTHEADERINIT("Posted", HTobs),
+    [HDR__POSTINGVERSION] = ARTHEADERINIT("Posting-Version", HTobs),
+    [HDR__RECEIVED] = ARTHEADERINIT("Received", HTobs),
+    [HDR__RELAYVERSION] = ARTHEADERINIT("Relay-Version", HTobs),
+    [HDR__NNTPPOSTINGHOST] = ARTHEADERINIT("NNTP-Posting-Host", HTobs),
+    [HDR__FOLLOWUPTO] = ARTHEADERINIT("Followup-To", HTstd),
+    [HDR__ORGANIZATION] = ARTHEADERINIT("Organization", HTstd),
+    [HDR__CONTENTTYPE] = ARTHEADERINIT("Content-Type", HTstd),
+    [HDR__CONTENTBASE] = ARTHEADERINIT("Content-Base", HTstd),
+    [HDR__CONTENTDISPOSITION] = ARTHEADERINIT("Content-Disposition", HTstd),
+    [HDR__XNEWSREADER] = ARTHEADERINIT("X-Newsreader", HTstd),
+    [HDR__XMAILER] = ARTHEADERINIT("X-Mailer", HTstd),
+    [HDR__XNEWSPOSTER] = ARTHEADERINIT("X-Newsposter", HTstd),
+    [HDR__XCANCELLEDBY] = ARTHEADERINIT("X-Cancelled-By", HTstd),
+    [HDR__XCANCELEDBY] = ARTHEADERINIT("X-Canceled-By", HTstd),
+    [HDR__CANCEL_KEY] = ARTHEADERINIT("Cancel-Key", HTstd),
+    [HDR__USER_AGENT] = ARTHEADERINIT("User-Agent", HTstd),
+    [HDR__X_ORIGINAL_MESSAGE_ID] =
+        ARTHEADERINIT("X-Original-Message-ID", HTstd),
+    [HDR__CANCEL_LOCK] = ARTHEADERINIT("Cancel-Lock", HTstd),
+    [HDR__CONTENT_TRANSFER_ENCODING] =
+        ARTHEADERINIT("Content-Transfer-Encoding", HTstd),
+    [HDR__FACE] = ARTHEADERINIT("Face", HTstd),
+    [HDR__INJECTION_INFO] = ARTHEADERINIT("Injection-Info", HTstd),
+    [HDR__LIST_ID] = ARTHEADERINIT("List-ID", HTstd),
+    [HDR__MIME_VERSION] = ARTHEADERINIT("MIME-Version", HTstd),
+    [HDR__ORIGINATOR] = ARTHEADERINIT("Originator", HTstd),
+    [HDR__X_AUTH] = ARTHEADERINIT("X-Auth", HTstd),
+    [HDR__X_COMPLAINTS_TO] = ARTHEADERINIT("X-Complaints-To", HTobs),
+    [HDR__X_FACE] = ARTHEADERINIT("X-Face", HTstd),
+    [HDR__X_HTTP_USERAGENT] = ARTHEADERINIT("X-HTTP-UserAgent", HTstd),
+    [HDR__X_HTTP_VIA] = ARTHEADERINIT("X-HTTP-Via", HTstd),
+    [HDR__X_MODBOT] = ARTHEADERINIT("X-Modbot", HTstd),
+    [HDR__X_MODTRACE] = ARTHEADERINIT("X-Modtrace", HTstd),
+    [HDR__X_NO_ARCHIVE] = ARTHEADERINIT("X-No-Archive", HTobs),
+    [HDR__X_ORIGINAL_TRACE] = ARTHEADERINIT("X-Original-Trace", HTstd),
+    [HDR__X_ORIGINATING_IP] = ARTHEADERINIT("X-Originating-IP", HTstd),
+    [HDR__X_PGP_KEY] = ARTHEADERINIT("X-PGP-Key", HTstd),
+    [HDR__X_PGP_SIG] = ARTHEADERINIT("X-PGP-Sig", HTstd),
+    [HDR__X_POSTER_TRACE] = ARTHEADERINIT("X-Poster-Trace", HTstd),
+    [HDR__X_POSTFILTER] = ARTHEADERINIT("X-Postfilter", HTstd),
+    [HDR__X_PROXY_USER] = ARTHEADERINIT("X-Proxy-User", HTstd),
+    [HDR__X_SUBMISSIONS_TO] = ARTHEADERINIT("X-Submissions-To", HTstd),
+    [HDR__X_USENET_PROVIDER] = ARTHEADERINIT("X-Usenet-Provider", HTstd),
+    [HDR__IN_REPLY_TO] = ARTHEADERINIT("In-Reply-To", HTstd),
+    [HDR__INJECTION_DATE] = ARTHEADERINIT("Injection-Date", HTstd),
+    [HDR__NNTP_POSTING_DATE] = ARTHEADERINIT("NNTP-Posting-Date", HTobs),
+    [HDR__X_USER_ID] = ARTHEADERINIT("X-User-ID", HTstd),
+    [HDR__X_AUTH_SENDER] = ARTHEADERINIT("X-Auth-Sender", HTstd),
+    [HDR__X_ORIGINAL_NNTP_POSTING_HOST] =
+        ARTHEADERINIT("X-Original-NNTP-Posting-Host", HTstd),
+    [HDR__ORIGINAL_SENDER] = ARTHEADERINIT("Original-Sender", HTstd),
+    [HDR__NNTP_POSTING_PATH] = ARTHEADERINIT("NNTP-Posting-Path", HTobs),
+    [HDR__ARCHIVE] = ARTHEADERINIT("Archive", HTstd),
+    [HDR__ARCHIVED_AT] = ARTHEADERINIT("Archived-At", HTstd),
+    [HDR__SUMMARY] = ARTHEADERINIT("Summary", HTstd),
+    [HDR__COMMENTS] = ARTHEADERINIT("Comments", HTstd),
+    [HDR__JABBER_ID] = ARTHEADERINIT("Jabber-ID", HTstd),
+};
+#undef ARTHEADERINIT
 
 /* Characters used in log messages indicating the disposition of messages. */
 #define ART_ACCEPT '+'
