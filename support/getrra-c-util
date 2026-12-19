@@ -232,7 +232,7 @@ download util/buffer.h include/inn buffer.h
 download util/fdflag.c lib fdflag.c
 download util/fdflag.h include/inn fdflag.h
 download util/macros.h include/inn macros.h
-download util/messages.c lib messages.c
+download util/messages.c lib messages.c "$last_sync"
 download util/messages.h include/inn messages.h
 # Keep INN's source address selection and deadline handling.
 download util/network.c lib network.c "$last_sync"
