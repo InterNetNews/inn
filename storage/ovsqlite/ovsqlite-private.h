@@ -313,7 +313,10 @@ response_groupinfo
     u16 flag_alias_len
     u8 flag_alias[flag_alias_len]
 
-Returned from request_get_groupinfo.
+Returned from request_get_groupinfo.  With cutofflow enabled, low is the
+cutoff used by request_add_article.  During a rebuild this is the low
+mark supplied by request_add_group, even if the first article stored
+has a higher number.
 
 
 response_grouplist

@@ -1210,6 +1210,7 @@ do_add_group(client_t *client)
         status = sqlite3_step(stmt);
         if (status != SQLITE_DONE)
             fail_stmt();
+        groupid = sqlite3_last_insert_rowid(connection);
         changes = sqlite3_changes(connection);
         resetclear(stmt);
         stmt = NULL;
@@ -1225,6 +1226,19 @@ do_add_group(client_t *client)
         stmt = NULL;
     }
 
+    /* Keep the active low mark across makehistory -F batches.  The
+       first article changes groupinfo.low to the lowest stored number,
+       which may be higher than an article in a later batch. */
+    if (client->cutofflow) {
+        stmt = sql_main.set_cutoff;
+        sqlite3_bind_int64(stmt, 1, groupid);
+        sqlite3_bind_int64(stmt, 2, low);
+        status = sqlite3_step(stmt);
+        if (status != SQLITE_DONE)
+            fail_stmt();
+        resetclear(stmt);
+        stmt = NULL;
+    }
     if (changes > 0)
         commit_transaction();
     simple_response(client, response_ok);
@@ -1256,8 +1270,10 @@ do_get_groupinfo(client_t *client)
     if (!finish_request(client))
         fail(response_bad_request);
 
-    stmt = sql_main.get_groupinfo;
+    /* The client checks oversized articles against this low mark. */
+    stmt = sql_main.lookup_groupinfo;
     sqlite3_bind_blob(stmt, 1, groupname, groupname_len, SQLITE_STATIC);
+    sqlite3_bind_int(stmt, 2, client->cutofflow);
     status = sqlite3_step(stmt);
     switch (status) {
     case SQLITE_ROW:
@@ -1267,13 +1283,13 @@ do_get_groupinfo(client_t *client)
     default:
         fail_stmt();
     }
-    low = sqlite3_column_int64(stmt, 0);
-    high = sqlite3_column_int64(stmt, 1);
-    count = sqlite3_column_int64(stmt, 2);
-    flag_alias = sqlite3_column_blob(stmt, 3);
+    low = sqlite3_column_int64(stmt, 1);
+    high = sqlite3_column_int64(stmt, 2);
+    count = sqlite3_column_int64(stmt, 3);
+    flag_alias = sqlite3_column_blob(stmt, 4);
     if (!flag_alias)
         fail(response_corrupted);
-    size = sqlite3_column_bytes(stmt, 3);
+    size = sqlite3_column_bytes(stmt, 4);
     if (size >= 0x10000)
         fail(response_corrupted);
     flag_alias_len = size;
@@ -1479,6 +1495,7 @@ do_add_article(client_t *client)
 
     stmt = sql_main.lookup_groupinfo;
     sqlite3_bind_blob(stmt, 1, groupname, groupname_len, SQLITE_STATIC);
+    sqlite3_bind_int(stmt, 2, client->cutofflow);
     status = sqlite3_step(stmt);
     switch (status) {
     case SQLITE_ROW:
