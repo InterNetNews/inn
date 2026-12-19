@@ -1888,15 +1888,6 @@ NCcreate(int fd, bool MustAuthorize, bool IsLocal)
 
     NCclearwip(cp);
     cp->privileged = IsLocal;
-#if defined(SOL_SOCKET) && defined(SO_SNDBUF) && defined(SO_RCVBUF)
-    if (!IsLocal) {
-        i = 24 * 1024;
-        if (setsockopt(fd, SOL_SOCKET, SO_SNDBUF, (char *) &i, sizeof i) < 0)
-            syslog(L_ERROR, "%s cant setsockopt(SNDBUF) %m", CHANname(cp));
-        if (setsockopt(fd, SOL_SOCKET, SO_RCVBUF, (char *) &i, sizeof i) < 0)
-            syslog(L_ERROR, "%s cant setsockopt(RCVBUF) %m", CHANname(cp));
-    }
-#endif /* defined(SOL_SOCKET) && defined(SO_SNDBUF) && defined(SO_RCVBUF) */
 
 #if defined(SOL_SOCKET) && defined(SO_KEEPALIVE)
     if (!IsLocal) {
