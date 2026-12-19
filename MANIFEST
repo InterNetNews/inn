@@ -1116,6 +1116,7 @@ tests/lib/setenv-t.c                  Tests for lib/setenv.c
 tests/lib/setproctitle-t.c            Tests for the argv-based setproctitle replacement
 tests/lib/strlcat-t.c                 Tests for lib/strlcat.c
 tests/lib/strlcpy-t.c                 Tests for lib/strlcpy.c
+tests/lib/timer-t.c                   Tests for lib/timer.c
 tests/lib/tst-t.c                     Tests for lib/tst.c
 tests/lib/uwildmat-t.c                Tests for lib/uwildmat.c
 tests/lib/vector-t.c                  Tests for lib/vector.c

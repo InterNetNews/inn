@@ -292,17 +292,23 @@ TMRnow(void)
 
 
 /*
-**  Return the label associated with timer number id.  Used internally
-**  to do the right thing when fetching from the timer_name or labels
-**  arrays
+**  Look up a library or application timer.  A missing entry in either
+**  table must not pass a null pointer to the summary's %s conversion.
 */
 static const char *
 TMRlabel(const char *const *labels, unsigned int id)
 {
-    if (id >= TMR_APPLICATION)
-        return labels[id - TMR_APPLICATION];
-    else
-        return timer_name[id];
+    const char *label = NULL;
+
+    if (id < TMR_APPLICATION)
+        label = timer_name[id];
+    else if (labels != NULL)
+        label = labels[id - TMR_APPLICATION];
+    if (label == NULL) {
+        warn("no label for timer %u", id);
+        return "unknown";
+    }
+    return label;
 }
 
 

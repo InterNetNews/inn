@@ -413,6 +413,7 @@ tests/lib/setenv.t
 tests/lib/setproctitle.t
 tests/lib/strlcat.t
 tests/lib/strlcpy.t
+tests/lib/timer.t
 tests/lib/tst.t
 tests/lib/uwildmat.t
 tests/lib/vector.t
