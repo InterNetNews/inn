@@ -6,7 +6,7 @@ compiled_tests = tests/authprogs/ident.t tests/authprogs/ident-response.t \
     tests/innd/artparse.t tests/innd/chan.t tests/innd/chanlimit.t \
     tests/innd/crosscount.t \
     tests/innd/discard.t tests/innd/feedline.t tests/innd/maxartsize.t \
-    tests/innd/hooks.t \
+    tests/innd/hooks.t tests/innd/newsfeeds.t \
     tests/innd/peer-limit.t tests/innd/program-feed.t tests/innd/rcident.t \
     tests/innd/retry-accept.t tests/innd/sockbuf.t \
     tests/innd/takethis-fail.t \
@@ -172,6 +172,12 @@ tests_innd_hooks_t_LDADD = $(innd_objects:innd/perl.o=tests/innd/libhooks-test.a
 tests_innd_maxartsize_t_SOURCES = tests/innd/maxartsize-t.c tests/innd/fakeinnd.c
 tests_innd_maxartsize_t_LDFLAGS = $(innd_ldflags)
 tests_innd_maxartsize_t_LDADD = $(innd_objects) \
+    tests/tap/libtap.a $(innd_libs)
+
+tests_innd_newsfeeds_t_SOURCES = tests/innd/newsfeeds-t.c tests/innd/fakeinnd.c
+tests_innd_newsfeeds_t_CPPFLAGS = $(AM_CPPFLAGS) $(SYSTEMD_CFLAGS)
+tests_innd_newsfeeds_t_LDFLAGS = $(innd_ldflags)
+tests_innd_newsfeeds_t_LDADD = $(innd_objects:innd/cc.o=) \
     tests/tap/libtap.a $(innd_libs)
 
 tests_innd_peer_limit_t_SOURCES = tests/innd/peer-limit-t.c \
