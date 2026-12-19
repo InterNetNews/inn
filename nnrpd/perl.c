@@ -158,7 +158,7 @@ HandleHeaders(char *article)
             for (hp = Table; hp < EndOfTable; hp++) {
                 if (strcasecmp(p, hp->Name) == 0) {
                     char *copy = xstrdup(s);
-                    HDR_SET(hp - Table, copy);
+                    header_set(hp, copy);
                     hp->Len = TrimSpaces(hp->Value);
                     for (q = hp->Value; ISWHITE(*q) || *q == '\n'; q++)
                         continue;
