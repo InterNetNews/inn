@@ -195,8 +195,10 @@ static CMDENT CMDtable[] = {
     {NULL,           CMD_unimp,       false, 0, 0,      true,  NULL                       }
 };
 
-static const char *const timer_name[] = {
-    "idle", "newnews", "readart", "checkart", "nntpread", "nntpwrite",
+static const char *const timer_name[TMR_MAX] = {
+    [TMR_IDLE] = "idle",         [TMR_NEWNEWS] = "newnews",
+    [TMR_READART] = "readart",   [TMR_CHECKART] = "checkart",
+    [TMR_NNTPREAD] = "nntpread", [TMR_NNTPWRITE] = "nntpwrite",
 };
 
 
@@ -303,7 +305,7 @@ ExitWithStats(int x, bool readconf)
         HISclose(History);
 
     if (innconf->timer != 0) {
-        TMRsummary(Client.host, timer_name);
+        TMRsummary(Client.host, timer_name + TMR_APPLICATION);
         TMRfree();
     }
 
