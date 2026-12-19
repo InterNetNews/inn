@@ -473,7 +473,10 @@ XS(XS_INN_syslog)
 void
 xs_init(pTHX)
 {
+    /* Before Perl 5.28, dXSUB_SYS declared a function, not a struct. */
+#    if (PERL_REVISION > 5) || (PERL_VERSION >= 28)
     dXSUB_SYS;
+#    endif
     inn_newXS("DynaLoader::boot_DynaLoader", boot_DynaLoader, "perl.c");
     inn_newXS("INN::syslog", XS_INN_syslog, "perl.c");
 }
