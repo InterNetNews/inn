@@ -42,11 +42,7 @@ typedef struct ovsqlite_port {
 #    define SEARCHSPACE     0x20000
 #    define MAX_OVDATA_SIZE 100000
 
-/*
- * This needs to stay in sync with the dispatch array
- * in ovsqlite-server.c or things will explode.
- */
-
+/* These values are sent over the wire.  Keep existing request numbers. */
 enum {
     request_hello,
     request_set_cutofflow,
