@@ -1736,20 +1736,35 @@ cnfs_cancel(TOKEN token)
         return false;
     }
     offset = (off_t) block * cycbuff->blksz;
-    if (!(cycnum == cycbuff->cyclenum
-          || (cycnum == cycbuff->cyclenum - 1 && offset > cycbuff->free)
-          || (cycnum + 1 == 0 && cycbuff->cyclenum == 2
-              && offset > cycbuff->free))) {
+
+    /* A read/write preopen can cache an old cycle and free pointer.
+       Refresh even for an older token, whose block may have been reused. */
+    if (SMpreopen && !SMprimarywriter && !cycbuff->needflush)
+        CNFSReadFreeAndCycle(cycbuff);
+
+    if (!CNFSArtMayBeHere(cycbuff, offset, cycnum)) {
         SMseterror(SMERR_NOENT, NULL);
         if (!SMpreopen)
             CNFSshutdowncycbuff(cycbuff);
         return false;
     }
-    if (CNFSUsedBlock(cycbuff, offset, false, false) == 0) {
-        SMseterror(SMERR_NOENT, NULL);
-        if (!SMpreopen)
-            CNFSshutdowncycbuff(cycbuff);
-        return false;
+    /* Another writer can reuse a previous-cycle block before its next
+       header flush.  If the block is still possible, its bit cannot
+       identify which cycle the article belongs to. */
+    if (cycnum != cycbuff->cyclenum && !SMprimarywriter
+        && !cycbuff->needflush) {
+        uint32_t mask = CNFSCycleMask(cycbuff);
+
+        if (cycnum == cycbuff->cyclenum - 1
+            || (cycbuff->cyclenum == 2 && cycnum == mask)) {
+            errno = EBUSY;
+            SMseterror(SMERR_UNDEFINED,
+                       "cannot safely cancel an article from the previous "
+                       "CNFS cycle");
+            if (!SMpreopen)
+                CNFSshutdowncycbuff(cycbuff);
+            return false;
+        }
     }
     CNFSUsedBlock(cycbuff, offset, true, false);
     if (innconf->nfswriter) {

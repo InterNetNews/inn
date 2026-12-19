@@ -45,6 +45,7 @@ static bool Initialized = false;
 static bool filteredKeyUsed = false;
 bool SMopenmode = false;
 bool SMpreopen = false;
+bool SMprimarywriter = false;
 
 
 /*
@@ -417,6 +418,9 @@ SMsetup(SMSETUP type, void *value)
         break;
     case SM_PREOPEN:
         SMpreopen = *(bool *) value;
+        break;
+    case SM_PRIMARY_WRITER:
+        SMprimarywriter = *(bool *) value;
         break;
     default:
         return false;

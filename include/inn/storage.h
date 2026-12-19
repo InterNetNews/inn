@@ -31,7 +31,9 @@ typedef enum {
 
 typedef enum {
     SM_RDWR,
-    SM_PREOPEN
+    SM_PREOPEN,
+    /* The process maintaining the CNFS write position, normally innd. */
+    SM_PRIMARY_WRITER
 } SMSETUP;
 
 #define NUM_STORAGE_CLASSES 256
