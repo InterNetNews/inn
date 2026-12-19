@@ -2121,16 +2121,20 @@ ihaveBodyDone(EndPoint e, IoStatus i, Buffer *b, void *d)
         if (cxn->state == cxnClosingS) {
             cxnDead(cxn);
             delConnection(cxn);
-        } else
+        } else {
+            /* An early reply may have emptied the queue.  Now that the
+               write is over, cxnSleep expects such a connection to be idle. */
+            if (cxn->state == cxnFeedingS && cxn->articleQTotal == 0)
+                cxnIdle(cxn);
             cxnSleep(cxn);
+        }
+    } else if (cxn->takeRespHead != NULL) {
+        initReadBlockedTimeout(cxn);
+    } else if (cxn->state == cxnFeedingS && cxn->articleQTotal == 0) {
+        cxnIdle(cxn);
     } else {
-        /* Some hosts return a response even before we're done sending, so
-           don't go idle until here. */
-        if (cxn->state == cxnFeedingS && cxn->articleQTotal == 0)
-            cxnIdle(cxn);
-        else
-            /* The command set has been sent, so start the response timer. */
-            initReadBlockedTimeout(cxn);
+        /* The peer already replied.  Send the next IHAVE or QUIT. */
+        doSomeWrites(cxn);
     }
 
     freeBufferArray(b);
@@ -2460,11 +2464,6 @@ articleTimeoutCbk(TimeoutId id, void *data)
  * take a long time. Instead the Connection just tries its next article on
  * tape or queue, and if that's no good then it registers this callback so
  * that other Connections have a chance of being serviced.
- *
- * This function is also put on the callback queue if we called doSomeWrites
- * but there was already a write pending, mostly so that we don't deadlock the
- * connection when we got a response to the body of an IHAVE command before we
- * finished sending the body.
  */
 static void
 cxnWorkProc(EndPoint ep UNUSED, void *data)
