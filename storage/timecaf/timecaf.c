@@ -785,27 +785,26 @@ FindDir(DIR *dir, FINDTYPE type)
     struct dirent *de;
 
     while ((de = readdir(dir)) != NULL) {
+        /* Some systems declare d_name as a one-element array. */
+        const char *name = de->d_name;
+
         if (type == FIND_TOPDIR)
-            if ((strlen(de->d_name) == 10)
-                && (strncmp(de->d_name, "timecaf-", 8) == 0)
-                && isxdigit((unsigned char) de->d_name[8])
-                && isxdigit((unsigned char) de->d_name[9]))
+            if ((strlen(name) == 10) && (strncmp(name, "timecaf-", 8) == 0)
+                && isxdigit((unsigned char) name[8])
+                && isxdigit((unsigned char) name[9]))
                 return de;
 
         if (type == FIND_DIR)
-            if ((strlen(de->d_name) == 2)
-                && isxdigit((unsigned char) de->d_name[0])
-                && isxdigit((unsigned char) de->d_name[1]))
+            if ((strlen(name) == 2) && isxdigit((unsigned char) name[0])
+                && isxdigit((unsigned char) name[1]))
                 return de;
 
         if (type == FIND_CAF)
-            if ((strlen(de->d_name) == 7)
-                && isxdigit((unsigned char) de->d_name[0])
-                && isxdigit((unsigned char) de->d_name[1])
-                && isxdigit((unsigned char) de->d_name[2])
-                && isxdigit((unsigned char) de->d_name[3])
-                && (de->d_name[4] == '.') && (de->d_name[5] == 'C')
-                && (de->d_name[6] == 'F'))
+            if ((strlen(name) == 7) && isxdigit((unsigned char) name[0])
+                && isxdigit((unsigned char) name[1])
+                && isxdigit((unsigned char) name[2])
+                && isxdigit((unsigned char) name[3]) && (name[4] == '.')
+                && (name[5] == 'C') && (name[6] == 'F'))
                 return de;
     }
 
