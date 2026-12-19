@@ -297,7 +297,10 @@ bool
 network_innbind_all(int type, unsigned short port, socket_type **fds,
                     unsigned int *count)
 {
-    struct addrinfo hints, *addrs;
+    const struct addrinfo hints = {.ai_family = AF_UNSPEC,
+                                   .ai_socktype = type,
+                                   .ai_flags = AI_PASSIVE | AI_ADDRCONFIG};
+    struct addrinfo *addrs;
     const struct addrinfo *addr;
     unsigned int size;
     int status;
@@ -312,10 +315,6 @@ network_innbind_all(int type, unsigned short port, socket_type **fds,
     *count = 0;
 
     /* Do the query to find all the available addresses. */
-    memset(&hints, 0, sizeof(hints));
-    hints.ai_flags = AI_PASSIVE | AI_ADDRCONFIG;
-    hints.ai_family = AF_UNSPEC;
-    hints.ai_socktype = type;
     status = snprintf(service, sizeof(service), "%hu", port);
     if (status < 0 || (size_t) status >= sizeof(service)) {
         warn("cannot convert port %hu to string", port);
@@ -486,7 +485,9 @@ socket_type
 network_nntp_connect_host(const char *host, unsigned short port,
                           time_t timeout)
 {
-    struct addrinfo hints, *addresses, *ai;
+    const struct addrinfo hints = {.ai_family = AF_UNSPEC,
+                                   .ai_socktype = SOCK_STREAM};
+    struct addrinfo *addresses, *ai;
     char service[16];
     socket_type fd = INVALID_SOCKET;
     int status, error;
@@ -495,9 +496,6 @@ network_nntp_connect_host(const char *host, unsigned short port,
         || (innconf->nntprecvbuf == 0 && innconf->nntpsendbuf == 0))
         return network_connect_host(host, port, NULL, timeout);
 
-    memset(&hints, 0, sizeof(hints));
-    hints.ai_family = AF_UNSPEC;
-    hints.ai_socktype = SOCK_STREAM;
     status = snprintf(service, sizeof(service), "%hu", port);
     if (status < 0 || (size_t) status >= sizeof(service)) {
         socket_set_errno_einval();

@@ -812,7 +812,9 @@ RCreadfile(REMOTEHOST_DATA **data, REMOTEHOST **list, int *count,
     REMOTEHOST default_params;
     bool flag, bit, toolong;
 #ifndef HAVE_UNIX_DOMAIN_SOCKETS
-    struct addrinfo local_hints, *ai;
+    const struct addrinfo local_hints = {.ai_family = AF_INET,
+                                         .ai_flags = AI_NUMERICHOST};
+    struct addrinfo *ai;
     int ret;
 #endif
 
@@ -853,9 +855,6 @@ RCreadfile(REMOTEHOST_DATA **data, REMOTEHOST **list, int *count,
     rp = *list = xmalloc(sizeof(REMOTEHOST));
 
 #if !defined(HAVE_UNIX_DOMAIN_SOCKETS)
-    memset(&local_hints, 0, sizeof(local_hints));
-    local_hints.ai_family = AF_INET;
-    local_hints.ai_flags = AI_NUMERICHOST;
     ret = getaddrinfo("127.0.0.1", NULL, &local_hints, &ai);
     if (ret != 0)
         die("%s cant getaddrinfo 127.0.0.1: %s", LogName, gai_strerror(ret));
@@ -1036,7 +1035,9 @@ RCreadfile(REMOTEHOST_DATA **data, REMOTEHOST **list, int *count,
 
                 for (r = q = RCCommaSplit(xstrdup(peer_params.Name));
                      *q != NULL; q++) {
-                    struct addrinfo *res, *res0, hints;
+                    const struct addrinfo hints = {.ai_family = PF_UNSPEC,
+                                                   .ai_socktype = SOCK_STREAM};
+                    struct addrinfo *res, *res0;
                     int gai_ret;
 
                     (*count)++;
@@ -1046,9 +1047,6 @@ RCreadfile(REMOTEHOST_DATA **data, REMOTEHOST **list, int *count,
                     *list = xrealloc(*list, *count * sizeof(REMOTEHOST));
                     rp = *list + j;
 
-                    memset(&hints, 0, sizeof(hints));
-                    hints.ai_socktype = SOCK_STREAM;
-                    hints.ai_family = PF_UNSPEC;
                     if ((gai_ret = getaddrinfo(*q, NULL, &hints, &res0))
                         != 0) {
                         syslog(L_ERROR, "%s cant getaddrinfo %s %s", LogName,

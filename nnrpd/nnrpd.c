@@ -557,7 +557,9 @@ static bool
 Address2Name(struct sockaddr *sa, socklen_t len, char *hostname, size_t size)
 {
     static const char MISMATCH[] = "reverse lookup validation failed";
-    struct addrinfo hints, *ai, *host;
+    const struct addrinfo hints = {.ai_family = AF_UNSPEC,
+                                   .ai_socktype = SOCK_STREAM};
+    struct addrinfo *ai, *host;
     char *p;
     int ret;
     bool valid = false;
@@ -570,9 +572,6 @@ Address2Name(struct sockaddr *sa, socklen_t len, char *hostname, size_t size)
     }
 
     /* Get addresses for this host. */
-    memset(&hints, 0, sizeof(hints));
-    hints.ai_family = AF_UNSPEC;
-    hints.ai_socktype = SOCK_STREAM;
     ret = getaddrinfo(hostname, NULL, &hints, &ai);
     if (ret != 0) {
         HostErrorStr = gai_strerror(ret);

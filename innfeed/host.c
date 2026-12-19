@@ -1115,11 +1115,11 @@ hostIpAddr(Host host)
     if (host->nextIpLookup <= inn_deadline_now().tv_sec) {
         int gai_ret;
         struct addrinfo *res, *p;
-        struct addrinfo hints;
+        struct addrinfo hints = {.ai_family = AF_UNSPEC,
+                                 .ai_socktype = SOCK_STREAM,
+                                 .ai_flags = AI_NUMERICSERV | AI_ADDRCONFIG};
         char port[20];
 
-        memset(&hints, 0, sizeof(hints));
-        hints.ai_family = AF_UNSPEC;
 #ifdef HAVE_INET6
         if (host->params->bindAddr
             && strcmp(host->params->bindAddr, "none") == 0)
@@ -1128,8 +1128,6 @@ hostIpAddr(Host host)
             && strcmp(host->params->bindAddr6, "none") == 0)
             hints.ai_family = AF_INET;
 #endif
-        hints.ai_socktype = SOCK_STREAM;
-        hints.ai_flags = AI_NUMERICSERV | AI_ADDRCONFIG;
         snprintf(port, sizeof(port), "%hu", host->params->portNum);
         gai_ret = getaddrinfo(host->params->ipName, port, &hints, &res);
         if (gai_ret != 0 || res == NULL) {
