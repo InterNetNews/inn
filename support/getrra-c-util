@@ -263,8 +263,8 @@ download tests/util/fakewrite.h tests/lib fakewrite.h
 download tests/util/fdflag-t.c tests/lib fdflag-t.c
 download tests/util/messages-t.c tests/lib messages-t.c
 download tests/util/vector-t.c tests/lib vector-t.c
-download tests/util/xmalloc-t tests/lib xmalloc.t
-download tests/util/xmalloc.c tests/lib xmalloc.c
+download tests/util/xmalloc-t tests/lib xmalloc.t "$last_sync"
+download tests/util/xmalloc.c tests/lib xmalloc.c "$last_sync"
 download tests/util/xwrite-t.c tests/lib xwrite-t.c
 download tests/util/network/addr-ipv4-t.c tests/lib/network addr-ipv4-t.c
 download tests/util/network/addr-ipv6-t.c tests/lib/network addr-ipv6-t.c
