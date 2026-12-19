@@ -1,5 +1,5 @@
 /*
-**  Test newsfeeds crosspost limits and control article handling.
+**  Test newsfeeds limits and control article handling.
 */
 
 #include "portable/system.h"
@@ -14,9 +14,11 @@ static void track_timer_start(unsigned int);
 #if defined(DO_PYTHON)
 #    define PYartfilter crosscount_PYartfilter
 #endif
+#define SMstore  crosscount_SMstore
 #define TMRstart track_timer_start
 #include "../../innd/art.c"
 #undef TMRstart
+#undef SMstore
 #if defined(DO_PERL)
 #    undef PLartfilter
 #endif
@@ -47,6 +49,8 @@ crosscount_PYartfilter(const ARTDATA *data UNUSED, char *body UNUSED,
 
 static char tmpdir[] = "crosscount-XXXXXX";
 static char *histpath;
+static struct buffer stored_article;
+static bool capture_article;
 static unsigned int cancel_dispatches;
 
 /* ARTcancel starts this timer before checking the Message-ID or policy. */
@@ -56,6 +60,21 @@ track_timer_start(unsigned int timer)
     if (timer == TMR_ARTCNCL)
         cancel_dispatches++;
     TMRstart(timer);
+}
+
+/* Capture the article assembled by ARTstore without requiring a spool. */
+TOKEN
+crosscount_SMstore(ARTHANDLE article)
+{
+    TOKEN token = {1, 1, ""};
+    int i;
+
+    if (!capture_article)
+        bail("unexpected article storage");
+    for (i = 0; i < article.iovcnt; i++)
+        buffer_append(&stored_article, article.iov[i].iov_base,
+                      article.iov[i].iov_len);
+    return token;
 }
 
 static bool
@@ -83,6 +102,47 @@ sent(int limit, int groupcount, int followcount)
     return site.Sendit;
 }
 
+/* Check feed selection after parsing Path and Distribution fields. */
+static bool
+feed_accepts_for_site(const char *path, const char *distribution,
+                      const char *name, int limit)
+{
+    ARTDATA data = {0};
+    SITE site = {0};
+    char local[] = "!local";
+    char mycorp[] = "!mycorp";
+    char *excluded[] = {local, mycorp, NULL};
+    int hops;
+    bool accepted;
+
+    hops = ARTparsepath(path, strlen(path), &data.Path, NULL);
+    ARTparsedist(distribution, strlen(distribution), &data.Distribution);
+    site.Name = name;
+    site.Sendit = true;
+    site.Master = NOSITE;
+    site.Funnel = NOSITE;
+    site.Hops = limit;
+    site.Distributions = excluded;
+    Sites = &site;
+    nSites = 1;
+    ARTpropagate(&data, (const char **) data.Path.List, hops,
+                 data.Distribution.List, false, false, false);
+    accepted = site.Sendit;
+    Sites = NULL;
+    nSites = 0;
+    free(data.Path.Data);
+    free(data.Path.List);
+    free(data.Distribution.Data);
+    free(data.Distribution.List);
+    return accepted;
+}
+
+static bool
+feed_accepts(const char *path, const char *distribution)
+{
+    return feed_accepts_for_site(path, distribution, "test", 3);
+}
+
 /* Free the portions of a channel allocated while parsing and posting an
    article. */
 static void
@@ -99,6 +159,84 @@ free_channel(CHANNEL *cp)
     free(cp->Data.Headers.data);
     free(cp->Data.Xref);
     free(cp);
+}
+
+/* ARTpost sets the Path flags before rejecting the missing group.  Exercise
+   both writers with those flags and the original header field body. */
+#define test_cluster_path(path, stored, feed) \
+    check_cluster_path(path, stored, feed, #path)
+
+static void
+check_cluster_path(const char *path, const char *stored, const char *feed,
+                   const char *description)
+{
+    static unsigned int sequence;
+    struct buffer saved_path = Path, saved_cluster = Pathcluster;
+    bool saved_xrefslave = innconf->xrefslave;
+    CHANNEL *cp = xcalloc(1, sizeof(*cp));
+    SITE site = {0};
+    char *article, *expected, *actual;
+    size_t length;
+
+    memset(&Path, 0, sizeof(Path));
+    memset(&Pathcluster, 0, sizeof(Pathcluster));
+    buffer_set(&Path, "node!", 5);
+    Path.used = 5;
+    buffer_set(&Pathcluster, "edge!", 5);
+    Pathcluster.used = 5;
+    innconf->xrefslave = true;
+    xasprintf(&article,
+              "Path: %s\r\n"
+              "From: test@example.invalid\r\n"
+              "Newsgroups: missing.invalid\r\n"
+              "Date: Mon, 01 Jan 2024 00:00:00 +0000\r\n"
+              "Subject: test\r\n"
+              "Message-ID: <cluster-%u@example.invalid>\r\n"
+              "Xref: node missing.invalid:1\r\n"
+              "\r\nbody\r\n.\r\n",
+              path, ++sequence);
+    cp->Type = CTnntp;
+    cp->State = CSgetheader;
+    length = strlen(article);
+    buffer_resize(&cp->In, length);
+    memcpy(cp->In.data, article, length);
+    cp->In.used = length;
+    free(article);
+    ARTprepare(cp);
+    ARTparse(cp);
+    if (cp->State != CSgotarticle || ARTpost(cp)
+        || strstr(cp->Error, "Nonexistent newsgroup") == NULL)
+        bail("Path %s did not reach group validation: %s", description,
+             cp->Error);
+
+    buffer_set(&stored_article, NULL, 0);
+    capture_article = true;
+    ARTstore(cp, false);
+    capture_article = false;
+    xasprintf(&expected, "Path: %s\r\nFrom:", stored);
+    actual = xstrndup(stored_article.data, strlen(expected));
+    is_string(expected, actual, "stored Path for %s", description);
+    free(expected);
+    free(actual);
+
+    site.Name = "test";
+    site.Type = FTfile;
+    site.Buffered = true;
+    site.Flushpoint = 1024 * 1024;
+    strlcpy(site.FileFlags, "P", sizeof(site.FileFlags));
+    SITEsend(&site, &cp->Data);
+    xasprintf(&expected, "%s\n", feed);
+    actual = xstrndup(site.Buffer.data + site.Buffer.used, site.Buffer.left);
+    is_string(expected, actual, "WP Path for %s", description);
+    free(expected);
+    free(actual);
+    free(site.Buffer.data);
+    free_channel(cp);
+    free(Path.data);
+    free(Pathcluster.data);
+    Path = saved_path;
+    Pathcluster = saved_cluster;
+    innconf->xrefslave = saved_xrefslave;
 }
 
 /* Check the group selected by ignorenewsgroups and the feed-limit counts.
@@ -213,7 +351,6 @@ test_cancels(void)
     ARTcontrol(&data, "cancel <extra@example.invalid>\r\n extra", NULL);
     ok(!HIScheck(History, "<extra@example.invalid>"),
        "extra text after the Message-ID invalidates the cancel");
-
     ARTcontrol(&data, "cancel<separator@example.invalid>", NULL);
     ok(!HIScheck(History, "<separator@example.invalid>"),
        "cancel requires whitespace before the Message-ID");
@@ -282,7 +419,7 @@ main(void)
     Path.used += strlen("example.com!");
     ARTsetup();
 
-    plan(27);
+    plan(65);
 
     ok(sent(30, 1, 5), "count below the limit is sent");
     ok(!sent(30, 1, 6), "count above the limit is held back");
@@ -290,6 +427,35 @@ main(void)
     ok(!sent(30, 1, 65536), "zero low word cannot bypass the limit");
     ok(!sent(INT_MAX, 1, 46341), "large limit still rejects larger count");
     ok(sent(0, 1, 65536), "zero disables the crosspost limit");
+
+    ok(!feed_accepts("one!two!three", "local,mycorp"),
+       "excluded distributions with an unfolded header");
+    ok(!feed_accepts("one!two!three", "local,\r\n mycorp"),
+       "folded distribution does not bypass exclusions");
+    ok(!feed_accepts("one!two!three", "local,\n mycorp"),
+       "native-format folded distribution does not bypass exclusions");
+    ok(!feed_accepts("one!two!three", "local\r\n ,mycorp"),
+       "fold before a distribution comma does not bypass exclusions");
+    ok(feed_accepts("one!two!three", "elsewhere"),
+       "three hops are within the feed limit");
+    ok(feed_accepts("one!two!\r\n three", "elsewhere"),
+       "folded Path stays within the three-hop limit");
+    ok(feed_accepts("one!two!\n three", "elsewhere"),
+       "native-format folded Path stays within the hop limit");
+    ok(feed_accepts("one!two\r\n !three", "elsewhere"),
+       "fold before a Path delimiter does not add a hop");
+    ok(feed_accepts("one!two\n !three", "elsewhere"),
+       "native-format fold before a delimiter does not add a hop");
+    ok(feed_accepts("one!two !three", "elsewhere"),
+       "space before a Path delimiter does not add a hop");
+    ok(!feed_accepts("one!!two!three", "elsewhere"),
+       "Path double bang still counts an empty hop");
+    ok(feed_accepts("one two!three", "elsewhere"),
+       "whitespace-only Path separation fits a three-hop limit");
+    ok(!feed_accepts_for_site("one two!three", "elsewhere", "test", 2),
+       "whitespace-only Path separation exceeds a two-hop limit");
+    ok(!feed_accepts_for_site("one two!three", "elsewhere", "two", 3),
+       "whitespace-only Path separation preserves the second host");
 
     ok(control_counts("newgroup target.invalid", NULL, 1, 1),
        "newgroup without Followup-To counts its target once");
@@ -319,9 +485,30 @@ main(void)
     ok(folded_newsgroups(), "folding whitespace does not add a group");
     test_cancels();
 
+    test_cluster_path("edge!src!tail", "edge!node!src!tail",
+                      "edge!node!src!tail");
+    test_cluster_path("\r\n edge!src!tail", "edge!node!src!tail",
+                      "edge!node!src!tail");
+    test_cluster_path("  edge!src!tail", "edge!node!src!tail",
+                      "edge!node!src!tail");
+    test_cluster_path("edge\r\n !src!tail", "edge!node!src!tail",
+                      "edge!node!src!tail");
+    test_cluster_path("edge!\r\n src!tail", "edge!node!\r\n src!tail",
+                      "edge!node! src!tail");
+    test_cluster_path("\tEdGe \t!src!tail", "edge!node!src!tail",
+                      "edge!node!src!tail");
+    test_cluster_path("edge", "edge!node!edge", "edge!node!edge");
+    test_cluster_path("edge!", "edge!node!", "edge!node!");
+    test_cluster_path("edg", "edge!node!edg", "edge!node!edg");
+    test_cluster_path("edge ", "edge!node!edge ", "edge!node!edge ");
+    test_cluster_path("other!edge!tail", "edge!node!other!edge!tail",
+                      "edge!node!other!edge!tail");
+    test_cluster_path("edge!!src", "edge!node!!src", "edge!node!!src");
+
     ARTclose();
     remove_history();
     free(Path.data);
+    free(stored_article.data);
     fclose(Log);
     vector_free(innconf->extraoverviewadvertised);
     vector_free(innconf->extraoverviewhidden);
