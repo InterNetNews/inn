@@ -50,6 +50,7 @@ compiled_tests = tests/authprogs/ident.t tests/authprogs/ident-response.t \
     tests/storage/token.t \
     tests/util/innbind.t tests/runtests \
     tests/authprogs/ident-test tests/clients/getlist-active \
+    tests/clients/nntpget-test \
     tests/lib/xmalloc tests/overview/ovsqlite-damage.t \
     tests/overview/ovsqlite-read.t tests/overview/ovsqlite-write.t
 check_PROGRAMS += $(compiled_tests)
@@ -530,6 +531,10 @@ tests_runtests_SOURCES = tests/runtests.c
 
 tests_clients_getlist_active_SOURCES = tests/clients/getlist-active.c
 tests_clients_getlist_active_LDADD = $(test_libs)
+
+tests_clients_nntpget_test_SOURCES = $(backends_nntpget_SOURCES)
+tests_clients_nntpget_test_CPPFLAGS = $(AM_CPPFLAGS) -DTESTING
+tests_clients_nntpget_test_LDADD = $(backends_nntpget_LDADD)
 
 tests_lib_xmalloc_SOURCES = tests/lib/xmalloc.c
 tests_lib_xmalloc_LDADD = $(test_libs)

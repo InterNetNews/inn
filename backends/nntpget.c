@@ -29,6 +29,13 @@
 #include "inn/nntp.h"
 #include "inn/paths.h"
 
+/* Let the test peer listen on an ephemeral port. */
+#ifdef TESTING
+#    define REMOTE_PORT innconf->port
+#else
+#    define REMOTE_PORT NNTP_PORT
+#endif
+
 /*
 **  All information about a site we are connected to.
 */
@@ -146,7 +153,7 @@ SITEconnect(char *host)
 
     /* Connect and identify ourselves. */
     if (host)
-        i = NNTPconnect(host, NNTP_PORT, &From, &To, NULL, 0);
+        i = NNTPconnect(host, REMOTE_PORT, &From, &To, NULL, 0);
     else {
         host = innconf->server;
         if (host == NULL)

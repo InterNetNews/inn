@@ -59,6 +59,19 @@ if B<expireover> fails, so check the daily report for errors.
 
 =item *
 
+If you use B<nntpget -u>, make sure the user running B<nntpget> can write
+to the directory containing the checkpoint file.  B<nntpget> now creates a
+temporary file there and renames it over the checkpoint.  If the
+checkpoint is a symbolic link, this replaces the link with a regular file.
+To keep the link, pass the path of its target to B<-u>.
+
+Check scripts that run B<nntpget>, including those that supply Message-IDs
+on standard input.  B<nntpget> now exits with status 1 if a transfer fails
+or the local server defers an article.  Previously it could exit
+successfully after a partial transfer.
+
+=item *
+
 B<nnrpd> now counts the headers as well as the body of a posted article
 when enforcing I<localmaxartsize>.  To accept the same body sizes as
 before, you may need to increase this limit in F<inn.conf> or
@@ -182,6 +195,21 @@ configured.  At sites using only CNFS, timecaf or trash, it no longer
 reads the whole history database to build its Bloom filter.  With
 B<-s>, B<expireover> checks the spool directly and no longer opens the
 history database.
+
+=item *
+
+B<nntpget> now stops at the first failed transfer and exits with a
+non-zero status.  It still skips articles the source no longer has
+(C<430>) and articles the destination declines (C<435>) or permanently
+rejects (C<437>).  Only B<-o> writes the remaining Message-IDs to standard
+output for retry.  They are no longer mixed with article data.
+
+With B<-u>, B<nntpget> leaves the checkpoint unchanged on failure.  On
+success, it saves the server time obtained with C<DATE> before C<NEWNEWS>.
+This lets the next run retrieve articles that arrived during the transfer.
+If the server does not support C<DATE>, B<nntpget> uses the local time
+just before C<NEWNEWS> and may miss articles if the local clock is ahead
+of the server's.  See nntpget(1).
 
 =item *
 
