@@ -494,10 +494,10 @@ CNFSparse_part_line(char *l)
         strtoul(l, NULL, 10) * (off_t) 1024; /* This value in KB in decimal */
     if (S_ISREG(sb.st_mode) && len != sb.st_size) {
         if (sizeof(CYCBUFFEXTERN) > (size_t) sb.st_size) {
-            notice("CNFS: length must be at least '%lu' for '%s' cycbuff(%lu "
+            notice("CNFS: length must be at least '%zu' for '%s' cycbuff(%jd "
                    "bytes)",
-                   (unsigned long) sizeof(CYCBUFFEXTERN), cycbuff->name,
-                   (unsigned long) sb.st_size);
+                   sizeof(CYCBUFFEXTERN), cycbuff->name,
+                   (intmax_t) sb.st_size);
             free(cycbuff);
             return false;
         }
@@ -710,8 +710,8 @@ CNFSinit_disks(CYCBUFF *cycbuff)
                  cycbuff->fd, 0);
         if (cycbuff->bitfield == MAP_FAILED || errno != 0) {
             syswarn(
-                "CNFS: CNFSinitdisks: mmap for %s offset %d len %ld failed",
-                cycbuff->path, 0, (long) cycbuff->minartoffset);
+                "CNFS: CNFSinitdisks: mmap for %s offset %d len %jd failed",
+                cycbuff->path, 0, (intmax_t) cycbuff->minartoffset);
             cycbuff->bitfield = NULL;
             return false;
         }
@@ -805,9 +805,9 @@ CNFSinit_disks(CYCBUFF *cycbuff)
                  SMopenmode ? (PROT_READ | PROT_WRITE) : PROT_READ, MAP_SHARED,
                  cycbuff->fd, 0);
         if (cycbuff->bitfield == MAP_FAILED || errno != 0) {
-            warn("CNFS: CNFSinitdisks: mmap for %s offset %d len %ld failed: "
+            warn("CNFS: CNFSinitdisks: mmap for %s offset %d len %jd failed: "
                  "%s",
-                 cycbuff->path, 0, (long) cycbuff->minartoffset,
+                 cycbuff->path, 0, (intmax_t) cycbuff->minartoffset,
                  strerror(errno));
             cycbuff->bitfield = NULL;
             return false;

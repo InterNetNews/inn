@@ -386,15 +386,14 @@ ovparse_part_line(char *l)
     if (S_ISREG(sb.st_mode)
         && (len != sb.st_size || ovbuff->base > sb.st_size)) {
         if (len != sb.st_size)
-            notice("buffindexed: length mismatch '%lu' for index '%u'"
-                   " (%lu bytes)",
-                   (unsigned long) len, ovbuff->index,
-                   (unsigned long) sb.st_size);
+            notice("buffindexed: length mismatch '%jd' for index '%u'"
+                   " (%jd bytes)",
+                   (intmax_t) len, ovbuff->index, (intmax_t) sb.st_size);
         if (ovbuff->base > sb.st_size)
-            notice("buffindexed: length must be at least '%lu' for index '%u'"
-                   " (%lu bytes)",
-                   (unsigned long) ovbuff->base, ovbuff->index,
-                   (unsigned long) sb.st_size);
+            notice("buffindexed: length must be at least '%jd' for index '%u'"
+                   " (%jd bytes)",
+                   (intmax_t) ovbuff->base, ovbuff->index,
+                   (intmax_t) sb.st_size);
         free(ovbuff);
         return false;
     }
@@ -666,8 +665,8 @@ ovbuffinit_disks(void)
             smc = smcCreateShmemBuffer(ovbuff->path, ovbuff->base);
             if (!smc) {
                 syswarn("buffindexed: ovinitdisks: cant create shmem for %s "
-                        "len %lu",
-                        ovbuff->path, (unsigned long) ovbuff->base);
+                        "len %jd",
+                        ovbuff->path, (intmax_t) ovbuff->base);
                 return false;
             }
         }
@@ -770,8 +769,8 @@ ovbuffinit_disks(void)
 
             ovbuff->totalblk = (ovbuff->len - ovbuff->base) / OV_BLOCKSIZE;
             if (ovbuff->totalblk < 1) {
-                warn("buffindexed: too small length '%lu' for buffindexed %s",
-                     (unsigned long) ovbuff->len, ovbuff->path);
+                warn("buffindexed: too small length '%jd' for buffindexed %s",
+                     (intmax_t) ovbuff->len, ovbuff->path);
                 ovlock(ovbuff, INN_LOCK_UNLOCK);
                 return false;
             }
