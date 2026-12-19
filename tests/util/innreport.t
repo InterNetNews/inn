@@ -65,7 +65,7 @@ run_innreport() {
     ' "$innreport" -f "$config" -notdaily "$1"
 }
 
-echo 1..27
+echo 1..29
 
 # Generate a session large enough to exercise the walker bitmap instead of
 # storing a thousand group lines in the fixture.
@@ -557,4 +557,39 @@ else
     cat "$output"
 fi
 rm -rf "$lib"
+
+# innreport records the time of day of each cnfsstat reading as seconds
+# since midnight, so a reading at 00:00:00 is stored as a zero.  The
+# fill-rate accumulator must treat a stored zero as a real previous reading,
+# not as an absent one: the interval that follows a midnight reading is a
+# valid sample and must be counted.  Two readings of one buffer at a constant
+# size, the first at midnight, add 60 of 1000 Mbytes over 600 seconds, a rate
+# of 102.40 KB/sec.  With the bug the sample is dropped, the buffer has no
+# samples, and the KB/sec and Days columns read 0.00.
+cat >"$log" <<'EOF'
+Dec  6 00:00:00 news innd: SERVER cancelled +id
+Dec  6 00:00:00 news cnfsstat: Class CLS for groups matching * Buffer CNFSMID, len: 1000.00 Mbytes, used: 100.00 Mbytes (10.0%)   0 cycles
+Dec  6 00:10:00 news cnfsstat: Class CLS for groups matching * Buffer CNFSMID, len: 1000.00 Mbytes, used: 160.00 Mbytes (16.0%)   0 cycles
+EOF
+if run_innreport "$log" >"$output" 2>&1; then
+    printcount "ok" "- cnfsstat report after a midnight reading"
+else
+    printcount "not ok" "- cnfsstat report after a midnight reading"
+    cat "$output"
+fi
+if awk '
+    /^CNFS buffer status:/ { section = 1; next }
+    /^$/ { section = 0 }
+    section && $1 == "CNFSMID" {
+        for (i = 1; i <= NF; i++)
+            if ($i == "102.40") rate = 1
+    }
+    END { exit !rate }
+' "$output"; then
+    printcount "ok" "- fill-rate sample kept after a midnight reading"
+else
+    printcount "not ok" "- fill-rate sample kept after a midnight reading"
+    cat "$output"
+fi
+
 rm -f "$output" "$log"
