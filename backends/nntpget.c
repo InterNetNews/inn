@@ -8,6 +8,7 @@
 
 #include "portable/socket.h"
 #include <errno.h>
+#include <signal.h>
 #include <sys/stat.h>
 #include <sys/uio.h>
 
@@ -61,7 +62,8 @@ static void Usage(const char *) __attribute__((__noreturn__));
 
 
 /*
-**  Read a line of input, with timeout.
+**  Read a line of input, with timeout.  On failure leave errno set for
+**  syswarn and sysdie, or clear it on EOF since there is no system error.
 */
 static bool
 SITEread(SITE *sp, char *start)
@@ -70,6 +72,7 @@ SITEread(SITE *sp, char *start)
     char *end;
     struct timeval t;
     fd_set rmask;
+    ssize_t count;
     int i;
     char c;
 
@@ -87,12 +90,18 @@ SITEread(SITE *sp, char *start)
                     goto Again;
                 return false;
             }
-            if (i == 0 || !FD_ISSET(sp->Rfd, &rmask)
-                || (sp->Count = read(sp->Rfd, sp->Buffer, sizeof sp->Buffer))
-                       < 0)
+            if (i == 0 || !FD_ISSET(sp->Rfd, &rmask)) {
+                errno = ETIMEDOUT;
                 return false;
-            if (sp->Count == 0)
+            }
+            count = read(sp->Rfd, sp->Buffer, sizeof sp->Buffer);
+            if (count < 0)
                 return false;
+            if (count == 0) {
+                errno = 0;
+                return false;
+            }
+            sp->Count = count;
             sp->bp = sp->Buffer;
         }
 
@@ -169,8 +178,18 @@ SITEquit(SITE *sp)
 {
     char buff[NNTP_MAXLEN_COMMAND];
 
-    SITEwrite(sp, "QUIT", 4);
-    SITEread(sp, buff);
+    if (SITEwrite(sp, "QUIT", 4))
+        SITEread(sp, buff);
+}
+
+
+/* Drop an unfinished exchange without sending another command. */
+static void
+SITEclose(SITE *sp)
+{
+    close(sp->Wfd);
+    if (sp->Rfd != sp->Wfd)
+        close(sp->Rfd);
 }
 
 
@@ -209,11 +228,18 @@ main(int ac, char *av[])
     bool Offer;
     bool Error;
     bool Verbose = false;
+    bool clean = true;
+    bool LocalBusy = false;
+    bool RemoteBusy = false;
     char *Update;
     char *p;
 
     /* First thing, set up our identity. */
     message_program_name = "nntpget";
+
+    /* A peer that drops the connection must not kill us with SIGPIPE before
+       we flush the retry IDs and leave the checkpoint alone. */
+    xsignal(SIGPIPE, SIG_IGN);
 
     /* Set defaults. */
     Groups = NULL;
@@ -321,7 +347,6 @@ main(int ac, char *av[])
             if (!SITEread(Remote, buff)) {
                 syswarn("cannot read from %s", Remote->Name);
                 fclose(F);
-                SITEquit(Remote);
                 exit(1);
             }
             if (strcmp(buff, ".") == 0)
@@ -331,7 +356,6 @@ main(int ac, char *av[])
             if (fprintf(F, "%s\n", buff) == EOF || ferror(F)) {
                 syswarn("cannot write the Message-ID list");
                 fclose(F);
-                SITEquit(Remote);
                 exit(1);
             }
         }
@@ -366,34 +390,86 @@ main(int ac, char *av[])
             snprintf(buff, sizeof(buff), "IHAVE %s", mesgid);
             if (!SITEwrite(Local, buff, (int) strlen(buff))
                 || !SITEread(Local, buff)) {
+                /* The server may have received only part of IHAVE or may
+                   already be waiting for the article.  Don't send QUIT. */
+                LocalBusy = true;
                 syswarn("cannot offer %s", mesgid);
+                clean = false;
                 break;
             }
-            if (atoi(buff) != NNTP_CONT_IHAVE)
+            i = atoi(buff);
+            if (i == NNTP_FAIL_IHAVE_REFUSE)
+                /* 435: the local server does not want it; move on. */
                 continue;
+            if (i != NNTP_CONT_IHAVE) {
+                /* Anything but 335 (send it) or 435 (unwanted) is a deferral
+                   (436) or an operational failure (for example 403, 480 or
+                   502).  Stop and keep the checkpoint so these articles are
+                   retried later (RFC 3977 6.3.2). */
+                warn("%s to %s", buff, mesgid);
+                clean = false;
+                break;
+            }
+            /* The local server accepted the offer (335) and now waits for the
+               article; it is left in that state if we break off below. */
+            LocalBusy = true;
         }
 
         /* Try to get the article. */
         snprintf(buff, sizeof(buff), "ARTICLE %s", mesgid);
         if (!SITEwrite(Remote, buff, (int) strlen(buff))
             || !SITEread(Remote, buff)) {
+            RemoteBusy = true;
             syswarn("cannot get %s", mesgid);
-            printf("%s\n", mesgid);
+            clean = false;
             break;
         }
         if (atoi(buff) != NNTP_OK_ARTICLE) {
+            if (atoi(buff) != NNTP_FAIL_MSGID_NOTFOUND) {
+                /* Not a missing article but a transient or operational
+                   failure (for example 403 or 480): stop and keep the
+                   checkpoint rather than skip past the article. */
+                warn("%s to %s", buff, mesgid);
+                clean = false;
+                break;
+            }
             if (Offer) {
-                SITEwrite(Local, ".", 1);
+                /* We told the local server to send it but the remote no
+                   longer has it; end the offer with an empty article so the
+                   local server releases it, then move on. */
+                if (!SITEwrite(Local, ".", 1)) {
+                    syswarn("cannot abort the offer of %s", mesgid);
+                    clean = false;
+                    break;
+                }
                 if (!SITEread(Local, buff)) {
                     syswarn("no reply after %s", mesgid);
+                    clean = false;
+                    break;
+                }
+                LocalBusy = false;
+                i = atoi(buff);
+                if (i != NNTP_FAIL_IHAVE_REJECT && i != NNTP_OK_IHAVE) {
+                    /* A deferral or an operational failure (for example 436
+                       or 403) while aborting: stop and keep the checkpoint
+                       rather than treat the offer as settled. */
+                    warn("%s to %s", buff, mesgid);
+                    clean = false;
                     break;
                 }
             }
             continue;
         }
 
-        if (Verbose)
+        /* The ARTICLE reply is incomplete until we read the final dot. */
+        RemoteBusy = true;
+        if (Verbose) {
             notice("%s", mesgid);
+            if (ferror(stdout)) {
+                clean = false;
+                break;
+            }
+        }
 
         /* Read each line in the article and write it. */
         for (Error = false;;) {
@@ -408,53 +484,91 @@ main(int ac, char *av[])
                     Error = true;
                     break;
                 }
-            } else
-                printf("%s\n", buff);
+            } else if (printf("%s\n", buff) < 0) {
+                /* Stop at once on a stdout write error (for example a reader
+                   that closed the pipe); with SIGPIPE ignored the loop would
+                   otherwise fetch and discard the rest of the list. */
+                Error = true;
+                break;
+            }
             if (strcmp(buff, ".") == 0)
                 break;
         }
         if (Error) {
-            printf("%s\n", mesgid);
+            clean = false;
             break;
         }
+        RemoteBusy = false;
         STATsent++;
 
         /* How did the local server respond? */
         if (Offer) {
             if (!SITEread(Local, buff)) {
                 syswarn("no reply after %s", mesgid);
-                printf("%s\n", mesgid);
+                clean = false;
                 break;
             }
+            LocalBusy = false;
             i = atoi(buff);
             if (i == NNTP_OK_IHAVE)
+                /* 235: accepted. */
                 continue;
-            if (i == NNTP_FAIL_IHAVE_DEFER) {
-                printf("%s\n", mesgid);
-                break;
+            if (i == NNTP_FAIL_IHAVE_REJECT) {
+                /* 437: permanently rejected.  The article is settled. */
+                warn("%s to %s", buff, mesgid);
+                STATrejected++;
+                continue;
             }
-            syswarn("%s to %s", buff, mesgid);
-            STATrejected++;
+            /* A deferral (436) or any other reply (for example 403 or 480):
+               stop and keep the checkpoint. */
+            warn("%s to %s", buff, mesgid);
+            clean = false;
+            break;
         }
     }
 
-    /* Write rest of the list, close the input. */
-    if (!feof(F))
-        while (fgets(mesgid, sizeof mesgid, F) != NULL) {
+    /* Close unfinished exchanges before a read from stdin can block.
+       The local server could read QUIT as article data, and waiting for
+       a reply from the source could block on the rest of the article. */
+    if (LocalBusy)
+        SITEclose(Local);
+    if (RemoteBusy)
+        SITEclose(Remote);
+
+    /* A failed offer leaves the current ID in mesgid, including when we
+       could not cancel an offer after a 430.  Write it before reading the
+       remaining IDs.  Flush before each potentially blocking stdin read so
+       a broken output pipe stops us even if the producer stays open. */
+    if (Offer && !clean) {
+        while (!ferror(stdout)) {
+            if (printf("%s\n", mesgid) < 0)
+                break;
+            if (F == stdin && fflush(stdout) == EOF)
+                break;
+            if (fgets(mesgid, sizeof mesgid, F) == NULL)
+                break;
             if ((p = strchr(mesgid, '\n')) != NULL)
                 *p = '\0';
-            printf("%s\n", mesgid);
             STATgot++;
         }
+    }
+    /* Report output failures before closing the input or talking to either
+       server can change errno. */
+    if (ferror(stdout) || fflush(stdout) == EOF) {
+        syswarn("cannot write to stdout");
+        clean = false;
+    }
+    if (ferror(F))
+        clean = false;
     fclose(F);
 
-    /* All done. */
-    SITEquit(Remote);
-    if (Offer)
+    /* Send QUIT only on connections still in command mode. */
+    if (!RemoteBusy)
+        SITEquit(Remote);
+    if (Offer && !LocalBusy)
         SITEquit(Local);
 
-    /* Update timestamp file? */
-    if (Update) {
+    if (Update && clean) {
         if ((F = fopen(Update, "w")) == NULL)
             sysdie("cannot update %s", Update);
         fprintf(F, "got %lu offered %lu sent %lu rejected %lu\n", STATgot,
@@ -463,6 +577,6 @@ main(int ac, char *av[])
             sysdie("cannot update %s", Update);
     }
 
-    exit(0);
+    exit(clean ? 0 : 1);
     /* NOTREACHED */
 }
