@@ -404,7 +404,7 @@ ProcessHeaders(char *idbuff, bool needmoderation)
          */
         if (!needmoderation && PERMaccessconf->addinjectiondate) {
             if ((HDR(HDR__MESSAGEID) == NULL) || (HDR(HDR__DATE) == NULL)) {
-                HDR_SET(HDR__INJECTION_DATE, datebuff);
+                header_set(&Table[HDR__INJECTION_DATE], datebuff);
             }
         }
     } else {
@@ -427,9 +427,9 @@ ProcessHeaders(char *idbuff, bool needmoderation)
             } else {
                 snprintf(sendbuff, sizeof(sendbuff), "%s", PERMuser);
             }
-            HDR_SET(HDR__SENDER, sendbuff);
+            header_set(&Table[HDR__SENDER], sendbuff);
         } else {
-            HDR_CLEAR(HDR__SENDER);
+            header_set(&Table[HDR__SENDER], NULL);
         }
     }
 
@@ -438,9 +438,9 @@ ProcessHeaders(char *idbuff, bool needmoderation)
         if (PERMaccessconf->localtime) {
             if (!makedate(-1, true, localdatebuff, sizeof(localdatebuff)))
                 return "Can't generate local Date header field body";
-            HDR_SET(HDR__DATE, localdatebuff);
+            header_set(&Table[HDR__DATE], localdatebuff);
         } else {
-            HDR_SET(HDR__DATE, datebuff);
+            header_set(&Table[HDR__DATE], datebuff);
         }
     } else {
         t = parsedate_rfc5322_lax(HDR(HDR__DATE));
@@ -468,7 +468,7 @@ ProcessHeaders(char *idbuff, bool needmoderation)
 
     /* Set the Message-ID header field. */
     if (HDR(HDR__MESSAGEID) == NULL) {
-        HDR_SET(HDR__MESSAGEID, idbuff);
+        header_set(&Table[HDR__MESSAGEID], idbuff);
     }
     if (!IsValidMessageID(HDR(HDR__MESSAGEID), true, laxmid)) {
         return "Can't parse Message-ID header field body";
@@ -483,9 +483,9 @@ ProcessHeaders(char *idbuff, bool needmoderation)
         /* Note that innd will put host name here for us. */
         /* If moderation is needed, do not update the Path header field. */
         if (!needmoderation)
-            HDR_SET(HDR__PATH, (char *) PATHMASTER);
+            header_set(&Table[HDR__PATH], (char *) PATHMASTER);
         else if (PERMaccessconf->strippath)
-            HDR_CLEAR(HDR__PATH);
+            header_set(&Table[HDR__PATH], NULL);
 
         if (VirtualPathlen > 0)
             addvirtual = true;
@@ -532,7 +532,7 @@ ProcessHeaders(char *idbuff, bool needmoderation)
     }
     /* If moderation is needed, do not update the Path header field. */
     if (!needmoderation)
-        HDR_SET(HDR__PATH, newpath);
+        header_set(&Table[HDR__PATH], newpath);
 
     /* The Reply-To header field is left alone. */
     /* The Sender header field is set above. */
@@ -557,7 +557,7 @@ ProcessHeaders(char *idbuff, bool needmoderation)
     if (HDR(HDR__ORGANIZATION) == NULL
         && (p = PERMaccessconf->organization) != NULL) {
         strlcpy(orgbuff, p, sizeof(orgbuff));
-        HDR_SET(HDR__ORGANIZATION, orgbuff);
+        header_set(&Table[HDR__ORGANIZATION], orgbuff);
     }
 
     /* The Keywords header field is left alone. */
@@ -639,7 +639,7 @@ ProcessHeaders(char *idbuff, bool needmoderation)
 
     /* If moderation is needed, do not add an Injection-Info header field. */
     if (!needmoderation)
-        HDR_SET(HDR__INJECTION_INFO, injectioninfobuff);
+        header_set(&Table[HDR__INJECTION_INFO], injectioninfobuff);
 
 #if defined(HAVE_CANLOCK)
     /* Generate user elements based on their username or (static) IP?
@@ -667,7 +667,7 @@ ProcessHeaders(char *idbuff, bool needmoderation)
                 } else {
                     xasprintf(&canlockbuff, "%s", canbuff);
                 }
-                HDR_SET(HDR__CANCEL_LOCK, canlockbuff);
+                header_set(&Table[HDR__CANCEL_LOCK], canlockbuff);
             }
             free(canbuff);
         } else {
@@ -694,7 +694,7 @@ ProcessHeaders(char *idbuff, bool needmoderation)
                 } else {
                     xasprintf(&cankeybuff, "%s", canbuff);
                 }
-                HDR_SET(HDR__CANCEL_KEY, cankeybuff);
+                header_set(&Table[HDR__CANCEL_KEY], cankeybuff);
             }
             free(canbuff);
         } else {
@@ -705,9 +705,9 @@ ProcessHeaders(char *idbuff, bool needmoderation)
 
     /* Clear out some header fields that should not be here. */
     if (PERMaccessconf->strippostcc) {
-        HDR_CLEAR(HDR__CC);
-        HDR_CLEAR(HDR__BCC);
-        HDR_CLEAR(HDR__TO);
+        header_set(&Table[HDR__CC], NULL);
+        header_set(&Table[HDR__BCC], NULL);
+        header_set(&Table[HDR__TO], NULL);
     }
 
     /* Now make sure everything is there. */
@@ -994,7 +994,7 @@ ValidNewsgroups(char *hdr, char **modgroup)
     p = DDend(h);
     if (HDR(HDR__DISTRIBUTION) == NULL && *p) {
         strlcpy(distbuff, p, sizeof(distbuff));
-        HDR_SET(HDR__DISTRIBUTION, distbuff);
+        header_set(&Table[HDR__DISTRIBUTION], distbuff);
     }
     free(p);
     return NULL;
