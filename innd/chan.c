@@ -40,9 +40,14 @@
 #    define ENOTTY 0
 #endif
 
-static const char *const timer_name[] = {
-    "idle", "artclean", "artwrite", "artcncl",  "sitesend", "overv",
-    "perl", "python",   "nntpread", "artparse", "artlog",   "datamove"};
+static const char *const timer_name[TMR_MAX] = {
+    [TMR_IDLE] = "idle",         [TMR_ARTCLEAN] = "artclean",
+    [TMR_ARTWRITE] = "artwrite", [TMR_ARTCNCL] = "artcncl",
+    [TMR_SITESEND] = "sitesend", [TMR_OVERV] = "overv",
+    [TMR_PERL] = "perl",         [TMR_PYTHON] = "python",
+    [TMR_NNTPREAD] = "nntpread", [TMR_ARTPARSE] = "artparse",
+    [TMR_ARTLOG] = "artlog",     [TMR_DATAMOVE] = "datamove",
+};
 
 /* Global data about the channels. */
 struct channels {
@@ -1420,7 +1425,7 @@ CHANreadloop(void)
             if (now < 1000 * innconf->timer)
                 tv.tv_sec = innconf->timer - now / 1000;
             else {
-                TMRsummary("ME", timer_name);
+                TMRsummary("ME", timer_name + TMR_APPLICATION);
                 InndHisLogStats();
                 tv.tv_sec = innconf->timer;
             }

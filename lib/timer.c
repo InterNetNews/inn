@@ -82,13 +82,11 @@ static struct timer **timers = NULL;
 static struct timer *timer_current = NULL;
 static unsigned int timer_count = 0;
 
-/* Names for all of the timers.  These must be given in the same order
-   as the definition of the enum in timer.h. */
 static const char *const timer_name[TMR_APPLICATION] = {
-    "hishave",
-    "hisgrep",
-    "hiswrite",
-    "hissync",
+    [TMR_HISHAVE] = "hishave",
+    [TMR_HISGREP] = "hisgrep",
+    [TMR_HISWRITE] = "hiswrite",
+    [TMR_HISSYNC] = "hissync",
 };
 
 
