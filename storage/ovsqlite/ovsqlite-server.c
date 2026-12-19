@@ -2150,29 +2150,21 @@ do_finish_expire(client_t *client)
     failhandling_stmt_savepoint;
 }
 
-/*
- * This needs to stay in sync with the request code enum
- * in ovsqlite-private.h or things will explode.
- */
-
-/* clang-format off */
-static void (*dispatch[count_request_codes])(client_t *) =
-{
-    do_hello,
-    do_set_cutofflow,
-    do_add_group,
-    do_get_groupinfo,
-    do_delete_group,
-    do_list_groups,
-    do_add_article,
-    do_get_artinfo,
-    do_delete_article,
-    do_search_group,
-    do_start_expire_group,
-    do_expire_group,
-    do_finish_expire
+static void (*const dispatch[count_request_codes])(client_t *) = {
+    [request_hello] = do_hello,
+    [request_set_cutofflow] = do_set_cutofflow,
+    [request_add_group] = do_add_group,
+    [request_get_groupinfo] = do_get_groupinfo,
+    [request_delete_group] = do_delete_group,
+    [request_list_groups] = do_list_groups,
+    [request_add_article] = do_add_article,
+    [request_get_artinfo] = do_get_artinfo,
+    [request_delete_article] = do_delete_article,
+    [request_search_group] = do_search_group,
+    [request_start_expire_group] = do_start_expire_group,
+    [request_expire_group] = do_expire_group,
+    [request_finish_expire] = do_finish_expire,
 };
-/* clang-format on */
 
 #    if defined(EWOULDBLOCK)
 #        if defined(EAGAIN) && EAGAIN != EWOULDBLOCK
@@ -2280,7 +2272,7 @@ handle_read(client_t *client)
     }
     FD_CLR(client->sock, &read_fds);
     code = start_request(client);
-    if (code >= count_request_codes) {
+    if (code >= count_request_codes || dispatch[code] == NULL) {
         simple_response(client, response_bad_request);
         return;
     }
