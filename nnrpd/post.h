@@ -41,25 +41,49 @@ extern size_t OtherCount;
         Table[(_x)].Len = 0;      \
     } while (0)
 
-#define HDR__PATH           0
-#define HDR__FROM           1
-#define HDR__NEWSGROUPS     2
-#define HDR__SUBJECT        3
-#define HDR__CONTROL        4
-#define HDR__SUPERSEDES     5
-#define HDR__FOLLOWUPTO     6
-#define HDR__DATE           7
-#define HDR__ORGANIZATION   8
-#define HDR__LINES          9
-#define HDR__SENDER         10
-#define HDR__APPROVED       11
-#define HDR__DISTRIBUTION   13
-#define HDR__EXPIRES        14
-#define HDR__MESSAGEID      15
-#define HDR__INJECTION_DATE 26
-#define HDR__INJECTION_INFO 27
-#define HDR__CC             34
-#define HDR__BCC            35
-#define HDR__TO             36
-#define HDR__CANCEL_KEY     42
-#define HDR__CANCEL_LOCK    43
+enum {
+    HDR__PATH,
+    HDR__FROM,
+    HDR__NEWSGROUPS,
+    HDR__SUBJECT,
+    HDR__CONTROL,
+    HDR__SUPERSEDES,
+    HDR__FOLLOWUPTO,
+    HDR__DATE,
+    HDR__ORGANIZATION,
+    HDR__LINES,
+    HDR__SENDER,
+    HDR__APPROVED,
+    HDR__ARCHIVE,
+    HDR__DISTRIBUTION,
+    HDR__EXPIRES,
+    HDR__MESSAGEID,
+    HDR__REFERENCES,
+    HDR__REPLY_TO,
+    HDR__NNTP_POSTING_HOST,
+    HDR__MIME_VERSION,
+    HDR__CONTENT_TYPE,
+    HDR__CONTENT_TRANSFER_ENCODING,
+    HDR__X_TRACE,
+    HDR__X_COMPLAINTS_TO,
+    HDR__NNTP_POSTING_DATE,
+    HDR__XREF,
+    HDR__INJECTION_DATE,
+    HDR__INJECTION_INFO,
+    HDR__SUMMARY,
+    HDR__KEYWORDS,
+    HDR__USER_AGENT,
+    HDR__DATE_RECEIVED,
+    HDR__POSTING_VERSION,
+    HDR__RELAY_VERSION,
+    HDR__CC,
+    HDR__BCC,
+    HDR__TO,
+    HDR__ARCHIVED_AT,
+    HDR__ALSO_CONTROL,
+    HDR__ARTICLE_NAMES,
+    HDR__ARTICLE_UPDATES,
+    HDR__SEE_ALSO,
+    HDR__CANCEL_KEY,
+    HDR__CANCEL_LOCK,
+};
