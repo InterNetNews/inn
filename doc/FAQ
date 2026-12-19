@@ -40,7 +40,7 @@ Subject: Contents
     1.2.  What is the current version?
     1.3.  Where can I get INN?
     1.4.  Where can I find documentation?
-    1.5.  What newsgroups are there for INN?
+    1.5.  Where can I discuss INN on Usenet or IRC?
     1.6.  What mailing lists are there for INN?
     1.7.  How can I support INN development?
     1.8.  How can I contribute to INN?
@@ -223,7 +223,7 @@ Finally, the following additional links may be useful:
 
 ------------------------------
 
-Subject: 1.5. What newsgroups are there for INN?
+Subject: 1.5. Where can I discuss INN on Usenet or IRC?
 
 news.software.nntp discusses all NNTP-based news servers, including INN.
 It's the best newsgroup for technical questions and discussion.  The
@@ -238,6 +238,9 @@ news.admin.net-abuse.* covers the topic of network abuse and prevention
 (including spam), but is not for the faint of heart; it is extremely noisy
 to the point of being essentially unreadable without a lot of time and
 patience (and a good killfile).
+
+You can also discuss INN on IRC.  Join #inn on Libera.Chat with your
+IRC client or from your browser at <https://web.libera.chat/#inn>.
 
 ------------------------------
 

@@ -28,8 +28,8 @@ been fixed.
 ## Reporting a Vulnerability
 
 Please do **NOT** report security vulnerabilities through GitHub issues or
-pull requests, the `inn-workers` mailing-list or the `news.software.nntp`
-newsgroup because they are all **public**.
+pull requests, the `inn-workers` mailing list, the `news.software.nntp`
+newsgroup or the `#inn` IRC channel on Libera.Chat.  They are all **public**.
 
 Instead, please report them **privately** using the [GitHub Security
 Advisories](https://github.com/InterNetNews/inn/security/advisories/) of the
