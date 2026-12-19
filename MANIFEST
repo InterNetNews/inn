@@ -691,7 +691,6 @@ m4/sqlite3.m4                         Autoconf macros for SQLite v3 support
 m4/syslog.m4                          Autoconf macro for syslog facility
 m4/systemd.m4                         Autoconf macros for systemd support
 m4/users.m4                           Autoconf macro for INN users
-m4/vamacros.m4                        Autoconf macro to check variadic macros
 m4/zlib.m4                            Autoconf macro for zlib
 nnrpd                                 Reader server (Directory)
 nnrpd/article.c                       Article-related routines

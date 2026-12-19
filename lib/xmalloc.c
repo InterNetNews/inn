@@ -43,8 +43,6 @@
  *
  * xasprintf and xvasprintf behave just like their GNU glibc library
  * implementations except that they do the same checking as described above.
- * xasprintf will only be able to provide accurate file and line information
- * on systems that support variadic macros.
  *
  * The default error handler, if none is set by the caller, prints an error
  * message to stderr and exits with exit status 1.  An error handler must take
@@ -272,7 +270,6 @@ x_vasprintf(char **strp, const char *fmt, va_list args, const char *file,
 }
 
 
-#if HAVE_C99_VAMACROS || HAVE_GNU_VAMACROS
 void
 x_asprintf(char **strp, const char *file, int line, const char *fmt, ...)
 {
@@ -295,27 +292,3 @@ x_asprintf(char **strp, const char *file, int line, const char *fmt, ...)
     }
     va_end(args);
 }
-#else  /* !(HAVE_C99_VAMACROS || HAVE_GNU_VAMACROS) */
-void
-x_asprintf(char **strp, const char *fmt, ...)
-{
-    va_list args, args_copy;
-    int status;
-
-    va_start(args, fmt);
-    va_copy(args_copy, args);
-    status = vasprintf(strp, fmt, args_copy);
-    va_end(args_copy);
-    while (status < 0) {
-        va_copy(args_copy, args);
-        status = vsnprintf(NULL, 0, fmt, args_copy);
-        va_end(args_copy);
-        status = (status < 0) ? 0 : status + 1;
-        xmalloc_error_handler("asprintf", status, __FILE__, __LINE__);
-        va_copy(args_copy, args);
-        status = vasprintf(strp, fmt, args_copy);
-        va_end(args_copy);
-    }
-    va_end(args);
-}
-#endif /* !(HAVE_C99_VAMACROS || HAVE_GNU_VAMACROS) */

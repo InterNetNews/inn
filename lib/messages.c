@@ -135,11 +135,7 @@ message_handlers(message_handler_func **list, unsigned int count, va_list args)
 }
 
 
-/*
- * There's no good way of writing these handlers without a bunch of code
- * duplication since we can't assume variadic macros, but I can at least make
- * it easier to write and keep them consistent.
- */
+/* Define the four entry points for registering message handlers. */
 /* clang-format off */
 #define HANDLER_FUNCTION(type)                              \
     void                                                    \

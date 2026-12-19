@@ -32,12 +32,10 @@ EOF
 $1 '
 
 /^#define HAVE_BROKEN_IN6_ARE_ADDR_EQUAL/  { print $1 " INN_" $2 " " $3 }
-/^#define HAVE_C99_VAMACROS/               { print $1 " INN_" $2 " " $3 }
 /^#define HAVE_DECL_INET_ATON/             { print $1 " INN_" $2 " " $3 }
 /^#define HAVE_DECL_INET_NTOA/             { print $1 " INN_" $2 " " $3 }
 /^#define HAVE_GETADDRINFO/                { print $1 " INN_" $2 " " $3 }
 /^#define HAVE_GETNAMEINFO/                { print $1 " INN_" $2 " " $3 }
-/^#define HAVE_GNU_VAMACROS/               { print $1 " INN_" $2 " " $3 }
 /^#define HAVE_INET6/                      { print $1 " INN_" $2 " " $3 }
 /^#define HAVE_INET_ATON/                  { print $1 " INN_" $2 " " $3 }
 /^#define HAVE_INET_NTOA/                  { print $1 " INN_" $2 " " $3 }

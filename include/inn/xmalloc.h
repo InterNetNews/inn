@@ -33,7 +33,6 @@
 #define INN_XMALLOC_H
 
 #include "inn/portable-macros.h"
-#include "inn/system.h"
 
 #include <stdarg.h>
 #include <stddef.h>
@@ -52,30 +51,14 @@
 #define xvasprintf(p, f, a) x_vasprintf((p), (f), (a), __FILE__, __LINE__)
 #define xreallocarray(p, n, size) \
     x_reallocarray((p), (n), (size), __FILE__, __LINE__)
-
-/*
- * asprintf is a special case since it takes variable arguments.  If we have
- * support for variadic macros, we can still pass in the file and line and
- * just need to put them somewhere else in the argument list than last.
- * Otherwise, just call x_asprintf directly.  This means that the number of
- * arguments x_asprintf takes must vary depending on whether variadic macros
- * are supported.
- */
-#ifdef INN_HAVE_C99_VAMACROS
-#    define xasprintf(p, f, ...) \
-        x_asprintf((p), __FILE__, __LINE__, (f), __VA_ARGS__)
-#elif INN_HAVE_GNU_VAMACROS
-#    define xasprintf(p, f, args...) \
-        x_asprintf((p), __FILE__, __LINE__, (f), args)
-#else
-#    define xasprintf x_asprintf
-#endif
+#define xasprintf(p, ...) x_asprintf((p), __FILE__, __LINE__, __VA_ARGS__)
 
 BEGIN_DECLS
 
 /*
- * Last two arguments are always file and line number.  These are internal
- * implementations that should not be called directly.
+ * These are internal implementations that should not be called directly.
+ * The file and line come last except in x_asprintf, where they precede
+ * the format string.
  */
 void *x_calloc(size_t, size_t, const char *, int)
     __attribute__((__alloc_size__(1, 2), __malloc__(free), __nonnull__));
@@ -91,15 +74,8 @@ char *x_strndup(const char *, size_t, const char *, int)
     __attribute__((__malloc__(free), __nonnull__));
 void x_vasprintf(char **, const char *, va_list, const char *, int)
     __attribute__((__nonnull__, __format__(printf, 2, 0)));
-
-/* asprintf special case. */
-#if INN_HAVE_C99_VAMACROS || INN_HAVE_GNU_VAMACROS
 void x_asprintf(char **, const char *, int, const char *, ...)
     __attribute__((__nonnull__, __format__(printf, 4, 5)));
-#else
-void x_asprintf(char **, const char *, ...)
-    __attribute__((__nonnull__, __format__(printf, 2, 3)));
-#endif
 
 /*
  * Failure handler takes the function, the size, the file, and the line.  The
