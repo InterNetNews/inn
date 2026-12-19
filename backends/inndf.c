@@ -103,15 +103,6 @@
 #    error "Platform not supported.  Neither statvfs nor statfs available."
 #endif
 
-/* Pick the longest available integer type. */
-#if HAVE_LONG_LONG_INT
-typedef unsigned long long long_int_type;
-#    define LLFORMAT "llu"
-#else
-typedef unsigned long long_int_type;
-#    define LLFORMAT "lu"
-#endif
-
 static const char usage[] = "\
 Usage: inndf [-i] [-f filename] [-F] <directory> [<directory> ...]\n\
        inndf -n\n\
@@ -137,7 +128,7 @@ static void
 printspace(const char *path, bool inode, bool fancy)
 {
     df_declare(info);
-    long_int_type amount;
+    unsigned long long amount;
     double percent;
 
     if (df_stat(path, &info)) {
@@ -156,23 +147,17 @@ printspace(const char *path, bool inode, bool fancy)
             if (amount == 0 && df_files(info) == 0)
                 amount = (1UL << 31) - 1;
         } else {
-            /* Do the multiplication in floating point to try to retain
-               accuracy if the free space in bytes would overflow a 32-bit
-               unsigned long.  This should be safe for file systems smaller
-               than 4TB (that's why we use long long, if we have it).
-
-               Be very careful about the order of casts here; it's too
-               easy to cast back into an unsigned long a value that
-               overflows, and one then gets silently wrong results. */
-            amount = (long_int_type) (((double) df_avail(info)
-                                       * (double) df_scale(info))
-                                      / 1024.0);
+            /* Multiply in floating point so the byte count cannot overflow
+               before the conversion to kilobytes. */
+            amount = (unsigned long long) (((double) df_avail(info)
+                                            * (double) df_scale(info))
+                                           / 1024.0);
         }
     } else {
         /* On error, free space is zero. */
         amount = 0;
     }
-    printf(fancy ? "%10" LLFORMAT : "%" LLFORMAT, amount);
+    printf(fancy ? "%10llu" : "%llu", amount);
     if (fancy) {
         printf(inode ? " inodes available " : " Kbytes available ");
         if (inode)

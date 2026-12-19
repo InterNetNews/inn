@@ -40,13 +40,6 @@
 int test_mkstemp(char *);
 #endif
 
-/* Pick the longest available integer type. */
-#if HAVE_LONG_LONG_INT
-typedef unsigned long long long_int_type;
-#else
-typedef unsigned long long_int_type;
-#endif
-
 int
 mkstemp(char *template)
 {
@@ -55,7 +48,7 @@ mkstemp(char *template)
     size_t length;
     char *XXXXXX;
     struct timeval tv;
-    long_int_type randnum, working;
+    unsigned long long randnum, working;
     int i, tries, fd;
 
     /*
@@ -75,7 +68,7 @@ mkstemp(char *template)
 
     /* Get some more-or-less random information. */
     gettimeofday(&tv, NULL);
-    randnum = ((long_int_type) tv.tv_usec << 16) ^ tv.tv_sec ^ getpid();
+    randnum = ((unsigned long long) tv.tv_usec << 16) ^ tv.tv_sec ^ getpid();
 
     /*
      * Now, try to find a working file name.  We try no more than TMP_MAX file
