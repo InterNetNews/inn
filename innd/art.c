@@ -1361,25 +1361,28 @@ ARTcancel(const ARTDATA *data, const char *MessageID, const bool Trusted)
     TMRstop(TMR_ARTCNCL);
 }
 
-/*
-**  Process a control message.  Cancels are handled here, but any others
-**  are passed out to an external program in a specific directory that
-**  has the same name as the first word of the control message.
-*/
+/* Handle cancels locally.  Other control messages go to controlchan. */
 static void
-ARTcontrol(ARTDATA *data, char *Control, CHANNEL *cp UNUSED)
+ARTcontrol(ARTDATA *data, const char *control, CHANNEL *cp UNUSED)
 {
-    char *p, c;
+    const char *p = skip_fws(control);
+    char messageid[NNTP_MAXLEN_MSGID + 1];
+    size_t length;
 
-    /* See if it's a cancel message. */
-    c = *Control;
-    if ((c == 'c' || c == 'C') && strncasecmp(Control, "cancel", 6) == 0) {
-        for (p = &Control[6]; ISWHITE(*p); p++)
-            continue;
-        if (*p && IsValidMessageID(p, true, laxmid))
-            ARTcancel(data, p, false);
+    if (strncasecmp(p, "cancel", 6) != 0)
         return;
-    }
+
+    /* Only folding whitespace may follow the Message-ID.  Keep it out of
+     * the history key without changing the article sent to peers. */
+    p = skip_fws(p + 6);
+    length = strcspn(p, " \t\r\n");
+    if (length == 0 || length > NNTP_MAXLEN_MSGID
+        || *skip_fws(p + length) != '\0')
+        return;
+    memcpy(messageid, p, length);
+    messageid[length] = '\0';
+    if (IsValidMessageID(messageid, false, laxmid))
+        ARTcancel(data, messageid, false);
 }
 
 /*

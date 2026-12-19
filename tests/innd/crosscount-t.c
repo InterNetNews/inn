@@ -1,5 +1,5 @@
 /*
-**  Test newsfeeds crosspost limits and control article group counts.
+**  Test newsfeeds crosspost limits and control article handling.
 */
 
 #include "portable/system.h"
@@ -171,6 +171,39 @@ folded_newsgroups(void)
     return okay;
 }
 
+/* With docancels set to all, a cancel for an article that hasn't arrived
+   yet records its Message-ID in history. */
+static void
+test_cancels(void)
+{
+    ARTDATA data = {0};
+
+    data.Posted = Now.tv_sec;
+    innconf->docancels = xstrdup("all");
+    ARTcontrol(&data, "cancel <plain@example.invalid>", NULL);
+    ok(HIScheck(History, "<plain@example.invalid>"), "ordinary cancel");
+    ARTcontrol(&data, "  cancel <leading@example.invalid>", NULL);
+    ok(HIScheck(History, "<leading@example.invalid>"),
+       "extra whitespace before cancel");
+    ARTcontrol(&data, "CaNcEl\r\n\t<fold@example.invalid>", NULL);
+    ok(HIScheck(History, "<fold@example.invalid>"),
+       "fold between cancel and the Message-ID");
+    ARTcontrol(&data, "cancel <trailing@example.invalid>\r\n ", NULL);
+    ok(HIScheck(History, "<trailing@example.invalid>"),
+       "fold after the cancel Message-ID");
+    ARTcontrol(&data, "cancel <extra@example.invalid>\r\n extra", NULL);
+    ok(!HIScheck(History, "<extra@example.invalid>"),
+       "extra text after the Message-ID invalidates the cancel");
+
+    free(innconf->docancels);
+    innconf->docancels = xstrdup("none");
+    ARTcontrol(&data, " cancel\r\n <disabled@example.invalid>", NULL);
+    ok(!HIScheck(History, "<disabled@example.invalid>"),
+       "a folded cancel still honors docancels");
+    free(innconf->docancels);
+    innconf->docancels = NULL;
+}
+
 /* Remove the temporary hisv6 files. */
 static void
 remove_history(void)
@@ -223,7 +256,7 @@ main(void)
     Path.used += strlen("example.com!");
     ARTsetup();
 
-    plan(18);
+    plan(24);
 
     ok(sent(30, 1, 5), "count below the limit is sent");
     ok(!sent(30, 1, 6), "count above the limit is held back");
@@ -258,6 +291,7 @@ main(void)
     ok(control_counts(control, "poster", 1, 0),
        "rmgroup finds a target beyond the first 255 bytes");
     ok(folded_newsgroups(), "folding whitespace does not add a group");
+    test_cancels();
 
     ARTclose();
     remove_history();
