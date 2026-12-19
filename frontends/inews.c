@@ -61,55 +61,66 @@ static const char *const BadDistribs[] = {BAD_DISTRIBS};
 
 static void Usage(void) __attribute__((__noreturn__));
 
-/* clang-format off */
-static HEADER Table[] = {
-    /* Name,           CanSet,  Type, Size, Value */
-    {"Path",             true,   HTstd, 0, NULL},
-#define _path          0
-    {"From",             true,   HTstd, 0, NULL},
-#define _from          1
-    {"Newsgroups",       true,   HTreq, 0, NULL},
-#define _newsgroups    2
-    {"Subject",          true,   HTreq, 0, NULL},
-#define _subject       3
-    {"Control",          true,   HTstd, 0, NULL},
-#define _control       4
-    {"Supersedes",       true,   HTstd, 0, NULL},
-#define _supersedes    5
-    {"Followup-To",      true,   HTstd, 0, NULL},
-#define _followupto    6
-    {"Date",             true,   HTstd, 0, NULL},
-#define _date          7
-    {"Organization",     true,   HTstd, 0, NULL},
-#define _organization  8
-    {"Lines",            true,   HTstd, 0, NULL},
-#define _lines         9
-    {"Sender",           true,   HTstd, 0, NULL},
-#define _sender       10
-    {"Approved",         true,   HTstd, 0, NULL},
-#define _approved     11
-    {"Distribution",     true,   HTstd, 0, NULL},
-#define _distribution 12
-    {"Expires",          true,   HTstd, 0, NULL},
-#define _expires      13
-    {"Message-ID",       true,   HTstd, 0, NULL},
-#define _messageid    14
-    {"References",       true,   HTstd, 0, NULL},
-#define _references   15
-    {"Reply-To",         true,   HTstd, 0, NULL},
-#define _replyto      16
-    {"Also-Control",     true,   HTstd, 0, NULL},
-#define _alsocontrol  17
-    {"Xref",             false,  HTstd, 0, NULL},
-    {"Summary",          true,   HTstd, 0, NULL},
-    {"Keywords",         true,   HTstd, 0, NULL},
-    {"Date-Received",    false,  HTobs, 0, NULL},
-    {"Received",         false,  HTobs, 0, NULL},
-    {"Posted",           false,  HTobs, 0, NULL},
-    {"Posting-Version",  false,  HTobs, 0, NULL},
-    {"Relay-Version",    false,  HTobs, 0, NULL},
+enum {
+    HDR__PATH,
+    HDR__FROM,
+    HDR__NEWSGROUPS,
+    HDR__SUBJECT,
+    HDR__CONTROL,
+    HDR__SUPERSEDES,
+    HDR__FOLLOWUPTO,
+    HDR__DATE,
+    HDR__ORGANIZATION,
+    HDR__LINES,
+    HDR__SENDER,
+    HDR__APPROVED,
+    HDR__DISTRIBUTION,
+    HDR__EXPIRES,
+    HDR__MESSAGEID,
+    HDR__REFERENCES,
+    HDR__REPLY_TO,
+    HDR__ALSO_CONTROL,
+    HDR__XREF,
+    HDR__SUMMARY,
+    HDR__KEYWORDS,
+    HDR__DATE_RECEIVED,
+    HDR__RECEIVED,
+    HDR__POSTED,
+    HDR__POSTING_VERSION,
+    HDR__RELAY_VERSION,
 };
-/* clang-format on */
+
+#define FIELD(name, set, type) \
+    {.Name = (name), .CanSet = (set), .Type = (type)}
+static HEADER Table[] = {
+    [HDR__PATH] = FIELD("Path", true, HTstd),
+    [HDR__FROM] = FIELD("From", true, HTstd),
+    [HDR__NEWSGROUPS] = FIELD("Newsgroups", true, HTreq),
+    [HDR__SUBJECT] = FIELD("Subject", true, HTreq),
+    [HDR__CONTROL] = FIELD("Control", true, HTstd),
+    [HDR__SUPERSEDES] = FIELD("Supersedes", true, HTstd),
+    [HDR__FOLLOWUPTO] = FIELD("Followup-To", true, HTstd),
+    [HDR__DATE] = FIELD("Date", true, HTstd),
+    [HDR__ORGANIZATION] = FIELD("Organization", true, HTstd),
+    [HDR__LINES] = FIELD("Lines", true, HTstd),
+    [HDR__SENDER] = FIELD("Sender", true, HTstd),
+    [HDR__APPROVED] = FIELD("Approved", true, HTstd),
+    [HDR__DISTRIBUTION] = FIELD("Distribution", true, HTstd),
+    [HDR__EXPIRES] = FIELD("Expires", true, HTstd),
+    [HDR__MESSAGEID] = FIELD("Message-ID", true, HTstd),
+    [HDR__REFERENCES] = FIELD("References", true, HTstd),
+    [HDR__REPLY_TO] = FIELD("Reply-To", true, HTstd),
+    [HDR__ALSO_CONTROL] = FIELD("Also-Control", true, HTstd),
+    [HDR__XREF] = FIELD("Xref", false, HTstd),
+    [HDR__SUMMARY] = FIELD("Summary", true, HTstd),
+    [HDR__KEYWORDS] = FIELD("Keywords", true, HTstd),
+    [HDR__DATE_RECEIVED] = FIELD("Date-Received", false, HTobs),
+    [HDR__RECEIVED] = FIELD("Received", false, HTobs),
+    [HDR__POSTED] = FIELD("Posted", false, HTobs),
+    [HDR__POSTING_VERSION] = FIELD("Posting-Version", false, HTobs),
+    [HDR__RELAY_VERSION] = FIELD("Relay-Version", false, HTobs),
+};
+#undef FIELD
 
 #define HDR(_x) (Table[(_x)].Value)
 
@@ -489,51 +500,51 @@ ProcessHeaders(bool AddOrg, bool AddSender, struct passwd *pwp)
     /* Set From or Sender. */
     if ((p = innconf->fromhost) == NULL)
         sysdie("cannot get hostname");
-    if (HDR(_from) == NULL)
-        HDR(_from) = FormatUserName(pwp, p);
+    if (HDR(HDR__FROM) == NULL)
+        HDR(HDR__FROM) = FormatUserName(pwp, p);
     else if (AddSender) {
         if (sendbuff != NULL)
             free(sendbuff);
         sendbuff = concat(pwp->pw_name, "%", p, (char *) 0);
-        strlcpy(from, HDR(_from), SMBUF);
+        strlcpy(from, HDR(HDR__FROM), SMBUF);
         HeaderCleanFrom(from);
         if (strcmp(from, sendbuff) != 0)
-            HDR(_sender) = xstrdup(sendbuff);
+            HDR(HDR__SENDER) = xstrdup(sendbuff);
     }
 
-    if (HDR(_date) == NULL) {
+    if (HDR(HDR__DATE) == NULL) {
         /* Set Date. */
         if (!makedate(-1, true, buff, sizeof(buff)))
             die("cannot generate Date header field body");
-        HDR(_date) = xstrdup(buff);
+        HDR(HDR__DATE) = xstrdup(buff);
     }
 
     /* Newsgroups are checked later. */
 
     /* Set Subject; Control overrides the subject. */
-    if (HDR(_control)) {
-        CheckControl(HDR(_control));
+    if (HDR(HDR__CONTROL)) {
+        CheckControl(HDR(HDR__CONTROL));
     } else {
-        p = HDR(_subject);
+        p = HDR(HDR__SUBJECT);
         if (p == NULL)
             die("required Subject header field is missing or empty");
-        else if (HDR(_alsocontrol))
-            CheckControl(HDR(_alsocontrol));
+        else if (HDR(HDR__ALSO_CONTROL))
+            CheckControl(HDR(HDR__ALSO_CONTROL));
     }
 
     /* Set Message-ID */
-    if (HDR(_messageid) == NULL) {
+    if (HDR(HDR__MESSAGEID) == NULL) {
         if ((p = GenerateMessageID(NULL)) == NULL)
             die("cannot generate Message-ID header field body");
-        HDR(_messageid) = xstrdup(p);
-    } else if ((p = strchr(HDR(_messageid), '@')) == NULL
+        HDR(HDR__MESSAGEID) = xstrdup(p);
+    } else if ((p = strchr(HDR(HDR__MESSAGEID), '@')) == NULL
                || strchr(++p, '@') != NULL) {
         die("Message-ID must have exactly one @");
     }
 
     /* Set Path */
-    if (HDR(_path) == NULL) {
-        HDR(_path) = concat(Exclusions, PATHFLUFF, (char *) 0);
+    if (HDR(HDR__PATH) == NULL) {
+        HDR(HDR__PATH) = concat(Exclusions, PATHFLUFF, (char *) 0);
     }
 
     /* Reply-To; left alone. */
@@ -541,23 +552,23 @@ ProcessHeaders(bool AddOrg, bool AddSender, struct passwd *pwp)
     /* Followup-To; checked with Newsgroups. */
 
     /* Check Expires. */
-    if (HDR(_expires) && parsedate_rfc5322_lax(HDR(_expires)) == -1)
-        die("cannot parse \"%s\" as an expiration date", HDR(_expires));
+    if (HDR(HDR__EXPIRES) && parsedate_rfc5322_lax(HDR(HDR__EXPIRES)) == -1)
+        die("cannot parse \"%s\" as an expiration date", HDR(HDR__EXPIRES));
 
     /* References; left alone. */
     /* Control; checked above. */
 
     /* Distribution. */
-    if ((p = HDR(_distribution)) != NULL) {
+    if ((p = HDR(HDR__DISTRIBUTION)) != NULL) {
         p = xstrdup(p);
         CheckDistribution(p);
         free(p);
     }
 
     /* Set Organization. */
-    if (AddOrg && HDR(_organization) == NULL
+    if (AddOrg && HDR(HDR__ORGANIZATION) == NULL
         && (p = innconf->organization) != NULL) {
-        HDR(_organization) = xstrdup(p);
+        HDR(HDR__ORGANIZATION) = xstrdup(p);
     }
 
     /* Keywords; left alone. */
@@ -875,18 +886,18 @@ main(int ac, char *av[])
             break;
             /* clang-format off */
         /* Header fields that can be specified on the command line. */
-        case 'a':   HDR(_approved) = optarg;       break;
-        case 'c':   HDR(_control) = optarg;        break;
-        case 'd':   HDR(_distribution) = optarg;   break;
-        case 'e':   HDR(_expires) = optarg;        break;
-        case 'f':   HDR(_from) = optarg;           break;
-        case 'm':   HDR(_messageid) = optarg;      break;
-        case 'n':   HDR(_newsgroups) = optarg;     break;
-        case 'r':   HDR(_replyto) = optarg;        break;
-        case 't':   HDR(_subject) = optarg;        break;
-        case 'F':   HDR(_references) = optarg;     break;
-        case 'o':   HDR(_organization) = optarg;   break;
-        case 'w':   HDR(_followupto) = optarg;     break;
+        case 'a':   HDR(HDR__APPROVED) = optarg;       break;
+        case 'c':   HDR(HDR__CONTROL) = optarg;        break;
+        case 'd':   HDR(HDR__DISTRIBUTION) = optarg;   break;
+        case 'e':   HDR(HDR__EXPIRES) = optarg;        break;
+        case 'f':   HDR(HDR__FROM) = optarg;           break;
+        case 'm':   HDR(HDR__MESSAGEID) = optarg;      break;
+        case 'n':   HDR(HDR__NEWSGROUPS) = optarg;     break;
+        case 'r':   HDR(HDR__REPLY_TO) = optarg;       break;
+        case 't':   HDR(HDR__SUBJECT) = optarg;        break;
+        case 'F':   HDR(HDR__REFERENCES) = optarg;     break;
+        case 'o':   HDR(HDR__ORGANIZATION) = optarg;   break;
+        case 'w':   HDR(HDR__FOLLOWUPTO) = optarg;     break;
             /* clang-format on */
         }
     }
@@ -967,7 +978,7 @@ main(int ac, char *av[])
             innconf->localmaxartsize);
 
     /* Do final checks. */
-    if (i == 0 && HDR(_control) == NULL) {
+    if (i == 0 && HDR(HDR__CONTROL) == NULL) {
         if (DiscardEmpty)
             exit(0);
         else
