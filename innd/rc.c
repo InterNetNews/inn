@@ -1847,7 +1847,7 @@ RCsetup(void)
             close(fds[i]);
             continue;
         }
-        if (listen(fds[i], innconf->maxlisten) < 0) {
+        if (network_nntp_listen(fds[i], innconf->maxlisten) < 0) {
             if (i != 0 && errno == EADDRINUSE)
                 continue;
             syswarn("SERVER cant listen to socket");

@@ -230,6 +230,10 @@ struct innconf {
     char *pathrun;      /* Runtime state and sockets */
     char *pathspool;    /* Root of news spool hierarchy */
     char *pathtmp;      /* Temporary files for the news system */
+
+    /* Append these fields to preserve existing offsets on 2.7. */
+    unsigned long nntprecvbuf; /* NNTP receive buffer size in bytes */
+    unsigned long nntpsendbuf; /* NNTP send buffer size in bytes */
 };
 
 /* The global innconf variable used in programs. */
