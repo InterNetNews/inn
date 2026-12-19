@@ -309,6 +309,14 @@ field body exceeds 255 bytes.
 
 =item *
 
+B<innd> now recognizes cancel messages with extra whitespace before
+the command or folding whitespace around the Message-ID.  Previously,
+B<innd> could propagate such messages without processing the cancel
+locally.  A whitespace separator is now required between B<cancel> and
+the Message-ID.  The I<docancels> setting still governs local processing.
+
+=item *
+
 B<innd> now ignores folding whitespace when splitting a Newsgroups header
 field.  A folded field no longer gains a phantom group that can trip
 F<newsfeeds> crosspost limits or cause rejection with I<verifygroups>.
