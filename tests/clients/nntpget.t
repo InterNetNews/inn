@@ -4,8 +4,8 @@
 # after a fully successful transfer and is preserved across a failed one, so
 # the next NEWNEWS resumes from the right point.
 #
-# The test build takes the remote port from inn.conf.  The peer records
-# each NEWNEWS time so we can check the next request after each transfer.
+# The test build takes the remote port from inn.conf.  The remote peer
+# records each NEWNEWS time and the local peer records the IHAVE exchange.
 
 use strict;
 use warnings;
@@ -13,6 +13,7 @@ use warnings;
 use File::Temp qw(tempdir);
 use IO::Socket::INET ();
 use POSIX qw(strftime);
+use Socket qw(SHUT_WR);
 
 $| = 1;
 
@@ -130,7 +131,17 @@ sub serve_remote {
             print $c ".\r\n";
         } elsif ($line =~ /^article\s+(\S+)$/i) {
             my $id = $1;
-            if ($tag eq '2' && $id eq $ids[1]) {
+            if ($tag eq 'verbose') {
+                # The progress write fails before the first article line.
+                # Withhold the body and check that the client disconnects.
+                print $c "220 0 $id article\r\n";
+                my $cmd = getcmd($c);
+                append("$tmp/remote.$tag", defined($cmd) ? "$cmd\n" : "EOF\n");
+                return;
+            }
+            if ($tag eq 'abort' || $tag eq 'settled') {
+                print $c "430 no such article\r\n";
+            } elsif (($tag eq '2' && $id eq $ids[1]) || $tag eq 'fetch') {
                 print $c "403 archive server unavailable\r\n";
             } else {
                 send_article($c, $id);
@@ -145,7 +156,41 @@ sub serve_remote {
     return;
 }
 
-# Give each invocation its own peer so a failed connection cannot shift
+# Record the whole exchange, including any QUIT sent as article data.
+sub serve_local {
+    my ($c, $tag) = @_;
+    my $closed = 0;
+    print $c "200 local server ready\r\n";
+    while (defined(my $line = getcmd($c))) {
+        append("$tmp/local.$tag", "$line\n");
+        if (($tag eq 'unanswered' && $line =~ /^IHAVE /)
+            || ($tag eq 'noack' && $line eq '.'))
+        {
+            # Give the client EOF but keep reading to catch a stray QUIT.
+            shutdown($c, SHUT_WR) or die "cannot shut down socket: $!\n";
+            $closed = 1;
+        } elsif ($tag eq 'settled' && $line eq "IHAVE $ids[1]") {
+            print $c "435 already have it\r\n";
+        } elsif ($line =~ /^IHAVE /) {
+            print $c (
+                $tag eq 'initial' ? "436 try later\r\n" : "335 send it\r\n");
+        } elsif ($line eq '.' && $tag eq 'settled') {
+            print $c "437 empty article\r\n";
+        } elsif ($line eq '.') {
+            print $c (
+                $tag eq 'final'
+                ? "403 unavailable\r\n"
+                : "436 try later\r\n"
+            );
+        } elsif ($line eq 'QUIT') {
+            print $c "205 closing connection\r\n" unless $closed;
+            return;
+        }
+    }
+    return;
+}
+
+# Give each invocation its own peers so a failed connection cannot shift
 # subsequent tests to a different script.
 sub start_peer {
     my ($listener, $handler, $tag) = @_;
@@ -163,16 +208,41 @@ sub start_peer {
     return $pid;
 }
 
+my $local;
+
 sub run_nntpget {
-    my ($checkpoint, $tag) = @_;
+    my ($checkpoint, $tag, @options) = @_;
     my $out = "$tmp/stdout.$tag";
-    my $peer = start_peer($sock, \&serve_remote, $tag);
+    my @peers = (start_peer($sock, \&serve_remote, $tag));
+    if (grep { $_ eq '-o' } @options) {
+        push(@peers, start_peer($local, \&serve_local, $tag));
+    }
+
+    # With no checkpoint, supply one ID and keep the producer open while
+    # waiting for the client.  There is no reader for its retry output.
+    my ($input, $producer);
+    if (defined $checkpoint) {
+        push(@options, '-u', $checkpoint);
+    } else {
+        pipe($input, $producer) or die "cannot create input pipe: $!\n";
+        my $line = "$ids[0]\n";
+        syswrite($producer, $line) == length($line)
+          or die "cannot supply a Message-ID: $!\n";
+    }
     my $kid = fork;
     die "cannot fork: $!\n" unless defined $kid;
     if ($kid == 0) {
-        open(STDOUT, '>', $out) or POSIX::_exit(126);
+        if (defined $checkpoint) {
+            open(STDOUT, '>', $out) or POSIX::_exit(126);
+        } else {
+            close($producer);
+            open(STDIN, '<&', $input) or POSIX::_exit(126);
+            pipe(my $reader, my $writer) or POSIX::_exit(126);
+            close($reader);
+            open(STDOUT, '>&', $writer) or POSIX::_exit(126);
+        }
         open(STDERR, '>', "$tmp/stderr.$tag") or POSIX::_exit(126);
-        exec($nntpget, '-u', $checkpoint, '127.0.0.1')
+        exec($nntpget, @options, '127.0.0.1')
           or POSIX::_exit(127);
     }
     my $status;
@@ -188,8 +258,10 @@ sub run_nntpget {
         kill('KILL', $kid);
         waitpid($kid, 0);
     }
-    waitpid($peer, 0) == $peer && $? == 0
-      or die "peer failed on run $tag (status $?)\n";
+    for my $peer (@peers) {
+        waitpid($peer, 0) == $peer && $? == 0
+          or die "peer failed on run $tag (status $?)\n";
+    }
     return ('timeout', '') unless defined $status;
     return (
         ($status & 127) ? 'signal ' . ($status & 127) : $status >> 8,
@@ -227,7 +299,7 @@ my $checkpoint = "$tmp/checkpoint";
 append($checkpoint, "start\n");
 utime($m0, $m0, $checkpoint) or die "cannot set checkpoint time: $!\n";
 
-my $plan = 18;
+my $plan = 34;
 print "1..$plan\n";
 
 # Run 1: a clean transfer.
@@ -367,3 +439,115 @@ if (defined($limit) && $limit > 0 && $limit <= 1024) {
     $n++;
     print "ok $n # skip no usable file name limit\n";
 }
+
+# NNTPlocalopen uses a different transport without Unix domain sockets.
+if (slurp("$build/../include/config.h")
+    !~ /^#define HAVE_UNIX_DOMAIN_SOCKETS 1/m)
+{
+    while ($n < $plan) {
+        $n++;
+        print "ok $n # skip no Unix domain sockets\n";
+    }
+    exit 0;
+}
+require IO::Socket::UNIX;
+
+# Use an empty hisv6 database so both articles are offered to the local peer.
+append("$tmp/history", '');
+system("$build/../expire/makedbz", '-o', '-s', '10') == 0
+  or die "cannot create the history indexes\n";
+$local = IO::Socket::UNIX->new(
+    Local  => "$tmp/nntpin",
+    Listen => 5,
+) or die "cannot listen on $tmp/nntpin: $!\n";
+
+for my $tag (qw(initial unanswered final noack fetch abort settled)) {
+    my $offers = "$tmp/offers.$tag";
+    append($offers, "start\n");
+    utime($m0, $m0, $offers) or die "cannot set checkpoint time: $!\n";
+    my ($status, $out) = run_nntpget($offers, $tag, '-o');
+    my $commands = slurp("$tmp/local.$tag");
+    my $err = slurp("$tmp/stderr.$tag");
+    my $diag = "status $status\n$commands$out$err";
+    my $exchange = "IHAVE $ids[0]\n";
+
+    if ($tag eq 'settled') {
+        check(
+            $status eq '0'
+              && $commands eq $exchange . ".\nIHAVE $ids[1]\nQUIT\n"
+              && $out eq ''
+              && (stat $offers)[9] == $t1,
+            'a settled offer after 430 lets the next offer proceed',
+            $diag,
+        );
+        next;
+    } elsif ($tag eq 'abort') {
+        check(
+            $commands eq $exchange . ".\nQUIT\n" && $err =~ /436/,
+            'nntpget sends QUIT after a 436 reply to the empty article',
+            $diag,
+        );
+    } elsif ($tag eq 'initial') {
+        check(
+            $commands eq $exchange . "QUIT\n" && $err =~ /436/,
+            'initial IHAVE deferral stops further offers', $diag,
+        );
+    } elsif ($tag eq 'unanswered') {
+        check(
+            $commands eq $exchange && $err =~ /cannot offer \Q$ids[0]\E/,
+            'EOF before the IHAVE reply closes the connection without QUIT',
+            $diag,
+        );
+    } elsif ($tag eq 'noack') {
+        check(
+            $commands =~ /\n\.\n\z/ && $err =~ /no reply after \Q$ids[0]\E/,
+            'EOF after the article closes the connection without QUIT',
+            $diag,
+        );
+    } elsif ($tag eq 'final') {
+        check(
+            index($commands, "Body of $ids[0].\n.\nQUIT\n") >= 0
+              && $err =~ /403/,
+            'final IHAVE failure stops further offers', $diag,
+        );
+    } else {
+        check(
+            $commands eq $exchange && $err =~ /403/,
+            'failed ARTICLE closes an unfinished offer without QUIT', $diag,
+        );
+    }
+    check(
+        $status eq '1'
+          && $out eq "$ids[0]\n$ids[1]\n"
+          && (stat $offers)[9] == $m0
+          && slurp($offers) eq "start\n",
+        "$tag failure returns both retry IDs and keeps the checkpoint", $diag,
+    );
+}
+
+# A failed retry write must end the run before another blocking stdin read.
+my ($pipe_status) = run_nntpget(undef, 'pipe', '-o');
+my $pipe_err = slurp("$tmp/stderr.pipe");
+check(
+    $pipe_status eq '1'
+      && $pipe_err =~ /436/
+      && $pipe_err =~ /cannot write to stdout/,
+    'a broken retry pipe stops nntpget without waiting for stdin EOF',
+    "status $pipe_status\n$pipe_err",
+);
+
+my ($verbose_status) = run_nntpget(undef, 'verbose', '-o', '-v');
+my $verbose_err = slurp("$tmp/stderr.verbose");
+check(
+    $verbose_status eq '1'
+      && $verbose_err =~ /cannot write to stdout/
+      && slurp("$tmp/local.verbose") eq "IHAVE $ids[0]\n",
+    'a broken verbose output pipe closes the unfinished offer',
+    "status $verbose_status\n$verbose_err",
+);
+my $remote = slurp("$tmp/remote.verbose");
+check(
+    $verbose_status eq '1' && $remote eq "EOF\n",
+    'a broken verbose output pipe closes the source without waiting for data',
+    "status $verbose_status\n$remote$verbose_err",
+);
