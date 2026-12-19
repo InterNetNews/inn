@@ -48,8 +48,10 @@ static void printScope(FILE *fp, scope *s, int indent);
 static void printValue(FILE *fp, value *v, int indent);
 static scope *newScope(const char *type);
 
-/* Interface between lexer and parser. */
+/* Byacc has supplied its own yylex prototype since 20180508. */
+#if !defined(YYBYACC) || !defined(YYPATCH) || YYPATCH < 20180508
 int yylex(void);
+#endif
 
 int yyerror(const char *s);
 int yywrap(void);
