@@ -65,7 +65,7 @@ AM_CONDITIONAL([SEPARATE_BUILD], [test "$srcdir" != .])
 dnl Mention dependencies at the beginning of the configure output so that
 dnl people do not waste too much time finding the right packages to install.
 AC_MSG_NOTICE([Building INN requires the following dependencies to be met,
-besides a working compiler, a POSIX-compliant shell and a supported make
+besides a C99 or later compiler, a POSIX-compliant shell and a supported make
 (GNU make, bmake, or OpenBSD make), as well as
 Autoconf and Automake if you're bootstrapping the source code.
 POSIX-compliant tools like tail, head or sed are required by some checks
@@ -164,9 +164,20 @@ AC_PREFIX_DEFAULT([/usr/local/news])
 dnl Make sure $prefix is set so that we can use it internally.
 AS_VAR_IF([prefix], [NONE], [prefix=$ac_default_prefix])
 
-dnl Enable system extensions and check the compiler before configuring Libtool.
+dnl Autoconf 2.70 added C99 mode selection to AC_PROG_CC.  It can still
+dnl fall back to C89, and CFLAGS can override the mode selected in CC.
 AC_PROG_CC
+m4_version_prereq([2.70], [], [AC_PROG_CC_C99])
 AC_USE_SYSTEM_EXTENSIONS
+AC_MSG_CHECKING([whether the compiler supports C99 or later])
+AC_COMPILE_IFELSE([AC_LANG_PROGRAM([[
+#if !defined(__STDC_VERSION__) || __STDC_VERSION__ < 199901L
+# error C99 or later is required
+#endif
+]])],
+    [AC_MSG_RESULT([yes])],
+    [AC_MSG_RESULT([no])
+     AC_MSG_ERROR([INN requires a C99 or later compiler.  Check CC and CFLAGS.])])
 AC_SEARCH_LIBS([strerror], [cposix])
 AC_CANONICAL_HOST
 
