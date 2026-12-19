@@ -1010,6 +1010,7 @@ tests/innd                            Test suite for innd (Directory)
 tests/innd/artparse-t.c               Tests for ARTparse in innd
 tests/innd/chan-t.c                   Tests for CHAN functions in innd
 tests/innd/chanlimit-t.c              Tests for the innd channel table bound
+tests/innd/crosscount-t.c             Tests for newsfeeds crosspost limits
 tests/innd/discard-t.c                Tests for bounded article discarding
 tests/innd/fakeinnd.c                 Provide symbols defined by innd/innd.c
 tests/innd/feedline-t.c               Tests for innd output record boundaries
