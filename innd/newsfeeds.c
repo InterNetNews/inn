@@ -588,8 +588,8 @@ SITEparseone(char *Entry, SITE *sp, char *subbed, char *poison)
         case 'F':
             if (*++p == '\0')
                 return "missing file name for F param in field 3";
-            else
-                sp->SpoolName = concatpath(innconf->pathoutgoing, p);
+            free(sp->SpoolName);
+            sp->SpoolName = concatpath(innconf->pathoutgoing, p);
             break;
         case 'G':
             if (*++p && isdigit((unsigned char) *p))
@@ -623,6 +623,7 @@ SITEparseone(char *Entry, SITE *sp, char *subbed, char *poison)
         case 'O':
             if (*++p == '\0')
                 return "missing originator name for O param in field 3";
+            free(sp->Originator);
             sp->Originator = SlashSplit(p);
             break;
         case 'P':
