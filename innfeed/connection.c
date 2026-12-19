@@ -288,12 +288,14 @@ static void abortConnection(Connection cxn);
 static void resetConnection(Connection cxn);
 static void deferAllArticles(Connection cxn);
 static void deferQueuedArticles(Connection cxn);
+static void resumeAfterWrite(Connection cxn);
 static void doSomeWrites(Connection cxn);
 static bool issueIHAVE(Connection cxn);
 static void issueIHAVEBody(Connection cxn);
 static bool issueStreamingCommands(Connection cxn);
 static Buffer buildCheckBuffer(Connection cxn);
 static Buffer *buildTakethisBuffers(Connection cxn, Buffer checkBuffer);
+static void issueQUITIfReady(Connection cxn);
 static void issueQUIT(Connection cxn);
 static void initReadBlockedTimeout(Connection cxn);
 static int prepareWriteWithTimeout(EndPoint endp, Buffer *buffers,
@@ -636,8 +638,7 @@ cxnFlush(Connection cxn)
     case cxnClosingS:
     case cxnFlushingS:
     case cxnWaitingS:
-        if (cxn->articleQTotal == 0 && !writeIsPending(cxn->myEp))
-            issueQUIT(cxn);
+        issueQUITIfReady(cxn);
         break;
 
     case cxnFeedingS:
@@ -653,8 +654,7 @@ cxnFlush(Connection cxn)
 
         cxn->state = cxnFlushingS;
 
-        if (cxn->articleQTotal == 0 && !writeIsPending(cxn->myEp))
-            issueQUIT(cxn);
+        issueQUITIfReady(cxn);
         break;
 
     default:
@@ -686,8 +686,7 @@ cxnTerminate(Connection cxn)
         cxn->state = cxnClosingS;
 
         deferQueuedArticles(cxn);
-        if (cxn->articleQTotal == 0)
-            issueQUIT(cxn); /* send out the QUIT if we can */
+        issueQUITIfReady(cxn);
         break;
 
     case cxnIdleTimeoutS:
@@ -704,8 +703,7 @@ cxnTerminate(Connection cxn)
         d_printf(1, "%s:%u Connection already being flushed\n",
                  hostPeerName(cxn->myHost), cxn->ident);
         cxn->state = cxnClosingS;
-        if (cxn->articleQTotal == 0)
-            issueQUIT(cxn); /* send out the QUIT if we can */
+        issueQUITIfReady(cxn);
         break;
 
     case cxnClosingS:
@@ -759,8 +757,7 @@ cxnClose(Connection cxn)
 
         cxn->state = cxnClosingS;
 
-        if (cxn->articleQTotal == 0)
-            issueQUIT(cxn); /* send out the QUIT if we can */
+        issueQUITIfReady(cxn);
         break;
 
     case cxnIdleS:
@@ -777,8 +774,7 @@ cxnClose(Connection cxn)
         d_printf(1, "%s:%u Connection already being flushed\n",
                  hostPeerName(cxn->myHost), cxn->ident);
         cxn->state = cxnClosingS;
-        if (cxn->articleQTotal == 0)
-            issueQUIT(cxn); /* send out the QUIT if we can */
+        issueQUITIfReady(cxn);
         break;
 
     case cxnClosingS:
@@ -2100,6 +2096,29 @@ quitWritten(EndPoint e, IoStatus i, Buffer *b, void *d)
 
 
 /*
+ * The peer may already have replied to a command or article body by the
+ * time its write completes.  Only wait for replies still outstanding.
+ */
+static void
+resumeAfterWrite(Connection cxn)
+{
+    if (cxn->state == cxnFeedingS && cxn->articleQTotal == 0) {
+        cxnIdle(cxn);
+        return;
+    }
+
+    if (cxn->checkRespHead != NULL || cxn->takeRespHead != NULL) {
+        initReadBlockedTimeout(cxn);
+        if (!cxn->doesStreaming)
+            return;
+    }
+
+    /* Send queued commands or a QUIT deferred until the write finished. */
+    doSomeWrites(cxn);
+}
+
+
+/*
  * called when the write of the IHAVE-body data is finished
  */
 static void
@@ -2128,14 +2147,8 @@ ihaveBodyDone(EndPoint e, IoStatus i, Buffer *b, void *d)
                 cxnIdle(cxn);
             cxnSleep(cxn);
         }
-    } else if (cxn->takeRespHead != NULL) {
-        initReadBlockedTimeout(cxn);
-    } else if (cxn->state == cxnFeedingS && cxn->articleQTotal == 0) {
-        cxnIdle(cxn);
-    } else {
-        /* The peer already replied.  Send the next IHAVE or QUIT. */
-        doSomeWrites(cxn);
-    }
+    } else
+        resumeAfterWrite(cxn);
 
     freeBufferArray(b);
 
@@ -2177,20 +2190,8 @@ commandWriteDone(EndPoint e, IoStatus i, Buffer *b, void *d)
 
             cxnSleep(cxn);
         }
-    } else {
-        /* Some hosts return a response even before we're done sending, so
-           don't go idle until here */
-        if (cxn->state == cxnFeedingS && cxn->articleQTotal == 0)
-            cxnIdle(cxn);
-        else
-            /* The command set has been sent, so start the response timer.
-               XXX - we'd like finer grained control */
-            initReadBlockedTimeout(cxn);
-
-        if (cxn->doesStreaming)
-            doSomeWrites(cxn); /* pump data as fast as possible */
-                               /* XXX - will clear the read timeout */
-    }
+    } else
+        resumeAfterWrite(cxn);
 }
 
 
@@ -2475,10 +2476,9 @@ cxnWorkProc(EndPoint ep UNUSED, void *data)
 
     if (writesNeeded(cxn))
         doSomeWrites(cxn); /* may re-register the work proc... */
-    else if (cxn->state == cxnFlushingS || cxn->state == cxnClosingS) {
-        if (cxn->articleQTotal == 0)
-            issueQUIT(cxn);
-    } else
+    else if (cxn->state == cxnFlushingS || cxn->state == cxnClosingS)
+        issueQUITIfReady(cxn);
+    else
         d_printf(2, "%s:%u no writes were needed...\n",
                  hostPeerName(cxn->myHost), cxn->ident);
 }
@@ -3949,6 +3949,18 @@ buildTakethisBuffers(Connection cxn, Buffer checkBuffer)
         rval = makeBufferArray(checkBuffer, NULL);
 
     return rval;
+}
+
+
+/*
+ * An early reply can empty the queue while a write is still pending.
+ * In that case resumeAfterWrite will arrange to send QUIT.
+ */
+static void
+issueQUITIfReady(Connection cxn)
+{
+    if (cxn->articleQTotal == 0 && !writeIsPending(cxn->myEp))
+        issueQUIT(cxn);
 }
 
 
