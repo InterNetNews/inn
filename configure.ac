@@ -582,8 +582,6 @@ AC_CHECK_DECLS([altzone], [], [], [#include <time.h>])
 dnl Checks for compiler characteristics.
 AC_C_BIGENDIAN
 AC_C_CONST
-INN_C_C99_VAMACROS
-INN_C_GNU_VAMACROS
 
 dnl Checks for structures.
 AC_STRUCT_TIMEZONE
