@@ -529,20 +529,10 @@ CCcheckfile(char *av[] UNUSED)
     int i;
     int errors;
     const char *error;
-    SITE fake;
-    bool needheaders, needoverview, needpath, needstoredgroup;
-    bool needreplicdata;
+    SITE fake = {0};
 
     /* Parse all site entries. */
     strings = SITEreadfile(false);
-    fake.Buffer.size = 0;
-    fake.Buffer.data = NULL;
-    /* save global variables not to be changed */
-    needheaders = NeedHeaders;
-    needoverview = NeedOverview;
-    needpath = NeedPath;
-    needstoredgroup = NeedStoredGroup;
-    needreplicdata = NeedReplicdata;
     for (errors = 0, i = 0; (p = strings[i]) != NULL; i++) {
         if ((error = SITEparseone(p, &fake, (char *) NULL, (char *) NULL))
             != NULL) {
@@ -552,12 +542,6 @@ CCcheckfile(char *av[] UNUSED)
         SITEfree(&fake);
     }
     free(strings);
-    /* restore global variables not to be changed */
-    NeedHeaders = needheaders;
-    NeedOverview = needoverview;
-    NeedPath = needpath;
-    NeedStoredGroup = needstoredgroup;
-    NeedReplicdata = needreplicdata;
 
     if (errors == 0)
         return NULL;
