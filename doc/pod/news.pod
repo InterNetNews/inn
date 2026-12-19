@@ -9,6 +9,12 @@ intervention may be needed:
 
 =item *
 
+Building INN now requires a compiler that supports C99 or later.  Remove
+any options that force C89 mode from I<CC> and I<CFLAGS> before running
+B<configure>.
+
+=item *
+
 The minimum supported SQLite version is now 3.24.0, released in June 2018.
 Older versions are no longer accepted at configure time.
 

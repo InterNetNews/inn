@@ -117,13 +117,8 @@ volunteers around the world.  See L<"Supporting the INN Effort"> below.
 
 =head1 Prerequisites
 
-Compiling INN requires an S<ANSI C> compiler (B<gcc> is recommended).  INN was
-originally written in S<K&R C>, but supporting pre-ANSI compilers has become
-enough of a headache that a lot of the newer parts of INN will no longer
-compile with a non-ANSI compiler.  B<gcc> itself will compile with most
-vendor non-ANSI compilers, however, so if you're stuck with one,
-installing B<gcc> is highly recommended.  Not only will it let you build INN,
-it will make installing lots of other software much easier.
+Compiling INN requires a compiler that supports C99 or later.  Both B<gcc>
+and B<clang> are regularly tested.
 
 INN builds with GNU B<make>, B<bmake>, or the system B<make> on OpenBSD.
 Building from Git also requires a B<yacc> implementation such as B<bison>.

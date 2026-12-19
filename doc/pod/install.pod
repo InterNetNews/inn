@@ -96,12 +96,10 @@ functional (or in some cases, to work at all):
 
 =item *
 
-In order to build INN, you will need a C compiler that understands S<ANSI C>.
-If you are trying to install INN on an operating system that doesn't have
-an S<ANSI C> compiler (such as SunOS), installing B<gcc> is recommended.  You
-can get it from L<https://ftp.gnu.org/gnu/gcc/> or its mirrors.  INN is
-tested with B<gcc> more thoroughly than with any other compiler, so even if
-you have another compiler available, you may wish to use B<gcc> instead.
+You will need a compiler that supports C99 or later.  Both B<gcc> and
+B<clang> are regularly tested.  If B<configure> reports that the compiler
+is using an older C standard, check I<CC> and I<CFLAGS> for options such
+as C<-ansi> or C<-std=c89>.
 
 =item *
 

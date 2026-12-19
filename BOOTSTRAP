@@ -10,7 +10,8 @@ To do this, run:
     make bootstrap
 
 You will need Autoconf 2.69 or later, Automake 1.16 or later,
-Perl 5.12.0 or later, yacc (or Bison), lex (or flex), and a C compiler.
+Perl 5.12.0 or later, yacc (or Bison), lex (or flex), and a compiler
+supporting C99 or later.
 Use GNU make, bmake, or the system make on OpenBSD.
 
 Use ./autogen to generate the method lists before running Automake and
