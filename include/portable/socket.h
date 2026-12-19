@@ -80,14 +80,8 @@ typedef int socklen_t;
  * platforms that may require 64-bit alignment for the embedded addresses.
  */
 #if !HAVE_STRUCT_SOCKADDR_STORAGE
-#    define SS_MAXSIZE_ 128
-#    ifdef HAVE_LONG_LONG_INT
-#        define SS_ALIGNSIZE_ sizeof(long long)
-#        define SS_ALIGNTYPE_ long long
-#    else
-#        define SS_ALIGNSIZE_ sizeof(long)
-#        define SS_ALIGNTYPE_ long
-#    endif
+#    define SS_MAXSIZE_   128
+#    define SS_ALIGNSIZE_ sizeof(long long)
 #    if HAVE_STRUCT_SOCKADDR_SA_LEN
 #        define SS_PAD1SIZE_ (SS_ALIGNSIZE_ - 2 * sizeof(unsigned char))
 #        define SS_PAD2SIZE_ \
@@ -97,7 +91,7 @@ struct sockaddr_storage {
     unsigned char ss_len;
     unsigned char ss_family;
     char __ss_pad1[SS_PAD1SIZE_];
-    SS_ALIGNTYPE_ __ss_align;
+    long long __ss_align;
     char __ss_pad2[SS_PAD2SIZE_];
 };
 #    else
@@ -108,7 +102,7 @@ struct sockaddr_storage {
 struct sockaddr_storage {
     unsigned short ss_family;
     char __ss_pad1[SS_PAD1SIZE_];
-    SS_ALIGNTYPE_ __ss_align;
+    long long __ss_align;
     char __ss_pad2[SS_PAD2SIZE_];
 };
 #    endif

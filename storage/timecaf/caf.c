@@ -50,15 +50,6 @@
 #    define STATMULTI f_bsize
 #endif /* HAVE_STATFS */
 
-/* Pick the longest available integer type. */
-#if HAVE_LONG_LONG_INT
-typedef unsigned long long long_int_type;
-#    define LLFORMAT "llu"
-#else
-typedef unsigned long long_int_type;
-#    define LLFORMAT "lu"
-#endif
-
 int CAFClean(char *path, int verbose, double PercentFreeThreshold);
 
 int caf_error = 0;
@@ -1678,7 +1669,7 @@ CAFClean(char *path, int verbose, double PercentFreeThreshold)
 
 #ifdef STATFUNCT
     struct STATSTRUC fsinfo;
-    long_int_type num_diskblocks_needed;
+    unsigned long long num_diskblocks_needed;
 #endif
 
     /* allocate buffer for newpath */
@@ -1948,12 +1939,12 @@ CAFClean(char *path, int verbose, double PercentFreeThreshold)
             + RoundIt(invalid_free_counter ? datasize
                                            : datasize - (off_t) head.Free)
             + RoundIt(head.BlockSize);
-        if (num_diskblocks_needed > (long_int_type) fsinfo.STATAVAIL) {
+        if (num_diskblocks_needed > (unsigned long long) fsinfo.STATAVAIL) {
             if (verbose) {
-                printf("CANNOT clean %s: needs %" LLFORMAT " blocks, "
-                       "only %" LLFORMAT " avail.\n",
+                printf("CANNOT clean %s: needs %llu blocks, "
+                       "only %llu avail.\n",
                        path, num_diskblocks_needed,
-                       (long_int_type) fsinfo.STATAVAIL);
+                       (unsigned long long) fsinfo.STATAVAIL);
             }
             fclose(infile);
             free(tocarray);
