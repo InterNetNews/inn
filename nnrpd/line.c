@@ -29,11 +29,9 @@
 void
 line_free(struct line *line)
 {
-    static const struct line nullline = {0, 0, 0, 0};
-
     if (line && line->start) {
         free(line->start);
-        *line = nullline;
+        *line = (struct line) {0};
     }
 }
 
