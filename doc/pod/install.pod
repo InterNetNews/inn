@@ -99,7 +99,8 @@ functional (or in some cases, to work at all):
 You will need a compiler that supports C99 or later.  Both B<gcc> and
 B<clang> are regularly tested.  If B<configure> reports that the compiler
 is using an older C standard, check I<CC> and I<CFLAGS> for options such
-as C<-ansi> or C<-std=c89>.
+as C<-ansi> or C<-std=c89>.  The C library must provide C99 versions of
+snprintf() and vsnprintf().
 
 =item *
 

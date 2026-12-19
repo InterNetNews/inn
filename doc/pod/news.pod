@@ -11,7 +11,9 @@ intervention may be needed:
 
 Building INN now requires a compiler that supports C99 or later.  Remove
 any options that force C89 mode from I<CC> and I<CFLAGS> before running
-B<configure>.
+B<configure>.  INN also requires C99 versions of snprintf() and
+vsnprintf() in the system C library.  INN no longer supplies replacements
+for these functions.
 
 =item *
 
