@@ -82,6 +82,7 @@ static bool NukeBadArts;
 static char *ActivePath = NULL;
 static struct history *History;
 static FILE *Overchan;
+static pid_t OverWriter;
 static bool DoOverview;
 static bool Fork;
 static bool Cutofflow = false;
@@ -145,6 +146,26 @@ GetMessageID(char *p)
 */
 
 /*
+**  Wait for the previous batch before starting another writer or marking
+**  the rebuild complete.  An empty spool never starts a writer.
+*/
+static void
+WaitForOverviewWriter(void)
+{
+    int status;
+
+    if (OverWriter == 0)
+        return;
+    while (waitpid(OverWriter, &status, 0) == -1) {
+        if (errno != EINTR)
+            sysdie("cannot wait for overview writer");
+    }
+    OverWriter = 0;
+    if (!WIFEXITED(status) || WEXITSTATUS(status) != 0)
+        die("overview writer failed");
+}
+
+/*
 **  Flush the unwritten OverTempFile data to disk, sort the file, read it
 **  back in, and add it to overview.
 */
@@ -153,7 +174,7 @@ FlushOverTmpFile(void)
 {
     char temp[SMBUF];
     char *SortedTmpPath;
-    int i, pid, fd;
+    int i, fd;
     float f;
     OVADDRESULT result;
     TOKEN token;
@@ -163,7 +184,6 @@ FlushOverTmpFile(void)
     char *q = NULL;
     char *r = NULL;
     time_t arrived, expires;
-    static int first = 1;
 
     if (OverTmpFile == NULL)
         return;
@@ -171,20 +191,12 @@ FlushOverTmpFile(void)
         || fclose(OverTmpFile) == EOF)
         sysdie("cannot close temporary overview file");
     if (Fork) {
-        if (!first) { /* if previous one is running, wait for it */
-            int status;
-            wait(&status);
-            if ((WIFEXITED(status) && WEXITSTATUS(status) != 0)
-                || WIFSIGNALED(status))
-                exit(1);
-        }
-
-        pid = fork();
-        if (pid == -1)
+        WaitForOverviewWriter();
+        OverWriter = fork();
+        if (OverWriter == -1)
             sysdie("cannot fork");
-        if (pid > 0) {
+        if (OverWriter > 0) {
             /* parent */
-            first = 0;
             free(OverTmpPath);
             OverTmpPath = NULL;
             return;
@@ -1103,10 +1115,8 @@ main(int argc, char **argv)
                 die("overchan failed");
         }
         if (sorttype != OVNOSORT && !WriteStdout) {
-            int status;
             FlushOverTmpFile();
-            if (Fork)
-                wait(&status);
+            WaitForOverviewWriter();
         }
         if (!WriteStdout) {
             if ((F = fopen(RebuiltflagPath, "w")) == NULL)
