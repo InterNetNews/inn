@@ -30,6 +30,7 @@ innd/peer-limit
 innd/program-feed
 innd/rcident
 innd/retry-accept
+innd/sockbuf
 innd/takethis-fail
 innd/tinyleaf-long
 innd/xbatch
