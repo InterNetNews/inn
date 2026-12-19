@@ -599,6 +599,13 @@ literally, and installation paths containing spaces now work.
 
 =item *
 
+A syntax error in a F<newsfeeds> entry read by C<ctlinnd begin> could
+cause B<innd> to die on a later command or reload.  B<innd> now discards
+the incomplete entry.  If C<ctlinnd begin ME> encounters a syntax error,
+the previous C<ME> settings remain in effect.
+
+=item *
+
 B<ctlinnd> and the other users of the B<innd> control channel now refuse at
 once an encoded command longer than the S<8 KB> that B<innd> can read.  Such a
 command was previously sent where the system allowed it, then ignored by

@@ -433,6 +433,14 @@ SlashSplit(char *text)
     return save;
 }
 
+/* Recognize the special ME entry, with or without an exclusion list. */
+bool
+SITEisme(const char *entry)
+{
+    return entry[0] == 'M' && entry[1] == 'E'
+           && (entry[2] == NF_FIELD_SEP || entry[2] == NF_SUBFIELD_SEP);
+}
+
 /*
 **  Parse an individual site entry.  Subbed is used to build the subscription
 **  list.  Since this routine is called once for each site, the caller
@@ -452,6 +460,7 @@ SITEparseone(char *Entry, SITE *sp, char *subbed, char *poison)
     char *f3;
     char *f4;
     char *last;
+    bool isme = SITEisme(Entry);
     bool JustModerated;
     bool JustUnmoderated;
     int isp;
@@ -510,7 +519,7 @@ SITEparseone(char *Entry, SITE *sp, char *subbed, char *poison)
         /* Read the subscription patterns and set the bits. */
         memset(subbed, SUB_DEFAULT, nGroups);
         memset(poison, SUB_DEFAULT, nGroups);
-        if (ME.Patterns)
+        if (!isme && ME.Patterns)
             SITEsetlist(ME.Patterns, subbed, poison, &ME.PoisonEntry);
         SITEsetlist(sp->Patterns, subbed, poison, &sp->PoisonEntry);
     }
@@ -760,7 +769,7 @@ SITEparseone(char *Entry, SITE *sp, char *subbed, char *poison)
     }
 
     /* Get the fourth field, the param. */
-    if (*f4 == '\0' && sp != &ME) {
+    if (*f4 == '\0' && !isme) {
         if (sp->Type != FTfile && sp->Type != FTlogonly)
             return "empty field 4";
         sp->Param = concatpath(innconf->pathoutgoing, sp->Name);
@@ -797,8 +806,12 @@ SITEparseone(char *Entry, SITE *sp, char *subbed, char *poison)
             return "multiple or no *'s in field 4";
     }
 
+    /* ME supplies defaults but is never a feed or a duplicate site. */
+    if (isme)
+        return NULL;
+
     /* Now tell the groups this site gets that they should feed this site. */
-    if (sp != &ME && subbed) {
+    if (subbed) {
         isp = sp - Sites;
         for (p = subbed, u = poison, ngp = Groups, i = nGroups; --i >= 0;
              ngp++) {
@@ -930,8 +943,7 @@ SITEparsefile(bool StartSite)
     ME.Prev = 0; /* Used as a flag to ensure exactly one ME entry */
     for (sp = Sites, errors = 0, setuperrors = 0, i = 0; i < nSites; i++) {
         p = strings[i];
-        if (p[0] == 'M' && p[1] == 'E'
-            && ((p[2] == NF_FIELD_SEP) || (p[2] == NF_SUBFIELD_SEP))) {
+        if (SITEisme(p)) {
             if (ME.Prev == NOSITE) {
                 syslog(L_FATAL,
                        "bad_newsfeeds. Must have exactly one ME entry");
