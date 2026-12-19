@@ -115,11 +115,8 @@ prepare() {
                 # Please see support/mksystem for more information.
                 if [ "$2" = "include/inn" ]; then
                     "$SED" -i -e 's/\([^_]\)HAVE_INET6/\1INN_HAVE_INET6/g' \
-                        -e 's/\([^_]\)HAVE_INTTYPES_H/\1INN_HAVE_INTTYPES_H/g' \
                         -e 's/\([^_]\)HAVE_MSYNC_3_ARG/\1INN_HAVE_MSYNC_3_ARG/g' \
-                        -e 's/\([^_]\)HAVE_STDBOOL_H/\1INN_HAVE_STDBOOL_H/g' \
                         -e 's/\([^_]\)HAVE_SYS_BITYPES_H/\1INN_HAVE_SYS_BITYPES_H/g' \
-                        -e 's/\([^_]\)HAVE__BOOL/\1INN_HAVE__BOOL/g' \
                         -e 's/"portable\/\(.*\)"/"inn\/portable-\1"/g' \
                         -e '/"config\.h"$/d' \
                         "$TEMP"
@@ -213,7 +210,6 @@ download portable/setenv.c lib setenv.c
 download portable/seteuid.c lib seteuid.c
 download portable/socket.h include/portable socket.h
 download portable/socket-unix.h include/portable socket-unix.h
-download portable/stdbool.h include/portable stdbool.h "$last_sync"
 download portable/system.h include/portable system.h "$last_sync"
 download portable/uio.h include/portable uio.h
 
