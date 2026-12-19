@@ -660,7 +660,7 @@ round_int(LDOUBLE value)
     LLONG intpart;
 
     intpart = (LLONG) value;
-    value = value - intpart;
+    value = value - (LDOUBLE) intpart;
     if (value >= (LDOUBLE) 0.5)
         intpart++;
 
@@ -762,7 +762,7 @@ fmtfp(char *buffer, size_t *currlen, size_t maxlen, LDOUBLE fvalue, int min,
     /* We "cheat" by converting the fractional part to integer by
      * multiplying by a factor of 10
      */
-    fracpart = round_int(mask10 * (ufvalue - intpart));
+    fracpart = round_int((LDOUBLE) mask10 * (ufvalue - (LDOUBLE) intpart));
 
     if (fracpart >= mask10) {
         intpart++;
