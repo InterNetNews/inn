@@ -342,9 +342,9 @@ ARTparsepath(const char *p, int size, LISTBUFFER *list)
     SetupListBuffer(size, list);
 
     /* loop over text and copy */
-    for (i = 0, q = list->Data, hp = list->List; *p; p++, *q++ = '\0') {
+    for (i = 0, q = list->Data, hp = list->List; *p; *q++ = '\0') {
         /* skip leading separators. */
-        for (; *p && !ARThostchar(*p) && ISWHITE(*p); p++)
+        for (; *p && !ARThostchar(*p) && ARTisfws(p); p++)
             continue;
         if (*p == '\0')
             break;
@@ -356,10 +356,17 @@ ARTparsepath(const char *p, int size, LISTBUFFER *list)
             hp = &list->List[i];
         }
         /* mark the start of the host, move to the end of it while copying */
-        for (*hp++ = q, i++; *p && ARThostchar(*p) && !ISWHITE(*p);)
+        for (*hp++ = q, i++; *p && ARThostchar(*p) && !ARTisfws(p);)
             *q++ = *p++;
         if (*p == '\0')
             break;
+
+        /* A Path delimiter may follow folding whitespace.  Keep a host
+         * separated only by whitespace for the next iteration. */
+        while (ARTisfws(p))
+            p++;
+        if (*p != '\0' && !ARThostchar(*p))
+            p++;
     }
     *q = '\0';
     if (i == list->ListLength) {
@@ -1401,7 +1408,7 @@ ARTparsedist(const char *p, int size, LISTBUFFER *list)
     /* loop over text and copy */
     for (i = 0, q = list->Data, dp = list->List; *p; p++, *q++ = '\0') {
         /* skip leading separators. */
-        for (; *p && ((*p == ',') || ISWHITE(*p)); p++)
+        for (; *p && ((*p == ',') || ARTisfws(p)); p++)
             continue;
         if (*p == '\0')
             break;
@@ -1413,7 +1420,7 @@ ARTparsedist(const char *p, int size, LISTBUFFER *list)
             dp = &list->List[i];
         }
         /* mark the start of the host, move to the end of it while copying */
-        for (*dp++ = q, i++; *p && (*p != ',') && !ISWHITE(*p);)
+        for (*dp++ = q, i++; *p && (*p != ',') && !ARTisfws(p);)
             *q++ = *p++;
         if (*p == '\0')
             break;

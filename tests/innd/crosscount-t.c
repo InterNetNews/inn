@@ -1,5 +1,5 @@
 /*
-**  Test newsfeeds crosspost limits and control article handling.
+**  Test newsfeeds limits and control article handling.
 */
 
 #include "portable/system.h"
@@ -65,6 +65,47 @@ sent(int limit, int groupcount, int followcount)
     Sites = NULL;
     nSites = 0;
     return site.Sendit;
+}
+
+/* Check feed selection after parsing Path and Distribution fields. */
+static bool
+feed_accepts_for_site(const char *path, const char *distribution,
+                      const char *name)
+{
+    ARTDATA data = {0};
+    SITE site = {0};
+    char local[] = "!local";
+    char mycorp[] = "!mycorp";
+    char *excluded[] = {local, mycorp, NULL};
+    int hops;
+    bool accepted;
+
+    hops = ARTparsepath(path, strlen(path), &data.Path);
+    ARTparsedist(distribution, strlen(distribution), &data.Distribution);
+    site.Name = name;
+    site.Sendit = true;
+    site.Master = NOSITE;
+    site.Funnel = NOSITE;
+    site.Hops = 3;
+    site.Distributions = excluded;
+    Sites = &site;
+    nSites = 1;
+    ARTpropagate(&data, (const char **) data.Path.List, hops,
+                 data.Distribution.List, false, false, false);
+    accepted = site.Sendit;
+    Sites = NULL;
+    nSites = 0;
+    free(data.Path.Data);
+    free(data.Path.List);
+    free(data.Distribution.Data);
+    free(data.Distribution.List);
+    return accepted;
+}
+
+static bool
+feed_accepts(const char *path, const char *distribution)
+{
+    return feed_accepts_for_site(path, distribution, "test");
 }
 
 /* Free the portions of a channel allocated while parsing and posting an
@@ -256,7 +297,7 @@ main(void)
     Path.used += strlen("example.com!");
     ARTsetup();
 
-    plan(24);
+    plan(37);
 
     ok(sent(30, 1, 5), "count below the limit is sent");
     ok(!sent(30, 1, 6), "count above the limit is held back");
@@ -264,6 +305,33 @@ main(void)
     ok(!sent(30, 1, 65536), "zero low word cannot bypass the limit");
     ok(!sent(INT_MAX, 1, 46341), "large limit still rejects larger count");
     ok(sent(0, 1, 65536), "zero disables the crosspost limit");
+
+    ok(!feed_accepts("one!two!three", "local,mycorp"),
+       "excluded distributions with an unfolded header");
+    ok(!feed_accepts("one!two!three", "local,\r\n mycorp"),
+       "folded distribution does not bypass exclusions");
+    ok(!feed_accepts("one!two!three", "local,\n mycorp"),
+       "native-format folded distribution does not bypass exclusions");
+    ok(!feed_accepts("one!two!three", "local\r\n ,mycorp"),
+       "fold before a distribution comma does not bypass exclusions");
+    ok(feed_accepts("one!two!three", "elsewhere"),
+       "three hops are within the feed limit");
+    ok(feed_accepts("one!two!\r\n three", "elsewhere"),
+       "folded Path stays within the three-hop limit");
+    ok(feed_accepts("one!two!\n three", "elsewhere"),
+       "native-format folded Path stays within the hop limit");
+    ok(feed_accepts("one!two\r\n !three", "elsewhere"),
+       "fold before a Path delimiter does not add a hop");
+    ok(feed_accepts("one!two\n !three", "elsewhere"),
+       "native-format fold before a delimiter does not add a hop");
+    ok(feed_accepts("one!two !three", "elsewhere"),
+       "space before a Path delimiter does not add a hop");
+    ok(!feed_accepts("one!!two!three", "elsewhere"),
+       "Path double bang still counts an empty hop");
+    ok(feed_accepts("one two!three", "elsewhere"),
+       "whitespace-only Path separation still counts two hosts");
+    ok(!feed_accepts_for_site("one two!three", "elsewhere", "two"),
+       "whitespace-only Path separation preserves the second host");
 
     ok(control_counts("newgroup target.invalid", NULL, 1, 1),
        "newgroup without Followup-To counts its target once");
