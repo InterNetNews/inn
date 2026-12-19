@@ -197,8 +197,6 @@ main(int ac, char *av[])
     char buff[NNTP_MAXLEN_COMMAND];
     char mesgid[NNTP_MAXLEN_MSGID + 10];
     char tbuff[SMBUF];
-    char *msgidfile = NULL;
-    int msgidfd;
     const char *Groups;
     char *Since;
     char *path;
@@ -290,6 +288,9 @@ main(int ac, char *av[])
         if (Groups)
             Usage("-n flag not allowed when reading stdin");
     } else {
+        char *msgidfile;
+        int msgidfd;
+
         /* Ask the server for a list of what's new. */
         if (Groups == NULL)
             Groups = "*";
@@ -302,14 +303,18 @@ main(int ac, char *av[])
             die("protocol error from %s, got %s", Remote->Name, buff);
         }
 
-        /* Create a temporary file. */
+        /* Unlink the list immediately so an interrupted transfer leaves
+           no file behind.  Use the descriptor returned by mkstemp. */
         msgidfile = concatpath(innconf->pathtmp, "nntpgetXXXXXX");
         msgidfd = mkstemp(msgidfile);
         if (msgidfd < 0)
             sysdie("cannot create a temporary file");
-        F = fopen(msgidfile, "w+");
+        if (unlink(msgidfile) < 0)
+            syswarn("cannot unlink %s", msgidfile);
+        free(msgidfile);
+        F = fdopen(msgidfd, "w+");
         if (F == NULL)
-            sysdie("cannot open %s", msgidfile);
+            sysdie("cannot open the Message-ID list");
 
         /* Read and store the Message-ID list. */
         for (;;) {
@@ -324,19 +329,20 @@ main(int ac, char *av[])
             if (Offer && HIShaveit(buff))
                 continue;
             if (fprintf(F, "%s\n", buff) == EOF || ferror(F)) {
-                syswarn("cannot write %s", msgidfile);
+                syswarn("cannot write the Message-ID list");
                 fclose(F);
                 SITEquit(Remote);
                 exit(1);
             }
         }
         if (fflush(F) == EOF) {
-            syswarn("cannot flush %s", msgidfile);
+            syswarn("cannot flush the Message-ID list");
             fclose(F);
             SITEquit(Remote);
             exit(1);
         }
-        fseeko(F, 0, SEEK_SET);
+        if (fseeko(F, 0, SEEK_SET) < 0)
+            sysdie("cannot rewind the Message-ID list");
     }
 
     if (Offer) {
@@ -441,10 +447,6 @@ main(int ac, char *av[])
             STATgot++;
         }
     fclose(F);
-
-    /* Remove our temp file. */
-    if (msgidfile && unlink(msgidfile) < 0)
-        syswarn("cannot remove %s", msgidfile);
 
     /* All done. */
     SITEquit(Remote);
