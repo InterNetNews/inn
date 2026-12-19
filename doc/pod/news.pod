@@ -24,8 +24,9 @@ tombstone.  Repeated failures leave additional lists in I<pathlog> and
 send another failure mail each time.  Remove those lists after their
 articles have been removed or overwritten.
 Without I<groupbaseexpiry>, B<expire -N> keeps the history entry when CNFS
-declines a cancel.  B<makehistory -b> reports an error and exits with
-failure if it cannot remove a malformed article from CNFS.
+declines a cancel.  With B<-z>, it retains queued CNFS entries until a
+later run finds the articles gone.  B<makehistory -b> reports an error
+and exits with failure if it cannot remove a malformed article from CNFS.
 If the old article is still present, the buffer eventually overwrites it.
 
 =item *

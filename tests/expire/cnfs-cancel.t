@@ -2,7 +2,7 @@
 # Check that CNFS cancel refusals leave history and report incomplete cleanup.
 
 . "${C_TAP_SOURCE:-.}/tap/libtap.sh"
-plan 10
+plan 18
 
 root=$(cd "${C_TAP_BUILD:-.}/.." && pwd) || bail "cannot find build tree"
 # CNFS buffer paths are limited to 63 characters.  macOS's TMPDIR can
@@ -48,26 +48,26 @@ INN_TESTSUITE=1
 export INNCONF INN_TESTSUITE
 cd "$work" || bail "cannot enter temporary directory"
 
-i=1
-while [ "$i" -le 5 ]; do
+store_article() {
     {
         printf 'Path: example.com!not-for-mail\n'
         printf 'Newsgroups: example.test\n'
-        printf 'Xref: example.com example.test:%s\n' "$i"
-        if [ "$i" -ne 3 ]; then
-            printf 'Message-ID: <cnfs-%s@example.com>\n' "$i"
+        printf 'Xref: example.com example.test:%s\n' "$1"
+        if [ "$1" -ne 3 ]; then
+            printf 'Message-ID: <cnfs-%s@example.com>\n' "$1"
         fi
         printf 'Subject: Article %s\nFrom: a@example.com\n\nBody %s\n' \
-            "$i" "$i"
-    } >article
-    token=$("$root/frontends/sm" -s <article) \
-        || bail "cannot store article $i"
+            "$1" "$1"
+    } | "$root/frontends/sm" -s
+}
+
+for i in 1 2 3 4 5; do
+    token=$(store_article "$i") || bail "cannot store article $i"
     case "$i" in
     2) token2=$token ;;
     3) token3=$token ;;
     4) token4=$token ;;
     esac
-    i=$((i + 1))
 done
 
 result=0
@@ -85,12 +85,33 @@ ok "the malformed article remains retrievable" \
     || bail "expire failed"
 ok "expire reports the refused cancellation" \
     grep -q "cannot unlink $token2" expire.err
-ok "expire retains the previous-cycle history entry" \
-    grep -q "$token2" history
 ok "expire retains the article at the free pointer" \
+    grep -q "$token2" history
+ok "expire retains the previous-cycle history entry" \
     grep -q "$token4" history
 ok "expire counts only articles it removed" \
     grep -q 'Articles dropped[[:space:]]*1$' expire.out
+
+# Store another current-cycle article and try delayed removal.  The next
+# history pass must distinguish the successful cancellation from the refusal.
+token6=$(store_article 6) || bail "cannot store article 6"
+"$root/expire/makehistory" -s 100 2>makehistory.err || bail "cannot rebuild"
+"$root/expire/expire" -N -n -w 2 -v 1 -z "$work/list" >delayed.out \
+    || bail "delayed expire failed"
+ok "expire queues the previous-cycle token" grep -q "$token4" list
+ok "expire defers the current-cycle cancellation" check_retrievable "$token6"
+ok "queued cancellations do not count as removals" \
+    grep -q 'Articles dropped[[:space:]]*0$' delayed.out
+ok "history still contains the queued current-cycle token" \
+    grep -q "$token6" history
+result=0
+"$root/expire/fastrm" -e "$work" <list 2>fastrm.err || result=$?
+ok "fastrm reports the partial failure" test "$result" -eq 1
+ok "fastrm identifies the refused token" grep -q "$token4" fastrm.err
+"$root/expire/expire" -n || bail "cannot recheck the spool"
+ok "the failed cancellation stays in history" grep -q "$token4" history
+ok "the successful cancellation leaves history on the next check" \
+    sh -c '! grep -q "$1" history' sh "$token6"
 
 # A site may remove CNFS from storage.conf while old tokens remain in
 # history.  Keep expire's existing treatment of uninitialized methods.

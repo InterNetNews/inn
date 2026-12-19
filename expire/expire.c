@@ -355,13 +355,12 @@ EXPkeepit(const TOKEN *token, time_t when, time_t Expires)
 
 
 /*
-**  An article can be removed.  Either print a note, or actually remove it.
-**  Also fill in the article size.
+**  Remove an article or schedule its removal.  Return true if its history
+**  token can be dropped.
 */
 static bool
-EXPremove(const TOKEN *token)
+EXPremove(const TOKEN *token, bool selfexpiring)
 {
-    /* Turn into a filename and get the size if we need it. */
     if (EXPverbose > 1)
         printf("\tunlink %s\n", TokenToText(*token));
 
@@ -374,6 +373,10 @@ EXPremove(const TOKEN *token)
     if (EXPunlinkfile) {
         fprintf(EXPunlinkfile, "%s\n", TokenToText(*token));
         if (!ferror(EXPunlinkfile)) {
+            /* fastrm may refuse a previous-cycle CNFS token.  Keep it
+               until the next spool check confirms that it is gone. */
+            if (selfexpiring)
+                return false;
             EXPunlinked++;
             return true;
         }
@@ -627,16 +630,11 @@ EXPdoline(void *cookie, time_t arrived, time_t posted, time_t expires,
         }
     } else {
         kr = EXPkeepit(token, when, expires);
-        if (kr == Remove) {
+        if (kr == Remove && EXPremove(token, selfexpiring)) {
             if (EXPverbose > 3)
                 printf("%s (to remember or forget)\n", TokenToText(*token));
-            if (EXPremove(token)) {
-                EXPallgone++;
-                r = false;
-            } else {
-                EXPstillhere++;
-                r = true;
-            }
+            EXPallgone++;
+            r = false;
         } else {
             if (EXPverbose > 3)
                 printf("%s (to keep)\n", TokenToText(*token));
