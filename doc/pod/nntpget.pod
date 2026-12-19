@@ -103,11 +103,17 @@ output, one after another.  A failed transfer may leave an incomplete
 article on standard output.  Check the exit status and rerun with the same
 checkpoint or input to retry the transfer.
 
-With B<-o>, B<nntpget> sends articles to the local server.  If a transfer
-fails, it writes the Message-IDs still needed to standard output for
-retry.  If this write fails, it stops reading the input list.  B<-v> also
-writes progress messages to standard output, so omit it when collecting
-the list of Message-IDs to retry.
+With B<-o>, B<nntpget> sends articles to the local server.  Once it begins
+offering articles, a failed transfer makes it write the Message-IDs still
+needed, starting with the current one, to standard output for retry.  A
+failure before offering begins, such as a failure to connect to the local
+server or an unsuccessful C<NEWNEWS>, writes no Message-IDs.  If
+B<nntpget> cannot read the input list, it writes no further Message-IDs,
+and if a retry write itself fails, it stops reading the input list.  Check
+the exit status after every run: if B<nntpget> exits with a nonzero status
+without writing any Message-IDs, retry from the same checkpoint or input.
+B<-v> also writes progress messages to standard output, so omit it when
+collecting the list of Message-IDs to retry.
 
 If the local server requests an article that the source no longer has
 (C<430>), B<nntpget> sends an empty article to cancel the offer.  If the
