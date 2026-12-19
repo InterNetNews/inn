@@ -847,6 +847,7 @@ extern bool SITEsetup(SITE *sp);
 extern bool SITEwantsgroup(SITE *sp, char *name);
 extern bool SITEpoisongroup(SITE *sp, char *name);
 extern char **SITEreadfile(const bool ReadOnly);
+extern bool SITEisme(const char *entry);
 extern SITE *SITEfind(const char *p);
 extern SITE *SITEfindnext(const char *p, SITE *sp);
 extern const char *SITEparseone(char *Entry, SITE *sp, char *subbed,
