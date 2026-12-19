@@ -62,7 +62,7 @@ typedef struct handle_t {
     uint16_t groupname_len;
     uint8_t cols;
     bool done;
-    char groupname[1];
+    char groupname[]; /* Counted bytes, without a trailing nul. */
 } handle_t;
 
 /* Server connection state (used for write mode and legacy read mode). */
@@ -1029,7 +1029,7 @@ ovsqlite_opensearch(const char *group, int low, int high)
         return NULL;
     }
     groupname_len = strlen(group);
-    rh = xmalloc(offsetof(handle_t, groupname) + groupname_len);
+    rh = xmalloc(sizeof(*rh) + groupname_len);
     rh->low = low;
     rh->high = high;
     rh->count = 0;
