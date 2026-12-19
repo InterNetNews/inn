@@ -121,7 +121,8 @@ SunOS) check_free_inodes df -i || check_free_inodes /usr/gnu/bin/df -i ;;
 esac || printcount "ok" "# skip df cannot report free inodes"
 
 # Create a message spool so that we can use makehistory to generate an
-# overview database.
+# overview database.  Clean up even if either rebuild fails.
+trap 'rm -rf spool ov-tmp tmp run db/group.index' 0
 mkdir -p spool/example/config
 mkdir -p spool/example/test
 cp articles/1 spool/example/test/1
@@ -138,7 +139,11 @@ export INN_TESTSUITE
 INNCONF="etc/inn-tdx.conf"
 export INNCONF
 mkdir -p ov-tmp tmp run
-if ! $makehistory -x -O >/dev/null 2>&1; then
+touch spool/tradspool.map
+# Four articles fill two batches.  The final flush at the end of the
+# spool must leave the already closed temporary file alone.
+if ! "${PERL:-perl}" -e 'alarm 15; exec @ARGV or die "exec $ARGV[0]: $!\n"' \
+    "$makehistory" -x -O -l 2; then
     echo "makehistory failed, unable to continue" >&2
     exit 1
 fi
@@ -180,6 +185,3 @@ else
     echo "$out"
     printcount "not ok"
 fi
-
-# Clean up.
-rm -rf spool ov-tmp tmp run db/group.index

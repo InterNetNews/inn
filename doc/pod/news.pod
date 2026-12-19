@@ -634,6 +634,13 @@ overview buffers could previously exhaust the system's semaphore limit.
 
 =item *
 
+B<makehistory> no longer closes a temporary file twice when the last
+batch of sorted overview data is exactly full, for example after 10,000
+articles with the default batch size.  This could cause the rebuild to
+fail after all the records had been written.
+
+=item *
+
 CAF headers written by the timecaf storage method no longer contain
 uninitialized structure padding.  The padding could previously store small
 fragments of stale process memory in spool files.
