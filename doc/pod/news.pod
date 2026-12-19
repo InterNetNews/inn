@@ -927,6 +927,16 @@ appear twice, and control messages could cause numeric warnings.
 
 =item *
 
+B<innreport> now counts the cycbuff fill-rate sample that follows a
+B<cnfsstat> reading taken at exactly midnight.  B<innreport> records the
+time of day of each reading as seconds since midnight, so a reading at
+00:00:00 was stored as a zero, which was taken for an absent previous
+reading rather than a real one; the interval after it was then dropped,
+and a buffer could lose a fill-rate sample from the C<KB/sec> and C<Days>
+columns of the CNFS buffer status report.
+
+=item *
+
 B<innreport> now recognizes the logs of cleanfeed-ng and Postfilter-NG, the
 maintained continuations of the historical Cleanfeed and Postfilter filters,
 respectively for B<innd> and B<nnrpd>.  Dedicated sections are also generated
