@@ -74,7 +74,7 @@ fail_once(void)
 static void
 retry_handler(const char *function, size_t size, const char *file, int line)
 {
-    printf("%s %lu %s %d\n", function, (unsigned long) size, file, line);
+    printf("%s %zu %s %d\n", function, size, file, line);
     retry_count++;
 }
 
@@ -105,7 +105,7 @@ retry_handler(const char *function, size_t size, const char *file, int line)
 static void __attribute__((__noreturn__))
 test_handler(const char *function, size_t size, const char *file, int line)
 {
-    die("%s %lu %s %d", function, (unsigned long) size, file, line);
+    die("%s %zu %s %d", function, size, file, line);
 }
 
 

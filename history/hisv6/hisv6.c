@@ -80,12 +80,10 @@ hisv6_seterror(struct hisv6 *h, const char *s)
 static void
 hisv6_errloc(char *s, size_t line, off_t offset)
 {
-    if (offset != -1) {
-        /* really we want an autoconf test for %ll/%L/%I64, sigh */
-        snprintf(s, HISV6_MAX_LOCATION, "@%lu", (unsigned long) offset);
-    } else {
-        snprintf(s, HISV6_MAX_LOCATION, ":%lu", (unsigned long) line);
-    }
+    if (offset != -1)
+        snprintf(s, HISV6_MAX_LOCATION, "@%jd", (intmax_t) offset);
+    else
+        snprintf(s, HISV6_MAX_LOCATION, ":%zu", line);
 }
 
 

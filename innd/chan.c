@@ -363,12 +363,10 @@ CHANtracing(CHANNEL *cp, bool flag)
             notice("%s trace sleeping %lu %p", name,
                    (unsigned long) CHANwaketime(cp), (void *) cp->Waker);
         if (FD_ISSET(cp->fd, &channels.read_set))
-            notice("%s trace reading %lu %s", name,
-                   (unsigned long) cp->In.used,
+            notice("%s trace reading %zu %s", name, cp->In.used,
                    MaxLength(cp->In.data, cp->In.data));
         if (FD_ISSET(cp->fd, &channels.write_set))
-            notice("%s trace writing %lu %s", name,
-                   (unsigned long) cp->Out.left,
+            notice("%s trace writing %zu %s", name, cp->Out.left,
                    MaxLength(cp->Out.data, cp->Out.data));
     }
 }
@@ -523,7 +521,7 @@ CHANclose(CHANNEL *cp, const char *name)
             /* Use cp->Rejected for the response code. */
             notice("%s %lu", name, cp->Rejected);
         } else if (cp->Out.left)
-            warn("%s closed lost %lu", name, (unsigned long) cp->Out.left);
+            warn("%s closed lost %zu", name, cp->Out.left);
         else
             notice("%s closed", name);
         WCHANremove(cp);
@@ -601,8 +599,8 @@ CHANname(CHANNEL *cp)
 
     switch (cp->Type) {
     default:
-        snprintf(cp->Name, sizeof(cp->Name), "?%u(#%d@%ld)?", cp->Type, cp->fd,
-                 (long) (cp - channels.table));
+        snprintf(cp->Name, sizeof(cp->Name), "?%u(#%d@%td)?", cp->Type, cp->fd,
+                 cp - channels.table);
         break;
     case CTany:
         snprintf(cp->Name, sizeof(cp->Name), "any:%d", cp->fd);
@@ -1092,13 +1090,11 @@ WCHANflush(CHANNEL *cp)
     for (bp = &cp->Out; bp->left > 0; bp->left -= count, bp->used += count) {
         count = CHANwrite(cp->fd, &bp->data[bp->used], bp->left);
         if (count <= 0) {
-            syswarn("%s cant flush count %lu", CHANname(cp),
-                    (unsigned long) bp->left);
+            syswarn("%s cant flush count %zu", CHANname(cp), bp->left);
             return false;
         }
         if (count == 0) {
-            warn("%s cant flush count %lu", CHANname(cp),
-                 (unsigned long) bp->left);
+            warn("%s cant flush count %zu", CHANname(cp), bp->left);
             return false;
         }
     }
