@@ -25,6 +25,11 @@ If authentication credentials are present for the remote server in the
 F<passwd.nntp> file in I<pathetc>, then B<nntpget> will use them to
 authenticate.
 
+B<nntpget> stops at the first transfer failure, including a protocol or
+connection error or a deferral.  It skips articles the source no longer
+has and those the destination already has or permanently rejects.  See
+L</OUTPUT> and L</EXIT STATUS> below.
+
 =head1 OPTIONS
 
 =over 4
@@ -53,8 +58,7 @@ the specified remote I<host> to retrieve articles.  Any article not present
 in the local history database is then fetched from the remote site and
 offered to the local server.
 
-Articles are not written to standard output.  Only processed Message-IDs are,
-if the B<-v> option is also used.
+See L</OUTPUT> for the Message-IDs written to standard output.
 
 =item B<-t> I<timestring>
 
@@ -69,9 +73,21 @@ specifies that the date and time are given in Coordinated Universal Time.
 
 =item B<-u> I<file>
 
-This option is like B<-f> except that if the transfer succeeds, the file
-will be updated with a statistics line, modifying its timestamp so that it
-can be used in later invocations.
+Like B<-f>, but after a successful transfer B<nntpget> updates I<file>
+with a line of statistics.  If the transfer fails, the file and its
+timestamp are left unchanged.
+
+B<nntpget> sets the modification time of I<file> to the server time
+obtained with C<DATE> before C<NEWNEWS>.  This lets the next run retrieve
+articles that arrived during the transfer.  If the server does not support
+C<DATE>, B<nntpget> uses the local time just before C<NEWNEWS>.  In that
+case, it may miss articles if the local clock is ahead of the server's.
+
+The directory containing I<file> must be writable.  B<nntpget> writes a
+temporary file in that directory, attempts to preserve the previous file's
+permissions, and renames the temporary file over I<file>.  This protects
+the previous checkpoint if the write fails or is interrupted.  If I<file>
+is a symbolic link, the rename replaces the link with a regular file.
 
 =item B<-v>
 
@@ -79,6 +95,37 @@ If this option is used with B<-o>, then the Message-ID of each article will
 be sent to standard output as it is processed.
 
 =back
+
+=head1 OUTPUT
+
+Without B<-o>, B<nntpget> writes the retrieved articles to standard
+output, one after another.  A failed transfer may leave an incomplete
+article on standard output.  Check the exit status and rerun with the same
+checkpoint or input to retry the transfer.
+
+With B<-o>, B<nntpget> sends articles to the local server.  If a transfer
+fails, it writes the Message-IDs still needed to standard output for
+retry.  If this write fails, it stops reading the input list.  B<-v> also
+writes progress messages to standard output, so omit it when collecting
+the list of Message-IDs to retry.
+
+If the local server requests an article that the source no longer has
+(C<430>), B<nntpget> sends an empty article to cancel the offer.  If the
+local server accepts or permanently rejects the empty article, B<nntpget>
+skips that Message-ID.  If cancellation fails, the retry list includes
+that Message-ID.
+
+=head1 EXIT STATUS
+
+B<nntpget> exits with status 0 after processing every Message-ID.
+Articles already present or permanently refused by the destination count
+as processed.  A missing article counts as processed once any outstanding
+offer has been cancelled.
+
+B<nntpget> exits with status 1 if the transfer fails, the local server
+defers an article, or a write to standard output or the checkpoint file
+fails.  With B<-u>, the next invocation retries from the previous
+checkpoint.
 
 =head1 HISTORY
 
