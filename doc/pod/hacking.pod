@@ -477,8 +477,8 @@ except that it always nul-terminates and doesn't fill the rest of the
 buffer with nuls, making it more efficient.  strlcat is like strncat
 except that it always nul-terminates and it takes the total size of the
 buffer as its third argument rather than just the amount of space left.
-All of these functions are guaranteed to be available; there are
-replacements in F<lib> for systems that don't have them.
+INN supplies replacements for strlcpy and strlcat on systems that lack
+them and requires C99 versions of snprintf and vsnprintf.
 
 If you have to use a string copying routine that doesn't nul-terminate,
 use memcpy instead.  Avoid introducing any uses of strcpy, strcat,

@@ -571,7 +571,7 @@ AS_IF([test x"$ac_cv_header_gdbm_ndbm_h" != xno],
 
 dnl Check for whether various symbols are declared.
 AC_CHECK_DECLS([arc4random_buf, getentropy, pread, pwrite, reallocarray,
-                snprintf, setproctitle, strlcat, strlcpy, vsnprintf])
+                setproctitle, strlcat, strlcpy])
 AC_CHECK_DECLS([h_errno], [], [], [#include <netdb.h>])
 AC_CHECK_DECLS([inet_aton, inet_ntoa], [], [],
     [#include <sys/types.h>

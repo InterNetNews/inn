@@ -245,7 +245,7 @@ download util/xwrite.c lib xwrite.c
 download util/xwrite.h include/inn xwrite.h
 
 ##  Synchronize test suite files for portability functions from upstream.
-download tests/portable/asprintf-t.c tests/lib asprintf-t.c
+download tests/portable/asprintf-t.c tests/lib asprintf-t.c "$last_sync"
 download tests/portable/daemon-t.c tests/lib daemon-t.c
 download tests/portable/getaddrinfo-t.c tests/lib getaddrinfo-t.c
 download tests/portable/getnameinfo-t.c tests/lib getnameinfo-t.c

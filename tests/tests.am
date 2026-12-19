@@ -31,7 +31,7 @@ compiled_tests = tests/authprogs/ident.t tests/authprogs/ident-response.t \
     tests/lib/network/timeout.t tests/lib/newsuser.t tests/lib/nntp-timeout.t \
     tests/lib/pread.t tests/lib/pwrite.t tests/lib/qio.t tests/lib/readin.t \
     tests/lib/reallocarray.t tests/lib/reservedfd.t tests/lib/setenv.t \
-    tests/lib/setproctitle.t tests/lib/snprintf.t tests/lib/strlcat.t \
+    tests/lib/setproctitle.t tests/lib/strlcat.t \
     tests/lib/strlcpy.t tests/lib/tst.t tests/lib/uwildmat.t \
     tests/lib/vector.t tests/lib/wire.t tests/lib/xwrite.t \
     tests/nnrpd/accept.t \
@@ -80,7 +80,7 @@ tests_tap_libtap_a_SOURCES = tests/tap/basic.c tests/tap/float.c \
 tests_lib_libportable_test_a_SOURCES = lib/asprintf.c lib/daemon.c \
     lib/getaddrinfo.c lib/getnameinfo.c lib/inet_aton.c lib/inet_ntoa.c \
     lib/inet_ntop.c lib/mkstemp.c lib/pread.c lib/pwrite.c lib/reallocarray.c \
-    lib/setenv.c lib/snprintf.c lib/strlcat.c lib/strlcpy.c
+    lib/setenv.c lib/strlcat.c lib/strlcpy.c
 
 tests_lib_libportable_test_a_DEPENDENCIES = Makefile
 tests_lib_libportable_test_a_CPPFLAGS = $(AM_CPPFLAGS) -DTESTING
@@ -407,9 +407,6 @@ tests_lib_setenv_t_LDADD = $(test_portable_libs)
 
 tests_lib_setproctitle_t_SOURCES = tests/lib/setproctitle-t.c
 tests_lib_setproctitle_t_LDADD = $(test_libs)
-
-tests_lib_snprintf_t_SOURCES = tests/lib/snprintf-t.c
-tests_lib_snprintf_t_LDADD = $(test_portable_libs)
 
 tests_lib_strlcat_t_SOURCES = tests/lib/strlcat-t.c
 tests_lib_strlcat_t_LDADD = $(test_portable_libs)

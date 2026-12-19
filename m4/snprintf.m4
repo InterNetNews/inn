@@ -6,8 +6,8 @@ dnl string doesn't fit into the buffer instead of returning the number of
 dnl characters that would have been formatted.  Still others don't support
 dnl NULL as the buffer argument (just to get a count of the formatted length).
 dnl
-dnl Provides INN_FUNC_SNPRINTF, which adds snprintf.o to LIBOBJS unless a
-dnl fully working snprintf is found.
+dnl INN_FUNC_SNPRINTF requires C99 snprintf and vsnprintf.  When cross
+dnl compiling, check that the test links and assume C99 semantics.
 dnl
 dnl The canonical version of this file was maintained (until 2020) in the
 dnl rra-c-util package, available at
@@ -29,12 +29,13 @@ dnl SPDX-License-Identifier: FSFULLR
 dnl Source used by INN_FUNC_SNPRINTF.
 AC_DEFUN([_INN_FUNC_SNPRINTF_SOURCE], [[
 #include <stdarg.h>
+#include <stdint.h>
 #include <stdio.h>
 
-char buf[2];
+char buf[2] = {'?', '?'};
 
 int
-test(char *format, ...)
+test(const char *format, ...)
 {
     va_list args;
     int count;
@@ -46,23 +47,22 @@ test(char *format, ...)
 }
 
 int
-main()
+main(void)
 {
-    return ((test("%s", "abcd") == 4 && buf[0] == 'a' && buf[1] == '\0'
-             && snprintf(NULL, 0, "%s", "abcd") == 4)
-                ? 0
-                : 1);
+    return !(test("%jd", INTMAX_C(4294967297)) == 10
+             && buf[0] == '4' && buf[1] == '\0'
+             && snprintf(NULL, 0, "%s", "abcd") == 4);
 }
 ]])
 
 dnl The user-callable test.
 AC_DEFUN([INN_FUNC_SNPRINTF],
-[AC_CACHE_CHECK([for working snprintf], [inn_cv_func_snprintf_works],
+[AC_CACHE_CHECK([for C99 snprintf and vsnprintf], [inn_cv_func_snprintf_works],
     [AC_RUN_IFELSE([AC_LANG_SOURCE([_INN_FUNC_SNPRINTF_SOURCE])],
         [inn_cv_func_snprintf_works=yes],
         [inn_cv_func_snprintf_works=no],
-        [inn_cv_func_snprintf_works=no])])
- AS_IF([test x"$inn_cv_func_snprintf_works" = xyes],
-    [AC_DEFINE([HAVE_SNPRINTF], 1,
-        [Define if your system has a working snprintf function.])],
-    [AC_LIBOBJ([snprintf])])])
+        [AC_LINK_IFELSE([AC_LANG_SOURCE([_INN_FUNC_SNPRINTF_SOURCE])],
+            [inn_cv_func_snprintf_works=yes],
+            [inn_cv_func_snprintf_works=no])])])
+ AS_IF([test x"$inn_cv_func_snprintf_works" != xyes],
+    [AC_MSG_ERROR([INN requires C99 snprintf and vsnprintf])])])
