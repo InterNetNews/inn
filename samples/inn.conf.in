@@ -201,6 +201,8 @@ maxlisten:                   128
 nicekids:                    4
 nicenewnews:                 0
 nicennrpd:                   0
+nntprecvbuf:                 0
+nntpsendbuf:                 0
 pauseretrytime:              300
 peertimeout:                 3600
 rlimitnofile:                -1

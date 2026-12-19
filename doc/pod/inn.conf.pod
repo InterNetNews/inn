@@ -1876,6 +1876,35 @@ nnrpd(8) run as a daemon will use the system default priority.  Note that
 for nnrpd(8) processes spawned from innd(8), this value will be ignored if
 set to a value lower than I<nicekids>.
 
+=item I<nntprecvbuf>
+
+=item I<nntpsendbuf>
+
+The receive and send buffer sizes, respectively, in bytes for NNTP
+connections over TCP.  Each defaults to C<0>, which leaves that buffer
+under operating system control.  On systems with automatic buffer tuning,
+setting a fixed size can disable tuning and reduce throughput.
+
+innd(8) and standalone nnrpd(8) request these sizes before calling
+listen(2).  Reader connections that B<innd> hands off to B<nnrpd>
+inherit the buffer sizes set by B<innd>.  For sockets supplied by
+B<systemd> or B<inetd>, configure the buffers in the service that opens
+the socket.
+
+To use different buffer sizes for readers and feeds, set the INNCONF
+environment variable to the path of a separate F<inn.conf> file when
+starting B<nnrpd> as a standalone daemon with B<-D>.
+
+innfeed(8) and programs that use INN's C library to open NNTP connections,
+including innxmit(8) and innxbatch(8), request the sizes before calling
+connect(2).  These settings do not affect pullnews(1), which uses the Perl
+module Net::NNTP.
+
+Values larger than the maximum signed C<int> generate a warning and
+are treated as C<0>.  The operating system may adjust the requested
+sizes.  If setsockopt(2) fails, INN logs a warning and continues with
+the existing buffer size.
+
 =item I<pauseretrytime>
 
 Wait for this many seconds before innd processes articles when it's paused

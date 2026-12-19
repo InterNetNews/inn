@@ -1,5 +1,5 @@
 /*
- * Prototypes for network connection utility functions using innbind.
+ * INN-specific network utilities for innbind and NNTP.
  *
  * This file is heavily based on include/inn/network.h.
  */
@@ -40,6 +40,17 @@ socket_type network_innbind_ipv6(int type, const char *addr,
  */
 bool network_innbind_all(int type, unsigned short port, socket_type **fds,
                          unsigned int *count) __attribute__((__nonnull__));
+
+/* Like listen and connect, applying the NNTP settings before the handshake. */
+int network_nntp_listen(socket_type fd, int backlog);
+int network_nntp_connect(socket_type fd, const struct sockaddr *addr,
+                         socklen_t len) __attribute__((__nonnull__(2)));
+
+/* Open a blocking NNTP connection.  The timeout is in seconds per address,
+   or zero to wait indefinitely. */
+socket_type network_nntp_connect_host(const char *host, unsigned short port,
+                                      time_t timeout)
+    __attribute__((__nonnull__(1)));
 
 END_DECLS
 

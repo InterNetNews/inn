@@ -216,6 +216,8 @@ struct innconf {
     long nicekids;                /* Child processes get niced to this */
     unsigned long nicenewnews; /* If NEWNEWS command is used, nice to this */
     unsigned long nicennrpd;   /* nnrpd is niced to this */
+    unsigned long nntprecvbuf; /* NNTP receive buffer size in bytes */
+    unsigned long nntpsendbuf; /* NNTP send buffer size in bytes */
     unsigned long pauseretrytime; /* Seconds before seeing if pause is ended */
     unsigned long peertimeout;    /* How long peers can be inactive */
     long rlimitnofile;            /* File descriptor limit to set */

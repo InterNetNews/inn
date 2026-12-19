@@ -9,7 +9,7 @@
 
 #include "inn/innconf.h"
 #include "inn/libinn.h"
-#include "inn/network.h"
+#include "inn/network-innbind.h"
 #include "inn/nntp.h"
 
 
@@ -34,7 +34,7 @@ NNTPconnect(const char *host, int port, FILE **FromServerp, FILE **ToServerp,
     }
     *buff = '\0';
 
-    fd = network_connect_host(host, port, NULL, DEFAULT_TIMEOUT);
+    fd = network_nntp_connect_host(host, port, DEFAULT_TIMEOUT);
     if (fd < 0)
         return -1;
 
