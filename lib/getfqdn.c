@@ -21,7 +21,9 @@ char *
 inn_getfqdn(const char *domain)
 {
     char hostname[BUFSIZ];
-    struct addrinfo hints, *res;
+    const struct addrinfo hints = {.ai_family = AF_UNSPEC,
+                                   .ai_flags = AI_CANONNAME};
+    struct addrinfo *res;
     char *canon, *env, *fqdn;
 
     /* First, check for a hostname given as an environment variable.
@@ -39,9 +41,6 @@ inn_getfqdn(const char *domain)
         return xstrdup(hostname);
 
     /* Attempt to canonicalize with DNS. */
-    memset(&hints, 0, sizeof(hints));
-    hints.ai_family = AF_UNSPEC;
-    hints.ai_flags = AI_CANONNAME;
     if (getaddrinfo(hostname, NULL, &hints, &res) == 0) {
         canon = res->ai_canonname;
         if (canon != NULL && strchr(canon, '.') != NULL) {
