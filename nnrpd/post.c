@@ -21,63 +21,63 @@ static size_t OtherSize;
 static const char *const BadDistribs[] = {BAD_DISTRIBS};
 
 /*
-**  Do not modify the table without also looking at post.h for potential
-**  changes in the order of the fields.
-**
 **  The table should reflect the status of the fields in the "Permanent
 **  Message Header Field Names" registry:
 **    http://www.iana.org/assignments/message-headers/
 */
+#define FIELD(name, set, type) \
+    {.Name = (name), .CanSet = (set), .Type = (type)}
 HEADER Table[] = {
-    /* Name                      CanSet  Type Size Value Body Len */
-    {"Path",                      true,  HTstd, 0, NULL, NULL, 0},
-    {"From",                      true,  HTreq, 0, NULL, NULL, 0},
-    {"Newsgroups",                true,  HTreq, 0, NULL, NULL, 0},
-    {"Subject",                   true,  HTreq, 0, NULL, NULL, 0},
-    {"Control",                   true,  HTstd, 0, NULL, NULL, 0},
-    {"Supersedes",                true,  HTstd, 0, NULL, NULL, 0},
-    {"Followup-To",               true,  HTstd, 0, NULL, NULL, 0},
-    {"Date",                      true,  HTstd, 0, NULL, NULL, 0},
-    {"Organization",              true,  HTstd, 0, NULL, NULL, 0},
-    {"Lines",                     true,  HTstd, 0, NULL, NULL, 0},
-    {"Sender",                    true,  HTstd, 0, NULL, NULL, 0},
-    {"Approved",                  true,  HTstd, 0, NULL, NULL, 0},
-    {"Archive",                   true,  HTstd, 0, NULL, NULL, 0},
-    {"Distribution",              true,  HTstd, 0, NULL, NULL, 0},
-    {"Expires",                   true,  HTstd, 0, NULL, NULL, 0},
-    {"Message-ID",                true,  HTstd, 0, NULL, NULL, 0},
-    {"References",                true,  HTstd, 0, NULL, NULL, 0},
-    {"Reply-To",                  true,  HTstd, 0, NULL, NULL, 0},
-    {"NNTP-Posting-Host",         false, HTobs, 0, NULL, NULL, 0},
-    {"MIME-Version",              true,  HTstd, 0, NULL, NULL, 0},
-    {"Content-Type",              true,  HTstd, 0, NULL, NULL, 0},
-    {"Content-Transfer-Encoding", true,  HTstd, 0, NULL, NULL, 0},
-    {"X-Trace",                   false, HTobs, 0, NULL, NULL, 0},
-    {"X-Complaints-To",           false, HTobs, 0, NULL, NULL, 0},
-    {"NNTP-Posting-Date",         false, HTobs, 0, NULL, NULL, 0},
-    {"Xref",                      false, HTstd, 0, NULL, NULL, 0},
-    {"Injection-Date",            true,  HTstd, 0, NULL, NULL, 0},
-    {"Injection-Info",            false, HTstd, 0, NULL, NULL, 0},
-    {"Summary",                   true,  HTstd, 0, NULL, NULL, 0},
-    {"Keywords",                  true,  HTstd, 0, NULL, NULL, 0},
-    {"User-Agent",                true,  HTstd, 0, NULL, NULL, 0},
-    {"Date-Received",             false, HTobs, 0, NULL, NULL, 0},
-    {"Posting-Version",           false, HTobs, 0, NULL, NULL, 0},
-    {"Relay-Version",             false, HTobs, 0, NULL, NULL, 0},
-    {"Cc",                        true,  HTstd, 0, NULL, NULL, 0},
-    {"Bcc",                       true,  HTstd, 0, NULL, NULL, 0},
-    {"To",                        true,  HTstd, 0, NULL, NULL, 0},
-    {"Archived-At",               true,  HTstd, 0, NULL, NULL, 0},
-    {"Also-Control",              false, HTobs, 0, NULL, NULL, 0},
-    {"Article-Names",             false, HTobs, 0, NULL, NULL, 0},
-    {"Article-Updates",           false, HTobs, 0, NULL, NULL, 0},
-    {"See-Also",                  false, HTobs, 0, NULL, NULL, 0},
-    {"Cancel-Key",                true,  HTstd, 0, NULL, NULL, 0},
-    {"Cancel-Lock",               true,  HTstd, 0, NULL, NULL, 0},
+    [HDR__PATH] = FIELD("Path", true, HTstd),
+    [HDR__FROM] = FIELD("From", true, HTreq),
+    [HDR__NEWSGROUPS] = FIELD("Newsgroups", true, HTreq),
+    [HDR__SUBJECT] = FIELD("Subject", true, HTreq),
+    [HDR__CONTROL] = FIELD("Control", true, HTstd),
+    [HDR__SUPERSEDES] = FIELD("Supersedes", true, HTstd),
+    [HDR__FOLLOWUPTO] = FIELD("Followup-To", true, HTstd),
+    [HDR__DATE] = FIELD("Date", true, HTstd),
+    [HDR__ORGANIZATION] = FIELD("Organization", true, HTstd),
+    [HDR__LINES] = FIELD("Lines", true, HTstd),
+    [HDR__SENDER] = FIELD("Sender", true, HTstd),
+    [HDR__APPROVED] = FIELD("Approved", true, HTstd),
+    [HDR__ARCHIVE] = FIELD("Archive", true, HTstd),
+    [HDR__DISTRIBUTION] = FIELD("Distribution", true, HTstd),
+    [HDR__EXPIRES] = FIELD("Expires", true, HTstd),
+    [HDR__MESSAGEID] = FIELD("Message-ID", true, HTstd),
+    [HDR__REFERENCES] = FIELD("References", true, HTstd),
+    [HDR__REPLY_TO] = FIELD("Reply-To", true, HTstd),
+    [HDR__NNTP_POSTING_HOST] = FIELD("NNTP-Posting-Host", false, HTobs),
+    [HDR__MIME_VERSION] = FIELD("MIME-Version", true, HTstd),
+    [HDR__CONTENT_TYPE] = FIELD("Content-Type", true, HTstd),
+    [HDR__CONTENT_TRANSFER_ENCODING] =
+        FIELD("Content-Transfer-Encoding", true, HTstd),
+    [HDR__X_TRACE] = FIELD("X-Trace", false, HTobs),
+    [HDR__X_COMPLAINTS_TO] = FIELD("X-Complaints-To", false, HTobs),
+    [HDR__NNTP_POSTING_DATE] = FIELD("NNTP-Posting-Date", false, HTobs),
+    [HDR__XREF] = FIELD("Xref", false, HTstd),
+    [HDR__INJECTION_DATE] = FIELD("Injection-Date", true, HTstd),
+    [HDR__INJECTION_INFO] = FIELD("Injection-Info", false, HTstd),
+    [HDR__SUMMARY] = FIELD("Summary", true, HTstd),
+    [HDR__KEYWORDS] = FIELD("Keywords", true, HTstd),
+    [HDR__USER_AGENT] = FIELD("User-Agent", true, HTstd),
+    [HDR__DATE_RECEIVED] = FIELD("Date-Received", false, HTobs),
+    [HDR__POSTING_VERSION] = FIELD("Posting-Version", false, HTobs),
+    [HDR__RELAY_VERSION] = FIELD("Relay-Version", false, HTobs),
+    [HDR__CC] = FIELD("Cc", true, HTstd),
+    [HDR__BCC] = FIELD("Bcc", true, HTstd),
+    [HDR__TO] = FIELD("To", true, HTstd),
+    [HDR__ARCHIVED_AT] = FIELD("Archived-At", true, HTstd),
+    [HDR__ALSO_CONTROL] = FIELD("Also-Control", false, HTobs),
+    [HDR__ARTICLE_NAMES] = FIELD("Article-Names", false, HTobs),
+    [HDR__ARTICLE_UPDATES] = FIELD("Article-Updates", false, HTobs),
+    [HDR__SEE_ALSO] = FIELD("See-Also", false, HTobs),
+    [HDR__CANCEL_KEY] = FIELD("Cancel-Key", true, HTstd),
+    [HDR__CANCEL_LOCK] = FIELD("Cancel-Lock", true, HTstd),
     /* The Comments and Original-Sender header fields can appear more than once
      * in the headers of an article.  Consequently, we MUST NOT put them here.
      */
 };
+#undef FIELD
 
 HEADER *EndOfTable = ARRAY_END(Table);
 
