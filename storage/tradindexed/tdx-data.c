@@ -815,47 +815,62 @@ fail:
 bool
 tdx_data_rebuild_finish(const char *group)
 {
-    char *base, *newidx, *bakidx, *idx, *newdat, *dat;
+    char *base, *newidx, *idx, *newdat, *bakdat, *dat;
+    bool installed = false;
     bool saved = false;
 
     base = group_path(group);
     idx = concat(base, ".IDX", (char *) 0);
     newidx = concat(base, ".IDX-NEW", (char *) 0);
-    bakidx = concat(base, ".IDX-BAK", (char *) 0);
     dat = concat(base, ".DAT", (char *) 0);
     newdat = concat(base, ".DAT-NEW", (char *) 0);
+    bakdat = concat(base, ".DAT-BAK", (char *) 0);
     free(base);
-    if (rename(idx, bakidx) < 0) {
-        syswarn("tradindexed: cannot rename %s to %s", idx, bakidx);
+
+    /* The index is the commit point for a rebuild.  Install the new data
+       first, retaining the old data until the new index is in place. */
+    if (unlink(bakdat) < 0 && errno != ENOENT) {
+        syswarn("tradindexed: cannot remove old backup %s", bakdat);
         goto fail;
-    } else {
-        saved = true;
     }
-    if (rename(newidx, idx) < 0) {
-        syswarn("tradindexed: cannot rename %s to %s", newidx, idx);
+    if (link(dat, bakdat) == 0)
+        saved = true;
+    else if (errno != ENOENT) {
+        syswarn("tradindexed: cannot back up %s as %s", dat, bakdat);
         goto fail;
     }
     if (rename(newdat, dat) < 0) {
         syswarn("tradindexed: cannot rename %s to %s", newdat, dat);
         goto fail;
     }
-    if (unlink(bakidx) < 0)
-        syswarn("tradindexed: cannot remove backup %s", bakidx);
+    installed = true;
+    if (rename(newidx, idx) < 0) {
+        syswarn("tradindexed: cannot rename %s to %s", newidx, idx);
+        goto fail;
+    }
+    if (saved && unlink(bakdat) < 0)
+        syswarn("tradindexed: cannot remove backup %s", bakdat);
     free(idx);
     free(newidx);
-    free(bakidx);
     free(dat);
     free(newdat);
+    free(bakdat);
     return true;
 
 fail:
-    if (saved && rename(bakidx, idx) < 0)
-        syswarn("tradindexed: cannot restore old index %s", bakidx);
+    if (installed) {
+        if (saved && rename(bakdat, dat) < 0)
+            syswarn("tradindexed: cannot restore old data for %s", dat);
+        else if (!saved && unlink(dat) < 0)
+            syswarn("tradindexed: cannot remove installed data %s", dat);
+    } else if (saved && unlink(bakdat) < 0) {
+        syswarn("tradindexed: cannot remove backup %s", bakdat);
+    }
     free(idx);
     free(newidx);
-    free(bakidx);
     free(dat);
     free(newdat);
+    free(bakdat);
     return false;
 }
 
