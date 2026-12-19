@@ -23,7 +23,8 @@ static struct timeval elapsed;
  * response handling in connection.c can be driven without a peer.
  */
 static int fakeHost;
-static int fakeArticle;
+static int fakeArticle, nextArticle;
+static Article returnedArticle;
 static const char fakeMsgId[] = "<a@test.invalid>";
 static unsigned int accepted, rejected, takenBack, notWanted, cxnDeadCalls;
 static unsigned int noCrWarnings;
@@ -170,8 +171,9 @@ hostRemoteStreams(Host h UNUSED, Connection c UNUSED, bool s UNUSED)
 }
 
 void
-hostTakeBackArticle(Host h UNUSED, Connection c UNUSED, Article a UNUSED)
+hostTakeBackArticle(Host h UNUSED, Connection c UNUSED, Article a)
 {
+    returnedArticle = a;
     takenBack++;
 }
 
@@ -254,10 +256,14 @@ prepareRead(EndPoint ep UNUSED, Buffer *b, EndpRWCB f UNUSED, void *d UNUSED,
 }
 
 int
-prepareWrite(EndPoint ep UNUSED, Buffer *b UNUSED, EndpRWCB p UNUSED,
+prepareWrite(EndPoint ep UNUSED, Buffer *b, EndpRWCB p UNUSED,
              EndpRWCB f UNUSED, void *d UNUSED)
 {
-    return 0;
+    if (writePending)
+        return 0;
+    writePending = true;
+    freeBufferArray(b);
+    return 1;
 }
 
 bool
@@ -269,14 +275,13 @@ writeIsPending(EndPoint ep UNUSED)
 TimeoutId
 prepareSleep(EndpTCB f UNUSED, int t UNUSED, void *d UNUSED)
 {
-    return 0;
+    return 1;
 }
 
 TimeoutId
-updateSleep(TimeoutId tid UNUSED, EndpTCB f UNUSED, int t UNUSED,
-            void *d UNUSED)
+updateSleep(TimeoutId tid, EndpTCB f UNUSED, int t UNUSED, void *d UNUSED)
 {
-    return 0;
+    return tid;
 }
 
 bool
@@ -321,6 +326,30 @@ capture_notice(size_t len UNUSED, const char *format, va_list args,
     va_end(copy);
 }
 
+/* Report the test result in the parent.  The child must exit with its
+   result so that a failed assertion cannot stop the rest of the tests. */
+static bool
+in_child(const char *description)
+{
+    pid_t child;
+    int status;
+
+    fflush(stdout);
+    child = fork();
+    if (child < 0)
+        sysbail("cannot fork");
+    if (child == 0) {
+        alarm(10);
+        return true;
+    }
+    if (waitpid(child, &status, 0) != child)
+        sysbail("cannot wait for child");
+    if (WIFSIGNALED(status))
+        diag("child died with signal %d", WTERMSIG(status));
+    ok(WIFEXITED(status) && WEXITSTATUS(status) == 0, "%s", description);
+    return false;
+}
+
 /* A streaming connection that is feeding and has no endpoint. */
 static Connection
 feeding_connection(void)
@@ -361,20 +390,31 @@ pending_check(Connection cxn)
 static void
 pending_take(Connection cxn)
 {
+    writePending = true;
+    cxn->readTimeout = RESPTOUT;
     appendArtHolder(newArtHolder((Article) &fakeArticle), &cxn->takeRespHead,
                     &cxn->articleQTotal);
+}
+
+/* The endpoint clears the pending write before calling ihaveBodyDone. */
+static void
+finish_body(Connection cxn, IoStatus status)
+{
+    writePending = false;
+    ihaveBodyDone(NULL, status, makeBufferArray(newBuffer(0), NULL), cxn);
 }
 
 /* Drive one complete response through the connection's line reader. */
 static void
 read_response(Connection cxn, const char *response)
 {
-    char *storage = xstrdup(response);
-    size_t length = strlen(storage);
+    size_t length = strlen(response);
     Buffer *bufs;
 
-    delBuffer(cxn->respBuffer);
-    cxn->respBuffer = newBufferByCharP(storage, length, length);
+    if (length > bufferSize(cxn->respBuffer))
+        bail("response too long for test buffer");
+    memcpy(bufferBase(cxn->respBuffer), response, length);
+    bufferSetDataSize(cxn->respBuffer, length);
     bufs = makeBufferArray(bufferTakeRef(cxn->respBuffer), NULL);
     responseIsRead(NULL, IoDone, bufs, cxn);
 }
@@ -383,8 +423,6 @@ int
 main(void)
 {
     Connection cxn;
-    pid_t child;
-    int status;
     char bare[] = "439";
     char crlf[] = "439 <a@test.invalid>\r\n";
     char empty[] = "439 <a@test.invalid>\n\r\n";
@@ -396,7 +434,7 @@ main(void)
     Buffer *bufs;
     unsigned int savedWarnings;
 
-    plan(19);
+    plan(25);
 
     /* d_printf looks up the local host name once; avoid DNS for that. */
     innconf = xcalloc(1, sizeof(*innconf));
@@ -405,16 +443,10 @@ main(void)
     message_handlers_notice(1, message_log_stderr);
     message_handlers_warn(1, count_warning);
 
-    /* A body-stage response to the IHAVE command is unexpected.  Run each
-       case in a child so that an assertion failure is reported cleanly. */
+    /* A body-stage response to the IHAVE command is unexpected. */
     cxn = nonstreaming_connection();
     pending_check(cxn);
-    fflush(stdout);
-    child = fork();
-    if (child < 0)
-        sysbail("cannot fork");
-    if (child == 0) {
-        alarm(10);
+    if (in_child("unexpected 235 response puts the connection to sleep")) {
         processResponse235(cxn, response235);
         exit(cxn->state == cxnSleepingS && cxn->articleQTotal == 0
                      && cxn->checkRespHead == NULL && takenBack == 1
@@ -422,21 +454,10 @@ main(void)
                  ? 0
                  : 1);
     }
-    if (waitpid(child, &status, 0) != child)
-        sysbail("cannot wait for child");
-    if (WIFSIGNALED(status))
-        diag("child died with signal %d", WTERMSIG(status));
-    ok(WIFEXITED(status) && WEXITSTATUS(status) == 0,
-       "unexpected 235 response puts the connection to sleep");
 
     cxn = nonstreaming_connection();
     pending_check(cxn);
-    fflush(stdout);
-    child = fork();
-    if (child < 0)
-        sysbail("cannot fork");
-    if (child == 0) {
-        alarm(10);
+    if (in_child("unexpected 437 response puts the connection to sleep")) {
         processResponse437(cxn, response437);
         exit(cxn->state == cxnSleepingS && cxn->articleQTotal == 0
                      && cxn->checkRespHead == NULL && takenBack == 1
@@ -444,79 +465,59 @@ main(void)
                  ? 0
                  : 1);
     }
-    if (waitpid(child, &status, 0) != child)
-        sysbail("cannot wait for child");
-    if (WIFSIGNALED(status))
-        diag("child died with signal %d", WTERMSIG(status));
-    ok(WIFEXITED(status) && WEXITSTATUS(status) == 0,
-       "unexpected 437 response puts the connection to sleep");
+
+    if (in_child("early 235 accepts the article and waits to go idle")) {
+        cxn = nonstreaming_connection();
+        pending_take(cxn);
+        read_response(cxn, "235 article accepted\r\n");
+        ASSERT(accepted == 1 && cxn->takeRespHead == NULL);
+        ASSERT(cxn->articleQTotal == 0 && cxn->state == cxnFeedingS);
+        finish_body(cxn, IoDone);
+        ASSERT(cxn->state == cxnIdleS);
+        exit(0);
+    }
 
     cxn = nonstreaming_connection();
     pending_take(cxn);
-    writePending = true;
+    finish_body(cxn, IoDone);
+    ok(cxn->readBlockedTimerId != 0 && !writePending,
+       "body write starts a timer while awaiting a response");
     read_response(cxn, "235 article accepted\r\n");
     ok(accepted == 1 && cxn->takeRespHead == NULL && cxn->articleQTotal == 0
-           && cxn->state == cxnFeedingS,
-       "235 accepts an article while its body write is pending");
-    writePending = false;
-    bufs = makeBufferArray(newBuffer(0), NULL);
-    ihaveBodyDone(NULL, IoDone, bufs, cxn);
-    is_int(cxnIdleS, cxn->state,
-           "235 connection becomes idle when the body write finishes");
-
-    cxn = nonstreaming_connection();
-    pending_take(cxn);
-    writePending = false;
-    read_response(cxn, "235 article accepted\r\n");
-    ok(accepted == 2 && cxn->takeRespHead == NULL && cxn->articleQTotal == 0
-           && cxn->state == cxnIdleS,
+           && cxn->state == cxnIdleS && cxn->readBlockedTimerId == 0,
        "235 accepts an article after its body write finished");
 
-    cxn = nonstreaming_connection();
-    pending_take(cxn);
-    writePending = true;
-    read_response(cxn, "437 article rejected\r\n");
-    ok(rejected == 1 && cxn->takeRespHead == NULL && cxn->articleQTotal == 0
-           && cxn->state == cxnFeedingS,
-       "437 rejects an article while its body write is pending");
-    writePending = false;
-    bufs = makeBufferArray(newBuffer(0), NULL);
-    ihaveBodyDone(NULL, IoDone, bufs, cxn);
-    is_int(cxnIdleS, cxn->state,
-           "437 connection becomes idle when the body write finishes");
+    if (in_child("early 437 rejects the article and waits to go idle")) {
+        cxn = nonstreaming_connection();
+        pending_take(cxn);
+        read_response(cxn, "437 article rejected\r\n");
+        ASSERT(rejected == 1 && cxn->takeRespHead == NULL);
+        ASSERT(cxn->articleQTotal == 0 && cxn->state == cxnFeedingS);
+        finish_body(cxn, IoDone);
+        ASSERT(cxn->state == cxnIdleS);
+        exit(0);
+    }
 
     cxn = nonstreaming_connection();
     pending_take(cxn);
-    writePending = false;
+    finish_body(cxn, IoDone);
     read_response(cxn, "437 article rejected\r\n");
-    ok(rejected == 2 && cxn->takeRespHead == NULL && cxn->articleQTotal == 0
+    ok(rejected == 1 && cxn->takeRespHead == NULL && cxn->articleQTotal == 0
            && cxn->state == cxnIdleS,
        "437 rejects an article after its body write finished");
 
     writePending = true;
 
-    /* A 439 reply without a message-ID to a pending CHECK.  Run it in a
-       child process so that a crash is reported as a failure. */
+    /* A 439 reply without a message-ID to a pending CHECK. */
     cxn = feeding_connection();
     pending_check(cxn);
-    fflush(stdout);
-    child = fork();
-    if (child < 0)
-        sysbail("cannot fork");
-    if (child == 0) {
-        alarm(10);
+    if (in_child("439 without message-ID puts the connection to sleep")) {
         processResponse439(cxn, bare);
         exit(cxn->state == cxnSleepingS && cxn->articleQTotal == 0
                      && takenBack == 1 && cxnDeadCalls == 1
                  ? 0
                  : 1);
     }
-    if (waitpid(child, &status, 0) != child)
-        sysbail("cannot wait for child");
-    if (WIFSIGNALED(status))
-        diag("child died with signal %d", WTERMSIG(status));
-    ok(WIFEXITED(status) && WEXITSTATUS(status) == 0,
-       "439 without message-ID puts the connection to sleep");
 
     /* A 439 reply with the message-ID still refuses the pending CHECK. */
     processResponse439(cxn, refused);
@@ -572,6 +573,94 @@ main(void)
     responseIsRead(NULL, IoDone, bufs, cxn);
     is_int('\r', storage[0], "byte before the response buffer unchanged");
     is_int(cxnSleepingS, cxn->state, "empty response line puts it to sleep");
+
+    /* The host may give us another article before the write finishes. */
+    if (in_child(
+            "finishing the body after an early 235 sends the next IHAVE")) {
+        cxn = nonstreaming_connection();
+        pending_take(cxn);
+        read_response(cxn, "235 article accepted\r\n");
+        if (!cxnTakeArticle(cxn, (Article) &nextArticle))
+            die("cannot queue next article");
+        finish_body(cxn, IoDone);
+        ASSERT(writePending && cxn->checkHead == NULL);
+        ASSERT(cxn->checkRespHead != NULL);
+        ASSERT(cxn->checkRespHead->article == (Article) &nextArticle);
+        ASSERT(cxn->readBlockedTimerId == 0);
+        exit(0);
+    }
+
+    if (in_child("early 436 with timeouts disabled sends the next IHAVE")) {
+        cxn = nonstreaming_connection();
+        pending_take(cxn);
+        cxn->readTimeout = 0;
+        read_response(cxn, "436 try again later\r\n");
+        if (!cxnTakeArticle(cxn, (Article) &nextArticle))
+            die("cannot queue next article");
+        finish_body(cxn, IoDone);
+        ASSERT(writePending && cxn->checkRespHead != NULL);
+        ASSERT(cxn->checkRespHead->article == (Article) &nextArticle);
+        exit(0);
+    }
+
+    if (in_child("flushing connection sends QUIT after an early 437")) {
+        cxn = nonstreaming_connection();
+        pending_take(cxn);
+        cxnFlush(cxn);
+        read_response(cxn, "437 article rejected\r\n");
+        finish_body(cxn, IoDone);
+        ASSERT(writePending && cxn->quitWasIssued
+               && cxn->readBlockedTimerId == 0);
+        exit(0);
+    }
+
+    if (in_child("periodic flush sends QUIT after an early 235")) {
+        cxn = nonstreaming_connection();
+        pending_take(cxn);
+        read_response(cxn, "235 article accepted\r\n");
+        cxn->flushTimerId = 1;
+        flushCxnCbk(cxn->flushTimerId, cxn);
+        finish_body(cxn, IoDone);
+        ASSERT(cxn->state == cxnFlushingS && writePending);
+        ASSERT(cxn->quitWasIssued && cxn->readBlockedTimerId == 0);
+        exit(0);
+    }
+
+    if (in_child("closing connection sends QUIT after an early 235")) {
+        cxn = nonstreaming_connection();
+        pending_take(cxn);
+        cxnClose(cxn);
+        read_response(cxn, "235 article accepted\r\n");
+        finish_body(cxn, IoDone);
+        ASSERT(writePending && cxn->quitWasIssued
+               && cxn->readBlockedTimerId == 0);
+        exit(0);
+    }
+
+    /* Only the next article should be returned if the body write fails. */
+    if (in_child(
+            "failed write after an early 437 returns the queued article")) {
+        cxn = nonstreaming_connection();
+        pending_take(cxn);
+        takenBack = 0;
+        read_response(cxn, "437 article rejected\r\n");
+        if (!cxnTakeArticle(cxn, (Article) &nextArticle))
+            die("cannot queue next article");
+        finish_body(cxn, IoFailed);
+        ASSERT(cxn->state == cxnSleepingS && cxn->articleQTotal == 0);
+        ASSERT(takenBack == 1 && returnedArticle == (Article) &nextArticle);
+        exit(0);
+    }
+
+    /* Without another article, sleeping used to fail validation. */
+    if (in_child("failed write after an early 235 sleeps without retrying")) {
+        cxn = nonstreaming_connection();
+        pending_take(cxn);
+        takenBack = 0;
+        read_response(cxn, "235 article accepted\r\n");
+        finish_body(cxn, IoFailed);
+        exit(cxn->state == cxnSleepingS && takenBack == 0 ? 0 : 1);
+    }
 
     /* Connection statistics must ignore a backward wall clock step. */
     PrivateTime = 10000;
