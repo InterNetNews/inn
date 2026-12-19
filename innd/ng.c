@@ -274,7 +274,7 @@ NGfind(const char *Name)
 
 /*
 **  Split a newsgroups header field body into the groups we get.  Return the
-**  number of newsgroups.  ' ' and '\t' are dropped when copying.
+**  number of newsgroups.  Folding whitespace is dropped when copying.
 */
 int
 NGsplit(char *p, int size, LISTBUFFER *list)
@@ -287,8 +287,8 @@ NGsplit(char *p, int size, LISTBUFFER *list)
 
     /* loop over and copy */
     for (i = 0, q = list->Data, gp = list->List; *p; p++, *q++ = '\0') {
-        /* skip leading separators and white spaces. */
-        for (; *p && (NG_ISSEP(*p) || ISWHITE(*p)); p++)
+        /* Skip leading separators and folding whitespace. */
+        for (; *p && (NG_ISSEP(*p) || ARTisfws(p)); p++)
             continue;
         if (*p == '\0')
             break;
@@ -301,7 +301,7 @@ NGsplit(char *p, int size, LISTBUFFER *list)
         }
         /* mark the start of the newsgroup, move to the end of it while copying
          */
-        for (*gp++ = q, i++; *p && !NG_ISSEP(*p) && !ISWHITE(*p);) {
+        for (*gp++ = q, i++; *p && !NG_ISSEP(*p) && !ARTisfws(p);) {
             if (*p == ':')
                 /* reject if ':' is included */
                 return 0;
