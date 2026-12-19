@@ -347,6 +347,7 @@ tests/innd/peer-limit.t
 tests/innd/program-feed.t
 tests/innd/rcident.t
 tests/innd/retry-accept.t
+tests/innd/sockbuf.t
 tests/innd/takethis-fail.t
 tests/innd/xbatch.t
 tests/innd/xref-realloc.t
