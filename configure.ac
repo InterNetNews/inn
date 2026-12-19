@@ -543,11 +543,8 @@ AS_IF([test x"$inn_enable_largefiles" = xyes],
     [AC_SYS_LARGEFILE
      AC_DEFINE([DO_LARGEFILES], [1], [Define to use large files.])])
 
-dnl Special checks for header files.
-AC_HEADER_STDBOOL
-
 dnl Generic checks for header files.
-AC_CHECK_HEADERS([crypt.h inttypes.h stdint.h strings.h sys/bitypes.h \
+AC_CHECK_HEADERS([crypt.h strings.h sys/bitypes.h \
     sys/filio.h sys/loadavg.h sys/select.h sys/time.h sys/uio.h syslog.h \
     unistd.h])
 
@@ -581,7 +578,6 @@ AC_CHECK_DECLS([altzone], [], [], [#include <time.h>])
 
 dnl Checks for compiler characteristics.
 AC_C_BIGENDIAN
-AC_C_CONST
 
 dnl Checks for structures.
 AC_STRUCT_TIMEZONE

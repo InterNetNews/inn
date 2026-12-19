@@ -35,11 +35,7 @@ include/inn/portable-socket.h: $(srcdir)/include/portable/socket.h
 	    $(srcdir)/include/portable/socket.h > $@.tmp && mv $@.tmp $@
 
 include/inn/portable-stdbool.h: $(srcdir)/include/portable/stdbool.h
-	$(SED) -e 's/"portable\//"inn\/portable-/g' \
-	       -e 's/HAVE__BOOL/INN_HAVE__BOOL/g' \
-	       -e 's/HAVE_STDBOOL_H/INN_HAVE_STDBOOL_H/g' \
-	       -e 's/config\.h/inn\/system.h/g' \
-	    $(srcdir)/include/portable/stdbool.h > $@.tmp && mv $@.tmp $@
+	cp $(srcdir)/include/portable/stdbool.h $@.tmp && mv $@.tmp $@
 
 include/inn/system.h: include/config.h $(srcdir)/support/mksystem
 	$(SHELL) $(srcdir)/support/mksystem $(AWK) include/config.h > $@.tmp
