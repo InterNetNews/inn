@@ -154,6 +154,7 @@ main(void)
     TOKEN tokens[N_TOTAL];
     unsigned long i;
     unsigned long base;
+    size_t npairs = N_TOTAL;
     bool expire_ok;
     struct stat sb;
 
@@ -183,10 +184,15 @@ main(void)
     for (i = 0; i < N_SELFEXP_ALIVE; i++)
         tokens[base + i] = make_token(2, base + i);
 
-    /* Populate a fresh history database with all N_TOTAL entries. */
-    h = HISopen(histpath, "hisv6", HIS_CREAT | HIS_RDWR);
+    /* Set the table size before opening so this small fixture does not use
+     * DBZ's large default table. */
+    h = HISopen(NULL, "hisv6", HIS_CREAT | HIS_RDWR);
     if (h == NULL)
         bail("can't create history at %s", histpath);
+    if (!HISctl(h, HISCTLS_NPAIRS, &npairs))
+        bail("can't size history at %s: %s", histpath, HISerror(h));
+    if (!HISctl(h, HISCTLS_PATH, histpath))
+        bail("can't open history at %s: %s", histpath, HISerror(h));
     for (i = 0; i < N_TOTAL; i++) {
         char *msgid = make_msgid(i);
         if (!HISwrite(h, msgid, (time_t) 1000000 + i, (time_t) 1000000 + i,
