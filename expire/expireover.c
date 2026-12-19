@@ -29,9 +29,9 @@
 #include "inn/storage.h"
 #include "inn/tombstone.h"
 
-/* OVtombstonefile is an internal of the storage library (declared in
- * storage/ovinterface.h), but expireover owns its lifecycle, so we
- * declare it here rather than exporting it via the public ov.h header. */
+/* These streams are internal to the storage library (storage/ovinterface.h).
+   expireover closes the removal list before completing its tombstone. */
+extern FILE *EXPunlinkfile;
 extern FILE *OVtombstonefile;
 
 struct history_lookup {
@@ -563,42 +563,42 @@ main(int argc, char *argv[])
         if (fclose(lowmark) == EOF)
             syswarn("can't close %s", lowmark_path);
 
-    /* Finalize the tombstone log.  In inline-cancel mode, rename .NEW
-       to its final name iff we completed a full pass without errors --
-       a partial log would let expire incorrectly drop history entries
-       for articles that were not actually cancelled this run.
-       In delayrm mode, leave the .NEW alone: expirerm performs the
-       rename after fastrm has actually deleted the articles.  If
-       expirerm fails or is skipped, the .NEW is wiped by the next
-       expireover, so a partial log can never be consumed by expire.
-       No fsync: the log is advisory; if a crash loses the buffered
-       tail, expire just runs the slow path. */
+    /* A buffered write error may only surface at close.  Never publish a
+       tombstone for a removal list that was only partially written. */
+    if (ovge.delayrm && innconf->groupbaseexpiry) {
+        if (EXPunlinkfile == NULL) {
+            tombstone_clean = false;
+        } else if (fclose(EXPunlinkfile) == EOF) {
+            syswarn("can't close %s", ovge.filename);
+            tombstone_clean = false;
+        }
+        EXPunlinkfile = NULL;
+    }
+
+    /* In delayed mode rc.news may retry several removal lists.  Mark
+       the completed log with the name of the list that can promote it.
+       Readers ignore comments and the next expireover verifies leftovers. */
     if (OVtombstonefile != NULL) {
+        if (ovge.delayrm && tombstone_clean && !signalled
+            && strchr(ovge.filename, '\n') == NULL
+            && fprintf(OVtombstonefile, "# rmfile %s\n", ovge.filename) < 0) {
+            syswarn("can't record removal list in %s", tombstone_path_new);
+            tombstone_clean = false;
+        }
         if (fclose(OVtombstonefile) == EOF) {
             syswarn("can't finalize tombstone log %s", tombstone_path_new);
             tombstone_clean = false;
         }
         if (signalled)
             tombstone_clean = false;
-        if (ovge.delayrm) {
-            /* Leave .NEW for expirerm.  If we were signalled or hit
-               an error, unlink it so expirerm doesn't promote a
-               truncated log. */
-            if (!tombstone_clean) {
-                if (unlink(tombstone_path_new) < 0)
-                    syswarn("can't unlink %s", tombstone_path_new);
-            }
-        } else if (tombstone_clean) {
-            if (rename(tombstone_path_new, tombstone_path) < 0) {
-                syswarn("can't rename %s to %s", tombstone_path_new,
-                        tombstone_path);
-                if (unlink(tombstone_path_new) < 0)
-                    syswarn("can't unlink %s", tombstone_path_new);
-            }
-        } else {
-            if (unlink(tombstone_path_new) < 0)
-                syswarn("can't unlink %s", tombstone_path_new);
+        if (tombstone_clean && !ovge.delayrm
+            && rename(tombstone_path_new, tombstone_path) < 0) {
+            syswarn("can't rename %s to %s", tombstone_path_new,
+                    tombstone_path);
+            tombstone_clean = false;
         }
+        if (!tombstone_clean && unlink(tombstone_path_new) < 0)
+            syswarn("can't unlink %s", tombstone_path_new);
         free(tombstone_path);
         free(tombstone_path_new);
     }

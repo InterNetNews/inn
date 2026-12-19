@@ -223,6 +223,12 @@ test -n "${EXPDIR}" && {
 }
 
 test -n "${RMFILE}" && {
+    ##  Give expireover the same name that expirerm will see.  A previous
+    ##  run with our PID may still have a list awaiting retry.
+    RMFILE=${RMFILE}.$$
+    while [ -f "${RMFILE}" ]; do
+        RMFILE=${RMFILE}.1
+    done
     if ${DOGROUPBASEEXPIRY}; then
         EXPIREOVERFLAGS="${EXPIREOVERFLAGS} -z${RMFILE}"
     else
@@ -310,6 +316,26 @@ ${DOLOGS} && {
     scanlogs ${SCANARG}
 }
 
+##  Keep a failed list for retry by rc.news.
+remove_expired_articles() {
+    test -n "${RMFILE}" || return 0
+    if [ ! -s "${RMFILE}" ]; then
+        rm -f "${RMFILE}"
+        return 0
+    fi
+    test -n "${TMPDIR}" && SORT="${SORT} -T ${TMPDIR}"
+    ${SORT} -u -o "${RMFILE}" "${RMFILE}"
+    if ${DOEXPLOG}; then
+        echo "expirerm start $(date)" >>${EXPLOG}
+    fi
+    if ! expirerm "${RMFILE}"; then
+        echo "expirerm failed; removal list retained at ${RMFILE}"
+    fi
+    if ${DOEXPLOG}; then
+        echo "expirerm end $(date)" >>${EXPLOG}
+    fi
+}
+
 ##  Group-based expiry (delete expired overview first).
 if ${DOGROUPBASEEXPIRY} && ${DOEXPIREOVER}; then
     if ${DOEXPLOG}; then
@@ -332,23 +358,7 @@ if ${DOGROUPBASEEXPIRY} && ${DOEXPIREOVER}; then
         rm -f ${MOST_LOGS}/expire.lastlowmark
         mv ${LOWMARKFILE} ${MOST_LOGS}/expire.lastlowmark
     }
-    test -n "${RMFILE}" -a -s "${RMFILE}" && {
-        mv ${RMFILE} ${RMFILE}.$$ && RMFILE=${RMFILE}.$$
-
-        test -n "${TMPDIR}" && SORT="${SORT} -T ${TMPDIR}"
-        ${SORT} -u -o ${RMFILE} ${RMFILE}
-        if ${DOEXPLOG}; then
-            echo "expirerm start $(date)" >>${EXPLOG}
-        fi
-        if ! expirerm ${RMFILE}; then
-            ##  Keep the numbered removal list for a manual retry.
-            echo "expirerm failed; removal list retained at ${RMFILE}"
-            RMFILE=
-        fi
-        if ${DOEXPLOG}; then
-            echo "expirerm end $(date)" >>${EXPLOG}
-        fi
-    }
+    remove_expired_articles
     DOEXPIREOVER=false
 fi
 
@@ -403,12 +413,6 @@ if ${DOEXPIRE}; then
             ) | eval ${MAIL}
             exit 1
         }
-    fi
-
-    ## Get rid of an old expire RMFILE since news.daily locks itself and
-    ## we would not get here if another instance were still running.
-    if [ -n "${RMFILE}" ]; then
-        rm -f ${RMFILE}
     fi
 
     ##  Actual expire the articles (finally!).
@@ -505,19 +509,7 @@ rm ${LOCK}
 
 ##  Remove the articles that are supposed to go.
 if ${DOEXPIRE} && ! ${DOGROUPBASEEXPIRY}; then
-    test -n "${RMFILE}" -a -s "${RMFILE}" && {
-        mv ${RMFILE} ${RMFILE}.$$ && RMFILE=${RMFILE}.$$
-
-        test -n "${TMPDIR}" && SORT="${SORT} -T ${TMPDIR}"
-        ${SORT} -u -o ${RMFILE} ${RMFILE}
-        if ${DOEXPLOG}; then
-            echo "expirerm start $(date)" >>${EXPLOG}
-        fi
-        expirerm ${RMFILE}
-        if ${DOEXPLOG}; then
-            echo "expirerm end $(date)" >>${EXPLOG}
-        fi
-    }
+    remove_expired_articles
 fi
 
 ##  Remove the articles that are supposed to go from the overview.

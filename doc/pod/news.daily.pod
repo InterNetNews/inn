@@ -103,9 +103,12 @@ The following keywords may be used:
 
 =item B<delayrm>
 
-This uses the B<-z> flag when invoking B<expire> and B<expireover>.  The names
-of articles to be removed are written to a temporary file, and then renamed
-after expiration by calling B<expirerm> which in turn calls B<fastrm>.
+This uses the B<-z> flag when invoking B<expire> or B<expireover>.  The
+names of articles to be removed are written to a numbered F<expire.rm>
+file in I<pathlog>.  B<news.daily> sorts this list and passes it to
+B<expirerm>, which calls B<fastrm>.  If removal fails, the list remains
+available for retry by B<expirerm>.  B<rc.news> retries outstanding lists
+when starting INN.
 
 =item B<expctl>=I<path>
 

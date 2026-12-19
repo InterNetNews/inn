@@ -115,14 +115,19 @@ main(void)
      * "# inn-tombstone v1\n" written by expireover. */
     {
         TOKEN tokens[] = {t1, t2, t3, t1}; /* duplicate t1 */
+        char metadata[SMBUF * 2];
         const char *extras[] = {
-            "\n",                     /* blank */
-            "# inn-tombstone v1\n",   /* version header */
-            "not-a-token\n",          /* malformed */
-            "# arbitrary metadata\n", /* future-format placeholder */
-            "\r\n",                   /* CRLF blank */
+            "\n",                   /* blank */
+            "# inn-tombstone v1\n", /* version header */
+            "not-a-token\n",        /* malformed */
+            metadata,               /* long removal list path */
+            "\r\n",                 /* CRLF blank */
         };
-        path = write_tombstone_file("tombstone-read", tokens, 4, extras, 5);
+        /* The next read starts with a token inside the comment. */
+        snprintf(metadata, sizeof(metadata), "# rmfile %*s%s\n",
+                 SMBUF - (int) sizeof("# rmfile "), "", TokenToText(t_other));
+        path = write_tombstone_file("tombstone-read", tokens, 4, extras,
+                                    ARRAY_SIZE(extras));
         h = tombstone_hash_create(4);
         count = tombstone_read(h, path, NULL);
         /* Three unique tokens (t1 dedup'd) plus one valid duplicate

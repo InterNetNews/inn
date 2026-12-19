@@ -22,32 +22,23 @@ if [ ! -f "$1" ]; then
     exit 0
 fi
 
-eval "cd ${SPOOL} \
-    && ${RMPROC} <\"$1\" \
-    && mv \"$1\" ${MOST_LOGS}/expire.list"
-if [ -f "$1" ]; then
+if ! (cd "${SPOOL}" && eval "${RMPROC}") <"$1" \
+    || ! mv "$1" "${MOST_LOGS}/expire.list"; then
     echo "Expire had problems removing articles on $(hostname)" \
         | eval ${MAIL}
     exit 1
 fi
 
-##  If expireover wrote a tombstone log for delayed-removal mode, the
-##  .NEW file holds the tokens it scheduled for cancellation.  Now that
-##  fastrm has succeeded, promote it to its final name so the next
-##  expire run can consume it.
-##
-##  A failed promotion is a degradation, not a hard failure: the
-##  articles are already gone from disk, so news.daily can continue.
-##  The next expire just falls back to its slow per-article
-##  SMretrieve check for whatever was supposed to be in this batch.
-##  Email the newsmaster but exit 0 so the surrounding pipeline keeps
-##  going.
+##  rc.news can retry several numbered lists.  Only the list named by
+##  expireover may promote its pending tombstone.  Leave unmatched logs
+##  for verification on the next expireover run.
 TOMBSTONE_NEW="${PATHDB}/expireover.tombstone.NEW"
 TOMBSTONE="${PATHDB}/expireover.tombstone"
-if [ -f "${TOMBSTONE_NEW}" ]; then
+if [ -f "${TOMBSTONE_NEW}" ] \
+    && [ "$(tail -n 1 "${TOMBSTONE_NEW}")" = "# rmfile $1" ]; then
     mv "${TOMBSTONE_NEW}" "${TOMBSTONE}" || {
         echo "Expire could not promote ${TOMBSTONE_NEW} on $(hostname);" \
-            "next expire will run the slow path for this batch" \
+            "next expireover will check this batch" \
             | eval ${MAIL}
     }
 fi

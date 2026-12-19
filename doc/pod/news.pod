@@ -17,17 +17,24 @@ contain a newer article.  Tokens in blocks known to be overwritten are
 treated as missing.  B<fastrm> and B<sm -d> return a failure for an
 uncertain token.  B<expireover -N> warns and does not record a cancel
 tombstone for it, though it may still remove its overview entry.  Review
-these warnings if you use B<-N> with CNFS.
+these warnings if you use B<-N> with CNFS.  If the old article is still
+present, the buffer eventually overwrites it.
+
 With B<delayrm>, a failed B<fastrm> run leaves the numbered removal list
-for manual retry and prevents B<expirerm> from promoting its cancel
-tombstone.  Repeated failures leave additional lists in I<pathlog> and
-send another failure mail each time.  Remove those lists after their
-articles have been removed or overwritten.
+in I<pathlog>.  B<rc.news> retries outstanding lists at startup.  Repeated
+failures can leave additional lists and send another failure mail each
+time.  Remove these lists once all their articles have been removed or
+overwritten.  B<expirerm> promotes a pending tombstone only after
+B<fastrm> succeeds for the list named by B<expireover>.  If you run
+these commands by hand, pass B<expirerm> the same file name you gave
+B<expireover -z>.  B<expirerm> now opens a relative file name in the
+caller's working directory.  Previously it changed to the article spool
+before opening the list.
+
 Without I<groupbaseexpiry>, B<expire -N> keeps the history entry when CNFS
 declines a cancel.  With B<-z>, it retains queued CNFS entries until a
 later run finds the articles gone.  B<makehistory -b> reports an error
 and exits with failure if it cannot remove a malformed article from CNFS.
-If the old article is still present, the buffer eventually overwrites it.
 
 =item *
 
