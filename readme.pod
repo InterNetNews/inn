@@ -273,6 +273,11 @@ for information about development and coding style.
 
 Have fun!
 
+=head1 IRC
+
+Join C<#inn> on Libera.Chat with your IRC client or from your browser
+at L<https://web.libera.chat/#inn>.
+
 =head1 Mailing Lists
 
 There are various INN-related mailing lists you can join or send messages
