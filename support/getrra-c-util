@@ -76,13 +76,6 @@ prepare() {
                     "$TEMP"
                 chmod 755 "$TEMP"
             else
-                if [ "$3" = "socket.h" ]; then
-                    "$SED" -i -e 's/  If we.*visibility//g' \
-                        -e '190d' \
-                        -e 's/__attribute__((__visibility__("hidden")))//g' \
-                        "$TEMP"
-                fi
-
                 "$SED" -i -e 's/UTIL_/INN_/g' \
                     -e '/^\/\* Default to a hidden visibility for all .* functions\. \*\/$/,+2d' \
                     -e '/^\/\* Undo default visibility change\. \*\/$/,+2d' \
@@ -202,13 +195,13 @@ download portable/inet_aton.c lib inet_aton.c
 download portable/inet_ntoa.c lib inet_ntoa.c
 download portable/inet_ntop.c lib inet_ntop.c
 download portable/macros.h include/portable macros.h "$last_sync"
-download portable/mkstemp.c lib mkstemp.c
+download portable/mkstemp.c lib mkstemp.c "$last_sync"
 download portable/reallocarray.c lib reallocarray.c
 download portable/sd-daemon.c lib sd-daemon.c
 download portable/sd-daemon.h include/portable sd-daemon.h "$last_sync"
 download portable/setenv.c lib setenv.c
 download portable/seteuid.c lib seteuid.c
-download portable/socket.h include/portable socket.h
+download portable/socket.h include/portable socket.h "$last_sync"
 download portable/socket-unix.h include/portable socket-unix.h
 download portable/system.h include/portable system.h "$last_sync"
 download portable/uio.h include/portable uio.h

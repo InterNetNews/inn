@@ -22,7 +22,6 @@ include/inn/portable-socket.h: $(srcdir)/include/portable/socket.h
 	$(SED) -e 's/"portable\//"inn\/portable-/g' \
 	       -e 's/HAVE_BROKEN_IN6_ARE_ADDR_EQUAL/INN_HAVE_BROKEN_IN6_ARE_ADDR_EQUAL/g' \
 	       -e 's/HAVE_GETADDRINFO_ADDRCONFIG/INN_HAVE_GETADDRINFO_ADDRCONFIG/g' \
-	       -e 's/HAVE_LONG_LONG_INT/INN_HAVE_LONG_LONG_INT/g' \
 	       -e 's/HAVE_SOCKLEN_T/INN_HAVE_SOCKLEN_T/g' \
 	       -e 's/HAVE_STRUCT_SOCKADDR_SA_LEN/INN_HAVE_STRUCT_SOCKADDR_SA_LEN/g' \
 	       -e 's/HAVE_STRUCT_SOCKADDR_STORAGE/INN_HAVE_STRUCT_SOCKADDR_STORAGE/g' \
