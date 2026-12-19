@@ -256,6 +256,22 @@ could previously overflow before it was compared with the configured limit.
 
 =item *
 
+With I<ignorenewsgroups> enabled, B<innd> now applies F<newsfeeds> group
+limits to B<newgroup> and B<rmgroup> control articles as though they were
+posted only to their control target.  An explicit Followup-To header
+field still determines the followup count.  B<innd> now recognizes
+extra spaces and folding whitespace around the command and target in
+the Control header field.  It also reads the full target when the
+field body exceeds 255 bytes.
+
+=item *
+
+B<innd> now ignores folding whitespace when splitting a Newsgroups header
+field.  A folded field no longer gains a phantom group that can trip
+F<newsfeeds> crosspost limits or cause rejection with I<verifygroups>.
+
+=item *
+
 B<innd> now unfolds header fields when writing single-line items to feeds
 configured in F<newsfeeds>.  Folded Newsgroups, Distribution, Path and Xref
 header fields could previously split a feed record across multiple lines.

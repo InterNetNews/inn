@@ -133,6 +133,14 @@ typedef struct _HDRCONTENT {
 } HDRCONTENT;
 
 
+/* Match skip_fws(), including bare newlines in native-format articles. */
+static inline bool
+ARTisfws(const char *p)
+{
+    return ISWHITE(*p) || *p == '\n' || (*p == '\r' && p[1] == '\n');
+}
+
+
 /*
 **  A way to index into the header table.
 */
