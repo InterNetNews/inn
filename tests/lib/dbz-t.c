@@ -3,8 +3,14 @@
 #include "portable/system.h"
 
 #include <limits.h>
+#include <signal.h>
+#ifdef HAVE_SYS_TIME_H
+#    include <sys/time.h>
+#endif
+#include <sys/resource.h>
 
 #include "inn/dbz.h"
+#include "inn/libinn.h"
 #include "inn/messages.h"
 #define LIBTEST_NEW_FORMAT 1
 #include "tap/basic.h"
@@ -86,12 +92,15 @@ main(void)
     size_t n;
     FILE *f;
     bool status;
+    bool reopened;
     dbzoptions opt;
+    struct rlimit saved, limit;
+    void (*old_handler)(int);
 
 #ifdef DO_TAGGED_HASH
-    plan(9);
+    plan(13);
 #else
-    plan(8);
+    plan(12);
 #endif
     message_handlers_warn(0);
 
@@ -135,6 +144,35 @@ main(void)
         dbzclose();
 #endif
     ok(open_with(tsize), "accept the original table size");
+
+    /* Even when flushing an in-memory table fails, dbzclose has closed its
+     * files and freed the table.  A later open must not reuse that state. */
+    opt.pag_incore = INCORE_MEM;
+    opt.exists_incore = INCORE_MEM;
+    opt.writethrough = false;
+    dbzsetoptions(opt);
+    ok(dbzfresh(NAME, 0), "create an in-core DBZ database");
+    ok(dbzstore(HashMessageID("<entry@test.invalid>"), 256) == DBZSTORE_OK,
+       "store in memory");
+    if (getrlimit(RLIMIT_FSIZE, &saved) < 0)
+        sysbail("cannot get file size limit");
+    limit = saved;
+    limit.rlim_cur = 0;
+    old_handler = signal(SIGXFSZ, SIG_IGN);
+    if (old_handler == SIG_ERR)
+        sysbail("cannot ignore SIGXFSZ");
+    if (setrlimit(RLIMIT_FSIZE, &limit) < 0)
+        sysbail("cannot limit file size");
+    status = dbzclose();
+    if (setrlimit(RLIMIT_FSIZE, &saved) < 0)
+        sysbail("cannot restore file size limit");
+    if (signal(SIGXFSZ, old_handler) == SIG_ERR)
+        sysbail("cannot restore SIGXFSZ handler");
+    ok(!status, "report the failed in-core write");
+    reopened = dbzfresh(NAME, 0);
+    ok(reopened, "reopen after a failed DBZ close");
+    if (reopened)
+        dbzclose();
 
     remove_db();
     return 0;
