@@ -113,11 +113,6 @@
 #    define UINT32_MAX 4294967295UL
 #endif
 
-/* Windows provides snprintf under a different name. */
-#ifdef _WIN32
-#    define snprintf _snprintf
-#endif
-
 /* Define sig_atomic_t if it's not available in signal.h. */
 #ifndef HAVE_SIG_ATOMIC_T
 typedef int sig_atomic_t;
@@ -236,14 +231,6 @@ extern int daemon(int, int);
 #endif
 #if !HAVE_GETENTROPY || !HAVE_DECL_GETENTROPY
 extern int getentropy(void *, size_t);
-#endif
-#if !HAVE_DECL_SNPRINTF
-extern int snprintf(char *, size_t, const char *, ...)
-    __attribute__((__format__(printf, 3, 4)));
-#endif
-#if !HAVE_DECL_VSNPRINTF
-extern int vsnprintf(char *, size_t, const char *, va_list)
-    __attribute__((__format__(printf, 3, 0)));
 #endif
 #if !HAVE_MKSTEMP
 extern int mkstemp(char *);

@@ -47,7 +47,7 @@ main(void)
 {
     char *result = NULL;
 
-    plan(12);
+    plan(14);
 
     is_int(7, test_asprintf(&result, "%s", "testing"), "asprintf length");
     is_string("testing", result, "asprintf result");
@@ -66,6 +66,14 @@ main(void)
     is_string("", result, "vasprintf empty string");
     free(result);
     ok(12, "free vasprintf of empty string");
+
+    /* intmax_t can be wider than size_t on 32-bit systems. */
+    is_int(15,
+           test_asprintf(&result, "%jd %zu %td", INTMAX_C(4294967297),
+                         (size_t) 2, (ptrdiff_t) -3),
+           "asprintf length with C99 modifiers");
+    is_string("4294967297 2 -3", result, "asprintf with C99 modifiers");
+    free(result);
 
     return 0;
 }
