@@ -23,6 +23,36 @@ lookup(CYCBUFF *buffer, uint32_t cycle)
     (void) CNFSArtMayBeHere(buffer, 0, cycle);
 }
 
+/* A bad article size must leave the writer's next offset alone. */
+static void
+check_bad_size(CYCBUFF *buffer)
+{
+    CNFSARTHEADER article = {0};
+    TOKEN token;
+    FILE *file = tmpfile();
+    off_t offset = buffer->minartoffset;
+    off_t next = buffer->free;
+
+    if (file == NULL)
+        sysbail("cannot create temporary CNFS buffer");
+    buffer->fd = fileno(file);
+    article.size = htonl((uint32_t) buffer->len);
+    if (pwrite(buffer->fd, &article, sizeof(article), offset)
+        != (ssize_t) sizeof(article))
+        sysbail("cannot write CNFS article header");
+    token = CNFSMakeToken(buffer->name, offset, buffer->blksz,
+                          buffer->cyclenum, 0);
+    message_handlers_warn(0);
+    ok(cnfs_retrieve(token, RETR_HEAD) == NULL,
+       "reject an invalid article size");
+    message_handlers_warn(1, message_log_stderr);
+    is_string("CNFSARTHEADER size overflow", SMerrorstr,
+              "report a size error");
+    is_int(next, buffer->free, "a size error preserves the unflushed offset");
+    fclose(file);
+    buffer->fd = -1;
+}
+
 int
 main(void)
 {
@@ -31,7 +61,7 @@ main(void)
     /* Block 40 needs two bitmap words on systems with 32-bit longs. */
     ULONG map[CNFS_BEFOREBITF / sizeof(ULONG) + 2];
 
-    plan(19);
+    plan(22);
     SMpreopen = true;
     SMopenmode = false;
     cycbufftab = &buffer;
@@ -111,6 +141,7 @@ main(void)
     lookup(&buffer, 14);
     is_int(0x6000, buffer.free,
            "a lookup preserves an unflushed free pointer");
+    check_bad_size(&buffer);
     buffer.needflush = false;
 
     /* Both formats wrap to cycle 2.  The first block has been reused,

@@ -1561,25 +1561,14 @@ cnfs_retrieve(const TOKEN token, const RETRTYPE amount)
     }
 #endif /* OLD_CNFS */
     if (offset > cycbuff->len - cycbuff->blksz - (off_t) ntohl(cah.size) - 1) {
-        if (!SMpreopen) {
-            SMseterror(SMERR_UNDEFINED, "CNFSARTHEADER size overflow");
-            warn("CNFS: could not match article size token %s %s:0x%s:%u: %ld",
-                 TokenToText(token), cycbuffname, CNFSofft2hex(offset, false),
-                 cycnum, (long) ntohl(cah.size));
-            free(art);
+        SMseterror(SMERR_UNDEFINED, "CNFSARTHEADER size overflow");
+        warn("CNFS: could not match article size token %s %s:0x%s:%u: %ld",
+             TokenToText(token), cycbuffname, CNFSofft2hex(offset, false),
+             cycnum, (long) ntohl(cah.size));
+        free(art);
+        if (!SMpreopen)
             CNFSshutdowncycbuff(cycbuff);
-            return NULL;
-        }
-        CNFSReadFreeAndCycle(cycbuff);
-        if (offset
-            > cycbuff->len - cycbuff->blksz - (off_t) ntohl(cah.size) - 1) {
-            SMseterror(SMERR_UNDEFINED, "CNFSARTHEADER size overflow");
-            warn("CNFS: could not match article size token %s %s:0x%s:%u: %ld",
-                 TokenToText(token), cycbuffname, CNFSofft2hex(offset, false),
-                 cycnum, (long) ntohl(cah.size));
-            free(art);
-            return NULL;
-        }
+        return NULL;
     }
     /* checking the bitmap to ensure cah.size is not broken was dropped */
     cycsize = ntohl(cah.size);
