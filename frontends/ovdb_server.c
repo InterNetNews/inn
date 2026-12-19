@@ -516,11 +516,34 @@ handle_overflow(void)
     }
 }
 
+static void
+accept_reader(int me)
+{
+    int fd = accept_client();
+
+    if (fd < 0)
+        return;
+    if (isvalidfd(fd))
+        newclient(fd);
+    else {
+        warn("cannot accept connection: file descriptor %d too high "
+             "(see maxrsconn in ovdb.conf)",
+             fd);
+        close(fd);
+    }
+
+    /* Even if the descriptor did not fit in an fd_set, another worker
+       may have room for the next connection. */
+    children[me].num = numreaders;
+    wholistens = -1;
+    kill(parent, SIGUSR1);
+}
+
 static pid_t
 serverproc(int me)
 {
     fd_set rdset, wrset;
-    int i, ret, count, lastfd, lastnumreaders;
+    int i, count, lastfd, lastnumreaders;
     pid_t pid;
 
     pid = fork();
@@ -591,17 +614,9 @@ serverproc(int me)
 
         now = inn_deadline_now().tv_sec;
 
-        if (FD_ISSET(listensock, &rdset)) {
-            if (!ovdb_conf.maxrsconn || numreaders < ovdb_conf.maxrsconn) {
-                ret = accept_client();
-                if (ret >= 0) {
-                    newclient(ret);
-                    wholistens = -1;
-                    children[me].num = numreaders;
-                    kill(parent, SIGUSR1);
-                }
-            }
-        }
+        if (FD_ISSET(listensock, &rdset)
+            && (!ovdb_conf.maxrsconn || numreaders < ovdb_conf.maxrsconn))
+            accept_reader(me);
 
         for (i = 0; i < numreaders; i++) {
             switch (readertab[i].mode) {
