@@ -9,7 +9,7 @@
  * which can be found at <https://www.eyrie.org/~eagle/software/rra-c-util/>.
  *
  * Written by Russ Allbery <eagle@eyrie.org>
- * Copyright 2002, 2004-2005, 2015 Russ Allbery <eagle@eyrie.org>
+ * Copyright 2002, 2004-2005, 2015, 2026 Russ Allbery <eagle@eyrie.org>
  * Copyright 2006-2007, 2009, 2012, 2014
  *     The Board of Trustees of the Leland Stanford Junior University
  *
