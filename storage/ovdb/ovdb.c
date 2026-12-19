@@ -2096,7 +2096,7 @@ ovdb_add(const char *group, ARTNUM artnum, TOKEN token, char *data, int len,
         break;
     case DB_NOTFOUND:
         TXN_ABORT(t_add, tid);
-        return OVADDCOMPLETED;
+        return OVADDSKIPPED;
     case TRYAGAIN:
         TXN_RETRY(t_add, tid);
     default:
@@ -2108,7 +2108,7 @@ ovdb_add(const char *group, ARTNUM artnum, TOKEN token, char *data, int len,
     /* adjust groupinfo */
     if (Cutofflow && gi.low > artnum) {
         TXN_ABORT(t_add, tid);
-        return OVADDCOMPLETED;
+        return OVADDSKIPPED;
     }
     if (gi.low == 0 || gi.low > artnum)
         gi.low = artnum;

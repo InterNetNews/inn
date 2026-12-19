@@ -145,12 +145,14 @@ OVadd(TOKEN token, char *data, int len, time_t arrived, time_t expires)
     char *xrefstart = NULL;
     char *xrefend;
     static int xrefdatalen = 0, overdatalen = 0;
+    bool added = false;
     bool found = false;
+    bool rejected = false;
     int xreflen;
     int i;
     char *group;
     ARTNUM artnum;
-    OVADDRESULT result, status = OVADDCOMPLETED;
+    OVADDRESULT result;
     enum uwildmat groupmatch;
 
     if (!ov.open) {
@@ -283,10 +285,14 @@ OVadd(TOKEN token, char *data, int len, time_t arrived, time_t expires)
         if (result == OVADDFAILED || result == OVADDGROUPNOMATCH)
             return result;
         if (result == OVADDREJECTED)
-            status = OVADDREJECTED;
+            rejected = true;
+        else if (result == OVADDCOMPLETED)
+            added = true;
     }
 
-    return status;
+    if (rejected)
+        return added ? OVADDPARTIAL : OVADDREJECTED;
+    return OVADDCOMPLETED;
 }
 
 bool

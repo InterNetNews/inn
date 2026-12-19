@@ -97,10 +97,11 @@ Request Authenticators.
 
 =item *
 
-Programs using B<OVadd> should check for B<OVADDREJECTED> as well as
-B<OVADDFAILED>.  A rejection means that at least one overview record
-exceeded a size limit.  Other groups in a crosspost may still have
-stored the record.
+Programs using B<OVadd> should check for B<OVADDREJECTED> and
+B<OVADDPARTIAL> as well as B<OVADDFAILED>.  Both new results mean that
+at least one overview record exceeded a size limit.  B<OVADDREJECTED>
+means no record was stored.  B<OVADDPARTIAL> means at least one other
+group in the crosspost stored the record.
 
 =item *
 
@@ -137,9 +138,15 @@ as rejected.
 
 If one group rejects an oversized record, B<innd> and B<overchan> still
 try the other groups in the crosspost.  When B<innd> writes overview
-directly and any group rejects the record, B<innd> logs the article's
-storage token at notice level and skips feeds with the C<Ao> flag in
-F<newsfeeds>, even if other groups stored the record.
+itself (I<useoverchan> is false) and any group rejects the record,
+B<innd> logs the article's storage token at notice level and skips feeds
+with the C<Ao> flag in F<newsfeeds>, even if other groups stored the
+record.
+
+If no group stored the record after such a rejection, B<innd> now
+rejects the article and removes it from the spool when I<groupbaseexpiry>
+is true and the storage method does not expire articles itself.
+Without an overview record, B<expireover> cannot find the article.
 
 =item *
 
