@@ -451,8 +451,7 @@ SITEparseone(char *Entry, SITE *sp, char *subbed, char *poison)
     char *f2;
     char *f3;
     char *f4;
-    char **save;
-    char **argv;
+    char *last;
     bool JustModerated;
     bool JustUnmoderated;
     int isp;
@@ -523,12 +522,11 @@ SITEparseone(char *Entry, SITE *sp, char *subbed, char *poison)
     JustModerated = false;
     JustUnmoderated = false;
     sp->Type = FTfile;
-    for (save = argv = CommaSplit(f3); (p = *argv++) != NULL;)
+    for (p = strtok_r(f3, ",", &last); p != NULL;
+         p = strtok_r(NULL, ",", &last))
         switch (*p) {
         default:
             return "unknown field 3 flag";
-        case '\0':
-            break;
         case '<':
             if (*++p && isdigit((unsigned char) *p))
                 sp->MaxSize = atol(p);
@@ -743,7 +741,6 @@ SITEparseone(char *Entry, SITE *sp, char *subbed, char *poison)
             sp->FileFlags[i] = '\0';
             break;
         }
-    free(save);
     if (sp->Flushpoint && sp->Type != FTfile)
         return "I param with non-file feed";
     if (sp->Flushpoint == 0 && sp->Type == FTfile)
