@@ -51,11 +51,11 @@ struct config {
 /* The following macros are helpers to make it easier to define the tables
    that specify how to convert the configuration file into a struct. */
 /* clang-format off */
-#define BOOL(def)       TYPE_BOOLEAN,   { (def),     0,     0,  NULL,  NULL }
-#define NUMBER(def)     TYPE_NUMBER,    {     0, (def),     0,  NULL,  NULL }
-#define UNUMBER(def)    TYPE_UNUMBER,   {     0,     0, (def),  NULL,  NULL }
-#define STRING(def)     TYPE_STRING,    {     0,     0,     0, (def),  NULL }
-#define LIST(def)       TYPE_LIST,      {     0,     0,     0,  NULL, (def) }
+#define BOOL(def)       TYPE_BOOLEAN, { .boolean = (def) }
+#define NUMBER(def)     TYPE_NUMBER,  { .signed_number = (def) }
+#define UNUMBER(def)    TYPE_UNUMBER, { .unsigned_number = (def) }
+#define STRING(def)     TYPE_STRING,  { .string = (def) }
+#define LIST(def)       TYPE_LIST,    { .list = (def) }
 
 /* Accessor macros to get a pointer to a value inside a struct. */
 #define CONF_BOOL(conf, offset) \

@@ -219,18 +219,15 @@ typedef struct {
 } dbzconfig;
 static dbzconfig conf;
 
-/*
- * Default dbzoptions to
- */
 static dbzoptions options = {
-    false,     /* write through off */
-    INCORE_NO, /* index/pag from disk */
+    .writethrough = false,
+    .pag_incore = INCORE_NO,
 #ifdef HAVE_MMAP
-    INCORE_MMAP, /* exists mmap'ed. ignored in tagged hash mode */
+    .exists_incore = INCORE_MMAP,
 #else
-    INCORE_NO, /* exists from disk. ignored in tagged hash mode */
+    .exists_incore = INCORE_NO,
 #endif
-    true /* non-blocking writes */
+    .nonblock = true,
 };
 
 /*
