@@ -231,7 +231,7 @@ my @short_fields = (
 my @long_commands = ('HDR References', 'XHDR References', 'XPAT References');
 my @xref_commands = qw(HEAD ARTICLE HDR);
 print '1..',
-  scalar(@short_fields) + @long_commands + @xref_cases * @xref_commands + 18,
+  scalar(@short_fields) + @long_commands + @xref_cases * @xref_commands + 19,
   "\n";
 
 check_reader(
@@ -497,6 +497,32 @@ check_reader(
         expect_reply($client, qr/^111 /);
         print {$client} 'x' x 20000, "\r\n";
         expect_reply($client, qr/^50[01] Line too long$/);
+        print {$client} "DATE\r\n";
+        expect_reply($client, qr/^111 /);
+        print {$client} "QUIT\r\n";
+        expect_reply($client, qr/^205 /);
+    },
+);
+
+check_reader(
+    'an oversized POST is discarded without ending the session', 0,
+    sub {
+        my ($client) = @_;
+        expect_reply($client, qr/^20[01] /);
+        print {$client} "POST\r\n";
+        expect_reply($client, qr/^340 /);
+
+        # The eighth body line puts the article over the limit only if
+        # headers count.  Leave another line to discard before the terminator.
+        print {$client} join(
+            "\r\n", @post_headers, '',
+            (map { 'x' x 500 } 1 .. 8), 'tail', '.',
+          ),
+          "\r\n";
+        expect_reply(
+            $client,
+            qr/^441 Article is bigger than local limit of 4096 bytes$/,
+        );
         print {$client} "DATE\r\n";
         expect_reply($client, qr/^111 /);
         print {$client} "QUIT\r\n";

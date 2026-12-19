@@ -14,6 +14,13 @@ continues if B<expireover> fails, so check the daily report for errors.
 
 =item *
 
+B<nnrpd> now counts the headers as well as the body of a posted article
+when enforcing I<localmaxartsize>.  To accept the same body sizes as
+before, you may need to increase this limit in F<inn.conf> or
+F<readers.conf>.
+
+=item *
+
 If you use the B<radius> authenticator, configure the RADIUS server to require
 Message-Authenticator attributes in requests and include them in replies.
 B<radius> now sends this attribute in every request and requires it in replies
@@ -234,6 +241,13 @@ On systems with a 32-bit C<long>, B<nnrpd> could log incorrect byte counts
 in C<artstats> and C<overstats> when either total reached S<2 GiB> in one
 session.  B<nnrpd> now uses wider counters for bytes, articles, overview
 commands and overview records.
+
+=item *
+
+B<nnrpd> now stops buffering a posted article as soon as it exceeds
+I<localmaxartsize>.  Previously, it retained the complete article before
+rejecting an oversized post, so repeated short lines could grow its input
+buffer beyond the configured limit.
 
 =item *
 

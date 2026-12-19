@@ -618,19 +618,18 @@ void
 CMDpost(int ac, char *av[])
 {
     static char *article;
-    static int size;
+    static size_t size;
     char *p, *q;
     char *end;
     long longline, missingdotstuffing;
     READTYPE r;
-    int i;
     long l;
     long sleeptime;
     char *path;
     const char *response;
     char idbuff[SMBUF];
     static int backoff_inited = false;
-    bool ihave, permanent;
+    bool ihave, oversized, permanent;
 
     ihave = (strcasecmp(av[0], "IHAVE") == 0);
 
@@ -751,6 +750,7 @@ CMDpost(int ac, char *av[])
 
     longline = 0;
     missingdotstuffing = 0;
+    oversized = false;
     for (l = 1;; l++) {
         size_t len;
         const char *line;
@@ -783,21 +783,10 @@ CMDpost(int ac, char *av[])
             break;
         }
 
-        /* If they broke our line length limit, there's little point
-         * in processing any more of their input. */
-        if (longline != 0) {
+        /* Discard the rest of a rejected article through the terminator
+         * to keep the NNTP stream in sync. */
+        if (longline != 0 || oversized) {
             continue;
-        }
-
-        /* +2 because of the \n\0 we append; note we don't add the 2
-         * when increasing the size of the buffer as ART_LINE_MALLOC
-         * will always be larger than 2 bytes. */
-        if ((len + 2) > (size_t) (end - p)) {
-            i = p - article;
-            size += len + 4096;
-            article = xrealloc(article, size);
-            end = &article[size];
-            p = i + article;
         }
 
         /* Reverse any dot-stuffing. */
@@ -806,6 +795,35 @@ CMDpost(int ac, char *av[])
             --len;
             if (*line != '.' && missingdotstuffing == 0)
                 missingdotstuffing = l;
+        }
+
+        /* Count the headers and body, including the LF after each line. */
+        if (PERMaccessconf->localmaxartsize != 0) {
+            size_t used = p - article;
+            size_t limit = PERMaccessconf->localmaxartsize;
+
+            if (used >= limit || len >= limit - used) {
+                oversized = true;
+                continue;
+            }
+        }
+
+        /* Leave room for the trailing LF and nul. */
+        if (len > SIZE_MAX - 2) {
+            oversized = true;
+            continue;
+        }
+        if ((len + 2) > (size_t) (end - p)) {
+            size_t offset = p - article;
+
+            if (offset > SIZE_MAX - 4096 || len > SIZE_MAX - offset - 4096) {
+                oversized = true;
+                continue;
+            }
+            size = offset + len + 4096;
+            article = xrealloc(article, size);
+            end = &article[size];
+            p = offset + article;
         }
         memcpy(p, line, len);
         p += len;
@@ -818,6 +836,17 @@ CMDpost(int ac, char *av[])
         Reply("%d Line %ld too long\r\n",
               ihave ? NNTP_FAIL_IHAVE_REJECT : NNTP_FAIL_POST_REJECT,
               longline);
+        POSTrejected++;
+        return;
+    }
+
+    if (oversized) {
+        notice("%s %s failed Article is bigger than local limit of %lu bytes",
+               Client.host, ihave ? "ihave" : "post",
+               PERMaccessconf->localmaxartsize);
+        Reply("%d Article is bigger than local limit of %lu bytes\r\n",
+              ihave ? NNTP_FAIL_IHAVE_REJECT : NNTP_FAIL_POST_REJECT,
+              PERMaccessconf->localmaxartsize);
         POSTrejected++;
         return;
     }
