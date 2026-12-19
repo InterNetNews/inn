@@ -13,84 +13,90 @@
 typedef struct _LISTINFO {
     const char *method;
     const char *File;
-    void (*impl)(struct _LISTINFO *, int ac, char *av[]);
+    void (*impl)(const struct _LISTINFO *, int ac, char *av[]);
     bool Required;
     const char *Items;
     const char *Format;
 } LISTINFO;
 
-static void cmd_list_schema(LISTINFO *lp, int ac, char *av[]);
-static void cmd_list_headers(LISTINFO *lp, int ac, char *av[]);
+static void cmd_list_schema(const LISTINFO *lp, int ac, char *av[]);
+static void cmd_list_headers(const LISTINFO *lp, int ac, char *av[]);
 
-static LISTINFO INFOactive = {"ACTIVE",
-                              INN_PATH_ACTIVE,
-                              NULL,
-                              true,
-                              "list of active newsgroups",
-                              "Newsgroups in form \"group high low status\""};
-static LISTINFO INFOactivetimes = {
-    "ACTIVE.TIMES",
-    INN_PATH_ACTIVETIMES,
-    NULL,
-    false,
-    "list of newsgroup creation times",
-    "Newsgroup creation times in form \"group time who\""};
-static LISTINFO INFOcounts = {
-    "COUNTS",
-    INN_PATH_ACTIVE,
-    NULL,
-    true,
-    "list of active newsgroups with estimated counts",
-    "Newsgroups in form \"group high low count status\""};
-static LISTINFO INFOdistribs = {
-    "DISTRIBUTIONS",
-    INN_PATH_NNRPDIST,
-    NULL,
-    false,
-    "list of newsgroup distributions",
-    "Distributions in form \"distribution description\""};
-static LISTINFO INFOheaders = {"HEADERS",
-                               NULL,
-                               cmd_list_headers,
-                               true,
-                               "list of supported headers and metadata items",
-                               "Headers and metadata items supported"};
-static LISTINFO INFOsubs = {"SUBSCRIPTIONS",
-                            INN_PATH_NNRPSUBS,
-                            NULL,
-                            false,
-                            "list of recommended newsgroup subscriptions",
-                            "Recommended subscriptions in form \"group\""};
-static LISTINFO INFOdistribpats = {
-    "DISTRIB.PATS",
-    INN_PATH_DISTPATS,
-    NULL,
-    false,
-    "list of distribution patterns",
-    "Default distributions in form \"weight:group-pattern:distribution\""};
-static LISTINFO INFOgroups = {
-    "NEWSGROUPS",
-    INN_PATH_NEWSGROUPS,
-    NULL,
-    true,
-    "list of newsgroup descriptions",
-    "Newsgroup descriptions in form \"group description\""};
-static LISTINFO INFOmoderators = {
-    "MODERATORS",
-    INN_PATH_MODERATORS,
-    NULL,
-    false,
-    "list of submission templates",
-    "Newsgroup moderators in form \"group-pattern:submission-template\""};
-static LISTINFO INFOschema = {
-    "OVERVIEW.FMT",    NULL,
-    cmd_list_schema,   true,
-    "overview format", "Order of fields in overview database"};
-static LISTINFO INFOmotd = {
-    "MOTD", INN_PATH_MOTD_NNRPD,  NULL,
-    false,  "message of the day", "Message of the day text in UTF-8"};
+static const LISTINFO INFOactive = {
+    .method = "ACTIVE",
+    .File = INN_PATH_ACTIVE,
+    .Required = true,
+    .Items = "list of active newsgroups",
+    .Format = "Newsgroups in form \"group high low status\"",
+};
+static const LISTINFO INFOactivetimes = {
+    .method = "ACTIVE.TIMES",
+    .File = INN_PATH_ACTIVETIMES,
+    .Items = "list of newsgroup creation times",
+    .Format = "Newsgroup creation times in form \"group time who\"",
+};
+static const LISTINFO INFOcounts = {
+    .method = "COUNTS",
+    .File = INN_PATH_ACTIVE,
+    .Required = true,
+    .Items = "list of active newsgroups with estimated counts",
+    .Format = "Newsgroups in form \"group high low count status\"",
+};
+static const LISTINFO INFOdistribs = {
+    .method = "DISTRIBUTIONS",
+    .File = INN_PATH_NNRPDIST,
+    .Items = "list of newsgroup distributions",
+    .Format = "Distributions in form \"distribution description\"",
+};
+static const LISTINFO INFOheaders = {
+    .method = "HEADERS",
+    .impl = cmd_list_headers,
+    .Required = true,
+    .Items = "list of supported headers and metadata items",
+    .Format = "Headers and metadata items supported",
+};
+static const LISTINFO INFOsubs = {
+    .method = "SUBSCRIPTIONS",
+    .File = INN_PATH_NNRPSUBS,
+    .Items = "list of recommended newsgroup subscriptions",
+    .Format = "Recommended subscriptions in form \"group\"",
+};
+static const LISTINFO INFOdistribpats = {
+    .method = "DISTRIB.PATS",
+    .File = INN_PATH_DISTPATS,
+    .Items = "list of distribution patterns",
+    .Format =
+        "Default distributions in form \"weight:group-pattern:distribution\"",
+};
+static const LISTINFO INFOgroups = {
+    .method = "NEWSGROUPS",
+    .File = INN_PATH_NEWSGROUPS,
+    .Required = true,
+    .Items = "list of newsgroup descriptions",
+    .Format = "Newsgroup descriptions in form \"group description\"",
+};
+static const LISTINFO INFOmoderators = {
+    .method = "MODERATORS",
+    .File = INN_PATH_MODERATORS,
+    .Items = "list of submission templates",
+    .Format =
+        "Newsgroup moderators in form \"group-pattern:submission-template\"",
+};
+static const LISTINFO INFOschema = {
+    .method = "OVERVIEW.FMT",
+    .impl = cmd_list_schema,
+    .Required = true,
+    .Items = "overview format",
+    .Format = "Order of fields in overview database",
+};
+static const LISTINFO INFOmotd = {
+    .method = "MOTD",
+    .File = INN_PATH_MOTD_NNRPD,
+    .Items = "message of the day",
+    .Format = "Message of the day text in UTF-8",
+};
 
-static LISTINFO *info[] = {
+static const LISTINFO *const info[] = {
     &INFOactive,     &INFOactivetimes, &INFOcounts,      &INFOdistribs,
     &INFOheaders,    &INFOsubs,        &INFOdistribpats, &INFOgroups,
     &INFOmoderators, &INFOschema,      &INFOmotd,
@@ -101,7 +107,7 @@ static LISTINFO *info[] = {
 **  List the overview schema (standard and extra fields).
 */
 static void
-cmd_list_schema(LISTINFO *lp, int ac UNUSED, char *av[] UNUSED)
+cmd_list_schema(const LISTINFO *lp, int ac UNUSED, char *av[] UNUSED)
 {
     const struct cvector *standard;
     unsigned int i;
@@ -136,7 +142,7 @@ cmd_list_schema(LISTINFO *lp, int ac UNUSED, char *av[] UNUSED)
 **  List supported headers and metadata information.
 */
 static void
-cmd_list_headers(LISTINFO *lp, int ac, char *av[])
+cmd_list_headers(const LISTINFO *lp, int ac, char *av[])
 {
     bool range;
 
@@ -220,7 +226,7 @@ CMDlist(int ac, char *av[])
     char *path;
     char *q;
     char *grplist[2];
-    LISTINFO *lp;
+    const LISTINFO *lp;
     char *wildarg = NULL;
     char savec;
     unsigned int i;
