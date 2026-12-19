@@ -24,7 +24,7 @@ test_shared() {
 }
 
 test_static() {
-    ./configure CC="$COMPILER" --disable-shared
+    ./configure CC="$COMPILER" CFLAGS="${CFLAGS:--g -O2} -std=c99" --disable-shared
     make warnings test
 }
 

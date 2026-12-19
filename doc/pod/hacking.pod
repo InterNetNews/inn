@@ -35,17 +35,10 @@ F<support/mksnapshot>, can be found at:
 
 =head1 Configuring and Portability
 
-All INN code should be written expecting S<ANSI C> and POSIX.  There is no
-need to attempt to support pre-ANSI compilers, and ANSI-only features such
-as F<< <stdarg.h> >>, string concatenation, C<#elif>, and token pasting
-may be used freely.  So far as possible, INN is written to attempt to be
-portable to any system new enough that someone is likely to want to run a
-news server on it, but whenever possible this portability should be
-provided by checking for standard behavior in F<configure> and supplying
-replacements for standard functions that are missing.
-
-When there is a conflict between S<ANSI C> and C99, INN code should be
-written expecting C99 and B<autoconf> used to patch up the differences.
+Write INN code for C99 and POSIX.  You may use later C features when
+available, provided the code also works with a C99 compiler.  Check for
+platform differences in F<configure> and supply replacements for missing
+functions where practical.
 
 Try to avoid using C<#ifdef> and the like in the middle of code as much as
 possible.  Instead, try to isolate the necessary portability bits and
@@ -465,12 +458,9 @@ If you're writing a substantial new piece of code, the prevailing
 
 =item *
 
-Write in regular S<ANSI C> whenever possible.  Use the normal ANSI and
-POSIX constructs and use B<autoconf> or portability wrappers to fix things
-up beforehand so that the code itself can read like regular ANSI or POSIX
-code.  Code should be written so that it works as expected on a modern
-platform and is fixed up with portability tricks for older platforms, not
-the other way around.  You may assume an S<ANSI C> compiler.
+Use standard C99 and POSIX constructs.  Keep declarations at the start of
+each block.  Use B<autoconf> and the portability wrappers to handle
+differences between systems.
 
 Try to use const wherever appropriate.  Don't use register; modern
 compilers will do as good a job as you will in choosing what to put
