@@ -75,7 +75,7 @@ export INNCONF
 mkdir -p spool
 
 # Print out the number of tests
-echo 16
+echo 17
 
 # First, store the articles.
 $sm -s <articles/1 >spool/tokens
@@ -128,13 +128,13 @@ compare spool/tokens-test spool/tokens
 sed 's/^[^ ]* [^ ]* //' <spool/overview >spool/stripped
 compare spool/stripped overview/1-4
 
-# With buffindexed, -F pipes the articles to overchan.  Article 2 is
-# crossposted to both groups but is below the low mark in example.test.
-run_buffindexed() {
+run_overview() {
     INNCONF="$data/$work/inn.conf" INN_TESTSUITE=1 "${PERL:-perl}" \
         -e 'alarm 15; exec @ARGV or die "exec $ARGV[0]: $!\n"' "$@"
 }
 
+# With buffindexed, -F pipes the articles to overchan.  Article 2 is
+# crossposted to both groups but is below the low mark in example.test.
 # Use a fresh database for each run.  inndf sums over active, so give it
 # just one group at a time to check both copies of the crosspost.
 check_buffindexed() {
@@ -144,11 +144,11 @@ check_buffindexed() {
     rm -f "$work/group.index"
     dd if=/dev/zero of="$work/buffer" bs=1024 count=1024 2>/dev/null || exit 1
     cat "$work/test" "$work/config" >"$work/active"
-    if run_buffindexed "$makehistory" -x -O -F "$@" 2>"$work/error"; then
+    if run_overview "$makehistory" -x -O -F "$@" 2>"$work/error"; then
         cp "$work/test" "$work/active"
-        test_count=$(run_buffindexed ../../backends/inndf -n)
+        test_count=$(run_overview ../../backends/inndf -n)
         cp "$work/config" "$work/active"
-        config_count=$(run_buffindexed ../../backends/inndf -n)
+        config_count=$(run_overview ../../backends/inndf -n)
         if [ "$test_count" = "$expected_test overview records stored" ] \
             && [ "$config_count" = "$expected_config overview records stored" ]; then
             printcount "ok" "# buffindexed -F $*"
@@ -181,13 +181,40 @@ mv "$work/failed.conf" "$work/inn.conf"
 printf '%s\n' '#! /bin/sh' 'cat >/dev/null' 'exit 1' >"$work/overchan"
 chmod +x "$work/overchan"
 rm -f "$work/.rebuildoverview"
-if ! run_buffindexed "$makehistory" -x -O -F -I 2>"$work/error" \
+if ! run_overview "$makehistory" -x -O -F -I 2>"$work/error" \
     && grep -F 'overchan failed' "$work/error" >/dev/null \
     && [ ! -f "$work/.rebuildoverview" ]; then
     printcount "ok" "# failed overchan"
 else
     cat "$work/error" >&2
     printcount "not ok" "# failed overchan"
+fi
+
+# makehistory reads storage.conf after closing overview and before forking.
+# Hold it there with a FIFO and move the tradindexed directory so that only
+# the writer fails to open it.  All four articles fit in the last batch.
+sed 's/^ovmethod:.*/ovmethod: tradindexed/' "$work/inn.conf" >"$work/tdx.conf"
+mv "$work/tdx.conf" "$work/inn.conf"
+echo "pathoverview: $work/overview" >>"$work/inn.conf"
+mkdir "$work/overview" || exit 1
+cat "$work/test" "$work/config" >"$work/active"
+rm -f "$work/.rebuildoverview" "$work/storage.conf"
+mkfifo "$work/storage.conf" || exit 1
+run_overview sh -c '
+    exec >"$1/storage.conf"
+    mv "$1/overview" "$1/saved" || exit 1
+    cat etc/storage.conf
+' sh "$work" &
+feeder=$!
+status=0
+run_overview "$makehistory" -x -O -F -T "$work" 2>"$work/error" || status=$?
+if wait "$feeder" && [ "$status" -eq 1 ] \
+    && grep -F 'cannot open overview' "$work/error" >/dev/null \
+    && [ ! -f "$work/.rebuildoverview" ]; then
+    printcount "ok" "# failed final overview writer"
+else
+    cat "$work/error" >&2
+    printcount "not ok" "# failed final overview writer (exit $status)"
 fi
 
 # Done with the first test.  Clean up.
