@@ -628,6 +628,12 @@ by then, so the attempt logged a write error and counted an I/O error.
 
 =item *
 
+With the buffindexed overview method, C<makehistory -O -F> now passes
+B<-I> to B<overchan> when requested.  Previously, the rebuild included
+articles below the low water marks in F<active> even with B<-I>.
+
+=item *
+
 The buffindexed overview method now releases its shared memory and semaphores
 when it cannot open the group index.  Repeated failures with different
 overview buffers could previously exhaust the system's semaphore limit.

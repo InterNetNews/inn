@@ -166,23 +166,28 @@ main(int argc, char *argv[])
     struct statistics statistics;
     struct overview *overview;
     unsigned long total;
+    bool cutoff = false;
+    int option;
 
     /* First thing, set up our identity. */
     message_program_name = "overchan";
 
-    /* Log warnings and fatal errors to syslog unless we were given command
-       line arguments, since we're probably running under innd. */
-    if (argc == 1) {
+    while ((option = getopt(argc, argv, "I")) != -1) {
+        if (option == 'I')
+            cutoff = true;
+        else
+            die("Usage: overchan [-I] [file ...]");
+    }
+    argc -= optind;
+    argv += optind;
+
+    /* Log to syslog when reading a pipe from innd or makehistory. */
+    if (argc == 0) {
         openlog("overchan", L_OPENLOG_FLAGS | LOG_PID, LOG_INN_PROG);
         message_handlers_warn(1, message_log_syslog_err);
         message_handlers_die(1, message_log_syslog_err);
         message_handlers_notice(1, message_log_syslog_notice);
     }
-
-    /* Skip the program name.  Any subsequent arguments will be taken to be
-       names of input files. */
-    argc -= 1;
-    argv += 1;
 
     /* Set defaults. */
     if (!innconf_read(NULL))
@@ -195,6 +200,14 @@ main(int argc, char *argv[])
     overview = overview_open(OV_WRITE);
     if (overview == NULL)
         die("cannot open overview");
+    if (cutoff) {
+        struct overview_config config;
+
+        overview_config_get(overview, &config);
+        config.cutoff = true;
+        if (!overview_config_set(overview, &config))
+            die("cannot set overview cutoff");
+    }
     start = inn_deadline_now();
 
     /* Process the files. */
