@@ -445,15 +445,6 @@ main(int ac, char *av[])
     FromServer = fileno(From);
     ToServer = fileno(To);
 
-#if defined(SOL_SOCKET) && defined(SO_SNDBUF) && defined(SO_RCVBUF)
-    i = 24 * 1024;
-    if (setsockopt(ToServer, SOL_SOCKET, SO_SNDBUF, (char *) &i, sizeof i) < 0)
-        syswarn("cant setsockopt(SNDBUF)");
-    if (setsockopt(FromServer, SOL_SOCKET, SO_RCVBUF, (char *) &i, sizeof i)
-        < 0)
-        syswarn("cant setsockopt(RCVBUF)");
-#endif /* defined(SOL_SOCKET) && defined(SO_SNDBUF) && defined(SO_RCVBUF) */
-
     GotInterrupt = false;
     GotAlarm = false;
 
