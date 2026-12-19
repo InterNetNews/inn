@@ -66,33 +66,6 @@ prepare() {
                     -e '/dnl Determine the full set/,$d' \
                     "$TEMP"
                 "$SED" -i -e '$d' "$TEMP"
-            elif [ "$3" = "sqlite3.m4" ]; then
-                "$SED" -i -e '49 i \
-dnl Checks if SQLite v3 is present. The single argument, if "true", says to\
-dnl fail if the SQLite library could not be found. We do not use pkg-config\
-dnl like the upstream version of this file as we have a specific check to\
-dnl ensure that SQLite v3 meets our minimum version requirement.\
-AC_DEFUN([_INN_LIB_SQLITE3_INTERNAL],\
-[AC_CACHE_CHECK([for a sufficiently recent SQLite],\
-    [inn_cv_have_sqlite3],\
-    [INN_LIB_HELPER_PATHS([SQLITE3])\
-     INN_LIB_SQLITE3_SWITCH\
-     LIBS="-lsqlite3 $LIBS"\
-     AC_COMPUTE_INT([_INN_LIB_SQLITE3_VERSION], [SQLITE_VERSION_NUMBER],\
-        [#include <sqlite3.h>])\
-     AS_IF([test "x$_INN_LIB_SQLITE3_VERSION" != x],\
-        [AS_IF([test "$_INN_LIB_SQLITE3_VERSION" -ge 3024000],\
-            [inn_cv_have_sqlite3=yes],\
-            [inn_cv_have_sqlite3=no])],\
-        [inn_cv_have_sqlite3=no])\
-     INN_LIB_SQLITE3_RESTORE])\
- AS_IF([test x"$inn_cv_have_sqlite3" = xyes],\
-    [SQLITE3_LIBS="-lsqlite3"],\
-    [AS_IF([test x"$1" = xtrue],\
-        [AC_MSG_ERROR([cannot find usable SQLite v3 library])])])])\
-' \
-                    -e '49,71d' \
-                    "$TEMP"
             fi
         elif [ "$2" = "include/inn" ] || [ "$2" = "include/portable" ] \
             || [ "$2" = "include" ] || [ "$2" = "lib" ] || [ "$2" = "tests/lib" ] \
@@ -103,155 +76,10 @@ AC_DEFUN([_INN_LIB_SQLITE3_INTERNAL],\
                     "$TEMP"
                 chmod 755 "$TEMP"
             else
-                if [ "$3" = "sd-daemon.h" ]; then
-                    "$SED" -i -e '53 i \
-/*\
- * See portable/system.h for more information about the following code.\
- *\
- * systemd/sd-daemon.h includes linux/posix_types.h which unconditionally\
- * redefines __FD_SETSIZE to 1024 (even if already set), so we need redefining\
- * it again, if wanted.\
- */\
-#if defined(HAVE_SD_NOTIFY) && defined(__linux__) && LARGE_FD_SETSIZE > 1024\
-#    undef __FD_SETSIZE\
-#    define __FD_SETSIZE LARGE_FD_SETSIZE\
-#endif\
-' \
-                        "$TEMP"
-                fi
-
                 if [ "$3" = "socket.h" ]; then
                     "$SED" -i -e 's/  If we.*visibility//g' \
                         -e '190d' \
                         -e 's/__attribute__((__visibility__("hidden")))//g' \
-                        "$TEMP"
-                fi
-
-                # Remove the part about CONFIG_H_INCLUDED.
-                if [ "$3" = "stdbool.h" ]; then
-                    "$SED" -i -e '26,30d;32d' \
-                        "$TEMP"
-                fi
-
-                if [ "$3" = "system.h" ]; then
-                    # Add INN-specific stuff.
-                    "$SED" -i -e '49 i \
-/*\
- * Provide a way to increase FD_SETSIZE at build time for servers needing more\
- * than the usual default of 1024 file descriptors.\
- * It otherwise leads to corruption of the tracking of open file descriptors\
- * in programs like innd because fd_set is not large enough.\
- * Use for instance -DLARGE_FD_SETSIZE=4096 at build time to increase the\
- * limit to 4096.\
- *\
- * FD_SETSIZE cannot be increased on Linux, but __FD_SETSIZE can with\
- * glibc 2.2 and also probably later versions.  We do this by including\
- * bits/types.h which defines __FD_SETSIZE first (before any other include),\
- * then we redefine __FD_SETSIZE.  Of course, a user program may *never*\
- * include bits/whatever.h directly, so this is a dirty hack!\
- * We assume that on systems other than Linux, just defining FD_SETSIZE works.\
- * Idea taken from Diablo which also has running instances needing more than\
- * 1024 files descriptors.\
- * Naturally, the right long-term solution is to switch to libevent which\
- * handles select/poll/epoll/etc. and does not suffer from the hard-coded\
- * fd_set size for select(2) calls.\
- */\
-#if LARGE_FD_SETSIZE > 1024\
-#    if defined(__linux__)\
-#        include <features.h>\
-#        if (__GLIBC__ > 2) || (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 2)\
-#            include <bits/types.h>\
-#            undef __FD_SETSIZE\
-#            define __FD_SETSIZE LARGE_FD_SETSIZE\
-#        endif\
-#    else\
-#        define FD_SETSIZE LARGE_FD_SETSIZE\
-#    endif\
-#endif\
-' \
-                        -e "108 i \\
-/*\\
- * This almost certainly isn't necessary, but it's not hurting anything.\\
- * gcc assumes that if SEEK_SET isn't defined none of the rest are either,\\
- * so we certainly can as well.\\
- */\\
-#ifndef SEEK_SET\\
-#    define SEEK_SET 0\\
-#    define SEEK_CUR 1\\
-#    define SEEK_END 2\\
-#endif\\
-" \
-                        -e "135 i \\
-/*\\
- * With large files enabled, use libinn replacements when stdio.h lacks\\
- * usable declarations. A replacement that hides libc's own fseeko or\\
- * ftello can recurse when fsetpos or fgetpos calls it. Give the replacement\\
- * a private name when libc exports the corresponding symbol.\\
- */\\
-#if !HAVE_FSEEKO\\
-#    if DO_LARGEFILES\\
-#        if RENAME_FSEEKO\\
-#            undef fseeko\\
-#            define fseeko inn_fseeko\\
-#        endif\\
-#        if RENAME_FTELLO\\
-#            undef ftello\\
-#            define ftello inn_ftello\\
-#        endif\\
-#        if RENAME_FSEEKO || !HAVE_DECL_FSEEKO\\
-extern int fseeko(FILE *, off_t, int);\\
-#        endif\\
-#        if RENAME_FTELLO || !HAVE_DECL_FTELLO\\
-extern off_t ftello(FILE *);\\
-#        endif\\
-#    else\\
-#        define fseeko(f, o, w) fseek((f), (long) (o), (w))\\
-#        define ftello(f)       ftell(f)\\
-#    endif\\
-#endif\\
-\\
-/* Other prototypes. */\\
-#if !HAVE_DECL_PREAD\\
-extern ssize_t pread(int, void *, size_t, off_t);\\
-#endif\\
-#if !HAVE_DECL_PWRITE\\
-extern ssize_t pwrite(int, const void *, size_t, off_t);\\
-#endif\\
-#if !HAVE_SYMLINK\\
-extern int symlink(const char *, const char *);\\
-#endif\\
-" \
-                        -e '150 i \
-#if !HAVE_DECL_SNPRINTF\
-extern int snprintf(char *, size_t, const char *, ...)\
-    __attribute__((__format__(printf, 3, 4)));\
-#endif\
-#if !HAVE_DECL_VSNPRINTF\
-extern int vsnprintf(char *, size_t, const char *, va_list)\
-    __attribute__((__format__(printf, 3, 0)));\
-#endif' \
-                        -e '167 i \
-#if !HAVE_DECL_STRLCAT\
-extern size_t strlcat(char *, const char *, size_t);\
-#endif\
-#if !HAVE_DECL_STRLCPY\
-extern size_t strlcpy(char *, const char *, size_t);\
-#endif\
-#if !HAVE_GETPAGESIZE\
-extern int getpagesize(void);\
-#endif\
-#if !HAVE_STRCASECMP\
-extern int strcasecmp(const char *, const char *);\
-extern int strncasecmp(const char *, const char *, size_t);\
-#endif\
-#if !HAVE_STRSPN\
-extern size_t strspn(const char *, const char *);\
-#endif\
-#if !HAVE_STRTOK\
-extern char *strtok(char *, const char *);\
-#endif' \
-                        -e '/#if !HAVE_ISSETUGID/,+2d' \
-                        -e '/#if !HAVE_STRNDUP/,+2d' \
                         "$TEMP"
                 fi
 
@@ -370,7 +198,7 @@ download m4/python.m4 m4 python.m4
 download m4/sasl.m4 m4 sasl.m4
 download m4/socket-unix.m4 m4 socket-unix.m4
 download m4/socket.m4 m4 socket.m4
-download m4/sqlite3.m4 m4 sqlite3.m4
+download m4/sqlite3.m4 m4 sqlite3.m4 "$last_sync"
 download m4/systemd.m4 m4 systemd.m4
 download m4/vamacros.m4 m4 vamacros.m4
 download m4/zlib.m4 m4 zlib.m4
@@ -389,13 +217,13 @@ download portable/macros.h include/portable macros.h
 download portable/mkstemp.c lib mkstemp.c
 download portable/reallocarray.c lib reallocarray.c
 download portable/sd-daemon.c lib sd-daemon.c
-download portable/sd-daemon.h include/portable sd-daemon.h
+download portable/sd-daemon.h include/portable sd-daemon.h "$last_sync"
 download portable/setenv.c lib setenv.c
 download portable/seteuid.c lib seteuid.c
 download portable/socket.h include/portable socket.h
 download portable/socket-unix.h include/portable socket-unix.h
-download portable/stdbool.h include/portable stdbool.h
-download portable/system.h include/portable system.h
+download portable/stdbool.h include/portable stdbool.h "$last_sync"
+download portable/system.h include/portable system.h "$last_sync"
 download portable/uio.h include/portable uio.h
 
 ##  Synchronize utility functions from upstream.
