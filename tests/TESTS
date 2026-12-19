@@ -21,6 +21,7 @@ innd/chan
 innd/discard
 innd/hooks
 innd/maxartsize
+innd/newsfeeds
 innd/peer-limit
 innd/program-feed
 innd/takethis-fail

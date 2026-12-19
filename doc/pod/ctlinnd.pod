@@ -90,6 +90,10 @@ find the specified site and set up a news feed for it.  If the site already
 existed, a C<drop> for that site is done first.  This command is
 forwarded; see L<"NOTES"> below.
 
+For the special C<ME> entry, B<innd> keeps the previous settings if the
+new entry fails to parse.  Use C<reload newsfeeds> with a reason to apply
+changes to the C<ME> subscription list to all existing feeds.
+
 =item cancel I<message-id>
 
 Remove the article with the specified I<message-ID> from the local system.

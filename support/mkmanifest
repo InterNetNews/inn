@@ -338,6 +338,7 @@ tests/innd/chan.t
 tests/innd/discard.t
 tests/innd/hooks.t
 tests/innd/maxartsize.t
+tests/innd/newsfeeds.t
 tests/innd/peer-limit.t
 tests/innd/program-feed.t
 tests/innd/takethis-fail.t

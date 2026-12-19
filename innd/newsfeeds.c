@@ -431,6 +431,14 @@ SlashSplit(char *text)
     return save;
 }
 
+/* Recognize the special ME entry, with or without an exclusion list. */
+bool
+SITEisme(const char *entry)
+{
+    return entry[0] == 'M' && entry[1] == 'E'
+           && (entry[2] == NF_FIELD_SEP || entry[2] == NF_SUBFIELD_SEP);
+}
+
 /*
 **  Parse an individual site entry.  Subbed is used to build the subscription
 **  list.  Since this routine is called once for each site, the caller
@@ -449,8 +457,13 @@ SITEparseone(char *Entry, SITE *sp, char *subbed, char *poison)
     char *f2;
     char *f3;
     char *f4;
-    char **save;
-    char **argv;
+    char *last;
+    bool isme = SITEisme(Entry);
+    bool needheaders = NeedHeaders;
+    bool needoverview = NeedOverview;
+    bool needpath = NeedPath;
+    bool needstoredgroup = NeedStoredGroup;
+    bool needreplicdata = NeedReplicdata;
     bool JustModerated;
     bool JustUnmoderated;
     int isp;
@@ -509,7 +522,7 @@ SITEparseone(char *Entry, SITE *sp, char *subbed, char *poison)
         /* Read the subscription patterns and set the bits. */
         memset(subbed, SUB_DEFAULT, nGroups);
         memset(poison, SUB_DEFAULT, nGroups);
-        if (ME.Patterns)
+        if (!isme && ME.Patterns)
             SITEsetlist(ME.Patterns, subbed, poison, &ME.PoisonEntry);
         SITEsetlist(sp->Patterns, subbed, poison, &sp->PoisonEntry);
     }
@@ -521,12 +534,11 @@ SITEparseone(char *Entry, SITE *sp, char *subbed, char *poison)
     JustModerated = false;
     JustUnmoderated = false;
     sp->Type = FTfile;
-    for (save = argv = CommaSplit(f3); (p = *argv++) != NULL;)
+    for (p = strtok_r(f3, ",", &last); p != NULL;
+         p = strtok_r(NULL, ",", &last))
         switch (*p) {
         default:
             return "unknown field 3 flag";
-        case '\0':
-            break;
         case '<':
             if (*++p && isdigit((unsigned char) *p))
                 sp->MaxSize = atol(p);
@@ -588,8 +600,8 @@ SITEparseone(char *Entry, SITE *sp, char *subbed, char *poison)
         case 'F':
             if (*++p == '\0')
                 return "missing file name for F param in field 3";
-            else
-                sp->SpoolName = concatpath(innconf->pathoutgoing, p);
+            free(sp->SpoolName);
+            sp->SpoolName = concatpath(innconf->pathoutgoing, p);
             break;
         case 'G':
             if (*++p && isdigit((unsigned char) *p))
@@ -623,6 +635,7 @@ SITEparseone(char *Entry, SITE *sp, char *subbed, char *poison)
         case 'O':
             if (*++p == '\0')
                 return "missing originator name for O param in field 3";
+            free(sp->Originator);
             sp->Originator = SlashSplit(p);
             break;
         case 'P':
@@ -706,27 +719,27 @@ SITEparseone(char *Entry, SITE *sp, char *subbed, char *poison)
                     sp->FNLwantsnames = true;
                     break;
                 case FEED_HEADERS: /* Article headers */
-                    NeedHeaders = true;
+                    needheaders = true;
                     break;
                 case FEED_OVERVIEW:
-                    NeedOverview = true; /* Overview data */
+                    needoverview = true; /* Overview data */
                     break;
                 case FEED_PATH: /* Path */
-                    NeedPath = true;
+                    needpath = true;
                     break;
                 case FEED_BYTESIZE:    /* Size in bytes */
                 case FEED_FULLNAME:    /* Full filename */
                 case FEED_HASH:        /* Hash */
                 case FEED_HDR_DISTRIB: /* Distribution header field */
                 case FEED_STOREDGROUP: /* Stored newsgroup */
-                    NeedStoredGroup = true;
+                    needstoredgroup = true;
                     break;
                 case FEED_HDR_NEWSGROUP: /* Newsgroup header field */
                 case FEED_MESSAGEID:     /* Message-ID */
                 case FEED_NAME:          /* Filename */
                 case FEED_NEWSGROUP:     /* Newsgroup */
                 case FEED_REPLIC:        /* Replication data */
-                    NeedReplicdata = true;
+                    needreplicdata = true;
                     break;
                 case FEED_SITE:         /* Site that gave it */
                 case FEED_TIMERECEIVED: /* When received */
@@ -741,7 +754,6 @@ SITEparseone(char *Entry, SITE *sp, char *subbed, char *poison)
             sp->FileFlags[i] = '\0';
             break;
         }
-    free(save);
     if (sp->Flushpoint && sp->Type != FTfile)
         return "I param with non-file feed";
     if (sp->Flushpoint == 0 && sp->Type == FTfile)
@@ -760,7 +772,7 @@ SITEparseone(char *Entry, SITE *sp, char *subbed, char *poison)
     }
 
     /* Get the fourth field, the param. */
-    if (*f4 == '\0' && sp != &ME) {
+    if (*f4 == '\0' && !isme) {
         if (sp->Type != FTfile && sp->Type != FTlogonly)
             return "empty field 4";
         sp->Param = concatpath(innconf->pathoutgoing, sp->Name);
@@ -797,29 +809,41 @@ SITEparseone(char *Entry, SITE *sp, char *subbed, char *poison)
             return "multiple or no *'s in field 4";
     }
 
+    /* A syntax check must leave the active feeds alone. */
+    if (subbed == NULL)
+        return NULL;
+
+    /* Apply the W flags only after all four fields have parsed. */
+    NeedHeaders = needheaders;
+    NeedOverview = needoverview;
+    NeedPath = needpath;
+    NeedStoredGroup = needstoredgroup;
+    NeedReplicdata = needreplicdata;
+
+    /* ME supplies defaults but is never a feed or a duplicate site. */
+    if (isme)
+        return NULL;
+
     /* Now tell the groups this site gets that they should feed this site. */
-    if (sp != &ME && subbed) {
-        isp = sp - Sites;
-        for (p = subbed, u = poison, ngp = Groups, i = nGroups; --i >= 0;
-             ngp++) {
-            if (*p++) {
-                for (j = 0; j < ngp->nSites; j++)
-                    if (ngp->Sites[j] == NOSITE) {
-                        ngp->Sites[j] = isp;
-                        break;
-                    }
-                if (j == ngp->nSites)
-                    ngp->Sites[ngp->nSites++] = isp;
-            }
-            if (*u++) {
-                for (j = 0; j < ngp->nPoison; j++)
-                    if (ngp->Poison[j] == NOSITE) {
-                        ngp->Poison[j] = isp;
-                        break;
-                    }
-                if (j == ngp->nPoison)
-                    ngp->Poison[ngp->nPoison++] = isp;
-            }
+    isp = sp - Sites;
+    for (p = subbed, u = poison, ngp = Groups, i = nGroups; --i >= 0; ngp++) {
+        if (*p++) {
+            for (j = 0; j < ngp->nSites; j++)
+                if (ngp->Sites[j] == NOSITE) {
+                    ngp->Sites[j] = isp;
+                    break;
+                }
+            if (j == ngp->nSites)
+                ngp->Sites[ngp->nSites++] = isp;
+        }
+        if (*u++) {
+            for (j = 0; j < ngp->nPoison; j++)
+                if (ngp->Poison[j] == NOSITE) {
+                    ngp->Poison[j] = isp;
+                    break;
+                }
+            if (j == ngp->nPoison)
+                ngp->Poison[ngp->nPoison++] = isp;
         }
     }
 
@@ -930,8 +954,7 @@ SITEparsefile(bool StartSite)
     ME.Prev = 0; /* Used as a flag to ensure exactly one ME entry */
     for (sp = Sites, errors = 0, setuperrors = 0, i = 0; i < nSites; i++) {
         p = strings[i];
-        if (p[0] == 'M' && p[1] == 'E'
-            && ((p[2] == NF_FIELD_SEP) || (p[2] == NF_SUBFIELD_SEP))) {
+        if (SITEisme(p)) {
             if (ME.Prev == NOSITE) {
                 syslog(L_FATAL,
                        "bad_newsfeeds. Must have exactly one ME entry");
