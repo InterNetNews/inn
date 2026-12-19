@@ -102,8 +102,8 @@ xmalloc_fail(const char *function, size_t size, const char *file, int line)
         sysdie("failed to format output with %s at %s line %d", function, file,
                line);
     else
-        sysdie("failed to %s %lu bytes at %s line %d", function,
-               (unsigned long) size, file, line);
+        sysdie("failed to %s %zu bytes at %s line %d", function, size, file,
+               line);
 }
 
 /* Assign to this variable to choose a handler other than the default. */
