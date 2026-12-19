@@ -214,7 +214,7 @@ sub run_nntpget {
     my ($checkpoint, $tag, @options) = @_;
     my $out = "$tmp/stdout.$tag";
     my @peers = (start_peer($sock, \&serve_remote, $tag));
-    if (grep { $_ eq '-o' } @options) {
+    if ((grep { $_ eq '-o' } @options) && $tag ne 'nolocal') {
         push(@peers, start_peer($local, \&serve_local, $tag));
     }
 
@@ -299,7 +299,7 @@ my $checkpoint = "$tmp/checkpoint";
 append($checkpoint, "start\n");
 utime($m0, $m0, $checkpoint) or die "cannot set checkpoint time: $!\n";
 
-my $plan = 34;
+my $plan = 35;
 print "1..$plan\n";
 
 # Run 1: a clean transfer.
@@ -550,4 +550,23 @@ check(
     $verbose_status eq '1' && $remote eq "EOF\n",
     'a broken verbose output pipe closes the source without waiting for data',
     "status $verbose_status\n$remote$verbose_err",
+);
+
+# A failed connection to the local server happens before any offer, so it
+# must name the local server, write no retry IDs and keep the checkpoint.
+close($local);
+unlink("$tmp/nntpin") or die "cannot remove $tmp/nntpin: $!\n";
+my $nolocal = "$tmp/offers.nolocal";
+append($nolocal, "start\n");
+utime($m0, $m0, $nolocal) or die "cannot set checkpoint time: $!\n";
+my ($nolocal_status, $nolocal_out) = run_nntpget($nolocal, 'nolocal', '-o');
+my $nolocal_err = slurp("$tmp/stderr.nolocal");
+check(
+    $nolocal_status eq '1'
+      && $nolocal_out eq ''
+      && $nolocal_err =~ /cannot connect to local server/
+      && (stat $nolocal)[9] == $m0
+      && slurp($nolocal) eq "start\n",
+    'a failed local connection writes no retry IDs and keeps the checkpoint',
+    "status $nolocal_status\n$nolocal_out$nolocal_err",
 );
