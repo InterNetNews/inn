@@ -193,6 +193,115 @@ SITEclose(SITE *sp)
 }
 
 
+/* Save the time before NEWNEWS so the next run includes articles that
+   arrive during the transfer (RFC 3977 7.5). */
+static time_t
+checkpoint_time(SITE *remote)
+{
+    char buff[NNTP_MAXLEN_COMMAND];
+    char date[9], hour[7];
+    const char *stamp;
+    time_t when = (time_t) -1;
+    int code;
+
+    if (!SITEwrite(remote, "DATE", 4) || !SITEread(remote, buff))
+        sysdie("cannot query the date from %s", remote->Name);
+    code = atoi(buff);
+    if (code == NNTP_ERR_COMMAND || code == NNTP_ERR_SYNTAX) {
+        /* No DATE.  If our clock is ahead of the source, we can still
+           miss articles, but at least we won't skip the transfer time. */
+        when = time(NULL);
+        if (when == (time_t) -1)
+            sysdie("cannot get the local time");
+        warn("%s does not support DATE; checkpoint will use local time",
+             remote->Name);
+        return when;
+    }
+    if (code != NNTP_INFO_DATE)
+        die("cannot query the date from %s: %s", remote->Name, buff);
+
+    /* The first token must be exactly 14 digits (RFC 3977 7.1).  Allow
+       trailing text but don't truncate a longer token to a valid date. */
+    stamp = buff + 3;
+    while (*stamp == ' ')
+        stamp++;
+    if (strcspn(stamp, " ") == 14) {
+        memcpy(date, stamp, 8);
+        date[8] = '\0';
+        memcpy(hour, stamp + 8, 6);
+        hour[6] = '\0';
+        when = parsedate_nntp(date, hour, false);
+    }
+    if (when == (time_t) -1)
+        die("malformed DATE response from %s: %s", remote->Name, buff);
+    return when;
+}
+
+
+/* Only replace the old checkpoint after writing and timestamping the new
+   file, so an error leaves the next NEWNEWS starting at the old time. */
+static void
+write_checkpoint(const char *path, time_t when)
+{
+    static const char name[] = ".nntpgetXXXXXX";
+    const char *slash;
+    size_t dirlen;
+    char *tmp;
+    int fd;
+    FILE *file;
+    struct stat st;
+    mode_t mode;
+    struct timeval tv[2];
+    bool failed;
+
+    /* Use a short name in the same directory.  The checkpoint name may
+       already be as long as the file system permits. */
+    slash = strrchr(path, '/');
+    dirlen = (slash == NULL) ? 0 : (size_t) (slash - path) + 1;
+    tmp = xmalloc(dirlen + sizeof(name));
+    memcpy(tmp, path, dirlen);
+    memcpy(tmp + dirlen, name, sizeof(name));
+    fd = mkstemp(tmp);
+    if (fd < 0)
+        sysdie("cannot create a temporary file for %s", path);
+
+    /* Only use the umask default if the previous checkpoint is gone. */
+    if (stat(path, &st) == 0)
+        mode = st.st_mode & 07777;
+    else if (errno == ENOENT)
+        mode = (mode_t) (0666 & ~NEWSUMASK);
+    else {
+        unlink(tmp);
+        sysdie("cannot stat %s", path);
+    }
+    if (fchmod(fd, mode) < 0)
+        syswarn("cannot set the mode of %s", tmp);
+    file = fdopen(fd, "w");
+    if (file == NULL) {
+        unlink(tmp);
+        sysdie("cannot open the temporary file for %s", path);
+    }
+    fprintf(file, "got %lu offered %lu sent %lu rejected %lu\n", STATgot,
+            STAToffered, STATsent, STATrejected);
+    failed = ferror(file);
+    if (fclose(file) == EOF || failed) {
+        unlink(tmp);
+        sysdie("cannot write the checkpoint for %s", path);
+    }
+    tv[0].tv_sec = tv[1].tv_sec = when;
+    tv[0].tv_usec = tv[1].tv_usec = 0;
+    if (utimes(tmp, tv) < 0) {
+        unlink(tmp);
+        sysdie("cannot set the timestamp on %s", path);
+    }
+    if (rename(tmp, path) < 0) {
+        unlink(tmp);
+        sysdie("cannot rename %s onto %s", tmp, path);
+    }
+    free(tmp);
+}
+
+
 static bool
 HIShaveit(char *mesgid)
 {
@@ -221,6 +330,7 @@ main(int ac, char *av[])
     char *path;
     int i;
     struct tm *gt;
+    time_t server_time = (time_t) -1;
     struct stat Sb;
     SITE *Remote;
     SITE *Local = NULL;
@@ -240,6 +350,12 @@ main(int ac, char *av[])
     /* A peer that drops the connection must not kill us with SIGPIPE before
        we flush the retry IDs and leave the checkpoint alone. */
     xsignal(SIGPIPE, SIG_IGN);
+
+    /* Let a file-size limit surface as a write error rather than a signal, so
+       the checkpoint's temporary file reaches the cleanup path below. */
+#ifdef SIGXFSZ
+    xsignal(SIGXFSZ, SIG_IGN);
+#endif
 
     /* Set defaults. */
     Groups = NULL;
@@ -320,6 +436,10 @@ main(int ac, char *av[])
         /* Ask the server for a list of what's new. */
         if (Groups == NULL)
             Groups = "*";
+
+        if (Update)
+            server_time = checkpoint_time(Remote);
+
         snprintf(buff, sizeof(buff), "NEWNEWS %s %s", Groups, Since);
         if (!SITEwrite(Remote, buff, (int) strlen(buff))
             || !SITEread(Remote, buff))
@@ -568,14 +688,8 @@ main(int ac, char *av[])
     if (Offer && !LocalBusy)
         SITEquit(Local);
 
-    if (Update && clean) {
-        if ((F = fopen(Update, "w")) == NULL)
-            sysdie("cannot update %s", Update);
-        fprintf(F, "got %lu offered %lu sent %lu rejected %lu\n", STATgot,
-                STAToffered, STATsent, STATrejected);
-        if (ferror(F) || fclose(F) == EOF)
-            sysdie("cannot update %s", Update);
-    }
+    if (Update && clean)
+        write_checkpoint(Update, server_time);
 
     exit(clean ? 0 : 1);
     /* NOTREACHED */
