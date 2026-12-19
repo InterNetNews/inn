@@ -12,6 +12,7 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <sys/uio.h>
+#include <sys/wait.h>
 
 #include "inn/innconf.h"
 #include "inn/libinn.h"
@@ -379,12 +380,48 @@ test_rebuild_failure(int n, TOKEN token)
     vector_free(innconf->extraoverviewhidden);
 }
 
+/* A process cannot see its own record locks with F_GETLK.  Check from a
+   child while expiration is copying articles into the new files. */
+static bool
+check_expire_lock(void *cookie, const char *message_id)
+{
+    pid_t pid;
+    int status;
+
+    pid = fork();
+    if (pid < 0)
+        sysdie("Cannot fork to check expiration lock");
+    if (pid == 0) {
+        struct flock lock = {0};
+        int fd;
+
+        alarm(5);
+        fd = open("ov-tmp/group.index", O_RDONLY);
+        lock.l_type = F_RDLCK;
+        lock.l_whence = SEEK_SET;
+        if (fd < 0 || fcntl(fd, F_GETLK, &lock) < 0)
+            _exit(2);
+        _exit(lock.l_type == F_WRLCK && lock.l_pid == getppid() ? 0 : 1);
+    }
+    alarm(10);
+    if (waitpid(pid, &status, 0) != pid || !WIFEXITED(status)
+        || WEXITSTATUS(status) != 0)
+        die("Expiration did not hold the group write lock");
+    alarm(0);
+    return has_token(cookie, message_id);
+}
+
 /* Use the article in tradspool to exercise both expiration interfaces.
    A direct stat will always find the article, even if the callback doesn't. */
 static void
 test_expire(int n, TOKEN token, TOKEN trash)
 {
     char group[] = "example.expire";
+    const char *idx = "ov-tmp/e/e/example.expire.IDX";
+    const char *copy = "ov-tmp/e/e/example.expire.copy";
+    struct stat st;
+    char *contents;
+    int fd;
     struct overview *overview;
     struct overview_group stats = {0, 0, 0, NF_FLAG_OK};
     struct overview_data article = {0};
@@ -413,12 +450,23 @@ test_expire(int n, TOKEN token, TOKEN trash)
     article.token = trash;
     if (!overview_add_xref(overview, "example.expire:2", &article))
         die("Cannot add trash article to %s", group);
+
+    /* Give the index a new inode without changing its contents. */
+    contents = ReadInFile(idx, &st);
+    if (contents == NULL)
+        sysdie("Cannot read %s", idx);
+    fd = open(copy, O_WRONLY | O_CREAT | O_EXCL, 0600);
+    if (fd < 0 || xwrite(fd, contents, st.st_size) < 0 || close(fd) < 0
+        || rename(copy, idx) < 0)
+        sysdie("Cannot replace %s", idx);
+    free(contents);
     expire.cookie = &present;
-    expire.has_token = has_token;
+    expire.has_token = check_expire_lock;
     ok(n++, overview_expire(overview, group, &low, &expire));
     ok_int(n++, 1, present.calls);
     ok(n++, overview_group(overview, group, &stats));
     ok_int(n++, 1, stats.count);
+    expire.has_token = has_token;
     expire.statall = true;
     expire.cookie = &absent;
     ok(n++, overview_expire(overview, group, &low, &expire));

@@ -1116,11 +1116,10 @@ tdx_expire(const char *group, ARTNUM *low,
     if (index == NULL)
         return false;
     entry = tdx_index_entry(index, group);
-    if (entry == NULL) {
+    if (entry == NULL || !tdx_index_rebuild_start(index, entry)) {
         tdx_index_close(index);
         return false;
     }
-    tdx_index_rebuild_start(index, entry);
 
     /* tdx_data_expire_start builds the new IDX and DAT files and fills in the
        struct group_entry that was passed to it.  tdx_data_rebuild_finish does
@@ -1131,9 +1130,17 @@ tdx_expire(const char *group, ARTNUM *low,
     new_entry.base = 0;
     old_low = entry->low;
     old_high = entry->high;
-    data = tdx_data_open(index, group, entry);
-    if (data == NULL)
+
+    /* We already hold the write lock.  On an inode mismatch, the read
+       lock in tdx_data_open would replace it and the subsequent unlock
+       would leave the entire rebuild unprotected. */
+    data = tdx_data_new(group, true);
+    if (!tdx_data_open_files(data))
         goto fail;
+    if (entry->indexinode != data->indexinode)
+        warn("tradindexed: index inode mismatch for %s", group);
+    data->base = entry->base;
+    data->high = entry->high;
     if (!tdx_data_expire_start(group, data, &new_entry, lookup))
         goto fail;
     old_inode = entry->indexinode;
