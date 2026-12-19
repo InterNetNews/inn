@@ -855,8 +855,7 @@ dbzclose(void)
     }
 
     debug("dbzclose: %s", (ret == true) ? "succeeded" : "failed");
-    if (ret)
-        opendb = false;
+    opendb = false;
     return ret;
 }
 
