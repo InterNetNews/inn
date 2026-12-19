@@ -1145,11 +1145,19 @@ CNFSUsedBlock(CYCBUFF *cycbuff, off_t offset, bool set_operation,
         return 0;
 }
 
+/* CNFSv3 uses a 32-bit cycle number and CNFSv4 uses 24 bits. */
+static uint32_t
+CNFSCycleMask(const CYCBUFF *cycbuff)
+{
+    return cycbuff->magicver <= 3 ? UINT32_MAX : 0xffffff;
+}
+
 static int
 CNFSArtMayBeHere(CYCBUFF *cycbuff, off_t offset, uint32_t cycnum)
 {
     static struct inn_deadline_state timer;
     CYCBUFF *tmp;
+    uint32_t mask = CNFSCycleMask(cycbuff);
 
     if (SMpreopen && !SMopenmode) {
         time_t now = inn_deadline_now_r(&timer).tv_sec;
@@ -1160,19 +1168,27 @@ CNFSArtMayBeHere(CYCBUFF *cycbuff, off_t offset, uint32_t cycnum)
             }
             last_refresh = inn_deadline_now_r(&timer).tv_sec;
             refreshed = true;
-        } else if (cycnum == cycbuff->cyclenum + 1) { /* rollover ? */
-            CNFSReadFreeAndCycle(cycbuff);
         }
     }
-    /* Basic range checks.
-     * Our intent is to avoid a false negative response, *not* a false positive
-     * response. */
-    if (!(cycnum == cycbuff->cyclenum
-          || (cycnum == cycbuff->cyclenum - 1 && offset >= cycbuff->free)
-          || (cycnum + 1 == 0 && cycbuff->cyclenum == 2
-              && offset > cycbuff->free))) {
-        /* We've been overwritten */
-        return 0;
+
+    /* expireover opens buffers read/write and can miss several rollovers.
+       Treat a token less than half the cycle space ahead as newer, even
+       across a wrap.  Never rewind a writer's unflushed free pointer. */
+    if (SMpreopen && !cycbuff->needflush) {
+        uint32_t delta = (cycnum - cycbuff->cyclenum) & mask;
+
+        if (delta != 0 && delta <= mask / 2)
+            CNFSReadFreeAndCycle(cycbuff);
+    }
+
+    /* The previous cycle survives from the free pointer onwards.
+       Cycle 2 follows either the initial cycle 1 or a counter wrap. */
+    if (cycnum != cycbuff->cyclenum) {
+        bool previous = cycnum == cycbuff->cyclenum - 1
+                        || (cycbuff->cyclenum == 2 && cycnum == mask);
+
+        if (!previous || offset < cycbuff->free)
+            return 0;
     }
     return CNFSUsedBlock(cycbuff, offset, false, false);
 }
@@ -1327,13 +1343,8 @@ cnfs_store(const ARTHANDLE article, const STORAGECLASS class)
         }
         cycbuff->free = cycbuff->minartoffset;
         cycbuff->cyclenum++;
-        if (cycbuff->magicver <= 3) {
-            if (cycbuff->cyclenum == 0)
-                cycbuff->cyclenum += 2; /* cnfs_next() needs this */
-        } else {
-            if ((cycbuff->cyclenum & 0xFFFFFF) == 0) /* 24 bits max */
-                cycbuff->cyclenum = 2; /* cnfs_next() needs this */
-        }
+        if ((cycbuff->cyclenum & CNFSCycleMask(cycbuff)) == 0)
+            cycbuff->cyclenum = 2; /* cnfs_next() needs this */
         cycbuff->needflush = true;
         if (metacycbuff->metamode == INTERLEAVE) {
             CNFSflushhead(cycbuff); /* Flush, just for giggles */

@@ -1,4 +1,4 @@
-/* Exercise the CNFS reader's header refresh with controlled clocks. */
+/* Exercise CNFS header refreshes on a timer and on buffer rollover. */
 
 #include "portable/system.h"
 #include "portable/clock.h"
@@ -28,28 +28,33 @@ main(void)
 {
     CYCBUFF buffer = {0};
     CYCBUFFEXTERN header = {0};
+    /* Block 40 needs two bitmap words on systems with 32-bit longs. */
+    ULONG map[CNFS_BEFOREBITF / sizeof(ULONG) + 2];
 
-    plan(6);
+    plan(19);
     SMpreopen = true;
     SMopenmode = false;
     cycbufftab = &buffer;
+    buffer.magicver = 4;
+    buffer.cyclenum = 2;
+    buffer.free = 0x80;
     buffer.bitfield = &header;
     refresh_interval = 30;
     strcpy(header.freea, "100");
     strcpy(header.updateda, "1");
     strcpy(header.cyclenuma, "2");
-    lookup(&buffer, 100);
-    is_int(2, buffer.cyclenum, "initial lookup refreshes at elapsed zero");
+    lookup(&buffer, 1);
+    is_int(0x100, buffer.free, "initial lookup refreshes at elapsed zero");
 
     strcpy(header.cyclenuma, "3");
     wall += 3600;
     elapsed.tv_sec = 30;
-    lookup(&buffer, 100);
+    lookup(&buffer, 1);
     is_int(2, buffer.cyclenum, "a forward step does not expire the interval");
     strcpy(header.cyclenuma, "4");
     wall -= 7200;
     elapsed.tv_sec++;
-    lookup(&buffer, 100);
+    lookup(&buffer, 1);
     is_int(4, buffer.cyclenum, "a backward step does not delay the refresh");
 
     strcpy(header.cyclenuma, "6");
@@ -58,7 +63,7 @@ main(void)
            "possible rollover still refreshes immediately");
     strcpy(header.cyclenuma, "7");
     elapsed.tv_sec += 31;
-    lookup(&buffer, 100);
+    lookup(&buffer, 1);
     is_int(7, buffer.cyclenum, "periodic refresh continues");
 
     /* Detach the stack buffer before shutdown frees the buffer list.
@@ -67,7 +72,67 @@ main(void)
     cnfs_shutdown();
     cycbufftab = &buffer;
     strcpy(header.cyclenuma, "9");
-    lookup(&buffer, 100);
+    lookup(&buffer, 1);
     is_int(9, buffer.cyclenum, "first lookup after shutdown refreshes");
+
+    /* expireover opens buffers read/write.  Simulate innd rolling the
+       buffer over and storing an article in the first data block. */
+    SMopenmode = true;
+    buffer.blksz = CNFS_DFL_BLOCKSIZE;
+    buffer.minartoffset = CNFS_HDR_PAGESIZE;
+    buffer.len = 1024 * 1024;
+    buffer.bitfield = map;
+    strlcpy(header.cyclenuma, "a", sizeof(header.cyclenuma));
+    strlcpy(header.freea, "5000", sizeof(header.freea));
+    memset(map, 0xff, sizeof(map));
+    memcpy(map, &header, sizeof(header));
+    ok(CNFSArtMayBeHere(&buffer, buffer.minartoffset, 10),
+       "a read/write lookup finds an article after rollover");
+    is_int(10, buffer.cyclenum, "the cached cycle advances");
+    is_int(0x5000, buffer.free, "the free pointer is refreshed");
+
+    /* There may be no overview entries from the intervening cycle. */
+    buffer.cyclenum = 10;
+    strlcpy(header.cyclenuma, "c", sizeof(header.cyclenuma));
+    memcpy(map, &header, sizeof(header));
+    lookup(&buffer, 8);
+    is_int(10, buffer.cyclenum, "an older token does not force a refresh");
+    ok(CNFSArtMayBeHere(&buffer, buffer.minartoffset, 12),
+       "a read/write lookup finds an article two cycles ahead");
+    SMopenmode = false;
+    buffer.cyclenum = 10;
+    ok(CNFSArtMayBeHere(&buffer, buffer.minartoffset, 12),
+       "a reader also catches up before its next periodic refresh");
+
+    /* A writer may have advanced beyond the last header it flushed. */
+    SMopenmode = true;
+    buffer.needflush = true;
+    buffer.free = 0x6000;
+    lookup(&buffer, 14);
+    is_int(0x6000, buffer.free,
+           "a lookup preserves an unflushed free pointer");
+    buffer.needflush = false;
+
+    /* Both formats wrap to cycle 2.  The first block has been reused,
+       but an article at the free pointer still belongs to the last cycle. */
+    strlcpy(header.cyclenuma, "2", sizeof(header.cyclenuma));
+    memcpy(map, &header, sizeof(header));
+    buffer.cyclenum = 0xffffff;
+    ok(CNFSArtMayBeHere(&buffer, buffer.minartoffset, 2),
+       "a lookup refreshes after a 24-bit cycle wrap");
+    ok(CNFSArtMayBeHere(&buffer, 0x5000, 0xffffff),
+       "the previous CNFSv4 cycle is still readable at the free pointer");
+    ok(!CNFSArtMayBeHere(&buffer, buffer.minartoffset, 0xffffff),
+       "an overwritten CNFSv4 article is gone");
+
+    buffer.magicver = 3;
+    buffer.blksz = 512;
+    buffer.cyclenum = UINT32_MAX;
+    ok(CNFSArtMayBeHere(&buffer, buffer.minartoffset, 2),
+       "a lookup refreshes after a 32-bit cycle wrap");
+    ok(CNFSArtMayBeHere(&buffer, 0x5000, UINT32_MAX),
+       "the previous CNFSv3 cycle is still readable at the free pointer");
+    ok(!CNFSArtMayBeHere(&buffer, buffer.minartoffset, UINT32_MAX),
+       "an overwritten CNFSv3 article is gone");
     return 0;
 }
