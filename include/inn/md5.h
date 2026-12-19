@@ -41,10 +41,8 @@
 #include "inn/system.h"
 
 /* Make sure we have uint32_t. */
+#include <stdint.h>
 #include <sys/types.h>
-#if INN_HAVE_INTTYPES_H
-#    include <inttypes.h>
-#endif
 
 /* SCO OpenServer gets int32_t from here. */
 #if INN_HAVE_SYS_BITYPES_H

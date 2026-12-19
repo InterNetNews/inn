@@ -79,16 +79,12 @@
 #    endif
 #endif
 
-/* A set of standard ANSI C headers.  We don't care about pre-ANSI systems. */
-#if HAVE_INTTYPES_H
-#    include <inttypes.h>
-#endif
+/* Standard C headers. */
+#include <inttypes.h>
 #include <limits.h>
 #include <stdarg.h>
 #include <stddef.h>
-#if HAVE_STDINT_H
-#    include <stdint.h>
-#endif
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -131,29 +127,6 @@ typedef ptrdiff_t ssize_t;
 #    define STDIN_FILENO  0
 #    define STDOUT_FILENO 1
 #    define STDERR_FILENO 2
-#endif
-
-/*
- * This almost certainly isn't necessary, but it's not hurting anything.
- * gcc assumes that if SEEK_SET isn't defined none of the rest are either,
- * so we certainly can as well.
- */
-#ifndef SEEK_SET
-#    define SEEK_SET 0
-#    define SEEK_CUR 1
-#    define SEEK_END 2
-#endif
-
-/*
- * C99 requires va_copy.  Older versions of GCC provide __va_copy.  Per the
- * Autoconf manual, memcpy is a generally portable fallback.
- */
-#ifndef va_copy
-#    ifdef __va_copy
-#        define va_copy(d, s) __va_copy((d), (s))
-#    else
-#        define va_copy(d, s) memcpy(&(d), &(s), sizeof(va_list))
-#    endif
 #endif
 
 /*
