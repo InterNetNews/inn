@@ -1103,7 +1103,7 @@ tests/lib/network                     Test suite for network (Directory)
 tests/lib/network/addr-ipv4-t.c       Tests for lib/network.c (IPv4-oriented)
 tests/lib/network/addr-ipv6-t.c       Tests for lib/network.c (IPv6-oriented)
 tests/lib/network/client-t.c          Tests for lib/network.c (client-oriented)
-tests/lib/network/nntp-t.c            Tests for NNTP socket buffer settings
+tests/lib/network/nntp-t.c            Tests for NNTP binding and socket buffers
 tests/lib/network/server-t.c          Tests for lib/network.c (server-oriented)
 tests/lib/network/timeout-t.c         Tests for interrupted network timeouts
 tests/lib/newsuser-t.c                Tests for lib/newsuser.c
