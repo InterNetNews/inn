@@ -89,6 +89,7 @@ func TestFeedTLSInnfeedVerified(t *testing.T) {
 // logs "certificate verify failed", retries, keeps the articles and delivers them once the
 // peer presents a trusted certificate.
 func TestFeedTLSInnfeedUntrusted(t *testing.T) {
+	skipWithoutFeedTLS(t)
 	ca := tlscert.NewCA(t)
 	loopback := tlscert.Options{IPs: []net.IP{net.IPv4(127, 0, 0, 1)}}
 	x := newRefusal(t, tlscert.SelfSigned(t, loopback).ServerConfig(), ca, "127.0.0.1", verifyFailed, verifyFailed)
