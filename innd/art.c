@@ -2445,13 +2445,16 @@ ARTpost(CHANNEL *cp)
 
         if (innconf->ignorenewsgroups && LikeNewgroup) {
             p = (char *) skip_fws(p);
-            groupbuff[0] = p;
-            while (*p && !NG_ISSEP(*p) && !ARTisfws(p))
-                p++;
-            *p = '\0';
-            groupbuff[1] = NULL;
-            groups = groupbuff;
-            data->Groupcount = 1;
+            /* A bare command has no target; use its Newsgroups field. */
+            if (*p != '\0') {
+                groupbuff[0] = p;
+                while (*p && !NG_ISSEP(*p) && !ARTisfws(p))
+                    p++;
+                *p = '\0';
+                groupbuff[1] = NULL;
+                groups = groupbuff;
+                data->Groupcount = 1;
+            }
         }
 
         LikeNewgroup =

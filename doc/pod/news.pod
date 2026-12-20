@@ -305,7 +305,9 @@ posted only to their control target.  An explicit Followup-To header
 field still determines the followup count.  B<innd> now recognizes
 extra spaces and folding whitespace around the command and target in
 the Control header field.  It also reads the full target when the
-field body exceeds 255 bytes.
+field body exceeds 255 bytes.  Malformed B<newgroup> and B<rmgroup>
+control messages could previously cause an out-of-bounds memory access
+and crash B<innd>.  Bare commands now use their Newsgroups header field.
 
 =item *
 
