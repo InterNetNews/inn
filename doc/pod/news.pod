@@ -1000,15 +1000,17 @@ program could clear the start of a newer article that B<innd> had written
 in the same block after that program last read the buffer header, making
 that article unreadable.  B<innd> now updates the free pointer in the
 shared cycbuff header after every article, and other processes reread it
-before cancelling.  I<cycbuffupdate> in F<cycbuff.conf> now only sets how
-often the whole header is written to disk.  Cancelling an article from a
-newer cycle, or from the previous cycle after a CNFSv4 counter wrap, no
-longer reports the article as missing.  A previous-cycle article at the
-current write position is still reported as missing when cancelled by a
-process that has not yet stored in that buffer, including B<innd> after
-a restart.  If B<innd> is killed before it writes its header, it now
-resumes after the last article it stored rather than overwriting the
-articles stored since the last header write.
+before cancelling.  Other programs that correct a buffer's metacycbuff
+settings no longer write back an older free pointer.  I<cycbuffupdate> in
+F<cycbuff.conf> now only sets how often the whole header is written to
+disk.  Cancelling an article from a newer cycle, or from the previous
+cycle after a CNFSv4 counter wrap, no longer reports the article as
+missing.  A previous-cycle article at the current write position is still
+reported as missing when cancelled by a process that has not yet stored
+in that buffer, including B<innd> after a restart.  If B<innd> is killed
+before it writes its header, it now resumes after the last article it
+stored rather than overwriting the articles stored since the last header
+write.
 
 =item *
 
