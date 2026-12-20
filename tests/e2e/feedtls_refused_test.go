@@ -237,7 +237,10 @@ func expectRefused(t *testing.T, s *Site, x *refusal, n int, good *tls.Config, i
 		}
 	})
 	t.Run("syslog", func(t *testing.T) {
-		failure := func(l string) bool { return strings.Contains(l, "feed TLS failure") && strings.Contains(l, x.log) }
+		failure := func(l string) bool {
+			_, detail, ok := strings.Cut(l, "feed TLS failure on fd ")
+			return ok && strings.Contains(strings.ToLower(detail), strings.ToLower(x.log))
+		}
 		lines := waitSyslog(t, "innfeed", x.cursor, "innfeed's feed TLS failure line", 10*time.Second,
 			func(lines []string) bool { return slices.ContainsFunc(lines, failure) })
 		if !slices.ContainsFunc(lines, failure) {
