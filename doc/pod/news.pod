@@ -1107,6 +1107,13 @@ helper of B<nnrpd>.
 
 =item *
 
+B<decode> now rejects malformed terminator counts that exceed the final
+block, which could otherwise include unrelated memory in its output.  It
+also handles an odd number of encoded characters without reading an
+uninitialized byte.
+
+=item *
+
 Several older code paths have been hardened against memory-safety failures.
 This includes bounded parsing of overview records during expiration, the
 rejection of invalid storage classes in F<expire.ctl>, validation of corrupt
