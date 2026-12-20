@@ -479,10 +479,10 @@ nntp_connect_address(socket_type fd, const struct addrinfo *ai, time_t timeout)
 
 
 /*
- * network_connect_host does not expose the socket before connect.  When
- * buffer sizes are configured, create each socket with network_client_create
- * to retain the source address selection and give each address its own
- * timeout, as in network_connect.
+ * Use network_client_create to retain the source address selection and
+ * give each address its own timeout, as in network_connect.  Check timed
+ * sockets before connect even with the default buffer sizes, since a
+ * connection may succeed without waiting for select.
  */
 socket_type
 network_nntp_connect_host(const char *host, unsigned short port,
@@ -494,10 +494,6 @@ network_nntp_connect_host(const char *host, unsigned short port,
     char service[16];
     socket_type fd = INVALID_SOCKET;
     int status, error;
-
-    if (innconf == NULL
-        || (innconf->nntprecvbuf == 0 && innconf->nntpsendbuf == 0))
-        return network_connect_host(host, port, NULL, timeout);
 
     status = snprintf(service, sizeof(service), "%hu", port);
     if (status < 0 || (size_t) status >= sizeof(service)) {
