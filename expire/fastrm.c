@@ -268,7 +268,8 @@ process_line(QIOSTATE *qp, int *queued, int *deleted)
                 sm_initialize();
             if (!SMcancel(TextToToken(line)))
                 if (SMerrno != SMERR_NOENT && SMerrno != SMERR_UNINIT) {
-                    warn("can't cancel %s", line);
+                    warn("can't cancel %s: %s", line,
+                         SMerrorstr != NULL ? SMerrorstr : "unknown error");
                     error_count++;
                 }
         } else {
