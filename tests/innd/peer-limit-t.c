@@ -62,7 +62,11 @@ configure(const char *file, int hold, int resume_limit)
             "peer resume {\n hostname: 192.0.2.5\n max-connections: %d\n"
             " hold-time: 60\n}\n"
             "peer idle {\n hostname: 192.0.2.4\n max-connections: 1\n"
-            " hold-time: 1\n}\n",
+            " hold-time: 1\n}\n"
+            "group mixed {\n"
+            " peer settled {\n hostname: 192.0.2.7\n require-tls: true\n }\n"
+            " require-tls: false\n"
+            " peer later {\n hostname: 192.0.2.8\n }\n}\n",
             hold, resume_limit);
     if (fclose(out) != 0)
         sysbail("close %s", file);
@@ -274,6 +278,7 @@ main(void)
         IDLE,
         EARLIER,
         LAST,
+        MIXED,
         COUNT
     };
     struct peer peer[COUNT];
@@ -284,7 +289,7 @@ main(void)
     struct timeval start, end;
     bool expired;
 
-    plan(31);
+    plan(32);
     message_handlers_notice(0);
     alarm(30);
     config = test_file_path("data/etc/inn.conf");
@@ -320,6 +325,7 @@ main(void)
     peer[WAITING] = connect_peer("192.0.2.5");
     peer[IDLE] = connect_peer("192.0.2.4");
     peer[EARLIER] = connect_peer("192.0.2.4");
+    peer[MIXED] = connect_peer("192.0.2.8");
     /* Defer dispatch until OLD and EARLIER are due. NEXT gets the longer
        hold from the reload. LAST starts its own one-second hold afterward. */
     configure(file, 60, 1);
@@ -357,6 +363,8 @@ main(void)
     ok(reply(peer[IDLE].client, "200 "), "idle peer admitted");
     ok(reply(peer[EARLIER].client, "200 "), "first idle waiter greeted");
     ok(reply(peer[LAST].client, "200 "), "highest descriptor gets a greeting");
+    ok(reply(peer[MIXED].client, "200 "),
+       "group require-tls after a peer that set it is not a duplicate");
 
     /* Leave all peers idle while waiting for the deadline. */
     ok(reply(peer[EARLIER].client, ""), "first idle waiter expires");
