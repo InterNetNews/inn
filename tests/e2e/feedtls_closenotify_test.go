@@ -4,7 +4,10 @@ package e2e
 
 import (
 	"bufio"
+	"crypto/tls"
+	"errors"
 	"io"
+	"net"
 	"strings"
 	"testing"
 	"time"
@@ -12,22 +15,26 @@ import (
 	testkit "github.com/go-while/nntp-testkit"
 )
 
-// TestFeedTLSPeerCloseGetsCloseNotify: when a feed TLS peer shuts down its write side cleanly
-// (a TLS close_notify) innd must answer with its own close_notify before closing the socket, so
-// the peer sees an orderly TLS shutdown rather than a truncated connection.  innd treated the
-// peer's end-of-file as a failure and freed the session without SSL_shutdown, so it sent no
-// close alert; a Go peer's read then returned io.ErrUnexpectedEOF.  With the reciprocal alert the
-// read returns a clean io.EOF.
-//
-// The test uses a raw tls.Conn rather than the client helper so it can half-close and read the
-// alert directly.
+// crypto/tls may return io.EOF for a TCP close at a record boundary.
+// Give a transport EOF its own error so only a TLS close_notify can
+// produce io.EOF in this test.
+type strictCloseConn struct{ net.Conn }
+
+func (c strictCloseConn) Read(p []byte) (int, error) {
+	n, err := c.Conn.Read(p)
+	if err == io.EOF {
+		err = errors.New("TCP connection closed without TLS close_notify")
+	}
+	return n, err
+}
+
+// TestFeedTLSPeerCloseGetsCloseNotify checks that innd answers a peer's
+// close_notify with its own TLS close alert.
 func TestFeedTLSPeerCloseGetsCloseNotify(t *testing.T) {
 	s := NewSite(t, SiteOptions{FeedTLS: &FeedTLSOptions{}})
 
-	tc, err := dialFeedTLS(s.FeedTLS.Addr, PeerIP, s.FeedTLS.ClientConfig(), testkit.Deadline())
-	if err != nil {
-		t.Fatalf("TLS to feedtlsport %s from %s: %v", s.FeedTLS.Addr, PeerIP, err)
-	}
+	nc := mustDialFrom(t, s.FeedTLS.Addr, PeerIP)
+	tc := tls.Client(strictCloseConn{nc}, s.FeedTLS.ClientConfig())
 	defer func() { _ = tc.Close() }()
 	if err := tc.SetDeadline(time.Now().Add(testkit.Deadline())); err != nil {
 		t.Fatal(err)
@@ -47,9 +54,7 @@ func TestFeedTLSPeerCloseGetsCloseNotify(t *testing.T) {
 		t.Fatalf("CloseWrite: %v", err)
 	}
 
-	// Drain anything innd still sends, then check how the stream ended.  A reciprocal
-	// close_notify surfaces in Go as a clean io.EOF; a dropped connection with no alert surfaces
-	// as io.ErrUnexpectedEOF.
+	// Drain anything innd still sends, then check how the stream ended.
 	buf := make([]byte, 512)
 	for {
 		if _, err = tc.Read(buf); err != nil {
