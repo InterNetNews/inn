@@ -10,6 +10,7 @@
 
 #include "portable/system.h"
 
+#include <errno.h>
 #include <fcntl.h>
 #ifdef HAVE_SYS_SELECT_H
 #    include <sys/select.h>
@@ -292,6 +293,58 @@ test_timeout(struct client *client)
     test_file_path_free(auth_test_path);
 }
 
+/* Leave four slots below FD_SETSIZE for the first two pipes.  Only
+   the pipe carrying the helper's errors should be out of range. */
+static void
+test_high_pipe(struct client *client)
+{
+    int *held, count = 0, fd;
+    char *path, *command, *result;
+    bool closed = true;
+
+    if (getfdlimit() < FD_SETSIZE + 2) {
+        skip("descriptor limit too low for a high pipe");
+        return;
+    }
+    for (fd = FD_SETSIZE - 5; fd < FD_SETSIZE + 2; fd++)
+        if (fcntl(fd, F_GETFD) >= 0) {
+            skip("a descriptor needed for the pipe test is in use");
+            return;
+        }
+    path = test_file_path("nnrpd/auth-test");
+    if (path == NULL)
+        bail("cannot find nnrpd/auth-test helper");
+    basprintf(&command, "%s okay", path);
+    held = xcalloc(FD_SETSIZE, sizeof(int));
+    do {
+        fd = dup(STDOUT_FILENO);
+        if (fd < 0)
+            sysbail("cannot reserve descriptors");
+        held[count++] = fd;
+    } while (fd < FD_SETSIZE - 5);
+
+    alarm(10);
+    errors_capture();
+    result = auth_external(client, command, ".", NULL, NULL);
+    errors_uncapture();
+    alarm(0);
+    for (fd = FD_SETSIZE - 4; fd < FD_SETSIZE + 2; fd++)
+        if (fcntl(fd, F_GETFD) != -1 || errno != EBADF)
+            closed = false;
+    while (count > 0)
+        close(held[--count]);
+    free(held);
+    ok(result == NULL && errors != NULL
+           && strstr(errors, "pipe descriptor too high") != NULL && closed
+           && access("input", F_OK) < 0 && errno == ENOENT,
+       "high error pipe is closed without running the helper");
+    free(result);
+    free(errors);
+    errors = NULL;
+    free(command);
+    test_file_path_free(path);
+}
+
 int
 main(void)
 {
@@ -299,7 +352,7 @@ main(void)
     char *result;
     char long_user[1017 + 1];
 
-    plan(14 * 6 + 4 + 2 * 3 + 4 + 3);
+    plan(14 * 6 + 4 + 2 * 3 + 4 + 3 + 1);
 
     client = client_new();
 
@@ -350,6 +403,7 @@ main(void)
     test_fd_reuse(client, "signal");
 
     test_too_long(client);
+    test_high_pipe(client);
 
     free(client);
     return 0;
