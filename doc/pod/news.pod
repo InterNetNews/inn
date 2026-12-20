@@ -269,6 +269,8 @@ B<innd> and B<innfeed> can now use implicit TLS for news feeds when
 built with B<--with-libevent> and OpenSSL.  Set I<feedtlsport> in
 F<inn.conf> for incoming feeds and I<tls> and I<port-number> in
 F<innfeed.conf> for outgoing feeds.  Both are disabled by default.
+B<--with-libevent> also switches plaintext feeds from select(2) to
+libevent.  The backend must support both files and sockets.
 
 =item *
 
