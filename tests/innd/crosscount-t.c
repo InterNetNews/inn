@@ -240,16 +240,17 @@ check_cluster_path(const char *path, const char *stored, const char *feed,
 }
 
 /* Check the group selected by ignorenewsgroups and the feed-limit counts.
-   The control target is intentionally absent, so verifygroups tells us
+   The selected group is intentionally absent, so verifygroups tells us
    which group ARTpost used without requiring storage setup. */
 static bool
-control_counts(const char *command, const char *followup, int groupcount,
-               int followcount)
+control_counts_for_group(const char *command, const char *followup,
+                         int groupcount, int followcount,
+                         const char *expected_group)
 {
     static unsigned int sequence;
     static const CHANNEL null_channel;
     CHANNEL *cp;
-    char *article, *followup_header;
+    char *article, *expected_error, *followup_header;
     size_t length;
 
     if (followup == NULL)
@@ -285,15 +286,17 @@ control_counts(const char *command, const char *followup, int groupcount,
     if (cp->State != CSgotarticle)
         bail("control article did not parse: %s", cp->Error);
     if (ARTpost(cp))
-        bail("control article with a nonexistent target was accepted");
+        bail("control article with a nonexistent group was accepted");
 
     free(article);
-    if (strstr(cp->Error, "Nonexistent newsgroup \"target.invalid\"")
-        == NULL) {
-        diag("expected rejection for target.invalid, got %s", cp->Error);
+    xasprintf(&expected_error, "Nonexistent newsgroup \"%s\"", expected_group);
+    if (strstr(cp->Error, expected_error) == NULL) {
+        diag("expected rejection for %s, got %s", expected_group, cp->Error);
+        free(expected_error);
         free_channel(cp);
         return false;
     }
+    free(expected_error);
     if (cp->Data.Groupcount != groupcount
         || cp->Data.Followcount != followcount) {
         diag("control counts are %d/%d, expected %d/%d", cp->Data.Groupcount,
@@ -303,6 +306,14 @@ control_counts(const char *command, const char *followup, int groupcount,
     }
     free_channel(cp);
     return true;
+}
+
+static bool
+control_counts(const char *command, const char *followup, int groupcount,
+               int followcount)
+{
+    return control_counts_for_group(command, followup, groupcount, followcount,
+                                    "target.invalid");
 }
 
 /* Check that a folded Newsgroups field contains two groups, not a phantom
@@ -419,7 +430,7 @@ main(void)
     Path.used += strlen("example.com!");
     ARTsetup();
 
-    plan(65);
+    plan(69);
 
     ok(sent(30, 1, 5), "count below the limit is sent");
     ok(!sent(30, 1, 6), "count above the limit is held back");
@@ -482,6 +493,16 @@ main(void)
     snprintf(control, sizeof(control), "rmgroup%256starget.invalid", "");
     ok(control_counts(control, "poster", 1, 0),
        "rmgroup finds a target beyond the first 255 bytes");
+    ok(control_counts_for_group("newgroup", NULL, 4, 4, "one.invalid"),
+       "bare newgroup uses the Newsgroups header");
+    ok(control_counts_for_group("rmgroup", NULL, 4, 4, "one.invalid"),
+       "bare rmgroup uses the Newsgroups header");
+    snprintf(control, sizeof(control), "newgroup%247s", "");
+    ok(control_counts_for_group(control, NULL, 4, 4, "one.invalid"),
+       "blank-padded newgroup has no target");
+    snprintf(control, sizeof(control), "rmgroup%248s", "");
+    ok(control_counts_for_group(control, NULL, 4, 4, "one.invalid"),
+       "blank-padded rmgroup has no target");
     ok(folded_newsgroups(), "folding whitespace does not add a group");
     test_cancels();
 
