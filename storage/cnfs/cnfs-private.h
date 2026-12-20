@@ -50,6 +50,7 @@ typedef struct _CYCBUFF {
     off_t minartoffset;   /* The minimum offset allowed for article
                              storage */
     bool needflush;       /* true if CYCBUFFEXTERN needs to be flushed */
+    bool written;         /* true if this process has stored here */
     int blksz;            /* Blocksize */
     struct _CYCBUFF *next;
     bool currentbuff;         /* true if this cycbuff is currently used */
