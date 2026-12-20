@@ -43,14 +43,15 @@ with a backslash (C<\>).
 =item I<cycbuffupdate>:<interval>
 
 Sets the number of articles written before the cycbuff header is
-written back to disk to <interval>.  Under most operating systems, the
-header doesn't have to be written to disk for the updated data to be
-available to other processes on the same system that are reading articles
-out of CNFS, but any accesses to the CNFS cycbuffs over NFS will only see
+written back to disk to <interval>.  The header in shared memory is
+updated after every article, so under most operating systems other
+processes on the same system see the current write position the next
+time they read the header, but any accesses over NFS will only see
 the data present at the last write of the header.  After a system crash,
 all updates since the last write of the CNFS header may be lost.  The
-default value, if this line is omitted, is C<25>, meaning that the header is
-written to disk after every 25 articles stored in that cycbuff.
+default value, if this line is omitted, is C<25>, meaning that the headers
+of a metacycbuff's cycbuffs are written to disk after every 25 articles
+stored in that metacycbuff.
 
 =item I<refreshinterval>:<interval>
 

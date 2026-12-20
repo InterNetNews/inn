@@ -53,15 +53,59 @@ check_bad_size(CYCBUFF *buffer)
     buffer->fd = -1;
 }
 
+/* Create a temporary buffer with room for the given number of articles. */
+static void
+open_buffer(CYCBUFF *buffer, size_t articles)
+{
+    FILE *file = tmpfile();
+
+    buffer->len = CNFS_HDR_PAGESIZE + (articles + 1) * CNFS_DFL_BLOCKSIZE;
+    if (file == NULL || ftruncate(fileno(file), buffer->len) < 0
+        || (buffer->fd = dup(fileno(file))) < 0)
+        sysbail("cannot create temporary CNFS buffer");
+    fclose(file);
+    if (!CNFSinit_disks(buffer))
+        bail("cannot initialize temporary CNFS buffer");
+}
+
+/* The writer and another process share the mapping but keep separate
+   copies of the header fields. */
+static void
+check_publish(void)
+{
+    CYCBUFF writer = {.name = "TEST"};
+    CYCBUFF *member = &writer;
+    CYCBUFF other;
+    METACYCBUFF meta = {.count = 1, .members = &member};
+    CNFSEXPIRERULES rule = {.dest = &meta};
+    char data[] = "article";
+    struct iovec iov = {.iov_base = data, .iov_len = sizeof(data) - 1};
+    ARTHANDLE article = {.iov = &iov, .iovcnt = 1, .len = iov.iov_len};
+
+    open_buffer(&writer, 2);
+    metaexprulestab = &rule;
+    other = writer;
+    if (cnfs_store(article, 0).type != TOKEN_CNFS)
+        bail("cannot store CNFS article");
+    ok(writer.needflush, "a single store leaves the header flush pending");
+    CNFSReadFreeAndCycle(&other);
+    is_int(writer.free, other.free,
+           "another process sees the free pointer after a store");
+    CNFSshutdowncycbuff(&writer);
+    metaexprulestab = NULL;
+}
+
 int
 main(void)
 {
+    struct innconf config = {0};
     CYCBUFF buffer = {0};
     CYCBUFFEXTERN header = {0};
     /* Block 40 needs two bitmap words on systems with 32-bit longs. */
     ULONG map[CNFS_BEFOREBITF / sizeof(ULONG) + 2];
 
-    plan(22);
+    plan(24);
+    innconf = &config;
     SMpreopen = true;
     SMopenmode = false;
     cycbufftab = &buffer;
@@ -165,5 +209,8 @@ main(void)
        "the previous CNFSv3 cycle is still readable at the free pointer");
     ok(!CNFSArtMayBeHere(&buffer, buffer.minartoffset, UINT32_MAX),
        "an overwritten CNFSv3 article is gone");
+
+    check_publish();
+    innconf = NULL;
     return 0;
 }
