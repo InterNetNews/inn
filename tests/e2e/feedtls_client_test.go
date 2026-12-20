@@ -86,20 +86,20 @@ func TestFeedTLSInnfeedVerified(t *testing.T) {
 
 // TestFeedTLSInnfeedUntrusted: innfeed refuses a certificate its trust store and tlscafile do
 // not vouch for (unknown CA) with the server-side error of openssl s_client (newRefusal),
-// logs "certificate verify failed", retries, keeps the articles and delivers them once the
+// logs the self-signed certificate error, retries, keeps the articles and delivers them once the
 // peer presents a trusted certificate.
 func TestFeedTLSInnfeedUntrusted(t *testing.T) {
 	skipWithoutFeedTLS(t)
 	ca := tlscert.NewCA(t)
 	loopback := tlscert.Options{IPs: []net.IP{net.IPv4(127, 0, 0, 1)}}
-	x := newRefusal(t, tlscert.SelfSigned(t, loopback).ServerConfig(), ca, "127.0.0.1", verifyFailed, verifyFailed)
+	x := newRefusal(t, tlscert.SelfSigned(t, loopback).ServerConfig(), ca, "127.0.0.1", verifyFailed, "signed certificate")
 	s := innfeedTLSSite(t, ca, "127.0.0.1", x.r.Port())
 	ids := s.Inject(t, "e2e.test", 2)
 	expectRefused(t, s, x, 2, ca.Issue(t, loopback).ServerConfig(), ids)
 }
 
-// verifyFailed is OpenSSL's reason for a refused certificate, in s_client's output and in
-// innfeed's "feed TLS failure" line.
+// verifyFailed is the generic certificate error from openssl s_client.
+// innfeed logs the specific verification error instead.
 const verifyFailed = "certificate verify failed"
 
 // resolvesToLoopback tells whether the system resolver (getent, else Go's) maps name to
@@ -145,11 +145,13 @@ func TestFeedTLSInnfeedName(t *testing.T) {
 			}
 			ca := tlscert.NewCA(t)
 			if !tc.ok {
+				reason := "hostname mismatch"
 				good := tlscert.Options{DNSNames: []string{tc.ipName}}
 				if ip := net.ParseIP(tc.ipName); ip != nil {
+					reason = "IP address mismatch"
 					good = tlscert.Options{IPs: []net.IP{ip}}
 				}
-				x := newRefusal(t, ca.Issue(t, tc.leaf).ServerConfig(), ca, or(tc.ref, tc.ipName), verifyFailed, verifyFailed)
+				x := newRefusal(t, ca.Issue(t, tc.leaf).ServerConfig(), ca, or(tc.ref, tc.ipName), verifyFailed, reason)
 				s := innfeedTLSSite(t, ca, tc.ipName, x.r.Port())
 				expectRefused(t, s, x, 1, ca.Issue(t, good).ServerConfig(), s.Inject(t, "e2e.test", 1))
 				return
@@ -177,7 +179,11 @@ func TestFeedTLSInnfeedValidity(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			ca := tlscert.NewCA(t)
-			x := newRefusal(t, ca.Issue(t, leaf).ServerConfig(), ca, "127.0.0.1", verifyFailed, verifyFailed)
+			reason := "not yet valid"
+			if leaf.Expired {
+				reason = "expired"
+			}
+			x := newRefusal(t, ca.Issue(t, leaf).ServerConfig(), ca, "127.0.0.1", verifyFailed, reason)
 			s := innfeedTLSSite(t, ca, "127.0.0.1", x.r.Port())
 			good := ca.Issue(t, tlscert.Options{IPs: loopback}).ServerConfig()
 			expectRefused(t, s, x, 1, good, s.Inject(t, "e2e.test", 1))
