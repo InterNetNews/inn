@@ -55,13 +55,15 @@ needs the Go standard library:
 | `TestFeedTLSIncomingRules` | innd, nnrpd | an unlisted host is closed on feedtlsport before any TLS byte; a `require-tls` peer gets 502 on the plain port and is served over TLS |
 | `TestFeedTLSKeyChecks` | innd | innd refuses to start with a tlskeyfile of mode 0644, a directory, a missing key, or feedtlsport equal to port; 0640 starts |
 | `TestFeedTLSCertificateRenewal` | innd, ctlinnd | a replaced certificate is served after `ctlinnd xexec innd`, not after `ctlinnd reload all` |
+| `TestFeedTLSControlResetUnderActiveFeed` | innd, ctlinnd | SIGUSR1 restores the missing control channel while the same TLS peer continues to feed articles |
+| `TestFeedTLSPeerCloseGetsCloseNotify` | innd | innd answers the peer's TLS close alert with its own `close_notify` |
 | `TestFeedTLSConnectionLimits` | innd, ctlinnd | with `ctlinnd param H 1` and `X 60`, a second TLS connection from a peer is closed or reset within 5s, before the handshake and without a reply; on the plain port the same rejection gets 400 |
 | `TestFeedTLSLargeArticle` | innd, nnrpd | a 5 MB article fed with TAKETHIS over TLS is stored intact |
 | `TestFeedTLSStalledPeer` | innd, nnrpd | a peer that stops reading replies is closed by peertimeout over TLS as over plaintext (while another peer keeps innd busy; its channel followed with `ctlinnd name`) and innd logs the timeout; others are served meanwhile |
 | `TestFeedTLSPeerClosesMidArticle` | innd, nnrpd | a TAKETHIS or IHAVE cut by a close in the body leaves no partial article: both are wanted, absent, and stored when sent again |
 | `TestFeedTLSMaxConnections` | innd | a TLS connection over `max-connections` gets 400 over TLS and is closed |
 | `TestFeedTLSInnfeedVerified` | innd, innfeed | innfeed with `tls: true` verifies a certificate from tlscafile, sends no SNI for an IP address and delivers |
-| `TestFeedTLSInnfeedUntrusted` | innd, innfeed | an untrusted certificate (unknown CA) is refused with the same server-side error as `openssl s_client`, logged as "certificate verify failed", and retried; the articles are kept and delivered to a trusted peer |
+| `TestFeedTLSInnfeedUntrusted` | innd, innfeed | innfeed refuses a self-signed certificate and delivers the queued articles once the peer presents a trusted certificate. Separate subtests compare the server-side error with `openssl s_client` when available and check the cause in syslog when readable |
 | `TestFeedTLSInnfeedName` | innd, innfeed | wrong IP or DNS names and a common name alone are refused with the same server-side error as `openssl s_client`, a wildcard matches, a partial wildcard does not (skipped where the name does not resolve); after a refusal a matching certificate on the same address is accepted |
 | `TestFeedTLSInnfeedValidity` | innd, innfeed | expired and not yet valid certificates are refused with the same server-side error as `openssl s_client`; a valid one on the same address is then accepted |
 | `TestFeedTLSInnfeedHandshakeStall` | innd, innfeed | a peer that never answers the ClientHello is given up after 30s and retried, without a leaked socket (Linux) |
