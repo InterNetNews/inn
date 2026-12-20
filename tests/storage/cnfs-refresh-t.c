@@ -85,6 +85,8 @@ check_publish(void)
     open_buffer(&writer, 2);
     metaexprulestab = &rule;
     other = writer;
+    CNFSReadFreeAndCycle(&other);
+    is_int(1, other.cyclenum, "a new buffer's header records its first cycle");
     if (cnfs_store(article, 0).type != TOKEN_CNFS)
         bail("cannot store CNFS article");
     ok(writer.needflush, "a single store leaves the header flush pending");
@@ -109,6 +111,13 @@ check_cancel(void)
     char data[] = "article";
     struct iovec iov = {.iov_base = data, .iov_len = sizeof(data) - 1};
     ARTHANDLE article = {.iov = &iov, .iovcnt = 1, .len = iov.iov_len};
+    CYCBUFF *renamed_member = &other;
+    CYCBUFF seen;
+    char renamed_name[] = "RENAMED";
+    METACYCBUFF renamed = {.name = renamed_name,
+                           .count = 1,
+                           .members = &renamed_member,
+                           .metamode = SEQUENTIAL};
     CYCBUFFEXTERN *header;
     TOKEN old[6], current;
     off_t next;
@@ -158,12 +167,30 @@ check_cancel(void)
     ok(CNFSUsedBlock(&writer, writer.free - writer.blksz, false, false),
        "the next stores mark their articles in those blocks");
 
+    /* A process starting with a different metacycbuff name corrects the
+       buffer's metadata.  It read the header before the rollover, but its
+       older free pointer and cycle must not replace the writer's. */
+    other.cyclenum = 1;
+    other.free = other.minartoffset;
+    if (!CNFS_setcurrent(&renamed))
+        bail("cannot correct CNFS metadata");
+    header = writer.bitfield;
+    ok(strncmp(header->metaname, renamed_name, CNFSNASIZ) == 0,
+       "another process can update the buffer metadata");
+    seen = writer;
+    CNFSReadFreeAndCycle(&seen);
+    is_int(writer.free, seen.free, "a metadata update keeps the free pointer");
+    is_int(2, seen.cyclenum, "a metadata update keeps the cycle");
+    ok(!cnfs_cancel(old[4]),
+       "a metadata update does not expose a reused block");
+    ok(CNFSUsedBlock(&writer, writer.free - writer.blksz, false, false),
+       "the replacement keeps its start bit after a metadata update");
+
     /* The writer keeps its own position, even if another program writes an
        older free pointer into the mapping.  It can also cancel the article
        at its free pointer, since it has not stored there yet. */
     if (!CNFSflushhead(&writer))
         bail("cannot flush temporary CNFS buffer");
-    header = writer.bitfield;
     memcpy(header->freea, CNFSofft2hex(writer.free - writer.blksz, true),
            CNFSLASIZ);
     cycbufftab = &writer;
@@ -231,6 +258,94 @@ check_zero_free(void)
     metaexprulestab = NULL;
 }
 
+/* A restarted writer maps the buffer again.  It must resume after the last
+   article stored, and if its first store rolls the buffer over, other
+   processes must see the new cycle. */
+static void
+check_restart(void)
+{
+    CYCBUFF writer = {.name = "TEST"};
+    CYCBUFF restarted = {.name = "TEST"};
+    CYCBUFF *member = &writer;
+    CYCBUFF other;
+    METACYCBUFF meta = {.count = 1, .members = &member};
+    CNFSEXPIRERULES rule = {.dest = &meta};
+    char data[] = "article";
+    struct iovec iov = {.iov_base = data, .iov_len = sizeof(data) - 1};
+    ARTHANDLE article = {.iov = &iov, .iovcnt = 1, .len = iov.iov_len};
+    size_t i;
+
+    open_buffer(&writer, 2);
+    metaexprulestab = &rule;
+    for (i = 0; i < 2; i++)
+        if (cnfs_store(article, 0).type != TOKEN_CNFS)
+            bail("cannot store CNFS article");
+
+    /* The writer stops without flushing its header, as if it were killed. */
+    restarted.len = writer.len;
+    if ((restarted.fd = dup(writer.fd)) < 0)
+        sysbail("cannot reopen temporary CNFS buffer");
+    if (!CNFSinit_disks(&restarted))
+        bail("cannot map temporary CNFS buffer again");
+    is_int(writer.free, restarted.free,
+           "a restarted writer resumes after its last article");
+    writer.needflush = false;
+    member = &restarted;
+    if (cnfs_store(article, 0).type != TOKEN_CNFS)
+        bail("cannot store CNFS article");
+    is_int(2, restarted.cyclenum, "the restarted writer has rolled over");
+    other = writer;
+    CNFSReadFreeAndCycle(&other);
+    is_int(2, other.cyclenum, "another process sees the new cycle");
+    is_int(restarted.free, other.free,
+           "another process sees the free pointer after the rollover");
+    CNFSshutdowncycbuff(&restarted);
+    CNFSshutdowncycbuff(&writer);
+    metaexprulestab = NULL;
+}
+
+/* A sequential metacycbuff moves to its next buffer when the current one
+   fills.  The writer must then publish that buffer's position, even at a
+   periodic header flush. */
+static void
+check_sequential(void)
+{
+    CYCBUFF first = {.name = "ONE"};
+    CYCBUFF second = {.name = "TWO"};
+    CYCBUFF *members[] = {&first, &second};
+    CYCBUFF other;
+    char name[] = "SEQ";
+    METACYCBUFF meta = {
+        .name = name, .count = 2, .members = members, .metamode = SEQUENTIAL};
+    CNFSEXPIRERULES rule = {.dest = &meta};
+    char data[] = "article";
+    struct iovec iov = {.iov_base = data, .iov_len = sizeof(data) - 1};
+    ARTHANDLE article = {.iov = &iov, .iovcnt = 1, .len = iov.iov_len};
+    size_t i;
+
+    open_buffer(&first, 2);
+    open_buffer(&second, 2);
+    other = second;
+    metaexprulestab = &rule;
+    metabuff_update = 3;
+    for (i = 0; i < 3; i++)
+        if (cnfs_store(article, 0).type != TOKEN_CNFS)
+            bail("cannot store CNFS article");
+    is_int(1, meta.memb_next, "the metacycbuff has moved to its next buffer");
+    CNFSReadFreeAndCycle(&other);
+    is_int(second.free, other.free,
+           "a periodic flush publishes the next buffer's free pointer");
+    if (cnfs_store(article, 0).type != TOKEN_CNFS)
+        bail("cannot store CNFS article");
+    CNFSReadFreeAndCycle(&other);
+    is_int(second.free, other.free,
+           "the next store publishes that buffer's free pointer");
+    metabuff_update = METACYCBUFF_UPDATE;
+    CNFSshutdowncycbuff(&second);
+    CNFSshutdowncycbuff(&first);
+    metaexprulestab = NULL;
+}
+
 int
 main(void)
 {
@@ -240,7 +355,7 @@ main(void)
     /* Blocks 40 and 48 need two bitmap words on systems with 32-bit longs. */
     ULONG map[CNFS_BEFOREBITF / sizeof(ULONG) + 2];
 
-    plan(51);
+    plan(64);
     innconf = &config;
     SMpreopen = true;
     SMopenmode = false;
@@ -361,6 +476,8 @@ main(void)
 
     check_publish();
     check_cancel();
+    check_restart();
+    check_sequential();
     check_zero_free();
     innconf = NULL;
     return 0;
