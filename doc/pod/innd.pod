@@ -100,9 +100,10 @@ the connection to B<nnrpd> on the regular port (or rejects it if
 I<noreader> is set in F<inn.conf>).  On the implicit TLS feed port
 (I<feedtlsport>), B<innd> closes the connection before the TLS handshake.
 
-If B<-a> is given, F<incoming.conf> is ignored and any host can connect
-and transfer articles.  Never use this flag on an accessible server
-connected to Usenet since it would open the server up for abuse.
+With B<-a>, B<innd> also accepts news feeds from hosts not listed in
+F<incoming.conf>.  The restrictions on listed peers still apply.  Never
+use this flag on an accessible server connected to Usenet since it
+would open the server up for abuse.
 
 =item B<-c> I<days>
 
