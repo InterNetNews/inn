@@ -15,6 +15,7 @@
 
 static int rcvbuf, sndbuf;
 static uid_t euid = 1;
+static bool reject_fd;
 
 static int
 socket_option(int fd, int option)
@@ -39,6 +40,8 @@ record_listen(int fd, int backlog)
 static int
 record_connect(int fd, const struct sockaddr *addr, socklen_t len)
 {
+    if (reject_fd)
+        bail("connect called with a descriptor too high for select");
     rcvbuf = socket_option(fd, SO_RCVBUF);
     sndbuf = socket_option(fd, SO_SNDBUF);
     return connect(fd, addr, len);
@@ -52,9 +55,11 @@ record_connect(int fd, const struct sockaddr *addr, socklen_t len)
 #define network_bind_ipv6(type, address, port) (port)
 #undef listen
 #undef connect
-#define listen  record_listen
-#define connect record_connect
+#define listen        record_listen
+#define connect       record_connect
+#define isvalidfd(fd) (!reject_fd && isvalidfd(fd))
 #include "../../../lib/network-innbind.c"
+#undef isvalidfd
 #undef connect
 #undef listen
 #undef network_bind_ipv6
@@ -84,7 +89,7 @@ main(void)
     if (!isvalidfd(reference))
         skip_all("not enough free descriptors in the select range");
 
-    plan(17);
+    plan(18);
     config.port = 119;
     is_int(2999, network_innbind_ipv4(SOCK_STREAM, "127.0.0.1", 2999),
            "bind directly when nnrpd uses a high port");
@@ -176,6 +181,15 @@ main(void)
         close(peer);
         close(client);
     }
+
+    /* Simulate a full descriptor set without raising the open file limit. */
+    config.nntprecvbuf = config.nntpsendbuf = 0;
+    reject_fd = true;
+    client = network_nntp_connect_host("127.0.0.1", ntohs(addr.sin_port), 1);
+    ok(client == INVALID_SOCKET && socket_errno == EMFILE,
+       "timed connect checks the descriptor with default NNTP buffers");
+    if (client != INVALID_SOCKET)
+        close(client);
     close(listener);
     innconf = NULL;
     alarm(0);
