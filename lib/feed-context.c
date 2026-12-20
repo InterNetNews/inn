@@ -25,6 +25,11 @@ make_context(bool incoming)
     if (!SSL_CTX_set_min_proto_version(ctx, TLS1_2_VERSION))
         goto fail;
     SSL_CTX_set_options(ctx, SSL_OP_NO_COMPRESSION);
+#    ifdef SSL_OP_NO_RENEGOTIATION
+    /* A transit peer never needs renegotiation; refusing it avoids a
+       client-driven renegotiation load on the single-threaded server. */
+    SSL_CTX_set_options(ctx, SSL_OP_NO_RENEGOTIATION);
+#    endif
     if (incoming) {
         if (!SSL_CTX_use_certificate_chain_file(ctx, innconf->tlscertfile)
             || !SSL_CTX_use_PrivateKey_file(ctx, innconf->tlskeyfile,
