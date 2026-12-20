@@ -244,7 +244,7 @@ check_long_group_client(const char *program)
     if (waitpid(pid, &status, 0) < 0)
         sysbail("waitpid");
     ok(served && WIFEXITED(status) && WEXITSTATUS(status) == 0,
-       "oversized group names leave the read-server connection usable");
+       "read-server client handles oversized names and reopens directly");
     if (unlink(sa.sun_path) < 0)
         sysbail("cannot remove ovdb client test socket");
     alarm(0);
@@ -409,6 +409,14 @@ main(int argc UNUSED, char **argv UNUSED)
             || ovdb_getartinfo(longgroup, 1, NULL)
             || !OVgroupstats((char *) ovgroup, NULL, NULL, &count, NULL)
             || count != 1)
+            return 1;
+        OVclose();
+
+        /* Closing a read-server client must allow a direct open. */
+        if (!OVopen(OV_READ | OV_WRITE))
+            return 1;
+        if (!OVgroupstats((char *) ovgroup, NULL, NULL, &count, NULL)
+            || count != NARTS + 1)
             return 1;
         OVclose();
         return 0;

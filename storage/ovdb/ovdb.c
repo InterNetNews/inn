@@ -1593,10 +1593,10 @@ ovdb_open_berkeleydb(int mode, int flags)
         return 0; /* already opened */
 
     if (OVDBmode & OV_WRITE) {
-        _db_flags |= DB_CREATE;
+        _db_flags = DB_CREATE;
         ai_flags |= DB_CREATE;
     } else {
-        _db_flags |= DB_RDONLY;
+        _db_flags = DB_RDONLY;
     }
     if (flags & OVDB_RECOVER)
         ai_flags |= DB_RECOVER;
@@ -3271,6 +3271,7 @@ ovdb_close(void)
 
     if (clientmode) {
         client_disconnect();
+        clientmode = 0;
         return;
     }
 
