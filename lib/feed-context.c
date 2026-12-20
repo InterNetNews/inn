@@ -87,7 +87,10 @@ feed_tls_session(const char *peer)
 {
     SSL *ssl;
     struct in_addr ipv4;
+#    ifdef HAVE_INET6
     struct in6_addr ipv6;
+#    endif
+    bool numeric;
     X509_VERIFY_PARAM *param;
 
     if (peer == NULL)
@@ -105,8 +108,11 @@ feed_tls_session(const char *peer)
     X509_VERIFY_PARAM_set_hostflags(param,
                                     X509_CHECK_FLAG_NO_PARTIAL_WILDCARDS
                                         | X509_CHECK_FLAG_NEVER_CHECK_SUBJECT);
-    if (inet_pton(AF_INET, peer, &ipv4) == 1
-        || inet_pton(AF_INET6, peer, &ipv6) == 1) {
+    numeric = inet_pton(AF_INET, peer, &ipv4) == 1;
+#    ifdef HAVE_INET6
+    numeric = numeric || inet_pton(AF_INET6, peer, &ipv6) == 1;
+#    endif
+    if (numeric) {
         if (X509_VERIFY_PARAM_set1_ip_asc(param, peer))
             return ssl;
     } else if (X509_VERIFY_PARAM_set1_host(param, peer, 0)
