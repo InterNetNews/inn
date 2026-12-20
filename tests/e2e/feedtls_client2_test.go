@@ -79,6 +79,7 @@ func TestFeedTLSInnfeedPeerCloses(t *testing.T) {
 // 1.2 is then accepted (expectRefused). The subtest records whether the system OpenSSL
 // refuses TLS 1.1 on its own.
 func TestFeedTLSInnfeedOldVersion(t *testing.T) {
+	skipWithoutFeedTLS(t)
 	ca := tlscert.NewCA(t)
 	good := ca.Issue(t, tlscert.Options{IPs: []net.IP{net.IPv4(127, 0, 0, 1)}}).ServerConfig()
 	cfg := good.Clone()
