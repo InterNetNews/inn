@@ -81,7 +81,7 @@ main(void)
     char *line;
     int fds[2];
 
-    plan(3);
+    plan(4);
     alarm(10);
 
     if (pipe(fds) < 0)
@@ -114,6 +114,12 @@ main(void)
     status = nntp_read_line(nntp, &line);
     ok(status == NNTP_READ_OK && blocking && strcmp(line, "200 ready") == 0,
        "zero NNTP timeout waits forever");
+    calls = 0;
+    nntp->in_fd = FD_SETSIZE;
+    status = nntp_read_line(nntp, &line);
+    ok(status == NNTP_READ_ERROR && errno == EMFILE && calls == 0,
+       "even an unlimited read checks the descriptor before select");
+    nntp->in_fd = fds[0];
     nntp_free(nntp);
     close(fds[1]);
     return 0;

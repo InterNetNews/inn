@@ -149,6 +149,11 @@ nntp_read_data(struct nntp *nntp)
         buffer_resize(&nntp->in, size);
     }
 
+    if (!isvalidfd(nntp->in_fd)) {
+        errno = nntp->in_fd < 0 ? EBADF : EMFILE;
+        return NNTP_READ_ERROR;
+    }
+
     /* Each buffer refill gets a fresh timeout.  Rebuild the descriptor
        set and remaining wait if a signal interrupts select. */
     for (;;) {
