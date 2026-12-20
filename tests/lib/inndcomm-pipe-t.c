@@ -19,7 +19,43 @@
 #define RECVorREAD(fd, p, s) read((fd), (p), (s))
 #include "../../lib/inndcomm.c"
 
-/* Run ICCcommand with reply bytes supplied through the named-pipe fallback. */
+/* Use the control pipe to see which commands reach the server. */
+static void
+check_reply_descriptor(const char *control)
+{
+    const char *args[] = {NULL};
+    int fd, saved = ICCfd;
+    char request[ICC_MAXLEN_COMMAND];
+
+    fd = open(control, O_RDWR | O_NONBLOCK);
+    if (fd < 0)
+        sysbail("cannot open control pipe");
+    ICCsettimeout(1);
+    ICCfd = -1;
+    ok(ICCcommand(SC_STATUS, args, NULL) == -1 && errno == EBADF,
+       "reject a negative reply descriptor");
+    is_string("reply descriptor", ICCfailure, "...with the right failure");
+    ok(read(fd, request, sizeof(request)) < 0 && errno == EAGAIN,
+       "...before sending the command");
+    ICCfd = FD_SETSIZE;
+    ok(ICCcommand(SC_STATUS, args, NULL) == -1 && errno == EMFILE,
+       "reject a high reply descriptor");
+    is_string("reply descriptor", ICCfailure, "...with the right failure");
+    ok(read(fd, request, sizeof(request)) < 0 && errno == EAGAIN,
+       "...before sending the command");
+    ok(ICCcommand(SC_SHUTDOWN, args, NULL) == 0
+           && read(fd, request, sizeof(request)) > 0,
+       "shutdown needs no reply descriptor");
+    ICCsettimeout(-1);
+    ok(ICCcommand(SC_STATUS, args, NULL) == 0
+           && read(fd, request, sizeof(request)) > 0,
+       "a negative timeout needs no reply descriptor");
+    ICCfd = saved;
+    close(fd);
+}
+
+/* Run ICCcommand with reply bytes supplied through the named-pipe fallback.
+   A null reply tests commands that must not wait for a reply. */
 static int
 run_reply(const void *reply, size_t length, bool allow_early_close,
           char **response)
@@ -30,7 +66,7 @@ run_reply(const void *reply, size_t length, bool allow_early_close,
     char control[PATH_MAX];
     char pidfile[PATH_MAX];
     int child_status;
-    pid_t child;
+    pid_t child = -1;
     int result;
     const char *failure;
     FILE *file;
@@ -54,6 +90,11 @@ run_reply(const void *reply, size_t length, bool allow_early_close,
     innconf->pathrun = xstrdup(directory);
     if (ICCopen() < 0)
         sysbail("cannot open reply pipe");
+    if (reply == NULL) {
+        check_reply_descriptor(control);
+        result = 0;
+        goto done;
+    }
     child = fork();
     if (child < 0)
         sysbail("cannot fork");
@@ -76,14 +117,18 @@ run_reply(const void *reply, size_t length, bool allow_early_close,
     }
     ICCsettimeout(10);
     result = ICCcommand(SC_STATUS, args, response);
+
+done:
     failure = ICCfailure;
     ICCclose();
     ICCfailure = failure;
-    if (waitpid(child, &child_status, 0) != child)
-        sysbail("cannot wait for child");
-    if ((!WIFEXITED(child_status) || WEXITSTATUS(child_status) != 0)
-        && !allow_early_close)
-        bail("reply server failed");
+    if (child > 0) {
+        if (waitpid(child, &child_status, 0) != child)
+            sysbail("cannot wait for child");
+        if ((!WIFEXITED(child_status) || WEXITSTATUS(child_status) != 0)
+            && !allow_early_close)
+            bail("reply server failed");
+    }
     free(ICCsockname);
     ICCsockname = NULL;
     unlink(control);
@@ -105,8 +150,9 @@ main(void)
     char *response;
     ICC_MSGLENTYPE length;
 
-    plan(10);
+    plan(18);
     alarm(10);
+    run_reply(NULL, 0, false, NULL);
 
     memset(header, 0, sizeof(header));
     is_int(-1, run_reply(header, HEADER_SIZE - 1, false, NULL),

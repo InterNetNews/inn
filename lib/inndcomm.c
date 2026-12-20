@@ -260,6 +260,8 @@ ICCcommand(char cmd, const char *argv[], char **replyp)
     ICC_PROTOCOLTYPE protocol;
     size_t bufsiz = 64 * 1024 - 1;
     size_t qlen, remaining, wire_length;
+    bool wait_for_reply = ICCtimeout >= 0 && cmd != SC_SHUTDOWN
+                          && cmd != SC_XABORT && cmd != SC_XEXEC;
 
     /* Is server there? */
     pid = ICCserverpid();
@@ -268,10 +270,17 @@ ICCcommand(char cmd, const char *argv[], char **replyp)
         return -1;
     }
 
-    /* Get the length of the buffer. */
-    buff = xmalloc(bufsiz);
     if (replyp)
         *replyp = NULL;
+
+    /* Do not send a command if we cannot wait for its reply. */
+    if (wait_for_reply && !isvalidfd(ICCfd)) {
+        errno = ICCfd < 0 ? EBADF : EMFILE;
+        ICCfailure = "reply descriptor";
+        return -1;
+    }
+
+    buff = xmalloc(bufsiz);
 
     /* Advance to leave space for length + protocol version info. */
     buff += HEADER_SIZE;
@@ -344,16 +353,7 @@ ICCcommand(char cmd, const char *argv[], char **replyp)
     close(fd);
 #endif /* !HAVE_UNIX_DOMAIN_SOCKETS */
 
-    /* Possibly get a reply. */
-    switch (cmd) {
-    default:
-        if (ICCtimeout >= 0)
-            break;
-        goto fallthrough;
-    case SC_SHUTDOWN:
-    case SC_XABORT:
-    case SC_XEXEC:
-    fallthrough:
+    if (!wait_for_reply) {
         free(buff);
         return 0;
     }
