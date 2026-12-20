@@ -427,8 +427,8 @@ CNFSflushallheads(void)
 }
 
 /*
-** CNFSReadFreeAndCycle() -- Read from disk the current values of CYCBUFF's
-** free pointer and cycle number.  Return 1 on success, 0 otherwise.
+** CNFSReadFreeAndCycle() -- Copy the free pointer, update time and cycle
+** number from the shared header into CYCBUFF.
 */
 
 static void
@@ -438,11 +438,12 @@ CNFSReadFreeAndCycle(CYCBUFF *cycbuff)
     char buf[64];
 
     memcpy(&rpx, cycbuff->bitfield, sizeof(CYCBUFFEXTERN));
-    /* Sanity checks are not needed since CNFSinit_disks() has already done so.
-     */
+    /* Keep the zero-pointer normalization from CNFSinit_disks(). */
     strncpy(buf, rpx.freea, CNFSLASIZ);
     buf[CNFSLASIZ] = '\0';
     cycbuff->free = CNFShex2offt(buf);
+    if (cycbuff->free == 0)
+        cycbuff->free = cycbuff->minartoffset;
     strncpy(buf, rpx.updateda, CNFSLASIZ);
     buf[CNFSLASIZ] = '\0';
     cycbuff->updated = CNFShex2offt(buf);
@@ -517,6 +518,7 @@ CNFSparse_part_line(char *l)
     cycbuff->fd = -1;
     cycbuff->next = (CYCBUFF *) NULL;
     cycbuff->needflush = false;
+    cycbuff->written = false;
     cycbuff->bitfield = NULL;
     cycbuff->minartoffset = 0;
     if (cycbufftab == (CYCBUFF *) NULL)
@@ -1438,6 +1440,7 @@ cnfs_store(const ARTHANDLE article, const STORAGECLASS class)
         return token;
     }
     cycbuff->needflush = true;
+    cycbuff->written = true;
 
     /* Now that the article is written, advance the free pointer & flush */
     cycbuff->free += totlen;
@@ -1753,16 +1756,24 @@ cnfs_cancel(TOKEN token)
         return false;
     }
     offset = (off_t) block * cycbuff->blksz;
-    if (!(cycnum == cycbuff->cyclenum
-          || (cycnum == cycbuff->cyclenum - 1 && offset > cycbuff->free)
-          || (cycnum + 1 == 0 && cycbuff->cyclenum == 2
-              && offset > cycbuff->free))) {
-        SMseterror(SMERR_NOENT, NULL);
-        if (!SMpreopen)
-            CNFSshutdowncycbuff(cycbuff);
-        return false;
-    }
-    if (CNFSUsedBlock(cycbuff, offset, false, false) == 0) {
+
+    /* The writer updates the shared header after every store.  Reread it,
+       since a cached free pointer can make a reused block look like it
+       still holds an article from the previous cycle.  A process that has
+       stored in this buffer already knows its write position. */
+    if (SMpreopen && !cycbuff->written && !cycbuff->needflush)
+        CNFSReadFreeAndCycle(cycbuff);
+
+    /* innd stores its next article at the free pointer and can do so
+       between this check and clearing the bit.  Unless this process is the
+       writer, treat a previous-cycle article there as already overwritten,
+       so the clear cannot erase the start of its replacement.  The range
+       check ensures offset >= free for a previous-cycle token.  Unsigned
+       subtraction also avoids overflow with a damaged free pointer. */
+    if (!CNFSArtMayBeHere(cycbuff, offset, cycnum)
+        || (!cycbuff->written && cycnum != cycbuff->cyclenum
+            && (uintmax_t) offset - (uintmax_t) cycbuff->free
+                   < (uintmax_t) cycbuff->blksz)) {
         SMseterror(SMERR_NOENT, NULL);
         if (!SMpreopen)
             CNFSshutdowncycbuff(cycbuff);

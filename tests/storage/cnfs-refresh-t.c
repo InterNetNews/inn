@@ -95,16 +95,152 @@ check_publish(void)
     metaexprulestab = NULL;
 }
 
+/* A process that cancels articles shares the mapping with the writer but
+   keeps its own copy of the header.  Six one-block articles fill the
+   buffer. */
+static void
+check_cancel(void)
+{
+    CYCBUFF writer = {.name = "TEST"};
+    CYCBUFF *member = &writer;
+    CYCBUFF other;
+    METACYCBUFF meta = {.count = 1, .members = &member};
+    CNFSEXPIRERULES rule = {.dest = &meta};
+    char data[] = "article";
+    struct iovec iov = {.iov_base = data, .iov_len = sizeof(data) - 1};
+    ARTHANDLE article = {.iov = &iov, .iovcnt = 1, .len = iov.iov_len};
+    CYCBUFFEXTERN *header;
+    TOKEN old[6], current;
+    off_t next;
+    size_t i;
+
+    open_buffer(&writer, ARRAY_SIZE(old));
+    metaexprulestab = &rule;
+    other = writer;
+    cycbufftab = &other;
+    for (i = 0; i < ARRAY_SIZE(old); i++) {
+        old[i] = cnfs_store(article, 0);
+        if (old[i].type != TOKEN_CNFS)
+            bail("cannot store CNFS article");
+    }
+    current = cnfs_store(article, 0);
+    is_int(2, writer.cyclenum, "the writer has rolled over");
+    ok(cnfs_cancel(current), "cancel an article from a newer cycle");
+    ok(!CNFSUsedBlock(&writer, writer.minartoffset, false, false),
+       "the new article's start bit is clear");
+
+    /* The next two stores reuse blocks before the next header flush. */
+    if (cnfs_store(article, 0).type != TOKEN_CNFS
+        || cnfs_store(article, 0).type != TOKEN_CNFS)
+        bail("cannot store replacement articles");
+    ok(writer.needflush, "the writer has not flushed its header");
+    SMseterror(SMERR_NOERROR, NULL);
+    ok(!cnfs_cancel(old[2]), "do not cancel an article in a reused block");
+    is_int(SMERR_NOENT, SMerrno, "report the overwritten article as missing");
+    ok(CNFSUsedBlock(&writer, writer.free - writer.blksz, false, false),
+       "the replacement article keeps its start bit");
+
+    /* innd writes its next article at the free pointer, possibly between
+       another process's check and its clearing of the start bit. */
+    SMseterror(SMERR_NOERROR, NULL);
+    ok(!cnfs_cancel(old[3]), "leave the article at the free pointer to innd");
+    is_int(SMERR_NOENT, SMerrno, "report the next block to reuse as missing");
+    ok(CNFSUsedBlock(&writer, writer.free, false, false),
+       "the article at the free pointer keeps its start bit");
+
+    /* An article beyond the free pointer can be cancelled. */
+    ok(cnfs_cancel(old[4]), "cancel an article from the previous cycle");
+    ok(!CNFSUsedBlock(&writer, writer.free + writer.blksz, false, false),
+       "the previous-cycle article's start bit is clear");
+    if (cnfs_store(article, 0).type != TOKEN_CNFS
+        || cnfs_store(article, 0).type != TOKEN_CNFS)
+        bail("cannot store CNFS articles");
+    ok(CNFSUsedBlock(&writer, writer.free - writer.blksz, false, false),
+       "the next stores mark their articles in those blocks");
+
+    /* The writer keeps its own position, even if another program writes an
+       older free pointer into the mapping.  It can also cancel the article
+       at its free pointer, since it has not stored there yet. */
+    if (!CNFSflushhead(&writer))
+        bail("cannot flush temporary CNFS buffer");
+    header = writer.bitfield;
+    memcpy(header->freea, CNFSofft2hex(writer.free - writer.blksz, true),
+           CNFSLASIZ);
+    cycbufftab = &writer;
+    next = writer.free;
+    ok(cnfs_cancel(old[5]),
+       "the writer cancels the article at its free pointer");
+    is_int(next, writer.free, "the writer does not reread an older header");
+
+    CNFSshutdowncycbuff(&writer);
+    cycbufftab = NULL;
+    metaexprulestab = NULL;
+}
+
+/* An existing header with a zero free pointer must retain the initial
+   normalization when cancellation rereads it before the first store. */
+static void
+check_zero_free(void)
+{
+    CYCBUFF writer = {.name = "ZERO"};
+    CYCBUFF reopened = {.name = "ZERO"};
+    CYCBUFF *member = &reopened;
+    METACYCBUFF meta = {.count = 1, .members = &member};
+    CNFSEXPIRERULES rule = {.dest = &meta};
+    char data[] = "article";
+    struct iovec iov = {.iov_base = data, .iov_len = sizeof(data) - 1};
+    ARTHANDLE article = {.iov = &iov, .iovcnt = 1, .len = iov.iov_len};
+    CYCBUFFEXTERN *header, ondisk;
+    TOKEN token;
+    uint32_t block, cycle;
+    char name[CNFSMAXCYCBUFFNAME + 1];
+
+    open_buffer(&writer, 2);
+    header = writer.bitfield;
+    memcpy(header->freea, CNFSofft2hex(0, true), CNFSLASIZ);
+    reopened.len = writer.len;
+    if ((reopened.fd = dup(writer.fd)) < 0)
+        sysbail("cannot reopen zero-pointer buffer");
+    CNFSshutdowncycbuff(&writer);
+    if (!CNFSinit_disks(&reopened))
+        bail("cannot initialize zero-pointer buffer");
+    cycbufftab = &reopened;
+    metaexprulestab = &rule;
+    is_int(reopened.minartoffset, reopened.free,
+           "opening a zero-pointer header normalizes the offset");
+    token = CNFSMakeToken(reopened.name, reopened.minartoffset, reopened.blksz,
+                          reopened.cyclenum, 0);
+    ok(!cnfs_cancel(token), "an empty buffer refuses cancellation");
+    is_int(SMERR_NOENT, SMerrno, "the refused cancel reports no article");
+    is_int(reopened.minartoffset, reopened.free,
+           "a refused cancel preserves the normalized offset");
+    token = cnfs_store(article, 0);
+    if (token.type != TOKEN_CNFS
+        || !CNFSBreakToken(token, name, &block, &cycle))
+        bail("cannot store an article in the zero-pointer buffer");
+    is_int(reopened.minartoffset, (off_t) block * reopened.blksz,
+           "the next article starts after the header");
+    /* Check before shutdown, whose header flush could hide the damage. */
+    if (pread(reopened.fd, &ondisk, sizeof(ondisk), 0)
+        != (ssize_t) sizeof(ondisk))
+        sysbail("cannot read the stored CNFS header");
+    ok(strncmp(ondisk.magic, CNFS_MAGICV4, strlen(CNFS_MAGICV4)) == 0,
+       "the next store preserves the header magic");
+    CNFSshutdowncycbuff(&reopened);
+    cycbufftab = NULL;
+    metaexprulestab = NULL;
+}
+
 int
 main(void)
 {
     struct innconf config = {0};
     CYCBUFF buffer = {0};
     CYCBUFFEXTERN header = {0};
-    /* Block 40 needs two bitmap words on systems with 32-bit longs. */
+    /* Blocks 40 and 48 need two bitmap words on systems with 32-bit longs. */
     ULONG map[CNFS_BEFOREBITF / sizeof(ULONG) + 2];
 
-    plan(24);
+    plan(51);
     innconf = &config;
     SMpreopen = true;
     SMopenmode = false;
@@ -186,6 +322,9 @@ main(void)
     is_int(0x6000, buffer.free,
            "a lookup preserves an unflushed free pointer");
     check_bad_size(&buffer);
+    ok(!cnfs_cancel(CNFSMakeToken(buffer.name, 0x5000, buffer.blksz, 11, 0)),
+       "a writer rejects a cancel below its unflushed free pointer");
+    is_int(0x6000, buffer.free, "a cancel preserves the unflushed offset");
     buffer.needflush = false;
 
     /* Both formats wrap to cycle 2.  The first block has been reused,
@@ -199,6 +338,11 @@ main(void)
        "the previous CNFSv4 cycle is still readable at the free pointer");
     ok(!CNFSArtMayBeHere(&buffer, buffer.minartoffset, 0xffffff),
        "an overwritten CNFSv4 article is gone");
+    ok(cnfs_cancel(
+           CNFSMakeToken(buffer.name, 0x6000, buffer.blksz, 0xffffff, 0)),
+       "cancel a previous-cycle article after a CNFSv4 wrap");
+    ok(!CNFSUsedBlock(&buffer, 0x6000, false, false),
+       "the CNFSv4 article's start bit is clear");
 
     buffer.magicver = 3;
     buffer.blksz = 512;
@@ -209,8 +353,15 @@ main(void)
        "the previous CNFSv3 cycle is still readable at the free pointer");
     ok(!CNFSArtMayBeHere(&buffer, buffer.minartoffset, UINT32_MAX),
        "an overwritten CNFSv3 article is gone");
+    ok(cnfs_cancel(
+           CNFSMakeToken(buffer.name, 0x6000, buffer.blksz, UINT32_MAX, 0)),
+       "cancel a previous-cycle article after a CNFSv3 wrap");
+    ok(!CNFSUsedBlock(&buffer, 0x6000, false, false),
+       "the CNFSv3 article's start bit is clear");
 
     check_publish();
+    check_cancel();
+    check_zero_free();
     innconf = NULL;
     return 0;
 }
