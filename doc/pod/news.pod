@@ -170,6 +170,13 @@ B<innfeed> counts the article as rejected and does not offer it again.
 
 =item *
 
+Standalone B<nnrpd> now uses its own listening port to decide whether
+to run B<innbind>.  Previously, it checked the I<port> setting for
+B<innd> in F<inn.conf>.  This could cause B<nnrpd> to run B<innbind>
+unnecessarily for an unprivileged port or skip it for a privileged port.
+
+=item *
+
 By default, B<innd> and B<innxbatch> now let the operating system size
 the send and receive buffers for incoming peer connections and outgoing
 batch transfers.  Previously, both programs requested S<24 KiB> for each

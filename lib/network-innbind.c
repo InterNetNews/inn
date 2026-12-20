@@ -170,6 +170,17 @@ network_innbind(int fd, int family, const char *address, unsigned short port)
 
 
 /*
+ * nnrpd may listen on a different port than innd.  Use the port passed
+ * to bind, including zero when the kernel should choose the port.
+ */
+static bool
+use_innbind(unsigned short port)
+{
+    return port != 0 && port < 1024 && geteuid() != 0;
+}
+
+
+/*
  * Create an IPv4 socket and bind it, returning the resulting file descriptor
  * (or INVALID_SOCKET on a failure).
  */
@@ -178,10 +189,8 @@ network_innbind_ipv4(int type, const char *address, unsigned short port)
 {
     socket_type fd, bindfd;
 
-    /* Use the generic network function when innbind is not necessary. */
-    if (innconf->port >= 1024 || geteuid() == 0) {
+    if (!use_innbind(port))
         return network_bind_ipv4(type, address, port);
-    }
 
     /* Create the socket. */
     fd = socket(PF_INET, type, IPPROTO_IP);
@@ -221,10 +230,8 @@ network_innbind_ipv6(int type, const char *address, unsigned short port)
 {
     socket_type fd, bindfd;
 
-    /* Use the generic network function when innbind is not necessary. */
-    if (innconf->port >= 1024 || geteuid() == 0) {
+    if (!use_innbind(port))
         return network_bind_ipv6(type, address, port);
-    }
 
     /* Create the socket. */
     fd = socket(PF_INET6, type, IPPROTO_IP);
@@ -307,10 +314,8 @@ network_innbind_all(int type, unsigned short port, socket_type **fds,
     socket_type fd;
     char service[16], name[INET6_ADDRSTRLEN];
 
-    /* Use the generic network function when innbind is not necessary. */
-    if (innconf->port >= 1024 || geteuid() == 0) {
+    if (!use_innbind(port))
         return network_bind_all(type, port, fds, count);
-    }
 
     *count = 0;
 
@@ -363,10 +368,8 @@ network_innbind_all(int type, unsigned short port, socket_type **fds,
 {
     socket_type fd;
 
-    /* Use the generic network function when innbind is not necessary. */
-    if (innconf->port >= 1024 || geteuid() == 0) {
+    if (!use_innbind(port))
         return network_bind_all(type, port, fds, count);
-    }
 
     fd = network_innbind_ipv4(type, "0.0.0.0", port);
     if (fd == INVALID_SOCKET) {
