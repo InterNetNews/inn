@@ -313,6 +313,17 @@ CNFSflushhead(CYCBUFF *cycbuff)
     return true;
 }
 
+/* Copy the free pointer into the shared header, where other processes on
+   this system see it at once.  CNFSflushhead() also schedules the header
+   for disk. */
+static void
+CNFSpublishfree(CYCBUFF *cycbuff)
+{
+    CYCBUFFEXTERN *header = cycbuff->bitfield;
+
+    memcpy(header->freea, CNFSofft2hex(cycbuff->free, true), CNFSLASIZ);
+}
+
 static void
 CNFSshutdowncycbuff(CYCBUFF *cycbuff)
 {
@@ -1438,10 +1449,16 @@ cnfs_store(const ARTHANDLE article, const STORAGECLASS class)
     if (metacycbuff->metamode == INTERLEAVE)
         metacycbuff->memb_next =
             (metacycbuff->memb_next + 1) % metacycbuff->count;
+    /* Publish the new free pointer before marking the article's start.  A
+       process that rereads the header from then on sees that this block
+       has been reused.  The cycle number only changes at a rollover,
+       which flushes the whole header. */
     if (++metacycbuff->write_count % metabuff_update == 0) {
         for (i = 0; i < metacycbuff->count; i++) {
             CNFSflushhead(metacycbuff->members[i]);
         }
+    } else {
+        CNFSpublishfree(cycbuff);
     }
     CNFSUsedBlock(cycbuff, artoffset, true, true);
     for (middle = artoffset + cycbuff->blksz; middle < cycbuff->free;
