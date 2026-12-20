@@ -2557,8 +2557,7 @@ tlsChanged(Connection cxn)
 static void
 attemptFailed(Connection cxn)
 {
-    hostAddrFailed(cxn->myHost, (struct sockaddr *) &cxn->addr,
-                   cxn->addrLen);
+    hostAddrFailed(cxn->myHost, (struct sockaddr *) &cxn->addr, cxn->addrLen);
 }
 
 
