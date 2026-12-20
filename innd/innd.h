@@ -806,8 +806,7 @@ extern void ICDwrite(void);
 extern void ICDwriteactive(void);
 
 extern void CCclose(void);
-extern int CCfd(void);
-extern void CCresetup(void);
+extern int CCresetup(void);
 extern void CCsetup(void);
 
 extern void KEYgenerate(HDRCONTENT *, const char *, size_t);

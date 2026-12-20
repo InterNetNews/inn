@@ -2230,23 +2230,13 @@ CCresetupsig(int s NO_SIGACTION_UNUSED)
 }
 
 /*
-**  Reestablish the control channel.  Called from the main loop when
-**  GotUsr1 has been set by a SIGUSR1.
+**  Reestablish the control channel and return its new descriptor so the
+**  main loop can discard any readiness left over from the previous wait.
 */
-void
+int
 CCresetup(void)
 {
     CCclose();
     CCsetup();
-}
-
-
-/*
-**  The control channel's descriptor, or -1 when it is not open.  CHANreadloop
-**  uses it to drop stale readiness after a reset.
-*/
-int
-CCfd(void)
-{
-    return CCchan == NULL ? -1 : CCchan->fd;
+    return CCchan->fd;
 }
