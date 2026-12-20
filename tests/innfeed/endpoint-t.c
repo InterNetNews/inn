@@ -19,6 +19,7 @@
 #include "../../innfeed/configfile.h"
 #include "../../innfeed/host.h"
 #include "../../innfeed/innfeed.h"
+#include "../../lib/feed.h"
 
 static struct timeval elapsed;
 static bool interrupt_wait;
