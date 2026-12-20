@@ -3,19 +3,16 @@ package e2e
 // innd recreating its control channel (SIGUSR1) while a feed TLS connection is active.
 
 import (
+	"context"
+	"os"
+	"path/filepath"
 	"syscall"
 	"testing"
 	"time"
 )
 
-// TestFeedTLSControlResetUnderActiveFeed: SIGUSR1 makes innd close and recreate its control
-// channel.  Under libevent that runs CHANclose, which frees the descriptor's libevent event
-// and any TLS session (feed_forget).  innd must do that from its main loop, not from the
-// signal handler interrupting event_base_loop, or it frees libevent and OpenSSL state from
-// inside the running loop.  With a TLS peer connected and feeding, innd must survive the
-// signal, recover its control channel promptly rather than after the idle timeout, and keep
-// serving the TLS feed.  Run under a memory checker (valgrind) to catch the freed-from-signal
-// use after free that this exercises; a plain run only catches a crash.
+// TestFeedTLSControlResetUnderActiveFeed checks that SIGUSR1 restores a missing
+// control channel while the same TLS feed continues to accept articles.
 func TestFeedTLSControlResetUnderActiveFeed(t *testing.T) {
 	s := NewSite(t, SiteOptions{FeedTLS: &FeedTLSOptions{}})
 	p := s.TLSPeer(t)
@@ -26,17 +23,32 @@ func TestFeedTLSControlResetUnderActiveFeed(t *testing.T) {
 	send(t, p, wire(newArticle(before, "e2e.test", "before SIGUSR1", "body")))
 	status(t, p, 235, "IHAVE over TLS before SIGUSR1")
 
+	// Without removing the old name, ctlinnd could succeed before innd
+	// processes the signal or even if it never recreates the channel.
+	if err := os.Remove(filepath.Join(s.Dir, "run", "control")); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	deadline := start.Add(5 * time.Second)
+	ctx, cancel := context.WithDeadline(t.Context(), deadline)
+	defer cancel()
 	if err := syscall.Kill(s.Proc.Pid(), syscall.SIGUSR1); err != nil {
 		t.Fatal(err)
 	}
 
-	// The control channel must come back without waiting for the idle timeout.  innd must
-	// also still be running: a use after free or crash from the signal handler would end it.
-	start := time.Now()
-	waitFor(t, 5*time.Second, "ctlinnd to work after SIGUSR1 under an active TLS feed", func() bool {
-		_, err := s.TryRun("ctlinnd", "-t", "1", "mode")
-		return err == nil
-	})
+	// All probes share the same deadline, including the final command.
+	var out string
+	var err error
+	for time.Now().Before(deadline) && ctx.Err() == nil {
+		out, err = s.runInputContext(ctx, "", "ctlinnd", "-t", "1", "mode")
+		if err == nil {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if err != nil || !time.Now().Before(deadline) || ctx.Err() != nil {
+		t.Fatalf("timed out after 5s waiting for ctlinnd after SIGUSR1: %v\n%s", err, out)
+	}
 	t.Logf("control channel recovered %v after SIGUSR1", time.Since(start))
 	select {
 	case <-s.Proc.Done():

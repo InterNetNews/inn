@@ -345,6 +345,10 @@ func (s *Site) run(name string, args ...string) (string, error) { return s.runIn
 func (s *Site) runInput(stdin, name string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), testkit.Deadline())
 	defer cancel()
+	return s.runInputContext(ctx, stdin, name, args...)
+}
+
+func (s *Site) runInputContext(ctx context.Context, stdin, name string, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, filepath.Join(s.Prefix, "bin", name), args...)
 	cmd.Dir = s.Dir
 	cmd.Env = append(os.Environ(), s.Env...)
