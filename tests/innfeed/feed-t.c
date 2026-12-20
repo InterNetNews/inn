@@ -44,6 +44,9 @@ test_readiness(void)
 }
 
 #if defined(HAVE_FEED_TLS) && defined(HAVE_UNIX_DOMAIN_SOCKETS)
+/* Inspect the client verification result before releasing the session. */
+#    include "../../lib/feed-tls.c"
+
 /* Drive both halves in the same event loop.  The sender must retain
    the original data until the transport reports a completed write. */
 static bool
@@ -97,10 +100,11 @@ transfer(int from, int to, const char *message)
 }
 
 static void
-test_tls(const char *name, bool valid)
+test_tls(const char *name, long expected)
 {
     int fd[2];
     char payload[70001];
+    bool valid = (expected == X509_V_OK);
     bool success;
     size_t i;
 
@@ -110,7 +114,10 @@ test_tls(const char *name, bool valid)
         bail("cannot set up TLS");
     success = transfer(fd[0], fd[1], "200 ready\r\n");
     ok(success == valid, "greeting for %s", name);
-    if (valid) {
+    if (!valid) {
+        is_int(expected, SSL_get_verify_result(sessions[fd[1]]->ssl),
+               "certificate mismatch for %s", name);
+    } else {
         /* Number each 8-byte block, so a repeated or skipped chunk fails
            the comparison. */
         for (i = 0; i + 8 < sizeof(payload); i += 8)
@@ -353,7 +360,7 @@ int
 main(void)
 {
     alarm(60);
-    plan(21);
+    plan(23);
     test_readiness();
 #ifdef HAVE_LIBEVENT
     {
@@ -399,23 +406,23 @@ main(void)
             sysbail("cannot create certificate directory");
         inside = true;
         if (!make_certificate()) {
-            skip_block(12, "openssl command unavailable");
+            skip_block(14, "openssl command unavailable");
         } else {
             innconf = &config;
             config.tlscertfile = config.tlscafile = (char *) "cert.pem";
             config.tlskeyfile = (char *) "key.pem";
             feed_tls_server();
-            test_tls("localhost", true);
-            test_tls("wrong.invalid", false);
-            test_tls("127.0.0.1", true);
-            test_tls("127.0.0.2", false);
+            test_tls("localhost", X509_V_OK);
+            test_tls("wrong.invalid", X509_V_ERR_HOSTNAME_MISMATCH);
+            test_tls("127.0.0.1", X509_V_OK);
+            test_tls("127.0.0.2", X509_V_ERR_IP_ADDRESS_MISMATCH);
             test_burst();
             test_held();
         }
         cleanup(1, 1);
     }
 #else
-    skip_block(12, "feed TLS or Unix sockets unavailable");
+    skip_block(14, "feed TLS or Unix sockets unavailable");
 #endif
     test_readiness();
     return 0;

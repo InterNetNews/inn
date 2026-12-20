@@ -8,7 +8,7 @@ report_dir=$1
 ./autogen
 # glibc's _FORTIFY_SOURCE checks require optimization.
 ./configure CC='gcc --coverage' CFLAGS='-O0 -g -DDEBUG=1' \
-    --disable-hardening-flags --with-perl --with-python
+    --disable-hardening-flags --with-perl --with-python --with-libevent
 jobs=$(nproc)
 # The POD and Perl tests also check the scripts generated under contrib.
 make -j"$jobs" warnings optional contrib-all WARNINGS=-Werror
@@ -37,7 +37,11 @@ for component in authprogs backends contrib control expire frontends \
     storage)
         set -- "$@" tests/overview tests/storage
         ;;
-    expire | innd | lib | nnrpd)
+    lib)
+        # innfeed/feed includes lib/feed-tls.c to check certificate errors.
+        set -- "$@" tests/lib tests/innfeed
+        ;;
+    expire | innd | nnrpd)
         # Some tests compile their own copies of these sources.
         set -- "$@" "tests/$component"
         ;;
