@@ -126,7 +126,7 @@ static CCDISPATCH CCcommands[] = {
     {SC_XEXEC,       1, CCxexec    }
 };
 
-static void CCresetup(int s);
+static void CCresetupsig(int s);
 static void CCnameWriteInfo(struct buffer *buffer, CHANNEL *cp);
 
 
@@ -2177,7 +2177,7 @@ CCsetup(void)
      *  needed (i.e. something has deleted our named socket.
      */
 #if defined(SIGUSR1)
-    xsignal(SIGUSR1, CCresetup);
+    xsignal(SIGUSR1, CCresetupsig);
 #endif /* defined(SIGUSR1) */
 
     CCsdnotify();
@@ -2215,14 +2215,38 @@ CCclose(void)
 #endif
 
 /*
-**  Reestablish the control channel.
+**  Signal handler for SIGUSR1.  Recreating the control channel runs
+**  CHANclose, which frees libevent and TLS state that must not be touched
+**  from a signal handler interrupting feed_wait.  Only queue the work here
+**  and let CHANreadloop run CCresetup from the main loop.
 */
 static void
-CCresetup(int s NO_SIGACTION_UNUSED)
+CCresetupsig(int s NO_SIGACTION_UNUSED)
 {
+    GotUsr1 = true;
 #ifndef HAVE_SIGACTION
-    xsignal(s, CCresetup);
+    xsignal(s, CCresetupsig);
 #endif
+}
+
+/*
+**  Reestablish the control channel.  Called from the main loop when
+**  GotUsr1 has been set by a SIGUSR1.
+*/
+void
+CCresetup(void)
+{
     CCclose();
     CCsetup();
+}
+
+
+/*
+**  The control channel's descriptor, or -1 when it is not open.  CHANreadloop
+**  uses it to drop stale readiness after a reset.
+*/
+int
+CCfd(void)
+{
+    return CCchan == NULL ? -1 : CCchan->fd;
 }

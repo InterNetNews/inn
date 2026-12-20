@@ -1485,7 +1485,7 @@ CHANreadloop(void)
         /* A signal that arrived while innd was busy was blocked, and the
            unmask has just run its handler: select would not be interrupted
            by it, so do not wait. */
-        if (GotTerminate) {
+        if (GotTerminate || GotUsr1) {
             tv.tv_sec = 0;
             tv.tv_usec = 0;
         }
@@ -1506,6 +1506,28 @@ CHANreadloop(void)
 #endif
             notice("%s exiting due to signal", LogName);
             CleanupAndExit(0, NULL);
+        }
+
+        /* Recreate the control channel if a SIGUSR1 asked for it.  The work
+           is deferred to here from the signal handler because it frees
+           libevent and TLS state that must not be touched from inside
+           feed_wait. */
+        if (GotUsr1) {
+            int saved_errno = errno;
+            int ccfd;
+
+            GotUsr1 = false;
+            CCresetup();
+            /* CCclose and CCsetup would otherwise overwrite the wait's errno
+               that the count check below reads.  The rebuilt control channel
+               was not part of this wait either, so drop any stale readiness
+               for its descriptor rather than read the fresh channel. */
+            errno = saved_errno;
+            ccfd = CCfd();
+            if (ccfd >= 0) {
+                FD_CLR(ccfd, &rdfds);
+                FD_CLR(ccfd, &wrfds);
+            }
         }
 
         if (count < 0) {
