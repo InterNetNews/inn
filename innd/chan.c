@@ -1508,26 +1508,19 @@ CHANreadloop(void)
             CleanupAndExit(0, NULL);
         }
 
-        /* Recreate the control channel if a SIGUSR1 asked for it.  The work
-           is deferred to here from the signal handler because it frees
-           libevent and TLS state that must not be touched from inside
-           feed_wait. */
+        /* Rebuild the control channel outside the signal handler.  Keep
+           the wait's errno and ignore readiness for a reused descriptor. */
         if (GotUsr1) {
             int saved_errno = errno;
             int ccfd;
 
             GotUsr1 = false;
-            CCresetup();
-            /* CCclose and CCsetup would otherwise overwrite the wait's errno
-               that the count check below reads.  The rebuilt control channel
-               was not part of this wait either, so drop any stale readiness
-               for its descriptor rather than read the fresh channel. */
-            errno = saved_errno;
-            ccfd = CCfd();
-            if (ccfd >= 0) {
+            ccfd = CCresetup();
+            if (count > 0) {
                 FD_CLR(ccfd, &rdfds);
                 FD_CLR(ccfd, &wrfds);
             }
+            errno = saved_errno;
         }
 
         if (count < 0) {
