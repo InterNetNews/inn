@@ -40,8 +40,15 @@
 #ifdef HAVE_UNIX_DOMAIN_SOCKETS
 #    include "portable/socket-unix.h"
 #    include "portable/socket.h"
+#    if HAVE_GETRLIMIT && HAVE_SETRLIMIT
+#        include <sys/resource.h>
+#    endif
+#    ifdef HAVE_SYS_SELECT_H
+#        include <sys/select.h>
+#    endif
 #    include <sys/wait.h>
 #endif
+#include <errno.h>
 #include <fcntl.h>
 #include <pwd.h>
 #include <signal.h>
@@ -290,6 +297,86 @@ check_fallback(const char *program)
        "EOF before the banner falls back to direct database access");
     alarm(0);
 }
+
+/* A reader socket at FD_SETSIZE cannot be passed to select. */
+static bool high_fd_warned;
+
+static void
+record_warning(size_t len UNUSED, const char *format, va_list args UNUSED,
+               int error UNUSED)
+{
+    if (strstr(format, "too high for select") != NULL)
+        high_fd_warned = true;
+}
+
+/* Leave room for Berkeley DB to open its files above FD_SETSIZE.
+   Only change the soft limit in this child. */
+static int
+high_fd_reader(void)
+{
+    int count, fd;
+    bool found;
+#        if HAVE_GETRLIMIT && HAVE_SETRLIMIT && defined(RLIMIT_NOFILE)
+    const rlim_t needed = (rlim_t) FD_SETSIZE + 64;
+    struct rlimit limit;
+
+    if (getrlimit(RLIMIT_NOFILE, &limit) < 0)
+        return 1;
+    if (limit.rlim_cur != RLIM_INFINITY && limit.rlim_cur < needed) {
+        if (limit.rlim_max != RLIM_INFINITY && limit.rlim_max < needed)
+            return 77;
+        limit.rlim_cur = needed;
+        if (setrlimit(RLIMIT_NOFILE, &limit) < 0)
+            return 77;
+    }
+#        else
+    if (getfdlimit() < FD_SETSIZE + 64)
+        return 77;
+#        endif
+
+    /* Make FD_SETSIZE the first free descriptor. */
+    do
+        fd = dup(STDOUT_FILENO);
+    while (fd >= 0 && fd < FD_SETSIZE);
+    if (fd != FD_SETSIZE || close(fd) < 0)
+        return 1;
+
+    message_handlers_warn(1, record_warning);
+    if (!OVopen(OV_READ))
+        return 1;
+    found = OVgroupstats((char *) ovgroup, NULL, NULL, &count, NULL);
+    OVclose();
+    if (fcntl(fd, F_GETFD) != -1 || errno != EBADF)
+        return 1;
+    return (high_fd_warned && found && count == NARTS + 1) ? 0 : 1;
+}
+
+/* Run without a listener.  A failed connect also falls back to direct
+   access, so require the specific warning from the descriptor check. */
+static void
+check_high_fd(const char *program)
+{
+    int status;
+    pid_t pid;
+
+    signal(SIGALRM, SIG_DFL);
+    alarm(20);
+    pid = fork();
+    if (pid < 0)
+        sysbail("fork");
+    if (pid == 0) {
+        execlp(program, program, "--high-fd-reader", (char *) NULL);
+        _exit(1);
+    }
+    if (waitpid(pid, &status, 0) != pid)
+        sysbail("waitpid");
+    alarm(0);
+    if (WIFEXITED(status) && WEXITSTATUS(status) == 77)
+        skip("cannot raise the descriptor limit above FD_SETSIZE");
+    else
+        ok(WIFEXITED(status) && WEXITSTATUS(status) == 0,
+           "reader closes socket at FD_SETSIZE and reads database directly");
+}
 #    endif
 
 int
@@ -325,6 +412,10 @@ main(int argc UNUSED, char **argv UNUSED)
             return 1;
         OVclose();
         return 0;
+    }
+    if (argc == 2 && strcmp(argv[1], "--high-fd-reader") == 0) {
+        alarm(10);
+        return high_fd_reader();
     }
     if (argc == 2 && strcmp(argv[1], "--reader") == 0) {
         int count;
@@ -371,7 +462,7 @@ main(int argc UNUSED, char **argv UNUSED)
     if (!OVopen(OV_READ | OV_WRITE))
         bail("OVopen failed");
 
-    plan(10);
+    plan(11);
 
     if (!OVgroupadd((char *) ovgroup, 1, 0, (char *) "y"))
         bail("OVgroupadd failed");
@@ -551,8 +642,10 @@ main(int argc UNUSED, char **argv UNUSED)
     OVclose();
 #    ifdef HAVE_UNIX_DOMAIN_SOCKETS
     check_long_group_client(argv[0]);
+    check_high_fd(argv[0]);
     check_fallback(argv[0]);
 #    else
+    skip("no Unix domain sockets");
     skip("no Unix domain sockets");
     skip("no Unix domain sockets");
 #    endif

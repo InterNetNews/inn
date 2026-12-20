@@ -341,6 +341,12 @@ client_connect(void)
         syswarn("OVDB: socket");
         return -1;
     }
+    if (!isvalidfd(clientfd)) {
+        warn("OVDB: rc: file descriptor %d too high for select", clientfd);
+        close(clientfd);
+        clientfd = -1;
+        return -1;
+    }
 
     memset(&sa, 0, sizeof sa);
 #    ifdef HAVE_UNIX_DOMAIN_SOCKETS
