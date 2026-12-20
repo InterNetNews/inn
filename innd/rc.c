@@ -1150,6 +1150,9 @@ RCreadfile(REMOTEHOST_DATA **data, REMOTEHOST **list, int *count,
                 free(r[0]);
                 free(r);
                 peer_params.Label = NULL;
+                /* Keys set inside the peer must not count as duplicates of
+                   keys that follow it at the group level. */
+                peer_params.Keysetbit = 0;
             } else if (groupcount > 0 && group_params->Label != NULL) {
                 RCadddata(data, &infocount, K_END_GROUP, T_STRING, NULL);
                 group_params->Label = NULL;
