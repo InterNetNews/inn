@@ -60,6 +60,7 @@
 
 #include "inn/fdflag.h"
 #include "inn/innconf.h"
+#include "inn/libinn.h"
 #include "inn/macros.h"
 #include "inn/messages.h"
 #include "inn/network.h"
@@ -398,6 +399,13 @@ network_wait_any(socket_type fds[], unsigned int count)
     FD_ZERO(&readfds);
     maxfd = -1;
     for (i = 0; i < count; i++) {
+#ifndef _WIN32
+        /* The numeric descriptor limit only applies to Unix fd_sets. */
+        if (!isvalidfd(fds[i])) {
+            socket_set_errno(fds[i] < 0 ? EBADF : EMFILE);
+            return INVALID_SOCKET;
+        }
+#endif
         FD_SET(fds[i], &readfds);
         if (fds[i] > maxfd)
             maxfd = fds[i];
@@ -513,6 +521,12 @@ wait_ready(socket_type fd, bool writing, struct inn_deadline_state *timer,
     fd_set set;
     int status;
 
+#ifndef _WIN32
+    if (!isvalidfd(fd)) {
+        socket_set_errno(fd < 0 ? EBADF : EMFILE);
+        return false;
+    }
+#endif
     while (inn_deadline_remaining(timer, timeout, &tv)) {
         FD_ZERO(&set);
         FD_SET(fd, &set);

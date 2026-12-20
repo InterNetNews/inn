@@ -84,12 +84,37 @@ main(void)
 {
     int fds[2];
     char buf[2] = {0};
+    socket_type sockets[2];
     bool failed;
 
-    plan(5);
+    plan(10);
     alarm(10);
     if (pipe(fds) < 0)
         sysbail("pipe");
+
+    restart();
+    failed = connect_wait(INVALID_SOCKET, 1) == -1;
+    ok(failed && socket_errno == EBADF && calls == 0,
+       "connect rejects a negative descriptor before select");
+    restart();
+    failed = connect_wait(FD_SETSIZE, 1) == -1;
+    ok(failed && socket_errno == EMFILE && calls == 0,
+       "connect rejects a high descriptor before select");
+    restart();
+    failed = !network_read(FD_SETSIZE, buf, sizeof(buf), 1);
+    ok(failed && socket_errno == EMFILE && calls == 0,
+       "timed read rejects a high descriptor before select");
+    restart();
+    sockets[0] = fds[0];
+    sockets[1] = INVALID_SOCKET;
+    failed = network_wait_any(sockets, 2) == INVALID_SOCKET;
+    ok(failed && socket_errno == EBADF && calls == 0,
+       "wait rejects a negative descriptor before select");
+    restart();
+    sockets[1] = FD_SETSIZE;
+    failed = network_wait_any(sockets, 2) == INVALID_SOCKET;
+    ok(failed && socket_errno == EMFILE && calls == 0,
+       "wait checks every descriptor before select");
 
     restart();
     failed = connect_wait(fds[1], 1) == -1;
