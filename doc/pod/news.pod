@@ -170,6 +170,13 @@ B<innfeed> counts the article as rejected and does not offer it again.
 
 =item *
 
+When a peer defers the last outstanding article in batch mode
+(B<innfeed -x>), B<innfeed> now saves it to the backlog for a later
+attempt.  Previously, B<innfeed> could lose the article and crash
+when its retry timer expired.
+
+=item *
+
 Standalone B<nnrpd> now uses its own listening port to decide whether
 to run B<innbind>.  Previously, it checked the I<port> setting for
 B<innd> in F<inn.conf>.  This could cause B<nnrpd> to run B<innbind>
