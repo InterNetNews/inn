@@ -159,6 +159,13 @@ SITEconnect(char *host)
         if (host == NULL)
             die("no server specified and server not set in inn.conf");
         i = NNTPlocalopen(&From, &To, NULL, 0);
+        /* SITEread needs a selectable descriptor even on a Unix socket. */
+        if (i == 0 && !isvalidfd(fileno(From))) {
+            fclose(From);
+            fclose(To);
+            errno = EMFILE;
+            return NULL;
+        }
     }
     /* Let the caller report the failure; NNTPlocalopen does not use host. */
     if (i < 0)
