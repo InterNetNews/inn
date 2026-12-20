@@ -260,6 +260,16 @@ CNFShex2offt(char *hex)
     }
 }
 
+/* Whether the mapping already holds a cycbuff header. */
+static bool
+CNFSheadpresent(const CYCBUFF *cycbuff)
+{
+    const CYCBUFFEXTERN *header = cycbuff->bitfield;
+
+    return strncmp(header->magic, CNFS_MAGICV3, strlen(CNFS_MAGICV3)) == 0
+           || strncmp(header->magic, CNFS_MAGICV4, strlen(CNFS_MAGICV4)) == 0;
+}
+
 static bool
 CNFSflushhead(CYCBUFF *cycbuff)
 {
@@ -302,7 +312,18 @@ CNFSflushhead(CYCBUFF *cycbuff)
 #if __GNUC__ > 7
 #    pragma GCC diagnostic warning "-Wstringop-truncation"
 #endif
-        memcpy(cycbuff->bitfield, &rpx, sizeof(CYCBUFFEXTERN));
+        if (cycbuff->written || !CNFSheadpresent(cycbuff)) {
+            memcpy(cycbuff->bitfield, &rpx, sizeof(CYCBUFFEXTERN));
+        } else {
+            /* Only the writer knows the current free pointer and cycle.
+               Another process can correct the buffer's place in its
+               metacycbuff but must not rewind the write position. */
+            CYCBUFFEXTERN *header = cycbuff->bitfield;
+
+            memcpy(header->metaname, rpx.metaname, CNFSNASIZ);
+            memcpy(header->orderinmeta, rpx.orderinmeta, CNFSLASIZ);
+            memcpy(header->currentbuff, rpx.currentbuff, CNFSMASIZ);
+        }
         msync(cycbuff->bitfield, cycbuff->minartoffset, MS_ASYNC);
         cycbuff->needflush = false;
     } else {
@@ -1333,6 +1354,7 @@ cnfs_store(const ARTHANDLE article, const STORAGECLASS class)
         token.type = TOKEN_EMPTY;
         return token;
     }
+    cycbuff->written = true;
 
     /* cycbuff->free should have already been aligned by the last write, but
        realign it just to be sure. */
@@ -1381,6 +1403,7 @@ cnfs_store(const ARTHANDLE article, const STORAGECLASS class)
                 return token;
             }
             cycbuff->currentbuff = true;
+            cycbuff->written = true;
             cycbuff->needflush = true;
             CNFSflushhead(cycbuff); /* Flush, just for giggles */
         }
@@ -1440,7 +1463,6 @@ cnfs_store(const ARTHANDLE article, const STORAGECLASS class)
         return token;
     }
     cycbuff->needflush = true;
-    cycbuff->written = true;
 
     /* Now that the article is written, advance the free pointer & flush */
     cycbuff->free += totlen;
