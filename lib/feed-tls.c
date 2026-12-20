@@ -20,6 +20,7 @@ struct session {
     size_t pending;
     bool connected;
     bool failed;
+    bool aborted;
 };
 
 /* Stop reading from the peer while this much input waits for the caller. */
@@ -79,9 +80,17 @@ state_changed(struct bufferevent *bev, short flags, void *data)
         while (bufferevent_get_openssl_error(bev) != 0)
             continue;
         ERR_clear_error();
-        if (error != 0 || !s->connected)
-            warn("feed TLS failure on fd %d: %s", bufferevent_getfd(bev),
-                 error ? ERR_error_string(error, NULL) : "connection closed");
+        /* A clean EOF after the handshake lets feed_tls_free answer with
+           our own close_notify.  An error, a timeout or a close before the
+           handshake is a hard failure, so skip the alert then. */
+        if (error != 0 || (flags & (BEV_EVENT_ERROR | BEV_EVENT_TIMEOUT))
+            || !s->connected) {
+            s->aborted = true;
+            if (error != 0 || !s->connected)
+                warn("feed TLS failure on fd %d: %s", bufferevent_getfd(bev),
+                     error ? ERR_error_string(error, NULL)
+                           : "connection closed");
+        }
         failed(s);
     }
 }
@@ -100,7 +109,7 @@ feed_tls_free(int fd)
         event_free(s->deadline);
     if (s->bev != NULL)
         bufferevent_free(s->bev);
-    if (s->connected && !s->failed)
+    if (s->connected && !s->aborted)
         SSL_shutdown(s->ssl);
     SSL_free(s->ssl);
     free(s);
@@ -211,6 +220,9 @@ feed_tls_writev(int fd, const struct iovec *iov, int count)
             if (chunk > 16384 - s->pending)
                 chunk = 16384 - s->pending;
             if (bufferevent_write(s->bev, iov[i].iov_base, chunk) < 0) {
+                /* A hard write failure, not a clean close: do not send a
+                   close_notify from feed_tls_free. */
+                s->aborted = true;
                 failed(s);
                 errno = EPIPE;
                 return -1;
