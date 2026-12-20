@@ -744,6 +744,14 @@ innconf_check(const char *path)
         okay = false;
     }
 
+#ifndef HAVE_FEED_TLS
+    if (innconf->feedtlsport != 0) {
+        config_error_param(group, "feedtlsport",
+                           "feedtlsport requires libevent and OpenSSL");
+        okay = false;
+    }
+#endif
+
     /* All done.  Free the parse tree and return. */
     config_free(group);
     return okay;
