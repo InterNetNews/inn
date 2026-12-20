@@ -98,6 +98,11 @@ to C<command length>, and sends nothing.  The operating system may impose
 a smaller limit on Unix-domain datagrams, in which case B<ICCcommand>
 reports a C<sendto> failure.
 
+If the command expects a reply, B<ICCcommand> checks the reply descriptor
+before sending the command.  It sets C<errno> to C<EBADF> if the descriptor
+is negative or C<EMFILE> if it is too high for select(2).  In either case,
+it sets I<ICCfailure> to C<reply descriptor> and sends nothing.
+
 If the server replies, and I<replyp> is not NULL, it will be filled in with
 an allocated buffer that contains the full text of the server's reply.  This
 buffer is a string in the form of "I<digits> I<text>" where I<digits> is the
