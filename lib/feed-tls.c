@@ -15,14 +15,19 @@
 #    include <openssl/ssl.h>
 #    include <openssl/x509.h>
 
+enum session_state {
+    FEED_HANDSHAKE,
+    FEED_CONNECTED,
+    FEED_EOF,
+    FEED_FAILED
+};
+
 struct session {
     struct bufferevent *bev;
     struct event *deadline;
     SSL *ssl;
     size_t pending;
-    bool connected;
-    bool failed;
-    bool aborted;
+    enum session_state state;
 };
 
 /* Stop reading from the peer while this much input waits for the caller. */
@@ -37,11 +42,17 @@ feed_encrypted(int fd)
 }
 
 static void
-failed(struct session *s)
+finish(struct session *s, enum session_state state)
 {
-    s->failed = true;
+    s->state = state;
     evtimer_del(s->deadline);
     bufferevent_disable(s->bev, EV_READ | EV_WRITE);
+}
+
+static bool
+finished(const struct session *s)
+{
+    return s->state == FEED_EOF || s->state == FEED_FAILED;
 }
 
 static void
@@ -50,7 +61,7 @@ handshake_timeout(evutil_socket_t fd UNUSED, short flags UNUSED, void *data)
     struct session *s = data;
 
     warn("feed TLS handshake timed out on fd %d", bufferevent_getfd(s->bev));
-    failed(s);
+    finish(s, FEED_FAILED);
 }
 
 /* Stop reading from the peer once the input reaches the limit.  This runs
@@ -75,33 +86,36 @@ state_changed(struct bufferevent *bev, short flags, void *data)
     unsigned long error;
 
     if (flags & BEV_EVENT_CONNECTED) {
-        s->connected = true;
+        if (finished(s))
+            return;
+        s->state = FEED_CONNECTED;
         evtimer_del(s->deadline);
     } else if (flags & (BEV_EVENT_ERROR | BEV_EVENT_EOF | BEV_EVENT_TIMEOUT)) {
         error = bufferevent_get_openssl_error(bev);
         while (bufferevent_get_openssl_error(bev) != 0)
             continue;
         ERR_clear_error();
-        /* A clean EOF after the handshake lets feed_tls_free answer with
-           our own close_notify.  An error, a timeout or a close before the
-           handshake is a hard failure, so skip the alert then. */
-        if (error != 0 || (flags & (BEV_EVENT_ERROR | BEV_EVENT_TIMEOUT))
-            || !s->connected) {
-            s->aborted = true;
-            if (error != 0 || !s->connected) {
-                long verify = SSL_get_verify_result(s->ssl);
-
-                /* Name the certificate problem rather than the generic
-                   "certificate verify failed" OpenSSL error when the
-                   outgoing peer certificate did not verify. */
-                warn("feed TLS failure on fd %d: %s", bufferevent_getfd(bev),
-                     verify != X509_V_OK
-                         ? X509_verify_cert_error_string(verify)
-                     : error ? ERR_error_string(error, NULL)
-                             : "connection closed");
-            }
+        if (finished(s))
+            return;
+        /* Answer an orderly peer shutdown when the owner frees the
+           session.  A close during the handshake is a failed connection. */
+        if (s->state == FEED_CONNECTED && error == 0
+            && !(flags & (BEV_EVENT_ERROR | BEV_EVENT_TIMEOUT))) {
+            finish(s, FEED_EOF);
+            return;
         }
-        failed(s);
+        if (error != 0 || s->state == FEED_HANDSHAKE) {
+            long verify = SSL_get_verify_result(s->ssl);
+            const char *reason = "connection closed";
+
+            if (verify != X509_V_OK)
+                reason = X509_verify_cert_error_string(verify);
+            else if (error != 0)
+                reason = ERR_error_string(error, NULL);
+            warn("feed TLS failure on fd %d: %s", bufferevent_getfd(bev),
+                 reason);
+        }
+        finish(s, FEED_FAILED);
     }
 }
 
@@ -119,7 +133,7 @@ feed_tls_free(int fd)
         event_free(s->deadline);
     if (s->bev != NULL)
         bufferevent_free(s->bev);
-    if (s->connected && !s->aborted)
+    if (s->state == FEED_CONNECTED || s->state == FEED_EOF)
         SSL_shutdown(s->ssl);
     SSL_free(s->ssl);
     free(s);
@@ -137,6 +151,7 @@ feed_tls_start(int fd, const char *peer)
         return false;
     feed_forget(fd);
     s = sessions[fd] = xcalloc(1, sizeof(*s));
+    s->state = FEED_HANDSHAKE;
     ERR_clear_error();
     s->ssl = feed_tls_session(peer);
     if (s->ssl == NULL)
@@ -168,9 +183,9 @@ feed_tls_ready(int fd, short interest)
     short flags = 0;
     size_t input;
 
-    if (s->failed)
+    if (finished(s))
         return interest;
-    if (!s->connected)
+    if (s->state == FEED_HANDSHAKE)
         return 0;
 
     /* Resume reading once the caller has consumed input below the limit
@@ -196,7 +211,7 @@ feed_tls_read(int fd, void *buf, size_t size)
     struct session *s = sessions[fd];
     size_t n = bufferevent_read(s->bev, buf, size);
 
-    if (n > 0 || s->failed)
+    if (n > 0 || finished(s))
         return n;
     errno = EAGAIN;
     return -1;
@@ -214,7 +229,7 @@ feed_tls_writev(int fd, const struct iovec *iov, int count)
 
     for (i = 0; i < count; i++)
         size += iov[i].iov_len;
-    if (s->failed || s->pending > size) {
+    if (finished(s) || s->pending > size) {
         errno = EPIPE;
         return -1;
     }
@@ -224,16 +239,13 @@ feed_tls_writev(int fd, const struct iovec *iov, int count)
             s->pending = 0;
             return size;
         }
-    } else if (s->connected) {
+    } else if (s->state == FEED_CONNECTED) {
         for (i = 0; i < count && s->pending < 16384; i++) {
             chunk = iov[i].iov_len;
             if (chunk > 16384 - s->pending)
                 chunk = 16384 - s->pending;
             if (bufferevent_write(s->bev, iov[i].iov_base, chunk) < 0) {
-                /* A hard write failure, not a clean close: do not send a
-                   close_notify from feed_tls_free. */
-                s->aborted = true;
-                failed(s);
+                finish(s, FEED_FAILED);
                 errno = EPIPE;
                 return -1;
             }
