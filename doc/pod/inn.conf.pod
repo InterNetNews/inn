@@ -358,6 +358,11 @@ exceeds those limits before the TLS handshake and without a reply, so
 that rejecting it stays cheap.  On I<port>, such a connection still gets
 a C<400> reply.
 
+Because B<-X> defaults to C<0>, no such limit is in force by default, and
+B<innd> runs each TLS handshake on its single main loop.  When this port
+is reachable by peers you do not control, consider setting B<-H>, B<-T>
+and B<-X> so that a burst of connections cannot crowd out that loop.
+
 Feed TLS has fixed settings: it requires TLS 1.2 or later, uses the
 default ciphers and key exchange groups of the TLS library, and disables
 compression.  The I<tlscapath>, I<tlsciphers>, I<tlsciphers13>,
