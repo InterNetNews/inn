@@ -3,8 +3,8 @@
 noinst_LIBRARIES = lib/libfeed.a
 lib_libfeed_a_SOURCES = lib/feed-event.c lib/feed.h lib/feed-context.c \
     lib/feed-internal.h lib/feed-tls.c lib/tls-key.h
-lib_libfeed_a_CPPFLAGS = $(AM_CPPFLAGS) $(LIBEVENT_CPPFLAGS) \
-    $(OPENSSL_CPPFLAGS)
+lib_libfeed_a_CPPFLAGS = $(AM_CPPFLAGS) $(OPENSSL_CPPFLAGS) \
+    $(LIBEVENT_CPPFLAGS)
 feed_libs = lib/libfeed.a $(LIBEVENT_LDFLAGS) $(LIBEVENT_LIBS)
 
 innd_common_sources = innd/art.c innd/cc.c innd/icd.c innd/keywords.c \
