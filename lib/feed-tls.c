@@ -12,6 +12,8 @@
 #    include <event2/bufferevent_ssl.h>
 #    include <event2/bufferevent_struct.h>
 #    include <openssl/err.h>
+#    include <openssl/ssl.h>
+#    include <openssl/x509.h>
 
 struct session {
     struct bufferevent *bev;
@@ -86,10 +88,18 @@ state_changed(struct bufferevent *bev, short flags, void *data)
         if (error != 0 || (flags & (BEV_EVENT_ERROR | BEV_EVENT_TIMEOUT))
             || !s->connected) {
             s->aborted = true;
-            if (error != 0 || !s->connected)
+            if (error != 0 || !s->connected) {
+                long verify = SSL_get_verify_result(s->ssl);
+
+                /* Name the certificate problem rather than the generic
+                   "certificate verify failed" OpenSSL error when the
+                   outgoing peer certificate did not verify. */
                 warn("feed TLS failure on fd %d: %s", bufferevent_getfd(bev),
-                     error ? ERR_error_string(error, NULL)
-                           : "connection closed");
+                     verify != X509_V_OK
+                         ? X509_verify_cert_error_string(verify)
+                     : error ? ERR_error_string(error, NULL)
+                             : "connection closed");
+            }
         }
         failed(s);
     }
