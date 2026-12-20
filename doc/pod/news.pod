@@ -558,6 +558,12 @@ before upgrading.
 
 =item *
 
+B<nnrpd> now grows its array of nonstandard headers when a Perl posting
+filter adds headers or requests header rewriting.  These operations
+could previously write beyond the allocated array.
+
+=item *
+
 B<innfeed>, B<nnrpd>, B<ovsqlite-server>, B<makehistory>, B<makedbz>,
 B<expireover>, B<expirectl>, B<sm>, B<tdx-util> and B<tinyleaf> now apply
 INN's configured umask when invoked directly, rather than relying on a parent

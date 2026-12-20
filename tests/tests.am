@@ -35,7 +35,8 @@ compiled_tests = tests/authprogs/ident.t tests/authprogs/ident-response.t \
     tests/lib/strlcpy.t tests/lib/timer.t tests/lib/tst.t tests/lib/uwildmat.t \
     tests/lib/vector.t tests/lib/wire.t tests/lib/xwrite.t \
     tests/nnrpd/accept.t \
-    tests/nnrpd/auth-ext.t tests/nnrpd/path-host.t tests/nnrpd/rate.t \
+    tests/nnrpd/auth-ext.t tests/nnrpd/path-host.t \
+    tests/nnrpd/post-header.t tests/nnrpd/rate.t \
     tests/nnrpd/tlscompress.t \
     tests/nnrpd/trackpost.t tests/overview/api.t \
     tests/overview/buffindexed.t tests/overview/expire-hdr.t \
@@ -454,6 +455,9 @@ tests_nnrpd_auth_ext_t_LDADD = nnrpd/auth-ext.o $(test_libs)
 tests_nnrpd_path_host_t_SOURCES = tests/nnrpd/path-host-t.c
 tests_nnrpd_path_host_t_CPPFLAGS = $(AM_CPPFLAGS) $(nnrpd_cppflags)
 tests_nnrpd_path_host_t_LDADD = nnrpd/virtual-path.o $(test_libs)
+
+tests_nnrpd_post_header_t_SOURCES = tests/nnrpd/post-header-t.c
+tests_nnrpd_post_header_t_LDADD = nnrpd/post-header.o $(test_libs)
 
 nnrpd_rate_sources = $(nnrpd_sources:nnrpd/article.c=)
 tests_nnrpd_rate_t_SOURCES = tests/nnrpd/rate-t.c nnrpd/nnrpd.c
