@@ -5,7 +5,8 @@ The files in this directory are used for continuous integration testing.
 derivative), and `ci/test` runs the Linux build and test configurations.
 The GCC jobs run the same suite natively on `ubuntu-latest` (x86-64)
 and `ubuntu-26.04-arm` (arm64). The static builds use `-std=c99` to
-exercise the minimum supported C standard.
+exercise the minimum supported C standard. The shared builds enable
+libevent and OpenSSL to exercise implicit TLS for feeds.
 
 All CI builds of INN treat C compiler warnings as errors. The GCC matrix,
 the Clang warnings job, and the portability, extended and out-of-tree

@@ -13,7 +13,8 @@ COMPILER="${COMPILER:-gcc}"
 test_shared() {
     # The extended workflow tests --enable-largefiles on Debian i386.
     # These 64-bit builds already use 64-bit file offsets.
-    ./configure CC="$COMPILER" --with-perl --with-python
+    ./configure CC="$COMPILER" --with-perl --with-python \
+        --with-libevent --with-openssl
     make warnings
     (cd contrib && make warnings)
     (cd frontends && make warnings optional)

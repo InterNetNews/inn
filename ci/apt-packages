@@ -5,6 +5,7 @@
 
 libcanlock-dev
 libdbd-sqlite3-perl
+libevent-dev
 libgd-perl
 libkrb5-dev
 libmime-tools-perl
