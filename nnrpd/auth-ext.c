@@ -77,6 +77,11 @@ start_process(struct client *client, const char *command, const char *dir)
         syswarn("%s auth: cannot create pipe", client->host);
         goto fail;
     }
+    /* Check both pipes used by handle_output before starting the child. */
+    if (!isvalidfd(rd[0]) || !isvalidfd(er[0])) {
+        warn("%s auth: pipe descriptor too high for select", client->host);
+        goto fail;
+    }
     pid = fork();
     switch (pid) {
     case -1:
