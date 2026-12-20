@@ -138,9 +138,10 @@ the hostname defaults to the label of the peer.
 
 This key requires a string value.  It is used if you wish to require
 a peer's user name retrieved through identd(8) to match the specified string.
-If the check fails, B<innd> hands the connection to B<nnrpd> unless
-I<noreader> is enabled in F<inn.conf>, in which case it rejects the connection
-with a 502 response.
+If the check fails, B<innd> rejects the connection with a 502 response
+on the implicit TLS feed port, when I<require-tls> is set for the peer,
+or when I<noreader> is set in F<inn.conf>.  Otherwise, B<innd> hands
+the connection to B<nnrpd>.
 Note that currently B<innd> does not implement any timeout in B<identd>
 callbacks, so enabling this option may cause B<innd> to hang if the remote
 peer does not respond to ident callbacks in a reasonable timeframe.
