@@ -2161,18 +2161,14 @@ hostArticleDeferred(Host host, Connection cxn, Article article)
     host->gArtsDeferred++;
     procArtsDeferred++;
 
-
     if (!amClosing(host)) {
-        Article extraRef;
         int deferTimeout = 5; /* XXX - should be tunable */
         time_t now = inn_deadline_now().tv_sec;
 
-        extraRef = artTakeRef(article);  /* hold a reference until requeued */
-        articleGone(host, cxn, article); /* drop from the queue */
-
+        /* Give the connection's reference to the deferred queue before
+           articleGone can make a batch listener close this host. */
         if (host->deferred == NULL) {
-            if (host->deferredId != 0)
-                clearTimer(host->deferredId);
+            clearTimer(host->deferredId);
             host->deferredId =
                 prepareSleep(hostDeferredArtCbk, deferTimeout, host);
         }
@@ -2180,8 +2176,9 @@ hostArticleDeferred(Host host, Connection cxn, Article article)
         queueArticle(article, &host->deferred, &host->deferredTail,
                      now + deferTimeout);
         host->deferLen++;
-        backlogToTape(host);
-        delArticle(extraRef);
+        if (cxn == NULL)
+            backlogToTape(host);
+        articleGone(host, cxn, article);
     } else
         delArticle(article); /*drop parameter reference if not sent to tape*/
 }
@@ -2245,6 +2242,7 @@ hostGimmeArticle(Host host, Connection cxn)
 {
     Article article = NULL;
     bool gaveSomething = false;
+    bool idle = false;
     size_t amtToGive = cxnQueueSpace(cxn); /* may be more than one */
     int feed = 0;
 
@@ -2319,17 +2317,18 @@ hostGimmeArticle(Host host, Connection cxn)
             break;
 
         case 3:
-            /* we had nothing left to give... */
-
-            if (host->processed == NULL) /* and if nothing outstanding... */
-                listenerHostIsIdle(host->listener, host); /* tell our owner */
-
+            idle = (host->processed == NULL);
             amtToGive = 0;
-
             break;
         }
     }
 
+    /* Refilling the connection may have made room for a deferred article.
+       Check the limit before notifying the listener, which may close us. */
+    if (host->deferLen > 0)
+        backlogToTape(host);
+    if (idle)
+        listenerHostIsIdle(host->listener, host);
     return gaveSomething;
 }
 
