@@ -1,4 +1,4 @@
-/* NNTP socket options must be set before the TCP handshake. */
+/* Test NNTP listener binding and socket options before the TCP handshake. */
 
 #include "portable/system.h"
 #include "portable/socket.h"
@@ -14,6 +14,7 @@
 #include "tap/basic.h"
 
 static int rcvbuf, sndbuf;
+static uid_t euid = 1;
 
 static int
 socket_option(int fd, int option)
@@ -43,6 +44,12 @@ record_connect(int fd, const struct sockaddr *addr, socklen_t len)
     return connect(fd, addr, len);
 }
 
+/* Return the requested port in place of a descriptor for direct binds.
+   Leave pathbin unset so attempts to use innbind fail without running it. */
+#undef geteuid
+#define geteuid()                              euid
+#define network_bind_ipv4(type, address, port) (port)
+#define network_bind_ipv6(type, address, port) (port)
 #undef listen
 #undef connect
 #define listen  record_listen
@@ -50,6 +57,9 @@ record_connect(int fd, const struct sockaddr *addr, socklen_t len)
 #include "../../../lib/network-innbind.c"
 #undef connect
 #undef listen
+#undef network_bind_ipv6
+#undef network_bind_ipv4
+#undef geteuid
 
 int
 main(void)
@@ -74,7 +84,28 @@ main(void)
     if (!isvalidfd(reference))
         skip_all("not enough free descriptors in the select range");
 
-    plan(11);
+    plan(17);
+    config.port = 119;
+    is_int(2999, network_innbind_ipv4(SOCK_STREAM, "127.0.0.1", 2999),
+           "bind directly when nnrpd uses a high port");
+#if HAVE_INET6
+    is_int(2999, network_innbind_ipv6(SOCK_STREAM, "::1", 2999),
+           "bind directly on IPv6 when nnrpd uses a high port");
+#else
+    skip("IPv6 not available");
+#endif
+    is_int(1024, network_innbind_ipv4(SOCK_STREAM, "127.0.0.1", 1024),
+           "bind directly at the unprivileged port boundary");
+    is_int(0, network_innbind_ipv4(SOCK_STREAM, "127.0.0.1", 0),
+           "bind directly when the kernel chooses the port");
+    config.port = 2000;
+    is_int(INVALID_SOCKET, network_innbind_ipv4(SOCK_STREAM, "127.0.0.1", 119),
+           "use innbind for port 119 even when innd uses a high port");
+    config.port = 119;
+    euid = 0;
+    is_int(119, network_innbind_ipv4(SOCK_STREAM, "127.0.0.1", 119),
+           "root binds directly even on port 119");
+
     rcv = socket_option(reference, SO_RCVBUF);
     snd = socket_option(reference, SO_SNDBUF);
     set_nntp_buffers(reference);
