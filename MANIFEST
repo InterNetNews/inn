@@ -1043,6 +1043,7 @@ tests/e2e/feedtls_build_test.go       Helpers of the feed TLS tests: build, host
 tests/e2e/feedtls_client2_test.go     Tests of innfeed over TLS: stalls, closes
 tests/e2e/feedtls_client_test.go      Tests of innfeed over TLS: certificate checks
 tests/e2e/feedtls_config_test.go      Tests of innfeed.conf and builds without feed TLS
+tests/e2e/feedtls_control_test.go     Tests of innd's feedtlsport: control channel reset
 tests/e2e/feedtls_refused_test.go     Helpers of the feed TLS tests: refusals
 tests/e2e/feedtls_server2_test.go     Tests of innd's feedtlsport: aborted handshakes
 tests/e2e/feedtls_server3_test.go     Tests of innd's feedtlsport: rules, keys, renewal
