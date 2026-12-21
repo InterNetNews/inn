@@ -29,8 +29,8 @@
 **  search, or the group moved to a new ID before each of three lookups for
 **  one batch, which this test does not do.
 **
-**  Berkeley DB only; skips when INN was built without it.  The final checks
-**  use local sockets to test read-server clients and fallback.
+**  Berkeley DB only; skips when INN was built without it.  Also check
+**  read-server clients, fallback and shared memory permissions.
 */
 
 #define LIBTEST_NEW_FORMAT 1
@@ -52,6 +52,8 @@
 #include <fcntl.h>
 #include <pwd.h>
 #include <signal.h>
+#include <sys/ipc.h>
+#include <sys/shm.h>
 #include <sys/stat.h>
 #include <time.h>
 
@@ -379,6 +381,90 @@ check_high_fd(const char *program)
 }
 #    endif
 
+/* Use a separate environment so the other tests still cover mmap. */
+static void
+check_shm_permissions(void)
+{
+    static char home[] = "ov-tmp/shm";
+    const int nkeys = 16;
+    const unsigned int expected = (NEWSUMASK == 022) ? 0640 : 0660;
+    struct shmid_ds info;
+    key_t key;
+    int id, i, status, saved_errno;
+    bool found = false, valid = true;
+
+    if (mkdir(home, 0700) < 0)
+        sysbail("cannot create %s", home);
+    key = ftok(home, 'O');
+    if (key == (key_t) -1)
+        sysbail("cannot get an IPC key for %s", home);
+
+    /* Leave room for the cache and the other Berkeley DB regions.  The
+       number of consecutive keys depends on the Berkeley DB version. */
+    if (key <= 0 || key > INT_MAX - nkeys) {
+        skip("no usable shared memory key");
+        return;
+    }
+    for (i = 0; i < nkeys; i++) {
+        if (shmget(key + i, 1, 0) >= 0 || errno != ENOENT) {
+            skip("shared memory keys unavailable");
+            return;
+        }
+    }
+
+    /* The earlier tests have already read and cached ovdb.conf. */
+    ovdb_conf.home = home;
+    ovdb_conf.useshm = 1;
+    ovdb_conf.shmkey = (int) key;
+    /* Keep the regions small for systems with low shared memory limits. */
+    ovdb_conf.cachesize = 512 * 1024;
+    ovdb_conf.maxlocks = 128;
+    errno = 0;
+    status = ovdb_open_berkeleydb(OV_WRITE, 0);
+    saved_errno = errno;
+    ovdb_close_berkeleydb();
+
+    /* After a partial open, DB_ENV->remove can succeed without removing
+       any regions.  Check every key and remove only regions we created. */
+    for (i = 0; i < nkeys; i++) {
+        id = shmget(key + i, 1, 0);
+        if (id < 0 && errno == ENOENT)
+            continue;
+        if (id < 0 || shmctl(id, IPC_STAT, &info) < 0
+            || info.shm_cpid != getpid() || info.shm_perm.cuid != geteuid()) {
+            diag("cannot verify the creator of ovdb region %d", i);
+            valid = false;
+            continue;
+        }
+        found = true;
+        if ((info.shm_perm.mode & 0777) != expected) {
+            diag("ovdb region %d has mode %04o", i,
+                 (unsigned int) info.shm_perm.mode & 0777);
+            valid = false;
+        }
+        if (shmctl(id, IPC_RMID, NULL) < 0) {
+            sysdiag("cannot remove ovdb region %d", i);
+            valid = false;
+        }
+    }
+
+    /* Berkeley DB may report DB_RUNRECOVERY after running out of shared
+       memory partway through an open. */
+    if (status == DB_RUNRECOVERY && found
+        && (saved_errno == ENOMEM || saved_errno == ENOSPC))
+        status = saved_errno;
+    if (status == 0 || !valid)
+        ok(found && valid, "ovdb creates shared memory regions with mode %04o",
+           expected);
+    else if (status == ENOSYS || status == ENOMEM || status == ENOSPC
+             || status == EACCES || status == EPERM)
+        skip("cannot allocate System V shared memory: %s",
+             db_strerror(status));
+    else
+        ok(false, "cannot open shared memory environment: %s",
+           db_strerror(status));
+}
+
 int
 main(int argc UNUSED, char **argv UNUSED)
 {
@@ -470,7 +556,7 @@ main(int argc UNUSED, char **argv UNUSED)
     if (!OVopen(OV_READ | OV_WRITE))
         bail("OVopen failed");
 
-    plan(11);
+    plan(12);
 
     if (!OVgroupadd((char *) ovgroup, 1, 0, (char *) "y"))
         bail("OVgroupadd failed");
@@ -657,6 +743,7 @@ main(int argc UNUSED, char **argv UNUSED)
     skip("no Unix domain sockets");
     skip("no Unix domain sockets");
 #    endif
+    check_shm_permissions();
     if (system("/bin/rm -rf ov-tmp") != 0)
         bail("cannot remove ov-tmp");
     return 0;
