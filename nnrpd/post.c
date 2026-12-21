@@ -1192,6 +1192,10 @@ ARTpost(char *article, char *idbuff, bool *permanent)
     /* Assume errors are permanent, until we discover otherwise. */
     *permanent = true;
 
+#if defined(DO_PERL)
+    FreePerlHeaderCopies();
+#endif /* defined(DO_PERL) */
+
     /* Set up the other header fields list. */
     if (OtherHeaders == NULL)
         OtherHeaderEnsureCapacity(0);

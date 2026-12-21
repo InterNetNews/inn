@@ -186,7 +186,9 @@ sub expect_wire {
 }
 
 sub start_post_server {
-    my ($message_id, $extra_count) = @_;
+    my ($message_id, $extra_count, $expected_headers) = @_;
+    my @message_ids
+      = ref($message_id) eq 'ARRAY' ? @$message_id : ($message_id);
     my $listener = IO::Socket::INET->new(
         LocalAddr => '127.0.0.1', Listen => 1, Proto => 'tcp',
     ) or die "listen for posts: $!";
@@ -198,41 +200,52 @@ sub start_post_server {
         eval {
             local $SIG{ALRM} = sub { die "post server timed out\n" };
             alarm 15;
-            my $server = $listener->accept or die "accept post: $!";
-            $server->autoflush(1);
-            print {$server} "200 test server ready\r\n";
-            my $line = <$server>;
-            defined $line or die "expected IHAVE, received EOF\n";
-            $line eq "IHAVE $message_id\r\n"
-              or die "expected IHAVE $message_id, received $line";
-            print {$server} "335 send article\r\n";
-            my $saw_message_id = 0;
-            my %extra;
+            for my $index (0 .. $#message_ids) {
+                my $expected_id = $message_ids[$index];
+                my $server = $listener->accept or die "accept post: $!";
+                $server->autoflush(1);
+                print {$server} "200 test server ready\r\n";
+                my $line = <$server>;
+                defined $line or die "expected IHAVE, received EOF\n";
+                $line eq "IHAVE $expected_id\r\n"
+                  or die "expected IHAVE $expected_id, received $line";
+                print {$server} "335 send article\r\n";
+                my $saw_message_id = 0;
+                my %extra;
+                my %seen;
 
-            while (defined($line = <$server>)) {
-                last if $line eq ".\r\n";
-                $saw_message_id = 1
-                  if $line eq "Message-ID: $message_id\r\n";
-                $extra{$line}++ if $line =~ /^X-Added-/;
-            }
-            defined $line or die "article ended at EOF\n";
-            $saw_message_id
-              or die "article did not contain its Message-ID\n";
-            if (defined $extra_count) {
-                keys(%extra) == $extra_count
-                  or die "wrong number of filter-added headers\n";
-                for my $field (1 .. $extra_count) {
-                    my $expected = "X-Added-$field: value $field\r\n";
-                    ($extra{$expected} || 0) == 1
-                      or die "missing or duplicate $expected";
+                while (defined($line = <$server>)) {
+                    last if $line eq ".\r\n";
+                    $saw_message_id = 1
+                      if $line eq "Message-ID: $expected_id\r\n";
+                    $extra{$line}++ if $line =~ /^X-Added-/;
+                    $seen{$line}++;
                 }
+                defined $line or die "article ended at EOF\n";
+                $saw_message_id
+                  or die "article did not contain its Message-ID\n";
+                if (defined $extra_count) {
+                    keys(%extra) == $extra_count
+                      or die "wrong number of filter-added headers\n";
+                    for my $field (1 .. $extra_count) {
+                        my $expected = "X-Added-$field: value $field\r\n";
+                        ($extra{$expected} || 0) == 1
+                          or die "missing or duplicate $expected";
+                    }
+                }
+                if (defined $expected_headers) {
+                    for my $field (@{ $expected_headers->[$index] }) {
+                        ($seen{"$field\r\n"} || 0) == 1
+                          or die "article omitted or repeated $field\n";
+                    }
+                }
+                print {$server} "235 article accepted\r\n";
+                $line = <$server>;
+                defined $line or die "expected QUIT, received EOF\n";
+                $line eq "QUIT\r\n" or die "expected QUIT, received $line";
+                print {$server} "205 closing connection\r\n";
+                close $server or die "close post server: $!";
             }
-            print {$server} "235 article accepted\r\n";
-            $line = <$server>;
-            defined $line or die "expected QUIT, received EOF\n";
-            $line eq "QUIT\r\n" or die "expected QUIT, received $line";
-            print {$server} "205 closing connection\r\n";
-            close $server or die "close post server: $!";
             alarm 0;
         };
         $error = $@;
@@ -243,13 +256,34 @@ sub start_post_server {
     return ($pid, $port);
 }
 
+sub wait_post_server {
+    my ($pid) = @_;
+    my $status;
+    my $error = '';
+    eval {
+        local $SIG{ALRM} = sub { die "timed out waiting for post server\n" };
+        alarm 5;
+        waitpid($pid, 0) == $pid or die "waitpid post server: $!";
+        $status = $?;
+    };
+    $error .= $@;
+    alarm 0;
+    if (!defined $status) {
+        kill 'KILL', $pid;
+        waitpid($pid, 0);
+    } elsif ($status != 0) {
+        $error .= "post server wait status $status\n";
+    }
+    return $error;
+}
+
 my @short_fields = (
     ['X', 'alpha beta'], ['P', 'gamma delta'],
 );
 my @long_commands = ('HDR References', 'XHDR References', 'XPAT References');
 my @xref_commands = qw(HEAD ARTICLE HDR);
 print '1..',
-  scalar(@short_fields) + @long_commands + @xref_cases * @xref_commands + 20,
+  scalar(@short_fields) + @long_commands + @xref_cases * @xref_commands + 21,
   "\n";
 
 check_reader(
@@ -386,7 +420,7 @@ for my $attempt (1 .. 3) {
     );
 }
 my $tracked_id = '<tracked/x@example.com>';
-my ($post_pid, $post_port) = start_post_server($tracked_id, undef);
+my ($post_pid, $post_port) = start_post_server($tracked_id, undef, undef);
 my $post_readers = <<"END_READERS";
 auth local {
     hosts: 127.0.0.1
@@ -422,21 +456,7 @@ my $post_error = reader_session(
         expect_reply($client, qr/^205 /);
     },
 );
-my $post_status;
-eval {
-    local $SIG{ALRM} = sub { die "timed out waiting for post server\n" };
-    alarm 5;
-    waitpid($post_pid, 0) == $post_pid or die "waitpid post server: $!";
-    $post_status = $?;
-};
-$post_error .= $@;
-alarm 0;
-if (!defined $post_status) {
-    kill 'KILL', $post_pid;
-    waitpid($post_pid, 0);
-} elsif ($post_status != 0) {
-    $post_error .= "post server wait status $post_status\n";
-}
+$post_error .= wait_post_server($post_pid);
 if (!$post_error) {
     my $track_directory = "$dir/log/trackposts";
     opendir(my $tracks, $track_directory)
@@ -475,7 +495,8 @@ sub filter_post {
 1;
 END_FILTER
     my $filtered_id = '<filtered@example.com>';
-    my ($filtered_pid, $filtered_port) = start_post_server($filtered_id, 30);
+    my ($filtered_pid, $filtered_port)
+      = start_post_server($filtered_id, 30, undef);
     my $filtered_readers = $post_readers;
     $filtered_readers =~ s/nnrpdpostport: \d+/nnrpdpostport: $filtered_port/;
     $filtered_readers =~ s/perlfilter: false/perlfilter: true/;
@@ -499,22 +520,7 @@ END_FILTER
         },
     );
     unlink('filter_nnrpd.pl') or die "unlink filter_nnrpd.pl: $!";
-    my $filtered_status;
-    eval {
-        local $SIG{ALRM} = sub { die "timed out waiting for post server\n" };
-        alarm 5;
-        waitpid($filtered_pid, 0) == $filtered_pid
-          or die "waitpid post server: $!";
-        $filtered_status = $?;
-    };
-    $filtered_error .= $@;
-    alarm 0;
-    if (!defined $filtered_status) {
-        kill 'KILL', $filtered_pid;
-        waitpid($filtered_pid, 0);
-    } elsif ($filtered_status != 0) {
-        $filtered_error .= "post server wait status $filtered_status\n";
-    }
+    $filtered_error .= wait_post_server($filtered_pid);
     $number++;
     print($filtered_error ? 'not ok' : 'ok',
         " $number - Perl filter adds extra headers to POST\n",
@@ -523,6 +529,59 @@ END_FILTER
 } else {
     $number++;
     print "ok $number - Perl filter adds extra headers to POST"
+      . " # skip built without embedded Perl\n";
+}
+if ($built{DO_PERL}) {
+    write_file('filter_nnrpd.pl', <<'END_FILTER');
+sub filter_post {
+    $hdr{'Subject'} = "filtered $hdr{'Subject'}";
+    $hdr{'X-Original'} = "rewritten $hdr{'X-Original'}";
+    $modify_headers = 1;
+    return '';
+}
+1;
+END_FILTER
+    my @ids = map { "<perl-filter-$_\@example.com>" } 1 .. 2;
+    my @expected
+      = map { ["Subject: filtered post $_", "X-Original: rewritten value $_"] }
+      1 .. 2;
+    my ($filter_pid, $filter_port)
+      = start_post_server(\@ids, undef, \@expected);
+    my $filter_readers = $post_readers;
+    $filter_readers =~ s/nnrpdpostport: \d+/nnrpdpostport: $filter_port/;
+    $filter_readers =~ s/perlfilter: false/perlfilter: true/;
+    my $filter_error = reader_session(
+        $root, $filter_readers, 0,
+        sub {
+            my ($client) = @_;
+            my $date = strftime('%a, %d %b %Y %H:%M:%S +0000', gmtime);
+            expect_reply($client, qr/^20[01] /);
+            for my $n (1 .. 2) {
+                print {$client} "POST\r\n";
+                expect_reply($client, qr/^340 /);
+                print {$client} join(
+                    "\r\n", 'From: reader@example.com',
+                    'Newsgroups: example.test', "Subject: post $n",
+                    "X-Original: value $n", "Date: $date",
+                    "Message-ID: $ids[$n - 1]", '', 'Body.', '',
+                  ),
+                  ".\r\n";
+                expect_reply($client, qr/^240 /);
+            }
+            print {$client} "QUIT\r\n";
+            expect_reply($client, qr/^205 /);
+        },
+    );
+    unlink('filter_nnrpd.pl') or die "unlink filter_nnrpd.pl: $!";
+    $filter_error .= wait_post_server($filter_pid);
+    $number++;
+    print($filter_error ? 'not ok' : 'ok',
+        " $number - Perl header rewrites survive consecutive POSTs\n",
+    );
+    print "# $_\n" for split(/\n/, $filter_error);
+} else {
+    $number++;
+    print "ok $number - Perl header rewrites survive consecutive POSTs"
       . " # skip built without embedded Perl\n";
 }
 my @post_headers = (
