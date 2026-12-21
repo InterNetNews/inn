@@ -1583,6 +1583,7 @@ int
 ovdb_open_berkeleydb(int mode, int flags)
 {
     int ret;
+    int env_mode = 0666;
     u_int32_t ai_flags =
         DB_INIT_LOCK | DB_INIT_LOG | DB_INIT_MPOOL | DB_INIT_TXN;
 
@@ -1611,8 +1612,12 @@ ovdb_open_berkeleydb(int mode, int flags)
         == (OVDB_UPGRADE | OVDB_RECOVER))
         ai_flags |= DB_PRIVATE;
     if (!(ai_flags & DB_PRIVATE)) {
-        if (ovdb_conf.useshm)
+        if (ovdb_conf.useshm) {
             ai_flags |= DB_SYSTEM_MEM;
+            /* Berkeley DB ignores the process umask for shared memory.
+             * Exclude other users and apply INN's configured umask. */
+            env_mode = 0660 & ~NEWSUMASK;
+        }
         OVDBenv->set_shm_key(OVDBenv, ovdb_conf.shmkey);
     }
 
@@ -1626,7 +1631,7 @@ ovdb_open_berkeleydb(int mode, int flags)
         OVDBenv->set_flags(OVDBenv, DB_TXN_NOSYNC, 1);
 
     if ((flags & (OVDB_UPGRADE | OVDB_RECOVER)) != OVDB_UPGRADE) {
-        ret = OVDBenv->open(OVDBenv, ovdb_conf.home, ai_flags, 0666);
+        ret = OVDBenv->open(OVDBenv, ovdb_conf.home, ai_flags, env_mode);
         if (ret != 0) {
             OVDBenv->close(OVDBenv, 0);
             OVDBenv = NULL;

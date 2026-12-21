@@ -439,6 +439,19 @@ versions are no longer accepted at configure time.
 
 =item *
 
+If you use C<useshm true> in F<ovdb.conf>, stop INN before upgrading.
+Make sure all processes using ovdb have exited, including B<nnrpd>.
+On startup, B<rc.news> runs B<ovdb_init>.  When the database is idle,
+normal recovery recreates the shared memory segments with the new
+permissions.  If the database is still in use, the existing segments
+keep their old permissions.
+
+If your backup account is outside the news group, check that it can
+read new S<Berkeley DB> environment files and transaction logs.
+These files are no longer world-readable.
+
+=item *
+
 If you use B<auth_krb5>, check that the host key in the default keytab is
 current before upgrading.  A stale host key readable by B<auth_krb5> can
 now cause valid logins to fail, even when C<verify_ap_req_nofail> is
@@ -698,6 +711,14 @@ fail after all the records had been written.
 CAF headers written by the timecaf storage method no longer contain
 uninitialized structure padding.  The padding could previously store small
 fragments of stale process memory in spool files.
+
+=item *
+
+With C<useshm true> in F<ovdb.conf>, ovdb now creates shared memory
+segments with mode C<0660> by default, or C<0640> if INN was built
+with B<--with-news-umask=022>.  Previously, S<Berkeley DB> created
+them with mode C<0666> regardless of the process umask.  See
+L</Upgrading to 2.7.5>.
 
 =item *
 
