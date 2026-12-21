@@ -44,6 +44,13 @@ access to the buffer.  The segment and semaphore set share a key
 derived from the buffer path with ftok(3).  Buffindexed normally
 removes both objects when the last process closes the buffer.
 
+Buffindexed locks F<buffindexed.lock> in I<pathrun> while opening or
+closing the pair so that another process cannot reuse a semaphore set
+about to be removed.  Buffindexed creates the file with mode C<0600>.
+If a program such as B<inndf> creates it as root, the configured news
+user owns it.  All processes using the buffers must share the same
+lock file.  Leave it in place while any process is using buffindexed.
+
 New segments have mode C<0640>.  New semaphore sets have mode
 C<0660>, or C<0640> if INN was built with B<--with-news-umask=022>.
 Run the programs that access the buffers as the news user with the
