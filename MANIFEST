@@ -1007,6 +1007,8 @@ tests/expire/fastrm-short.t           Test fastrm at the QIO buffer boundary
 tests/expire/tombstone-e2e.t          End-to-end tests for tombstone log
 tests/expire/tombstone-hisexpire-t.c  HISexpire integration test for tombstone
 tests/expire/tombstone-t.c            Tests for tombstone library
+tests/frontends                       Test suite for frontends (Directory)
+tests/frontends/decode-bounds.t       Bounds tests for the legacy decoder
 tests/innd                            Test suite for innd (Directory)
 tests/innd/artparse-t.c               Tests for ARTparse in innd
 tests/innd/chan-t.c                   Tests for CHAN functions in innd

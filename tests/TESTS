@@ -18,6 +18,7 @@ expire/fastrm-short
 expire/tombstone
 expire/tombstone-e2e
 expire/tombstone-hisexpire
+frontends/decode-bounds
 innd/artparse
 innd/chan
 innd/chanlimit
