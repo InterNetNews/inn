@@ -13,6 +13,7 @@
 
 #include "inn/libinn.h"
 #include "inn/messages.h"
+#include "inn/newsuser.h"
 #include "shmem.h"
 
 #ifdef _TEST_
@@ -24,60 +25,111 @@
 #    define MAP_FAILED ((caddr_t) - 1)
 #endif
 
-/* Only use these 6 useful and portable symbolic constants.
- * Setting the executable bit does not work on all systems, like FreeBSD. */
-#define SEM_RWPERMS (S_IRUSR | S_IWUSR | S_IRGRP | S_IWGRP | S_IROTH | S_IWOTH)
+/* System V IPC ignores the process umask.  The group only needs read
+   access to the segment.  Altering a semaphore requires write access. */
+#define SEM_PERMS (0660 & ~NEWSUMASK)
+#define SHM_PERMS 0640
 
-static int
-smcGetSemaphore(const char *name)
+/*
+** Return true if uid is a user allowed to create or own the IPC objects
+** used by buffindexed: ourselves, the news user or root.  The key of these
+** objects is known to every local user, who could otherwise create them
+** beforehand, and then read or modify the shared data and the locks.
+*/
+static bool
+smcTrustedUser(uid_t uid)
 {
-    key_t kt = ftok((char *) name, 0);
-    int id = semget(kt, 0, SEM_RWPERMS);
+    uid_t news_uid;
 
-    if (id < 0) {
-        syswarn("semget failed to get semaphore for %s", name);
-    }
-    return id;
+    if (uid == geteuid() || uid == 0)
+        return true;
+    return (get_news_uid_gid(&news_uid, NULL, false) == 0 && uid == news_uid);
 }
 
-static int
-smcCreateSemaphore(const char *name)
+/* Validate both objects before changing permissions on either one. */
+static caddr_t
+smcAttach(const char *name, int size, int shmid, int semap)
 {
-    key_t kt = ftok((char *) name, 0);
-    int id = semget(kt, 2, IPC_CREAT | SEM_RWPERMS);
+    struct shmid_ds shm = {0};
+    struct semid_ds sem = {0};
+    union semun arg;
+    caddr_t addr;
 
-    if (id < 0) {
-        if (errno == EACCES || errno == EINVAL) {
-            /* looks like a wrong semaphore exists. remove it. */
-            id = semget(kt, 0, SEM_RWPERMS);
-            if (id < 0) {
-                /* couldn't even retrieve it. */
-                syswarn("cant get semaphore using %s", name);
-                return id;
-            }
-            /* try to remove it */
-#ifdef HAVE_UNION_SEMUN
-            {
-                union semun semArg;
-                semArg.val = 1;
-                if (semctl(id, 0, IPC_RMID, semArg) < 0) {
-                    syswarn("cant remove semaphore %s", name);
-                    return -1;
-                }
-            }
-#else
-            if (semctl(id, 0, IPC_RMID, NULL) < 0) {
-                syswarn("cant remove semaphore %s", name);
-                return -1;
-            }
-#endif
-            /* and retry creating it */
-            id = semget(kt, 2, IPC_CREAT | SEM_RWPERMS);
+    if (shmctl(shmid, IPC_STAT, &shm) < 0) {
+        syswarn("cannot stat shared memory segment %d for %s", shmid, name);
+        return MAP_FAILED;
+    }
+    if (!smcTrustedUser(shm.shm_perm.cuid)
+        || !smcTrustedUser(shm.shm_perm.uid)) {
+        warn("refusing shared memory segment %d for %s (creator UID %lu,"
+             " owner UID %lu)",
+             shmid, name, (unsigned long) shm.shm_perm.cuid,
+             (unsigned long) shm.shm_perm.uid);
+        return MAP_FAILED;
+    }
+    if ((size_t) shm.shm_segsz != (size_t) size) {
+        warn("shared memory segment %d for %s has size %ju, expected %d",
+             shmid, name, (uintmax_t) shm.shm_segsz, size);
+        return MAP_FAILED;
+    }
+
+    arg.buf = &sem;
+    if (semctl(semap, 0, IPC_STAT, arg) < 0) {
+        syswarn("cannot stat semaphore set %d for %s", semap, name);
+        return MAP_FAILED;
+    }
+    if (!smcTrustedUser(sem.sem_perm.cuid)
+        || !smcTrustedUser(sem.sem_perm.uid)) {
+        warn("refusing semaphore set %d for %s (creator UID %lu, owner UID "
+             "%lu)",
+             semap, name, (unsigned long) sem.sem_perm.cuid,
+             (unsigned long) sem.sem_perm.uid);
+        return MAP_FAILED;
+    }
+    if (sem.sem_nsems != 2) {
+        warn("semaphore set %d for %s has %ju semaphores, expected 2", semap,
+             name, (uintmax_t) sem.sem_nsems);
+        return MAP_FAILED;
+    }
+
+    /* Some systems only check write access at attach time. */
+    addr = (caddr_t) shmat(shmid, NULL, 0);
+    if (addr == MAP_FAILED) {
+        syswarn("cannot attach shared memory segment %d for %s", shmid, name);
+        return MAP_FAILED;
+    }
+
+    /* Never grant permissions that were previously absent. */
+    if ((shm.shm_perm.mode & 0777 & ~SHM_PERMS) != 0) {
+        shm.shm_perm.mode &= ~(0777 & ~SHM_PERMS);
+        if (shmctl(shmid, IPC_SET, &shm) < 0) {
+            syswarn("cannot restrict shared memory segment %d for %s", shmid,
+                    name);
+            goto fail;
         }
     }
-    if (id < 0)
-        syswarn("cant create semaphore using %s", name);
-    return id;
+    if ((sem.sem_perm.mode & 0777 & ~SEM_PERMS) != 0) {
+        sem.sem_perm.mode &= ~(0777 & ~SEM_PERMS);
+        if (semctl(semap, 0, IPC_SET, arg) < 0) {
+            syswarn("cannot restrict semaphore set %d for %s", semap, name);
+            goto fail;
+        }
+    }
+    return addr;
+
+fail:
+    if (shmdt(addr) < 0)
+        syswarn("cannot detach shared memory segment %d", shmid);
+    return MAP_FAILED;
+}
+
+static void
+smcRemoveSemaphore(int semap)
+{
+    union semun arg = {0};
+
+    if (semctl(semap, 0, IPC_RMID, arg) < 0)
+        syswarn("cannot remove semaphore set %d", semap);
 }
 
 int
@@ -142,124 +194,94 @@ smcReleaseExclusiveLock(smcd_t *this)
 }
 
 /*
-** Get an existing shared memory buffer
+** Open the segment and semaphore set as a pair.  Use IPC_EXCL to distinguish
+** objects we create from objects another process may already be using.
+** The kernel zeroes a new segment.  Never clear an existing buffer.
 */
+static smcd_t *
+smcOpenBuffer(const char *name, int size, bool create)
+{
+    key_t key = ftok((char *) name, 0);
+    bool new_shm = false, new_sem = false;
+    int shmid, semap;
+    caddr_t addr;
+    smcd_t *this;
+
+    if (key == (key_t) -1) {
+        syswarn("cannot get IPC key for %s", name);
+        return NULL;
+    }
+    if (key == IPC_PRIVATE) {
+        warn("invalid IPC key for %s", name);
+        return NULL;
+    }
+
+    /* Even a reader attaches read-write and updates the lock count.
+       Check access before changing permissions on either object. */
+    shmid = shmget(key, 1, 0);
+    if (shmid < 0 && errno == ENOENT && create) {
+        shmid = shmget(key, size, IPC_CREAT | IPC_EXCL | SHM_PERMS);
+        if (shmid >= 0)
+            new_shm = true;
+        else if (errno == EEXIST)
+            shmid = shmget(key, 1, 0);
+    }
+    if (shmid < 0) {
+        if (create || errno != ENOENT)
+            syswarn("cannot open shared memory for %s (key %jd)", name,
+                    (intmax_t) key);
+        return NULL;
+    }
+
+    semap = semget(key, 0, 0600);
+    if (semap < 0 && errno == ENOENT && create) {
+        semap = semget(key, 2, IPC_CREAT | IPC_EXCL | SEM_PERMS);
+        if (semap >= 0)
+            new_sem = true;
+        else if (errno == EEXIST)
+            semap = semget(key, 0, 0600);
+    }
+    if (semap < 0) {
+        if (create || errno != ENOENT)
+            syswarn("cannot open semaphore set for %s (key %jd)", name,
+                    (intmax_t) key);
+        goto fail;
+    }
+    addr = smcAttach(name, size, shmid, semap);
+    if (addr == MAP_FAILED)
+        goto fail;
+
+    this = xmalloc(sizeof(smcd_t));
+    this->addr = addr;
+    this->size = size;
+    this->shmid = shmid;
+    this->semap = semap;
+    return this;
+
+fail:
+    if (new_sem)
+        smcRemoveSemaphore(semap);
+    if (new_shm && shmctl(shmid, IPC_RMID, NULL) < 0)
+        syswarn("cannot remove shared memory segment %d", shmid);
+    return NULL;
+}
+
 smcd_t *
 smcGetShmemBuffer(const char *name, int size)
 {
-    int shmid, semap;
-    smcd_t *this;
-    caddr_t addr;
-    key_t fk = ftok((char *) name, 0);
-
-    /* create shared memory buffer */
-    shmid = shmget(fk, size, S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH);
-    if (shmid < 0) {
-        /* this is normal */
-        return NULL;
-    }
-
-    /* attach to shared memory buffer */
-    if ((addr = (caddr_t) shmat(shmid, 0, 0)) == MAP_FAILED) {
-        syswarn("cant attach shared memory");
-        if (shmctl(shmid, IPC_RMID, 0) < 0)
-            syswarn("cant remove shared memory");
-        return NULL;
-    }
-
-    /* Get control semaphore */
-    if ((semap = smcGetSemaphore(name)) < 0) {
-        warn("failed to get semaphore for key %s", name);
-        if (shmdt(addr) < 0)
-            syswarn("cant detach shared memory");
-        if (shmctl(shmid, IPC_RMID, 0) < 0)
-            syswarn("cant remove shared memory");
-        return NULL;
-    }
-
-    this = xmalloc(sizeof(smcd_t));
-    this->addr = addr;
-    this->size = size;
-    this->shmid = shmid;
-    this->semap = semap;
-
-    /* This makes news log file huge if enabled */
-    debug("got shmid %d semap %d addr %p size %d", shmid, semap, (void *) addr,
-          size);
-
-    return this;
+    return smcOpenBuffer(name, size, false);
 }
 
-/*
-** Create a shared memory buffer
-*/
 smcd_t *
 smcCreateShmemBuffer(const char *name, int size)
 {
-    int shmid, semap;
-    smcd_t *this;
-    caddr_t addr;
-    key_t fk = ftok((char *) name, 0);
-
-    /* create shared memory buffer */
-    shmid =
-        shmget(fk, size, IPC_CREAT | S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH);
-    if (shmid < 0) {
-        /* try to get existing segment */
-        shmid = shmget(fk, 4, S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH);
-        if (shmid >= 0) {
-            syswarn("shmem segment already exists name %s", name);
-            /* try to delete old segment */
-            if (shmctl(shmid, IPC_RMID, 0) < 0) {
-                syswarn("cant delete old memory segment");
-                return NULL;
-            }
-            notice("recreating another shmem segment");
-            shmid = shmget(fk, size,
-                           IPC_CREAT | S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH);
-        }
-    }
-    if (shmid < 0) {
-        syswarn("cant create shared memory segment");
-        return NULL;
-    }
-
-    /* attach to shared memory buffer */
-    if ((addr = (caddr_t) shmat(shmid, 0, 0)) == MAP_FAILED) {
-        syswarn("cant attach shared memory");
-        if (shmctl(shmid, IPC_RMID, 0) < 0)
-            syswarn("cant remove shared memory");
-        return NULL;
-    }
-    /* clear the data */
-    memset(addr, 0, size);
-
-    /* Create control semaphore */
-    if ((semap = smcCreateSemaphore(name)) < 0) {
-        warn("failed to create semaphore for %s", name);
-        if (shmdt(addr) < 0)
-            syswarn("cant detach shared memory");
-        if (shmctl(shmid, IPC_RMID, 0) < 0)
-            syswarn("cant remove shared memory");
-        return NULL;
-    }
-
-    this = xmalloc(sizeof(smcd_t));
-    this->addr = addr;
-    this->size = size;
-    this->shmid = shmid;
-    this->semap = semap;
-
-    debug("created shmid %d semap %d addr %p size %d", shmid, semap,
-          (void *) addr, size);
-
-    return this;
+    return smcOpenBuffer(name, size, true);
 }
 
 void
 smcClose(smcd_t *this)
 {
-    struct shmid_ds buf;
+    struct shmid_ds buf = {0};
 
     if (this->addr != MAP_FAILED) {
         /* detach shared memory segment */
@@ -276,20 +298,7 @@ smcClose(smcd_t *this)
             syswarn("cant delete shmid %d", this->shmid);
         else
             debug("shmid %d deleted", this->shmid);
-        /* Delete the semaphore too */
-#ifdef HAVE_UNION_SEMUN
-        {
-            union semun semArg;
-            semArg.val = 0;
-            if (semctl(this->semap, 0, IPC_RMID, semArg) < 0) {
-                syswarn("can't remove semaphore %d", this->semap);
-            }
-        }
-#else
-        if (semctl(this->semap, 0, IPC_RMID, NULL) < 0) {
-            syswarn("can't remove semaphore %d", this->semap);
-        }
-#endif
+        smcRemoveSemaphore(this->semap);
     }
     free(this);
 }
@@ -338,15 +347,10 @@ main(int argc UNUSED, char **argv UNUSED)
         exit(1);
     }
 
-    /* try to get shared memory buffer */
-    this = smcGetShmemBuffer(testfile, TESTSIZE);
+    this = smcCreateShmemBuffer(testfile, TESTSIZE);
     if (!this) {
-        /* because there's no shared memory, create one. */
-        this = smcCreateShmemBuffer(testfile, TESTSIZE);
-        if (!this) {
-            printf("cant create shmem buffer");
-            exit(1);
-        }
+        printf("cant open shmem buffer");
+        exit(1);
     }
 
     /* unlock the file */
