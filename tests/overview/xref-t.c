@@ -271,6 +271,24 @@ test_expire(int n, TOKEN token, TOKEN trash)
     ok_int(n++, 1, absent.calls);
     ok(n++, OVgroupstats(group, NULL, NULL, &count, NULL));
     ok_int(n++, 0, count);
+
+    /* Exercise the overview-line allocation with the largest article number
+       on a 64-bit system.  ARTxrefslave() skips unknown groups without
+       validating their numbers, but OVadd() still parses those entries.
+       Run under ASan to detect a short allocation reliably; allocator
+       padding may hide the overwrite in a normal build. */
+    {
+        const char suffix[] = "\tXref: news.example example.test1:6 "
+                              "unknown.group:18446744073709551615";
+        const size_t length = BIG_BUFFER + 100;
+        char *boundary = xmalloc(length);
+
+        memset(boundary, 'A', length - (sizeof(suffix) - 1));
+        memcpy(boundary + length - (sizeof(suffix) - 1), suffix,
+               sizeof(suffix) - 1);
+        ok(n++, OVadd(faketoken, boundary, length, 0, 0) == OVADDCOMPLETED);
+        free(boundary);
+    }
     OVclose();
     vector_free(innconf->extraoverviewadvertised);
     vector_free(innconf->extraoverviewhidden);
@@ -303,8 +321,8 @@ main(void)
     }
 
     /* Seven group/article pairs, four inserts, the count, four cancellation
-       checks, and seventeen expiration checks. */
-    test_init(7 * 4 + 4 + 5 + 17);
+       checks, seventeen expiration checks, and one allocation check. */
+    test_init(7 * 4 + 4 + 5 + 17 + 1);
 
     fake_innconf();
     overview = overview_init();
