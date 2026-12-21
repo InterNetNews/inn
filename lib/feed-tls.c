@@ -125,16 +125,24 @@ void
 feed_tls_free(int fd)
 {
     struct session *s = sessions[fd];
+    bool notify;
 
     if (s == NULL)
         return;
     sessions[fd] = NULL;
     if (s->deadline != NULL)
         event_free(s->deadline);
+    /* A pending write may already have drained before the caller collects
+       its byte count.  Do not report a clean close if we discard output. */
+    notify = s->state == FEED_EOF
+             || (s->state == FEED_CONNECTED
+                 && evbuffer_get_length(bufferevent_get_output(s->bev)) == 0);
     if (s->bev != NULL)
         bufferevent_free(s->bev);
-    if (s->state == FEED_CONNECTED || s->state == FEED_EOF)
+    if (notify) {
         SSL_shutdown(s->ssl);
+        ERR_clear_error();
+    }
     SSL_free(s->ssl);
     free(s);
 }
