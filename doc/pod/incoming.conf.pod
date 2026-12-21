@@ -213,6 +213,10 @@ with I<feedtlsport> in inn.conf(5).  A plaintext connection from this
 peer is rejected.  The default is false.  This setting does not request
 a client certificate or replace the usual peer access checks.
 
+At global scope or inside a group, put I<require-tls> before the peers
+and groups that should inherit it.  B<innd> copies the current settings
+when it starts reading each peer or group.
+
 =item I<streaming>
 
 This key requires a boolean value.  It defines whether streaming commands
