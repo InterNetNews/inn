@@ -14,40 +14,38 @@ and encouraged.
 
 This work is sponsored by Internet Systems Consortium.
 
-The official homepage of the project is
-L<https://www.isc.org/othersoftware/>.
+The official INN home page is L<https://innproject.org/>.  You can
+choose your installed version in the
+L<documentation archive|https://innproject.org/docs/>.
 
-You'll also find very useful information about INN on L<Russ Allbery's
-web site|https://www.eyrie.org/~eagle/software/inn/>.
-
-Please see:
+The following links cover this version of INN.
 
 =over 4
 
 =item *
 
-L<CHECKLIST|https://www.eyrie.org/~eagle/software/inn/docs/checklist.html> for
-a quick overview of all the installation steps and pointers to documentation,
+L<CHECKLIST|https://innproject.org/docs/current/checklist/> for an
+overview of the installation steps and pointers to documentation.
 
 =item *
 
-L<INSTALL|https://www.eyrie.org/~eagle/software/inn/docs/install.html>
-for full installation instructions,
+L<INSTALL|https://innproject.org/docs/current/install/> for full
+installation instructions.
 
 =item *
 
-L<FAQ|https://www.eyrie.org/~eagle/faqs/inn.html> for INN FAQ,
+L<FAQ|https://innproject.org/docs/current/faq/> for answers to
+frequently asked questions.
 
 =item *
 
-L<NEWS|https://www.eyrie.org/~eagle/software/inn/docs/news.html> for
-what's changed from the previous release,
+L<NEWS|https://innproject.org/docs/current/news/> for changes since
+the previous release.
 
 =item *
 
-and
-L<LICENSE|https://www.eyrie.org/~eagle/software/inn/docs/license.html>
-for the copyright, license, and distribution terms.
+L<LICENSE|https://innproject.org/docs/current/license/> for the
+copyright, license, and distribution terms.
 
 =back
 
@@ -127,8 +125,8 @@ INN uses GNU B<autoconf> to probe the capabilities of your
 system, and therefore should compile on nearly any Unix
 system.  It does, however, make extensive use of mmap(),
 which can cause problems on some older operating systems.  See
-L<INSTALL|https://www.eyrie.org/~eagle/software/inn/docs/install.html>
-for a list of systems it is known to work on.  If you encounter problems
+L<INSTALL|https://innproject.org/docs/current/install/> for a list of
+systems it is known to work on.  If you encounter problems
 compiling or running INN, or if you successfully run INN on a platform
 that isn't listed in F<INSTALL>, please let us know (see L<"Reporting
 Bugs"> below).
@@ -179,10 +177,8 @@ so as to pick up possible bug fixes.
 
 =head2 Build and Install
 
-See
-L<INSTALL|https://www.eyrie.org/~eagle/software/inn/docs/install.html>
-for step-by-step instructions for setting up and configuring a news
-server.
+See L<INSTALL|https://innproject.org/docs/current/install/> for
+step-by-step instructions for setting up and configuring a news server.
 
 If you want to create a Docker image, you can find examples of standard
 local Docker containers or GitHub Actions services in projects like
@@ -197,8 +193,10 @@ find one that doesn't have a man page, that's a bug.  Please do report
 it.)  When trying to figure out some specific problem, reading the man
 pages for all of the configuration files involved is a very good start.
 
-URL: L<https://www.eyrie.org/~eagle/software/inn/docs/> (online
-documentation)
+The L<online documentation|https://innproject.org/docs/> includes the
+manuals for released versions of INN as well as the STABLE and CURRENT
+branches.  For additional background and references, see
+L<Russ Allbery's INN page|https://www.eyrie.org/~eagle/software/inn/>.
 
 =head1 Reporting Bugs
 
@@ -262,9 +260,8 @@ Please submit all patches against the current main branch, not against a
 stable release.  The development version of INN is often much different
 than the last stable release.
 
-Also please take a look at
-L<HACKING|https://www.eyrie.org/~eagle/software/inn/docs/hacking.html>
-for information about development and coding style.
+See L<HACKING|https://innproject.org/docs/current/hacking/> for
+information about development and coding style.
 
 Have fun!
 
@@ -330,8 +327,7 @@ public web pages.
 
 =head1 Who's Responsible / Who to Thank
 
-See
-L<CONTRIBUTORS|https://www.eyrie.org/~eagle/software/inn/docs/contributors.html>
+See L<CONTRIBUTORS|https://innproject.org/docs/current/contributors/>
 for a long list of past contributors as well as people from the
 inn-workers mailing list who have dedicated a lot of time and effort to
 getting this new version together.  They deserve a big round of applause.

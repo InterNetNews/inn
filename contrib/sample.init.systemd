@@ -2,7 +2,7 @@
 
 [Unit]
 Description=InterNetNews News Server
-Documentation=https://www.eyrie.org/~eagle/software/inn/
+Documentation=https://innproject.org/docs/
 After=network-online.target
 Wants=network-online.target
 ConditionPathExists=/etc/news/inn.conf
