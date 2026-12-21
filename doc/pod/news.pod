@@ -597,6 +597,12 @@ continues through the remaining checks.
 
 =item *
 
+B<nnrpd> now releases header strings created by an embedded Perl posting
+filter before processing the next POST.  Repeated posts in one reader
+session no longer accumulate these strings.
+
+=item *
+
 Timed network connections, reads and writes now keep their original
 deadline across signals.  Each address tried when connecting still has
 its own timeout.  B<network_read> and B<network_write> keep the same

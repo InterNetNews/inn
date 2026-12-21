@@ -320,6 +320,7 @@ extern int TrackClient(char *client, char *user, size_t len);
 
 #ifdef DO_PERL
 extern void loadPerl(void);
+extern void FreePerlHeaderCopies(void);
 extern void perlAccess(char *user, struct vector *access_vec);
 extern void perlAuthenticate(char *user, char *passwd, int *code,
                              char *errorstring, char *newUser);

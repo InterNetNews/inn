@@ -33,6 +33,33 @@
 
 
 static bool HeadersModified;
+static char **PerlHeaderCopies;
+static size_t PerlHeaderCopyCount;
+static size_t PerlHeaderCopySize;
+
+/* Header values produced by a filter stay in use until the next POST. */
+void
+FreePerlHeaderCopies(void)
+{
+    size_t i;
+
+    for (i = 0; i < PerlHeaderCopyCount; i++)
+        free(PerlHeaderCopies[i]);
+    PerlHeaderCopyCount = 0;
+}
+
+
+static void
+RememberPerlHeaderCopy(char *copy)
+{
+    if (PerlHeaderCopyCount == PerlHeaderCopySize) {
+        PerlHeaderCopySize += 20;
+        PerlHeaderCopies = xreallocarray(PerlHeaderCopies, PerlHeaderCopySize,
+                                         sizeof(*PerlHeaderCopies));
+    }
+    PerlHeaderCopies[PerlHeaderCopyCount++] = copy;
+}
+
 
 /* #define DEBUG_MODIFY only if you want to see verbose output. */
 #    ifdef DEBUG_MODIFY
@@ -157,6 +184,8 @@ HandleHeadersLoaded(char *article)
                     if (hp->Len == 0) {
                         free(hp->Value);
                         hp->Value = hp->Body = NULL;
+                    } else {
+                        RememberPerlHeaderCopy(copy);
                     }
                     break;
                 }
@@ -168,6 +197,7 @@ HandleHeadersLoaded(char *article)
             if (TrimSpaces(s) > 0) {
                 OtherHeaderEnsureCapacity(i);
                 t = concat(p, ": ", s, (char *) 0);
+                RememberPerlHeaderCopy(t);
                 OtherHeaders[i++] = t;
             }
         }
