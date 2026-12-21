@@ -108,8 +108,12 @@ state_changed(struct bufferevent *bev, short flags, void *data)
             long verify = SSL_get_verify_result(s->ssl);
             const char *reason = "connection closed";
 
+            /* Libevent can return an SSL_get_error classification when
+               the OpenSSL error queue is empty. */
             if (verify != X509_V_OK)
                 reason = X509_verify_cert_error_string(verify);
+            else if (error == SSL_ERROR_SYSCALL)
+                reason = "connection closed or socket I/O failed";
             else if (error != 0)
                 reason = ERR_error_string(error, NULL);
             warn("feed TLS failure on fd %d: %s", bufferevent_getfd(bev),
