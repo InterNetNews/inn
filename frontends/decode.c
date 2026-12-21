@@ -66,6 +66,11 @@ pack12(char *p, int n, int last)
     char b13[13];
     char b3[3];
 
+    if (n & 1) {
+        warn("badly-terminated file");
+        p[n++] = 0;
+    }
+
     for (q = b13, c13 = 0, i = 0; i < n; i += 2) {
         c = *p++ * 91;
         c += *p++;
@@ -76,6 +81,8 @@ pack12(char *p, int n, int last)
         *q++ = c & 0x3F;
     }
     *q++ = (char) c13;
+    if (last > n + 1)
+        die("bad data");
     if (last)
         q = &b13[last];
 
@@ -127,6 +134,8 @@ main(void)
             die("bad data");
         if (i == 10 && p[-1] == ENDMARK1 && p[-2] == ENDMARK2) {
             cnt = c - ' ';
+            if (cnt > 13)
+                die("bad data");
             i = 12;
             p -= 2;
             continue;
@@ -146,6 +155,9 @@ main(void)
             i = 12;
         }
     }
+
+    if (first && i == 12 && cnt != 0)
+        die("bad data");
 
     if (base == b12) {
         if (!first)
