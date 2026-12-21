@@ -78,7 +78,7 @@ configure(const char *file, int hold, int resume_limit)
 static bool
 read_last_peer(const char *file, const char *settings)
 {
-    CHANNEL cp = {0};
+    CHANNEL cp = {.Type = CTany};
     struct sockaddr_in *sin = (struct sockaddr_in *) (void *) &cp.Address;
     FILE *out = fopen(file, "w");
 
