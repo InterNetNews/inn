@@ -32,7 +32,7 @@ dnl Various bug fixes, code and documentation improvements since its creation
 dnl in 1998-2018, 2020-2026.
 
 AC_INIT([INN], [2.8.0], [inn-workers@lists.isc.org],
-    [inn], [https://www.isc.org/othersoftware/])
+    [inn], [https://innproject.org/])
 AC_PREREQ([2.69])
 AC_CONFIG_AUX_DIR([support])
 AC_CONFIG_MACRO_DIRS([m4])
