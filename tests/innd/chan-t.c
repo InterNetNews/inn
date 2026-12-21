@@ -102,7 +102,7 @@ main(void)
     int fd;
     CHANNEL *cp;
 
-    test_init(46);
+    test_init(50);
     initialize();
     message_handlers_notice(0);
 
@@ -248,6 +248,43 @@ send_input(CHANNEL *cp, int fd, const char *input)
     cp->Reader(cp);
 }
 
+/* Accepted-byte totals must not bypass the buffer movement threshold. */
+static void
+test_compaction_totals(void)
+{
+    CHANNEL *cp;
+    int fds[2], i;
+    unsigned long threshold = innconf->datamovethreshold;
+    unsigned long maxartsize = innconf->maxartsize;
+
+    innconf->datamovethreshold = 6;
+    innconf->maxartsize = 1024;
+    for (i = 0; i < 2; i++) {
+        if (pipe(fds) < 0)
+            sysdie("cannot create pipe");
+        cp = NCcreate(fds[0], false, true);
+        cp->State = CSgetbody;
+        cp->Size = i == 0 ? 0 : 2048;
+        memcpy(cp->In.data, "skipbody", 8);
+        cp->In.used = 8;
+        cp->Start = 4;
+        cp->Next = cp->In.used;
+        ARTprepare(cp);
+
+        send_input(cp, fds[1], "!");
+        ok(47 + 2 * i, cp->Start == 4 && cp->Next == 9 && cp->In.used == 9
+                           && memcmp(cp->In.data, "skipbody!", 9) == 0);
+        send_input(cp, fds[1], "!!");
+        ok(48 + 2 * i, cp->Start == 0 && cp->Next == 7 && cp->In.used == 7
+                           && memcmp(cp->In.data, "body!!!", 7) == 0);
+
+        close(fds[1]);
+        cp->Reader(cp);
+    }
+    innconf->datamovethreshold = threshold;
+    innconf->maxartsize = maxartsize;
+}
+
 /* The stored size belongs only to the batch currently being received. */
 static void
 test_xbatch_size(void)
@@ -298,6 +335,7 @@ wakeup(CHANNEL *cp)
     Now.tv_sec += 3600;
     STATUSmainloophook();
     ok(46, unlink(status_file) < 0 && errno == ENOENT);
+    test_compaction_totals();
     free(status_file);
     rmdir(innconf->pathlog);
     CHANshutdown();
