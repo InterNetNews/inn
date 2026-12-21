@@ -12,6 +12,7 @@
 #include <sys/stat.h>
 #include <sys/uio.h>
 
+#include "inn/buffer.h"
 #include "inn/innconf.h"
 #include "inn/libinn.h"
 #include "inn/messages.h"
@@ -24,6 +25,19 @@
 
 /* Used as the artificial token for all articles inserted into overview. */
 static const TOKEN faketoken = {1, 1, ""};
+
+/* An article in wire format which has two Xref header fields. */
+static const char two_xref[] = "Path: news.example.com!not-for-mail\r\n"
+                               "Newsgroups: example.test1\r\n"
+                               "Subject: Two Xref header fields\r\n"
+                               "From: user@example.com\r\n"
+                               "Date: Sat, 06 Mar 2004 21:40:54 -0800\r\n"
+                               "Message-ID: <example-5@example.com>\r\n"
+                               "Xref: news.example.com example.test1:5\r\n"
+                               "Xref: other.example.com example.test2:7\r\n"
+                               "\r\n"
+                               "This is a test of Xref parsing.\r\n"
+                               ".\r\n";
 
 /* Build a stripped-down innconf struct that contains only those settings that
    the overview backend cares about. */
@@ -287,6 +301,9 @@ main(void)
     size_t size;
     ARTHANDLE handle = ARTHANDLE_INITIALIZER;
     TOKEN token, trash, found;
+    struct vector *extra;
+    struct buffer *overdata;
+    char *expected;
 
     if (access("../data/overview/xref", F_OK) == 0) {
         if (chdir("../data") < 0) {
@@ -303,8 +320,8 @@ main(void)
     }
 
     /* Seven group/article pairs, four inserts, the count, four cancellation
-       checks, and seventeen expiration checks. */
-    test_init(7 * 4 + 4 + 5 + 17);
+       checks, seventeen expiration checks, and one rebuilt line check. */
+    test_init(7 * 4 + 4 + 5 + 17 + 1);
 
     fake_innconf();
     overview = overview_init();
@@ -359,6 +376,23 @@ main(void)
     ok(n++, overview_token(overview, "example.test3", 3, &found));
     overview_close(overview);
     test_expire(n, token, trash);
+    n += 17;
+
+    /* Overview data built from an article which has two Xref header fields
+       must contain the first one, which is the one used everywhere else. */
+    extra = vector_new();
+    vector_add(extra, "Xref");
+    overdata = overview_build(5, two_xref, strlen(two_xref), extra, NULL);
+    buffer_append(overdata, "", 1);
+    xasprintf(&expected,
+              "5\tTwo Xref header fields\tuser@example.com\t"
+              "Sat, 06 Mar 2004 21:40:54 -0800\t<example-5@example.com>\t\t"
+              "%lu\t\tXref: news.example.com example.test1:5\r\n",
+              (unsigned long) strlen(two_xref));
+    ok_string(n++, expected, overdata->data);
+    free(expected);
+    buffer_free(overdata);
+    vector_free(extra);
 
     if (system("/bin/rm -rf ov-tmp spool") < 0)
         sysdie("Cannot rm ov-tmp spool");

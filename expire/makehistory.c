@@ -356,7 +356,6 @@ static void
 WriteOverLine(TOKEN *token, const char *xrefs, int xrefslen, char *overdata,
               int overlen, time_t arrived, time_t expires)
 {
-    char temp[SMBUF];
     const char *p, *q, *r;
     int fd;
     float f;
@@ -440,10 +439,7 @@ WriteOverLine(TOKEN *token, const char *xrefs, int xrefslen, char *overdata,
             return;
         }
         /* q points to start of ng name, r points to its end. */
-        assert((ptrdiff_t) sizeof(temp) > r - q + 1);
-        memcpy(temp, q, r - q + 1);
-        temp[r - q + 1] = '\0';
-        fprintf(OverTmpFile, "%s\t%10lu\t%lu\t%s\t", temp,
+        fprintf(OverTmpFile, "%.*s\t%10lu\t%lu\t%s\t", (int) (r - q + 1), q,
                 (unsigned long) arrived, (unsigned long) expires,
                 TokenToText(*token));
     } else
@@ -658,28 +654,13 @@ DoArt(ARTHANDLE *art)
         }
     }
     for (fp = ARTfields, i = 0; i < ARTfieldsize; i++, fp++) {
+        /* If a header field is present several times, its first occurrence
+           is used.  This is notably the case for the Xref header field:  in
+           an article which has several of them, the first one is the one
+           innd generated or checked when it stored the article, and the one
+           the storage and overview API use. */
         fp->Header =
             wire_findheader(art->data, art->len, fp->Headername, false);
-
-        /* Someone managed to break their server so that they were appending
-           multiple Xref header fields, and INN had a bug where it wouldn't
-           notice this and reject the article.  Just in case, see if there are
-           multiple Xref header fields and use the last one. */
-        if (fp == Xrefp) {
-            const char *next = fp->Header;
-            size_t left;
-
-            while (next != NULL) {
-                next = wire_endheader(fp->Header, art->data + art->len - 1);
-                if (next == NULL)
-                    break;
-                next++;
-                left = art->len - (next - art->data);
-                next = wire_findheader(next, left, fp->Headername, false);
-                if (next != NULL)
-                    fp->Header = next;
-            }
-        }
 
         /* Work out the real values for :bytes and :lines. */
         if (fp == Bytesp || fp == Linesp) {
