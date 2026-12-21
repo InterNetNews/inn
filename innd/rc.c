@@ -1814,7 +1814,7 @@ RClisten(unsigned int port)
 {
     CHANNEL *rc;
     unsigned int count, i, start;
-    int *fds;
+    int *fds = NULL;
     bool okay;
 
     /* If neither bindaddress or bindaddress6 are set, we have to do this the
@@ -1823,7 +1823,11 @@ RClisten(unsigned int port)
        sure how many will be returned by getaddrinfo and this only happens on
        startup so doing a bit of memory allocation won't hurt. */
     if (innconf->bindaddress == NULL && innconf->bindaddress6 == NULL) {
-        network_innbind_all(SOCK_STREAM, port, &fds, &count);
+        if (!network_innbind_all(SOCK_STREAM, port, &fds, &count)
+            || count == 0) {
+            free(fds);
+            die("SERVER cant listen on any sockets");
+        }
     } else {
         if (innconf->bindaddress != NULL && innconf->bindaddress6 != NULL)
             count = 2;
