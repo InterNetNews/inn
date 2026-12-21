@@ -73,6 +73,48 @@ configure(const char *file, int hold, int resume_limit)
     RCreadlist();
 }
 
+/* A duplicate stops parsing before the last peer.  RCnolimit returns true
+   for that peer (unlimited by default) and false for an unknown address. */
+static bool
+read_last_peer(const char *file, const char *settings)
+{
+    CHANNEL cp = {0};
+    struct sockaddr_in *sin = (struct sockaddr_in *) (void *) &cp.Address;
+    FILE *out = fopen(file, "w");
+
+    if (out == NULL)
+        sysbail("open %s", file);
+    fprintf(out, "%s\npeer last {\n hostname: 192.0.2.9\n}\n", settings);
+    if (fclose(out) != 0)
+        sysbail("close %s", file);
+    RCreadlist();
+    sin->sin_family = AF_INET;
+    if (inet_pton(AF_INET, "192.0.2.9", &sin->sin_addr) != 1)
+        bail("bad test address");
+    return RCnolimit(&cp);
+}
+
+static void
+test_key_scope(const char *file)
+{
+    ok(read_last_peer(file, "group inner {\n require-tls: true\n}\n"
+                            "require-tls: false"),
+       "a group key can be set afterwards at top level");
+    ok(read_last_peer(file, "group outer {\n"
+                            " group first {\n xbatch: true\n }\n"
+                            " group second {\n xbatch: false\n }\n"
+                            " xbatch: true\n}"),
+       "sibling groups and their parent track keys independently");
+    ok(!read_last_peer(file, "require-tls: true\n"
+                             "group inner {\n xbatch: false\n}\n"
+                             "require-tls: false"),
+       "a nested group does not hide a duplicate at top level");
+    ok(!read_last_peer(file, "group outer {\n require-tls: true\n"
+                             " peer inner {\n hostname: 192.0.2.10\n }\n"
+                             " require-tls: false\n}"),
+       "a peer does not hide a duplicate in its group");
+}
+
 static struct peer
 connect_peer(const char *address)
 {
@@ -289,7 +331,7 @@ main(void)
     struct timeval start, end;
     bool expired;
 
-    plan(32);
+    plan(36);
     message_handlers_notice(0);
     alarm(30);
     config = test_file_path("data/etc/inn.conf");
@@ -309,6 +351,7 @@ main(void)
     gettimeofday(&Now, NULL);
     NCsetup();
     TimeOut.tv_sec = 60;
+    test_key_scope(file);
     test_one_slot(file);
     test_lowered_limit(file);
     configure(file, 1, 1);
