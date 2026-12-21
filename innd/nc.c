@@ -1574,10 +1574,7 @@ NCproc(CHANNEL *cp)
             }
             if (cp->State == CSgetbody || cp->State == CSgetheader) {
                 if (cp->Start > innconf->datamovethreshold
-                    || cp->Next - cp->Start > innconf->datamovethreshold
-                    || (innconf->maxartsize != 0
-                        && cp->Size
-                               > (unsigned long long) innconf->maxartsize)) {
+                    || cp->Next - cp->Start > innconf->datamovethreshold) {
                     /* avoid buffer extension for ever */
                     movedata = true;
                 } else {
