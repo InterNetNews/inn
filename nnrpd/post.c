@@ -10,14 +10,10 @@
 #include "post.h"
 
 #define FLUSH_ERROR(F) (fflush((F)) == EOF || ferror((F)))
-#define HEADER_DELTA   20
 
 static char *tmpPtr;
 static char Error[SMBUF];
 static char NGSEPS[] = NG_SEPARATOR;
-char **OtherHeaders;
-size_t OtherCount;
-static size_t OtherSize;
 static const char *const BadDistribs[] = {BAD_DISTRIBS};
 
 /*
@@ -235,11 +231,7 @@ StripOffHeaders(char *article)
 
         /* No; add it to the set of other header fields. */
         if (hp == ARRAY_END(Table)) {
-            if (OtherCount + 1 >= OtherSize) {
-                OtherSize += HEADER_DELTA;
-                OtherHeaders =
-                    xrealloc(OtherHeaders, OtherSize * sizeof(char *));
-            }
+            OtherHeaderEnsureCapacity(OtherCount);
             OtherHeaders[OtherCount++] = p;
         }
 
@@ -1201,10 +1193,8 @@ ARTpost(char *article, char *idbuff, bool *permanent)
     *permanent = true;
 
     /* Set up the other header fields list. */
-    if (OtherHeaders == NULL) {
-        OtherSize = HEADER_DELTA;
-        OtherHeaders = xmalloc(OtherSize * sizeof(char *));
-    }
+    if (OtherHeaders == NULL)
+        OtherHeaderEnsureCapacity(0);
 
     /* Basic processing. */
     OtherCount = 0;

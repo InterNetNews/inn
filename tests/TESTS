@@ -111,6 +111,7 @@ nnrpd/accept
 nnrpd/auth-ext
 nnrpd/auth-program
 nnrpd/path-host
+nnrpd/post-header
 nnrpd/protocol
 nnrpd/rate
 nnrpd/tls

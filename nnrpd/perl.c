@@ -40,8 +40,8 @@ static FILE *flog;
 void dumpTable(const char *msg);
 #    endif /* DEBUG_MODIFY */
 
-char *
-HandleHeaders(char *article)
+static char *
+HandleHeadersLoaded(char *article)
 {
     dSP;
     HEADER *hp;
@@ -56,17 +56,9 @@ HandleHeaders(char *article)
     char *s, *t;
     HE *scan;
     SV *modswitch;
-    size_t OtherSize;
     char *argv[] = {NULL};
     bool failure;
     SV *errsv;
-
-    if (!PerlLoaded) {
-        loadPerl();
-    }
-
-    if (!PerlFilterActive)
-        return NULL; /* Not really necessary. */
 
 #    ifdef DEBUG_MODIFY
     if ((flog = fopen("/var/news/log/nnrpdperlerrror", "a+")) == NULL) {
@@ -95,7 +87,6 @@ HandleHeaders(char *article)
     }
 
     /* Also store other headers. */
-    OtherSize = OtherCount;
     for (i = 0; i < OtherCount; i++) {
         p = OtherHeaders[i];
         if (p == NULL) {
@@ -175,11 +166,7 @@ HandleHeaders(char *article)
 
             /* Add to other header fields if not empty. */
             if (TrimSpaces(s) > 0) {
-                if (i >= OtherSize - 1) {
-                    OtherSize += 20;
-                    OtherHeaders =
-                        xrealloc(OtherHeaders, OtherSize * sizeof(char *));
-                }
+                OtherHeaderEnsureCapacity(i);
                 t = concat(p, ": ", s, (char *) 0);
                 OtherHeaders[i++] = t;
             }
@@ -227,6 +214,18 @@ HandleHeaders(char *article)
 #    endif /* DEBUG_MODIFY */
 
     return NULL;
+}
+
+
+char *
+HandleHeaders(char *article)
+{
+    if (!PerlLoaded)
+        loadPerl();
+    if (!PerlFilterActive)
+        return NULL;
+
+    return HandleHeadersLoaded(article);
 }
 
 
