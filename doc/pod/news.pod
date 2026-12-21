@@ -499,6 +499,13 @@ L</Upgrading to 2.7.5>.
 
 =item *
 
+Opening a buffindexed buffer while another process was closing it
+could fail or leave the opener with a semaphore set that no longer
+existed.  Buffindexed now uses F<buffindexed.lock> in I<pathrun> to
+coordinate opening and closing buffers.
+
+=item *
+
 The buffindexed overview method now releases its shared memory and semaphores
 when it cannot open the group index.  Repeated failures with different
 overview buffers could previously exhaust the system's semaphore limit.

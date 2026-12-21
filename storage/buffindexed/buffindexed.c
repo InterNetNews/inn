@@ -2886,10 +2886,11 @@ buffindexed_close(void)
             ovflushhead(ovbuff);
         }
         ovbuffnext = ovbuff->next;
-        if (ovbuff->smc != NULL)
-            smcClose(ovbuff->smc);
+        /* Leave a descriptor for the lock file even after EMFILE. */
         if (ovbuff->fd >= 0)
             close(ovbuff->fd);
+        if (ovbuff->smc != NULL)
+            smcClose(ovbuff->smc);
         free(ovbuff);
     }
     ovbufftab = NULL;
