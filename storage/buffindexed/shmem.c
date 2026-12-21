@@ -11,6 +11,7 @@
 #include <sys/shm.h>
 #include <sys/stat.h>
 
+#include "inn/innconf.h"
 #include "inn/libinn.h"
 #include "inn/messages.h"
 #include "inn/newsuser.h"
@@ -194,6 +195,99 @@ smcReleaseExclusiveLock(smcd_t *this)
 }
 
 /*
+** A program such as inndf may run as root before the server starts.
+** Give the news user ownership before publishing the lock file.  mkstemp
+** creates a private file exclusively, and link never replaces a lock file
+** installed by a concurrent opener.
+*/
+static bool
+smcCreateLock(const char *path)
+{
+    char *tmp;
+    uid_t uid = geteuid();
+    int fd;
+    bool success = false;
+
+    if (uid == 0 && get_news_uid_gid(&uid, NULL, false) != 0) {
+        warn("cannot resolve runasuser for %s", path);
+        return false;
+    }
+    tmp = concat(path, ".XXXXXX", (char *) NULL);
+    fd = mkstemp(tmp);
+    if (fd < 0) {
+        syswarn("cannot create temporary file for %s", path);
+        free(tmp);
+        return false;
+    }
+
+    if (fchmod(fd, 0600) < 0)
+        syswarn("cannot set permissions of %s", tmp);
+    else if (uid != geteuid() && fchown(fd, uid, (gid_t) -1) < 0)
+        syswarn("cannot set owner of %s", tmp);
+    else if (link(tmp, path) < 0 && errno != EEXIST)
+        syswarn("cannot create %s", path);
+    else
+        success = true;
+    if (unlink(tmp) < 0)
+        syswarn("cannot remove %s", tmp);
+    close(fd);
+    free(tmp);
+    return success;
+}
+
+/*
+** Serialize opening the pair with removing it on last close.  The semaphore
+** set itself can disappear between lookup and use, and even readers need an
+** exclusive lock while opening the pair.  Keep the lock file in pathrun so
+** readers can still open the buffer file read-only.  Closing the descriptor
+** releases the lock.  Never unlink the file, since waiters may have it open.
+*/
+static int
+smcLockIPC(void)
+{
+    char *path = concatpath(innconf->pathrun, "buffindexed.lock");
+    struct stat st;
+    int fd;
+#ifdef O_NOFOLLOW
+    const int flags = O_RDWR | O_NOFOLLOW;
+#else
+    const int flags = O_RDWR;
+    struct stat lst;
+#endif
+
+    /* Never pass O_CREAT when opening the published name. */
+    fd = open(path, flags);
+    if (fd < 0 && errno == ENOENT) {
+        if (!smcCreateLock(path))
+            goto fail;
+        fd = open(path, flags);
+    }
+    if (fd < 0) {
+        syswarn("cannot open %s", path);
+    } else if (fstat(fd, &st) < 0) {
+        syswarn("cannot stat %s", path);
+#ifndef O_NOFOLLOW
+    } else if (lstat(path, &lst) < 0 || st.st_dev != lst.st_dev
+               || st.st_ino != lst.st_ino) {
+        warn("cannot verify lock file %s", path);
+#endif
+    } else if (!S_ISREG(st.st_mode)) {
+        warn("%s is not a regular file", path);
+    } else if (!inn_lock_file(fd, INN_LOCK_WRITE, true)) {
+        syswarn("cannot lock %s", path);
+    } else {
+        free(path);
+        return fd;
+    }
+
+fail:
+    if (fd >= 0)
+        close(fd);
+    free(path);
+    return -1;
+}
+
+/*
 ** Open the segment and semaphore set as a pair.  Use IPC_EXCL to distinguish
 ** objects we create from objects another process may already be using.
 ** The kernel zeroes a new segment.  Never clear an existing buffer.
@@ -203,7 +297,7 @@ smcOpenBuffer(const char *name, int size, bool create)
 {
     key_t key = ftok((char *) name, 0);
     bool new_shm = false, new_sem = false;
-    int shmid, semap;
+    int fd, shmid, semap = -1;
     caddr_t addr;
     smcd_t *this;
 
@@ -215,6 +309,10 @@ smcOpenBuffer(const char *name, int size, bool create)
         warn("invalid IPC key for %s", name);
         return NULL;
     }
+
+    fd = smcLockIPC();
+    if (fd < 0)
+        return NULL;
 
     /* Even a reader attaches read-write and updates the lock count.
        Check access before changing permissions on either object. */
@@ -230,7 +328,7 @@ smcOpenBuffer(const char *name, int size, bool create)
         if (create || errno != ENOENT)
             syswarn("cannot open shared memory for %s (key %jd)", name,
                     (intmax_t) key);
-        return NULL;
+        goto fail;
     }
 
     semap = semget(key, 0, 0600);
@@ -251,6 +349,7 @@ smcOpenBuffer(const char *name, int size, bool create)
     if (addr == MAP_FAILED)
         goto fail;
 
+    close(fd);
     this = xmalloc(sizeof(smcd_t));
     this->addr = addr;
     this->size = size;
@@ -263,6 +362,7 @@ fail:
         smcRemoveSemaphore(semap);
     if (new_shm && shmctl(shmid, IPC_RMID, NULL) < 0)
         syswarn("cannot remove shared memory segment %d", shmid);
+    close(fd);
     return NULL;
 }
 
@@ -282,12 +382,20 @@ void
 smcClose(smcd_t *this)
 {
     struct shmid_ds buf = {0};
+    int fd = smcLockIPC();
 
     if (this->addr != MAP_FAILED) {
         /* detach shared memory segment */
         if (shmdt(this->addr) < 0)
             syswarn("cant detach shared memory segment");
         this->addr = MAP_FAILED;
+    }
+
+    /* Without the lock we can detach but cannot safely remove either
+       object.  Leave them for the next opener. */
+    if (fd < 0) {
+        free(this);
+        return;
     }
 
     /* delete shm if no one has attached it */
@@ -300,6 +408,7 @@ smcClose(smcd_t *this)
             debug("shmid %d deleted", this->shmid);
         smcRemoveSemaphore(this->semap);
     }
+    close(fd);
     free(this);
 }
 
@@ -327,10 +436,16 @@ myexit(void)
 int
 main(int argc UNUSED, char **argv UNUSED)
 {
+    static struct innconf config;
+    static char pathrun[] = ".";
+    static char runasuser[] = RUNASUSER;
     int fd, i, k;
     int *x;
     int len, xmin, xmax;
 
+    config.pathrun = pathrun;
+    config.runasuser = runasuser;
+    innconf = &config;
     atexit(myexit);
     openlog("shmemtest", LOG_PID, LOG_DAEMON);
 

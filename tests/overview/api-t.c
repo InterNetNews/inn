@@ -59,8 +59,8 @@ group_del(void *entry)
 }
 
 /* Build a stripped-down innconf struct that contains only those settings that
-   the overview backend cares about.  ovdb additionally needs runasuser, which
-   is set in overview_ovdb_tests. */
+   the overview backend cares about.  Buffindexed needs runasuser when
+   running as root.  overview_ovdb_tests sets it for ovdb. */
 static void
 fake_innconf(void)
 {
@@ -86,6 +86,8 @@ fake_innconf(void)
     innconf->pathetc = xstrdup("etc");
     innconf->pathoverview = xstrdup("ov-tmp");
     innconf->pathrun = xstrdup("ov-tmp");
+    if (geteuid() == 0)
+        innconf->runasuser = xstrdup("root");
 }
 
 /* Initialize an empty buffindexed buffer. */

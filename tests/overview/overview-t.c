@@ -83,7 +83,7 @@ group_del(void *entry)
 }
 
 /* Build a stripped-down innconf struct that contains only those settings that
-   the tradindexed overview method cares about. */
+   the overview method cares about. */
 static void
 fake_innconf(void)
 {
@@ -93,6 +93,7 @@ fake_innconf(void)
         free(innconf->pathetc);
         free(innconf->pathoverview);
         free(innconf->pathrun);
+        free(innconf->runasuser);
         free(innconf);
     }
     innconf = xmalloc(sizeof(*innconf));
@@ -109,6 +110,8 @@ fake_innconf(void)
     innconf->pathetc = xstrdup("etc");
     innconf->pathoverview = xstrdup("ov-tmp");
     innconf->pathrun = xstrdup("ov-tmp");
+    if (geteuid() == 0)
+        innconf->runasuser = xstrdup("root");
     innconf->tradindexedmmap = true;
 }
 

@@ -5,11 +5,17 @@
 #include "portable/system.h"
 
 #include <errno.h>
+#include <fcntl.h>
+#include <poll.h>
 #include <pwd.h>
 #include <sys/ipc.h>
 #include <sys/sem.h>
 #include <sys/shm.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
 
+#include "inn/innconf.h"
+#include "inn/libinn.h"
 #include "inn/newsuser.h"
 #include "tap/basic.h"
 #include "tap/messages.h"
@@ -18,6 +24,8 @@
 
 /* The file whose path gives the key of the IPC objects with ftok(). */
 static char keyfile[] = "shmem-XXXXXX";
+static char rundir[] = "run-XXXXXX";
+static char *lockfile;
 static key_t key;
 static int shmid = -1, semid = -1;
 
@@ -88,6 +96,11 @@ cleanup(void)
 {
     remove_objects(NULL);
     unlink(keyfile);
+    if (lockfile != NULL) {
+        unlink(lockfile);
+        free(lockfile);
+        rmdir(rundir);
+    }
 }
 
 
@@ -192,6 +205,161 @@ test_sizes(void)
 }
 
 
+/* A diagnostic run as root may be the first user of the lock file.
+   Use nobody as the configured account so the test needs no news user. */
+static void
+test_lock_owner(void)
+{
+    struct passwd *pwd;
+    struct stat st;
+    char *saved = innconf->runasuser;
+    smcd_t *smc;
+    uid_t uid;
+    mode_t mask;
+    int fd;
+
+    pwd = getpwnam("nobody");
+    if (geteuid() != 0 || pwd == NULL || pwd->pw_uid == 0) {
+        skip_block(2, "lock ownership needs root and nobody");
+        return;
+    }
+    uid = pwd->pw_uid;
+    innconf->runasuser = xstrdup(pwd->pw_name);
+    mask = umask(022);
+    smc = smcCreateShmemBuffer(keyfile, SIZE);
+    umask(mask);
+    if (smc == NULL)
+        bail("cannot create buffer as root");
+    smcClose(smc);
+    free(innconf->runasuser);
+    innconf->runasuser = saved;
+    ok(stat(lockfile, &st) == 0 && st.st_uid == uid,
+       "root creates the lock file for the configured news user");
+
+    if (chdir(rundir) < 0 || chmod(".", 0711) < 0 || seteuid(uid) < 0)
+        sysbail("cannot switch to the news user");
+    fd = open("buffindexed.lock", O_RDWR);
+    if (seteuid(0) < 0 || chmod(".", 0700) < 0 || chdir("..") < 0)
+        sysbail("cannot restore root privileges");
+    ok(fd >= 0, "news user can open the lock file after root");
+    if (fd >= 0)
+        close(fd);
+    if (unlink(lockfile) < 0 && errno != ENOENT)
+        sysbail("cannot remove test lock file");
+}
+
+
+/* Both a dangling link and a link to a regular file must be refused. */
+static void
+test_lock_symlink(void)
+{
+    char *target = concatpath(rundir, "target");
+    smcd_t *smc;
+    int fd;
+
+    if (symlink("target", lockfile) < 0)
+        sysbail("cannot create test symlink");
+    smc = check_refusal(SIZE, "buffindexed.lock", "refuse a dangling symlink");
+    remove_objects(smc);
+    ok(access(target, F_OK) < 0 && errno == ENOENT, "leave the target absent");
+    fd = open(target, O_CREAT | O_RDWR, 0600);
+    if (fd < 0)
+        sysbail("cannot create test target");
+    close(fd);
+    smc =
+        check_refusal(SIZE, "buffindexed.lock", "refuse a symlink to a file");
+    remove_objects(smc);
+    unlink(lockfile);
+    unlink(target);
+    free(target);
+}
+
+
+/* Simulate the interval in the last close between removing the segment
+   and removing the semaphore set.  The opener must wait for both removals
+   before creating a new pair. */
+static void
+test_last_close(void)
+{
+    struct pollfd pfd;
+    int fd, notify[2], status;
+    pid_t child;
+    char c;
+
+    create_objects(0, 2, 0600);
+    fd = open(lockfile, O_RDWR | O_CREAT, 0600);
+    if (fd < 0 || !inn_lock_file(fd, INN_LOCK_WRITE, true))
+        sysbail("cannot lock %s", lockfile);
+    if (pipe(notify) < 0)
+        sysbail("cannot create notification pipe");
+    child = fork();
+    if (child < 0)
+        sysbail("cannot fork");
+    if (child == 0) {
+        smcd_t *smc;
+        bool valid;
+
+        alarm(10);
+        close(fd);
+        close(notify[0]);
+        if (write(notify[1], "x", 1) != 1)
+            _exit(1);
+        smc = smcCreateShmemBuffer(keyfile, SIZE);
+        if (smc == NULL)
+            _exit(1);
+        valid = smc->semap != semid && smcGetSharedLock(smc) == 0
+                && smcReleaseSharedLock(smc) == 0;
+        smcClose(smc);
+        _exit(valid ? 0 : 1);
+    }
+
+    /* Give the opener a chance to finish while we still hold the lock.
+       The pipe closes when the child exits. */
+    close(notify[1]);
+    if (read(notify[0], &c, 1) != 1)
+        bail("opener did not start");
+    pfd.fd = notify[0];
+    pfd.events = POLLIN;
+    is_int(0, poll(&pfd, 1, 250), "open waits for last close");
+    close(notify[0]);
+    remove_objects(NULL);
+    close(fd);
+    if (waitpid(child, &status, 0) < 0)
+        sysbail("cannot wait for opener");
+    ok(WIFEXITED(status) && WEXITSTATUS(status) == 0,
+       "opener gets a new, usable semaphore set");
+}
+
+
+/* Make pathrun inaccessible even to root by pointing it at a regular file. */
+static void
+test_lock_failure(void)
+{
+    struct shmid_ds ds = {0};
+    smcd_t *smc, *other;
+
+    smc = smcCreateShmemBuffer(keyfile, SIZE);
+    if (smc == NULL)
+        bail("cannot create shared memory buffer");
+    shmid = smc->shmid;
+    semid = smc->semap;
+    innconf->pathrun = keyfile;
+    other = check_refusal(SIZE, "buffindexed.lock", "refuse an unlocked open");
+    if (other != NULL)
+        smcClose(other);
+    errors_capture();
+    smcClose(smc);
+    errors_uncapture();
+    free(errors);
+    errors = NULL;
+    innconf->pathrun = rundir;
+    ok(shmctl(shmid, IPC_STAT, &ds) == 0 && ds.shm_nattch == 0
+           && semget(key, 0, 0) == semid,
+       "detach without removing either object if locking fails");
+    remove_objects(NULL);
+}
+
+
 /* Root may be able to open read-only objects for writing. */
 static void
 test_access(void)
@@ -274,6 +442,8 @@ test_foreign_objects(void)
 int
 main(void)
 {
+    static struct innconf config;
+    static char runasuser[] = "root";
     int fd;
 
     fd = mkstemp(keyfile);
@@ -282,6 +452,12 @@ main(void)
     close(fd);
     if (atexit(cleanup) != 0)
         bail("cannot register cleanup");
+    if (mkdtemp(rundir) == NULL)
+        sysbail("cannot create run directory");
+    lockfile = concatpath(rundir, "buffindexed.lock");
+    config.pathrun = rundir;
+    config.runasuser = runasuser;
+    innconf = &config;
     key = ftok(keyfile, 0);
     if (key == (key_t) -1)
         sysbail("cannot get key for %s", keyfile);
@@ -298,10 +474,16 @@ main(void)
         skip_all("System V semaphores not available");
     remove_objects(NULL);
 
-    plan(10 + 11 + 6 + 4);
+    plan(10 + 11 + 2 + 3 + 6 + 4 + 2 + 5);
     test_permissions();
     test_sizes();
+    test_last_close();
+    test_lock_failure();
     test_access();
     test_foreign_objects();
+    if (unlink(lockfile) < 0 && errno != ENOENT)
+        sysbail("cannot remove test lock file");
+    test_lock_owner();
+    test_lock_symlink();
     return 0;
 }
