@@ -5,7 +5,7 @@ Organization: The Eyrie
 Expires: 35d
 
 Archive-name: usenet/software/inn2-faq
-URL: https://www.eyrie.org/~eagle/faqs/inn.html
+URL: https://innproject.org/docs/current/faq/
 Posting-frequency: monthly
 
 This FAQ is intended to answer frequently asked questions concerning the
@@ -21,15 +21,10 @@ you can use them to navigate between sections.  In rn variants, you can
 use Ctrl-G to skip to the next section; in Gnus, press Ctrl-D to break
 each section into a separate article.
 
-Please send any comments, suggestions, or updates to <eagle@eyrie.org>.
-Bear in mind when sending me e-mail that I receive upwards of 800 mail
-messages a day and have unanswered personal e-mail dating back six months
-or more, so please don't expect an immediate response.  You may receive
-quicker responses by posting to news.software.nntp (even, due to the
-quirky way in which I read mail and news, from me).
-
-This FAQ is posted monthly to news.software.nntp, and is available on the
-web at <https://www.eyrie.org/~eagle/faqs/inn.html>.
+The current version of this FAQ is available at
+<https://innproject.org/docs/current/faq/>.  Please send corrections
+and suggestions to the inn-workers mailing list (see 1.6) or open an
+issue at <https://github.com/InterNetNews/inn/issues>.
 
 ------------------------------
 
@@ -191,23 +186,16 @@ place to start is by reading the entire INSTALL file and then from there
 discovering which configuration files and programs do what you want to do
 and reading their individual man pages.
 
-There are HTML conversions of the documentation that comes with recent
-versions of INN available at:
+Choose your version of INN at <https://innproject.org/docs/> to read
+the manuals online.  Run "innconfval version" if you're unsure which
+version is installed.  The administrator's guide at
+<https://innproject.org/guides/> explains how the parts of a news server
+work together.
 
-    <https://www.eyrie.org/~eagle/software/inn/>
-
-For additional documentation beyond what is distributed with INN, follow
-the links suggested in the above page.
-
-The documentation that comes with INN is fairly technical in nature and
-lacking in some more general details on configuring news servers.  Some of
-the links off of the INN home page have additional overview documentation
-or documentation on how to set up servers for specific roles.
-
-Another good resource is the newsgroup news.software.nntp (and the Google
-Groups archives thereof, which are read-only and stop in February 2024)
-and the archive of the inn-workers mailing list.  A link to the latter is
-off the INN page referenced above.
+See also Russ Allbery's INN page at
+<https://www.eyrie.org/~eagle/software/inn/>, the newsgroup
+news.software.nntp and the inn-workers mailing list archives at
+<https://lists.isc.org/pipermail/inn-workers/>.
 
 Finally, the following additional links may be useful:
 

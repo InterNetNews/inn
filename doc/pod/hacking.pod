@@ -803,16 +803,21 @@ C<.0> release of that major release.
     git checkout -b Y.Y
     git push --set-upstream origin Y.Y
 
-Then, in that newly created branch, adapt the first paragraph of
-F<readme.pod>, remove its second paragraph which deals with development
-versions, and update the URLs to point to the documentation of the new stable
-version.
+In the new branch, update the first paragraph of F<readme.pod> to
+describe the maintenance branch and remove the second paragraph about
+development versions.
 
 =item 9.
 
 Check out a copy of the release branch, and perform the following actions.
 
 =over 2
+
+=item *
+
+For a final release, point the manual links in F<readme.pod> at
+C<https://innproject.org/docs/Y.Y.Y/>.  This keeps the links in the
+tarball and the Git tag tied to that release.
 
 =item *
 
@@ -859,7 +864,9 @@ Check that it appears as C<Verified> in the GitHub interface.
 =item 13.
 
 Re-add the C<prerelease> value to the C<VERSION_EXTRA> variable in
-F<Makefile.global.in>.
+F<Makefile.global.in>.  After tagging a final release, point the manual
+links in F<readme.pod> at C<https://innproject.org/docs/stable/> on the
+maintenance branch.  The links on C<main> use C</docs/current/>.
 
 =item 14.
 
@@ -896,32 +903,31 @@ Update milestones in the GitHub bug tracker to reflect the new release.
 
 =item 18.
 
-Make the previously generated release tar file available in the public area
-of C<downloads.isc.org>.  Sign the release, creating a F<.asc> file, using:
+Sign the release tarball and attach the resulting F<.asc> file to the
+GitHub release.
 
     gpg --detach-sign --armor inn-Y.Y.Y.tar.gz
 
-Update the F<inn.tar.gz*> links and possibly move older releases off into the
-F<OLD> directory.
-
-(Currently, this is all done by Russ by updating the files in
-L<https://archives.eyrie.org/software/inn/> and then letting ISC
-automatically mirror them via rsync within a day.  The ISC web site does
-not need to be updated as it does not directly link to the release, nor
-mention the version of the last release.  Just check the information at
-L<https://www.isc.org/othersoftware/#INN> is still available and accurate,
-though.)
-
 =item 19.
 
-Now that the signature of the release has been generated, attach it to the
-GitHub release.
+Coordinate with ISC to publish the tarball and signature at
+L<https://downloads.isc.org/isc/inn/>.  Update the F<inn.tar.gz> and
+F<inn.tar.gz.asc> links and move older releases to F<OLD> as needed.
+Check that F<inn-Y.Y.Y.tar.gz> and F<inn-Y.Y.Y.tar.gz.asc> are available
+there before updating the project web site.
 
 =item 20.
 
-After C<downloads.isc.org> has correctly mirrored the release, send an
-announcement on inn-announce and in news.software.nntp (with a possible
-crosspost to news.admin.announce).
+Update the L<INN web site|https://github.com/InterNetNews/innproject.org>.
+Add the new Git tag at the start of the C<releases> list in
+F<data/versions.json> and a short announcement to F<data/news.json>.
+For a major release, also set C<stable> in F<data/versions.json> to the
+new branch name and add the upgrade topic to F<content/upgrade.md>.
+
+Run C<make check> in the web site repository with the new INN tag and
+branches available locally as described in its F<README.md>.  The
+C<Website> workflow builds the manuals from the listed tags and branches
+and publishes the site on a push to C<main>.
 
 =item 21.
 
@@ -930,13 +936,10 @@ workflow in F<.github/workflows/snapshots.yaml>.
 
 =item 22.
 
-Ping Russ to update L<https://www.eyrie.org/~eagle/software/inn/> with the
-latest version information and, for a major release, clone the documentation
-tree for CURRENT as a new stable documentation tree for the stable release
-series.
-
-Also ensure the URL redirection of the F<docs-Y.Y> subdirectory corresponding
-to the next major release points to F<docs>.
+Check the tarball and signature links on L<https://innproject.org/download/>
+and the new release's manuals at L<https://innproject.org/docs/>.  Then
+announce the release on inn-announce and in news.software.nntp (with a
+possible crosspost to news.admin.announce).
 
 =back
 
