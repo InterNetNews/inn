@@ -195,6 +195,12 @@ before upgrading.
 
 =item *
 
+B<nnrpd> now grows its array of nonstandard headers when a Perl posting
+filter adds headers or requests header rewriting.  These operations
+could previously write beyond the allocated array.
+
+=item *
+
 B<innd> now counts failed B<buffindexed> data and index writes toward
 the I/O error limit at which it throttles the server (50 by default).
 Oversized overview records rejected by B<ovsqlite> no longer count

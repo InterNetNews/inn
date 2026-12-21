@@ -683,6 +683,7 @@ nnrpd/nnrpd.c                         Main and some utility routines
 nnrpd/nnrpd.h                         Header file for nnrpd
 nnrpd/perl.c                          Perl routines for nnrpd
 nnrpd/perm.c                          Reading readers.conf
+nnrpd/post-header.c                   Storage for extra article headers
 nnrpd/post.c                          Article processing and posting
 nnrpd/post.h                          Article data types
 nnrpd/python.c                        Python routines for nnrpd
@@ -1107,6 +1108,7 @@ tests/nnrpd/auth-ext-t.c              Tests for auth_external in nnrpd
 tests/nnrpd/auth-program.t.in         Reader authentication and process-title tests
 tests/nnrpd/auth-test.in              Helper program for external auth tests
 tests/nnrpd/path-host-t.c             Test bounded virtual-host Path matching
+tests/nnrpd/post-header-t.c           Tests for extra article header storage
 tests/nnrpd/protocol.t.in             Reader protocol regression tests
 tests/nnrpd/rate-t.c                  Tests for reader output rate limits
 tests/nnrpd/tls.t.in                  Reader TLS connection tests
