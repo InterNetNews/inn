@@ -23,10 +23,9 @@ is left at I<pathlog>/expire.rm.I<pid>, where I<pid> is the process ID
 of that B<news.daily> run.
 
 After correcting the cause of the failure, run B<expirerm> as the news
-user with the full path to the retained list.  The full path is needed
-because B<expirerm> changes to the article spool before reading the
-list.  B<fastrm> ignores files that have already been removed, so the
-whole list can be retried.
+user with the path to the retained list.  Relative paths are interpreted
+from the caller's working directory.  B<fastrm> ignores files that have
+already been removed, so the whole list can be retried.
 
 If there are no problems, I<file> is renamed to I<pathlog>/expire.list
 where it is kept (for safety) until the next time expiration is done.
