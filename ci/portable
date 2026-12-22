@@ -42,9 +42,11 @@ FreeBSD)
 NetBSD)
     MAKE='make'
     export PATH="/usr/pkg/bin:/usr/pkg/sbin:$PATH"
+    # p5-PPI, needed by Test::MinimumVersion, uses Safe::Isa and YAML::PP
+    # without depending on them.
     sudo /usr/pkg/bin/pkgin -y install autoconf automake perl libcanlock \
         db5 cyrus-sasl cy2-plain p5-DBD-SQLite p5-MIME-tools p5-Test-Pod \
-        p5-Test-MinimumVersion
+        p5-Test-MinimumVersion p5-Safe-Isa p5-YAML-PP
     set -- --with-sqlite3=/usr
     . ./ci/netbsd.sh
     ;;
