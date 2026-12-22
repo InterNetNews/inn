@@ -18,6 +18,15 @@ shared that way, for instance with B<nnrpd> and B<innd> running on different
 hosts, you need to manually set the I<walmode> parameter in F<ovsqlite.conf>
 to false.
 
+=item *
+
+Run B<inncheck> and fix any duplicate key it reports in F<incoming.conf>.
+B<innd> now also rejects a key repeated at global scope or in the same
+group when a peer or group entry comes between the two.  Previously it
+used the later value for the peers that followed.  B<innd> stops reading
+the file at a duplicate key, so it does not load the peers listed after
+it.
+
 =back
 
 If you are upgrading from S<INN 2.7.4> or earlier, see also
