@@ -944,8 +944,12 @@ B<fastrm> now exits with an error if an article file cannot be unlinked.
 B<expirerm> retains the removal list and pending tombstones on that
 failure.  When B<news.daily> runs delayed removal, a failed list remains
 at I<pathlog>/expire.rm.I<pid>.  After correcting the cause, run
-B<expirerm> with that file's full path as the news user to retry the
+B<expirerm> with the path to that file as the news user to retry the
 batch manually.  Files that are already absent are still ignored.
+
+B<expirerm> also now handles relative removal-list paths from the
+caller's working directory.  Previously, it could report success and
+promote tombstones without removing any files.
 
 =item *
 
