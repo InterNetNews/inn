@@ -910,6 +910,13 @@ newsgroup except the last.
 
 =item *
 
+B<archive> now warns about and skips malformed Xref entries that could
+write articles outside the archive directory.  Such entries can remain
+in articles received from a feeding peer when I<xrefslave> is enabled.
+Valid entries in the same article are still archived.
+
+=item *
+
 B<nnrpd> now closes the client connection before finalizing its embedded
 Python interpreter.  Buffered Python output on the client socket is
 discarded.  Python waits for non-daemon threads started by reader hooks
