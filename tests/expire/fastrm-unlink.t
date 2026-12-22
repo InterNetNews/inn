@@ -21,9 +21,10 @@ trap cleanup 0
 mkdir -p "$work/spool/locked" "$work/spool/good" "$work/bin" \
     "$work/db" "$work/log" || bail "mkdir failed"
 : >"$work/spool/locked/1"
+: >"$work/spool/locked/probe"
 : >"$work/spool/good/1"
 chmod 555 "$work/spool/locked" || bail "chmod failed"
-if test -w "$work/spool/locked"; then
+if rm "$work/spool/locked/probe" 2>/dev/null; then
     skip_all "directory permissions are not enforced for this user"
 fi
 
