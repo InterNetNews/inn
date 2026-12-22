@@ -12,14 +12,24 @@ B<expirerm> I<file>
 
 B<expirerm> is a script that removes a list of files.  The specified
 I<file> lists the files to be removed.  It is usually created by
-B<expire -z>.  This file is sorted, and then fed into a pipeline
-responsible for doing the removal, normally B<fastrm>.  (You may want
-to edit B<expirerm> to change the flags passed to B<fastrm>.)
+B<expire -z> or B<expireover -z>.  This file is sorted, and then fed into
+a pipeline responsible for doing the removal, normally B<fastrm>.  (You
+may want to edit B<expirerm> to change the flags passed to B<fastrm>.)
 
-If there seemed to be a problem removing the files, then a mail is
-sent to the news administrator.  If there were no problems, then
-I<file> is renamed to I<pathlog>/expire.list where it is kept
-(for safety) until the next time expiration is done.
+If there is a problem removing the files, I<file> is retained and mail
+is sent to the news administrator.  The failed list is not retried
+automatically.  When invoked by B<news.daily> with B<delayrm>, the list
+is left at I<pathlog>/expire.rm.I<pid>, where I<pid> is the process ID
+of that B<news.daily> run.
+
+After correcting the cause of the failure, run B<expirerm> as the news
+user with the full path to the retained list.  The full path is needed
+because B<expirerm> changes to the article spool before reading the
+list.  B<fastrm> ignores files that have already been removed, so the
+whole list can be retried.
+
+If there are no problems, I<file> is renamed to I<pathlog>/expire.list
+where it is kept (for safety) until the next time expiration is done.
 
 =head1 HISTORY
 
@@ -28,6 +38,6 @@ Written by Landon Curt Noll <chongo@toad.com> and Rich $alz
 
 =head1 SEE ALSO
 
-expire(8), fastrm(1), newslog(5).
+expire(8), expireover(8), fastrm(1), news.daily(8), newslog(5).
 
 =cut
