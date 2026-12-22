@@ -246,6 +246,7 @@
 /tests/clients/nntpget-test
 /tests/clients/server-list
 /tests/docs/pod.t
+/tests/expire/delayrm-test
 /tests/expire/tombstone-hisexpire.t
 /tests/expire/tombstone.t
 /tests/innd/artparse.t

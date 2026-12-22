@@ -29,6 +29,12 @@ by B<expirerm> after B<fastrm> succeeds.  The next B<expire> run consumes
 this log to skip per-article storage existence checks.  See inn.conf(5) under
 I<expiretombstone>.
 
+With B<-z>, B<expireover> checks the removal list for write errors,
+including errors reported only when flushing or closing it.  On failure
+it exits with status 1 and discards the pending tombstone log.  The
+partial removal list can still be processed, but it cannot enable
+B<expire> to skip storage checks for articles missing from that list.
+
 When I<groupbaseexpiry> is set, the default behavior of B<expireover> is
 to remove the article from the spool once it expires out of all of the
 newsgroups to which it was crossposted.  The article is, however, removed
