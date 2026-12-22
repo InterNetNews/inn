@@ -98,6 +98,8 @@ NetBSD 11.1 on SPARC64.
 The Linux jobs test SASL, Kerberos and the SQLite utilities. AlmaLinux
 10 builds `ckpasswd` with GDBM's ndbm compatibility library. The other
 Linux jobs use Berkeley DB and also test the ovdb overview method.
+The AlmaLinux jobs enable EPEL for MIME::Parser and Test::MinimumVersion
+to run the control message and minimum Perl version tests.
 DragonFly BSD, NetBSD and Solaris build with embedded Perl and Python.
 DragonFly BSD uses packaged OpenSSL for both nnrpd and the TLS test
 client because its base LibreSSL libraries are private.
