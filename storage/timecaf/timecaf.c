@@ -983,11 +983,11 @@ timecaf_flushcacheddata(FLUSHTYPE type)
     return true;
 }
 
-void
+bool
 timecaf_printfiles(FILE *file, TOKEN token, char **xref UNUSED,
                    int ngroups UNUSED)
 {
-    fprintf(file, "%s\n", TokenToText(token));
+    return fprintf(file, "%s\n", TokenToText(token)) >= 0;
 }
 
 void
