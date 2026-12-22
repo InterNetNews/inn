@@ -531,23 +531,25 @@ EXPkeepit(char *Entry, time_t when, time_t expires)
 void
 OVEXPremove(TOKEN token, bool deletedgroups, char **xref, int ngroups)
 {
+    bool scheduled;
+
     EXPunlinked++;
     if (deletedgroups) {
         EXPprocessed++;
         EXPoverindexdrop++;
     }
     if (EXPunlinkfile && xref != NULL) {
-        SMprintfiles(EXPunlinkfile, token, xref, ngroups);
+        scheduled = SMprintfiles(EXPunlinkfile, token, xref, ngroups);
         if (!ferror(EXPunlinkfile)) {
             /* Deferred-removal path: actual SMcancel happens later via
-             * expirerm/fastrm.  Record the token in the tombstone log
-             * now so the eventual expire run can consume it.  The
-             * .NEW -> final rename is performed by expirerm after
+             * expirerm/fastrm.  Record the token only when the complete
+             * removal was scheduled; a skipped path may still exist.
+             * The .NEW -> final rename is performed by expirerm after
              * fastrm succeeds (see expirerm.in); if expirerm fails or
              * is skipped, the .NEW file is wiped by the next
              * expireover and never consumed, so a partial rmfile
              * never lets expire drop history for live articles. */
-            if (OVtombstonefile != NULL) {
+            if (scheduled && OVtombstonefile != NULL) {
                 fprintf(OVtombstonefile, "%s\n", TokenToText(token));
                 if (ferror(OVtombstonefile)) {
                     syswarn("can't write tombstone log; ignoring it"

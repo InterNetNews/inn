@@ -88,7 +88,7 @@ libinnstorage - Routines for managing INN storage
 
     bool SMprobe(PROBETYPE type, TOKEN *token, void *value);
 
-    void SMprintfiles(FILE *file, TOKEN token, char **xref,
+    bool SMprintfiles(FILE *file, TOKEN token, char **xref,
                       int ngroups);
 
     bool SMflushcacheddata(FLUSHTYPE type);
@@ -326,7 +326,13 @@ except B<SMsetup>.
 
 =back
 
-The B<SMprintfiles> function shows file name or token usable by fastrm(1).
+The B<SMprintfiles> function writes the file names or token that fastrm(1)
+should remove for an article.  It returns true if the complete removal
+was scheduled, or the storage method has nothing to remove, and false
+if a path was skipped or an error occurred.  Some paths may have been
+written even when it returns false.  Callers must also check for output
+errors when flushing or closing I<file>.  Delayed-removal tombstones must
+only be recorded when this function returns true.
 
 The B<SMflushcacheddata> function flushes cached data on each storage
 method.  I<type> is one of the following:

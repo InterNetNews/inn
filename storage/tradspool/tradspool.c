@@ -1463,28 +1463,34 @@ tradspool_flushcacheddata(FLUSHTYPE type UNUSED)
 **  inn.conf), so only the well-formed ones are printed.  Otherwise, an entry
 **  could give the name of a file which is not in the spool; fastrm notably
 **  takes a line beginning with a slash as an absolute path.
+**  Return false for an empty or partial list, since it cannot confirm
+**  removal of the entire article.
 */
-void
+bool
 tradspool_printfiles(FILE *file, TOKEN token, char **xref, int ngroups)
 {
     int i;
     char *path, *p;
     size_t group_len;
     unsigned long artnum;
+    bool complete = ngroups > 0;
 
     for (i = 0; i < ngroups; i++) {
         if (!ParseXrefEntry(xref[i], &group_len, &artnum)) {
             warn("tradspool: skipping bogus Xref entry %s of %s", xref[i],
                  TokenToText(token));
+            complete = false;
             continue;
         }
         path = xstrndup(xref[i], group_len);
         for (p = path; *p != '\0'; p++)
             if (*p == '.')
                 *p = '/';
-        fprintf(file, "%s/%lu\n", path, artnum);
+        if (fprintf(file, "%s/%lu\n", path, artnum) < 0)
+            complete = false;
         free(path);
     }
+    return complete && !ferror(file);
 }
 
 void

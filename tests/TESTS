@@ -146,6 +146,7 @@ storage/archive-path
 storage/caf
 storage/cancel-tombstone
 storage/cnfs-refresh
+storage/delayrm
 storage/makedbz
 storage/makehistory
 storage/sm
