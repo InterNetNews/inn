@@ -278,3 +278,4 @@ ID	[a-zA-Z][-a-zA-Z0-9._/]+
 }
 
 %%
+/* flex attributes the end of its default rule to this line. */
