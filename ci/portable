@@ -33,7 +33,7 @@ Darwin)
 FreeBSD)
     MAKE='make'
     sudo pkg install -y autoconf automake perl5 python3 sqlite3 \
-        libcanlock db18 cyrus-sasl p5-DBD-SQLite p5-Test-Pod
+        libcanlock db18 cyrus-sasl p5-DBD-SQLite p5-MIME-Tools p5-Test-Pod
     set -- --with-sqlite3=/usr/local --with-canlock=/usr/local \
         --with-bdb --with-bdb-include=/usr/local/include/db18 \
         --with-bdb-lib=/usr/local/lib/db18 --with-sasl=/usr/local \
@@ -43,7 +43,7 @@ NetBSD)
     MAKE='make'
     export PATH="/usr/pkg/bin:/usr/pkg/sbin:$PATH"
     sudo /usr/pkg/bin/pkgin -y install autoconf automake perl libcanlock \
-        db5 cyrus-sasl cy2-plain p5-DBD-SQLite p5-Test-Pod \
+        db5 cyrus-sasl cy2-plain p5-DBD-SQLite p5-MIME-tools p5-Test-Pod \
         p5-Test-MinimumVersion
     set -- --with-sqlite3=/usr
     . ./ci/netbsd.sh
@@ -51,7 +51,7 @@ NetBSD)
 OpenBSD)
     MAKE='make'
     sudo pkg_add -I autoconf%2.72 automake%1.16 sqlite3 db%v4 cyrus-sasl-- \
-        p5-DBD-SQLite p5-Test-Pod
+        p5-DBD-SQLite p5-MIME-tools p5-Test-Pod
     export AUTOCONF_VERSION=2.72 AUTOMAKE_VERSION=1.16
     # Use the base LibreSSL for both nnrpd and the test client.
     export PATH="/usr/bin:$PATH"
