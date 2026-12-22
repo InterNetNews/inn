@@ -677,6 +677,15 @@ Valid entries in the same article are still archived.
 
 =item *
 
+B<fastrm> now exits with an error if an article file cannot be unlinked.
+B<expirerm> retains the removal list and pending tombstones on that
+failure.  When B<news.daily> runs delayed removal, a failed list remains
+at I<pathlog>/expire.rm.I<pid>.  After correcting the cause, run
+B<expirerm> with that file's full path as the news user to retry the
+batch manually.  Files that are already absent are still ignored.
+
+=item *
+
 B<nnrpd> now closes the client connection before finalizing its embedded
 Python interpreter.  Buffered Python output on the client socket is
 discarded.  Python waits for non-daemon threads started by reader hooks
