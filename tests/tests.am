@@ -52,6 +52,7 @@ compiled_tests = tests/authprogs/ident.t tests/authprogs/ident-response.t \
     tests/storage/delayrm.t tests/storage/token.t tests/storage/tradspool.t \
     tests/util/innbind.t tests/runtests \
     tests/authprogs/ident-test tests/clients/getlist-active \
+    tests/expire/delayrm-test \
     tests/lib/xmalloc tests/overview/ovsqlite-damage.t \
     tests/overview/ovsqlite-read.t tests/overview/ovsqlite-write.t
 check_PROGRAMS += $(compiled_tests)
@@ -122,6 +123,9 @@ tests_authprogs_ident_t_LDADD = $(test_libs)
 tests_authprogs_radius_t_SOURCES = tests/authprogs/radius-t.c \
     authprogs/libinnauth.c
 tests_authprogs_radius_t_LDADD = $(test_libs)
+
+tests_expire_delayrm_test_SOURCES = tests/expire/delayrm-test.c
+tests_expire_delayrm_test_LDADD = $(inn_libraries)
 
 tests_expire_tombstone_t_SOURCES = tests/expire/tombstone-t.c
 tests_expire_tombstone_t_LDADD = $(test_storage_libs)

@@ -438,6 +438,7 @@ OVctl(OVCTLTYPE type, void *val)
             }
         }
         OVdelayrm = ((OVGE *) val)->delayrm;
+        EXPunlinkfailed = false;
         OVusepost = ((OVGE *) val)->usepost;
         OVrealnow = ((OVGE *) val)->now;
         OVnow = ((OVGE *) val)->now + (time_t) ((OVGE *) val)->timewarp;

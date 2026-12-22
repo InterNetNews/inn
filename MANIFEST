@@ -1002,6 +1002,8 @@ tests/data/upgrade/sasl.conf          Obsolete sasl.conf config file
 tests/docs                            Test suite for documentation (Directory)
 tests/docs/pod.t.in                   Tests for POD formatting
 tests/expire                          Test suite for expire (Directory)
+tests/expire/delayrm-test.c           Inject removal-list errors in expireover
+tests/expire/delayrm.t                Test removal-list output failure handling
 tests/expire/expireover.t             Test overview expiry without history
 tests/expire/fastrm-short.t           Test fastrm at the QIO buffer boundary
 tests/expire/fastrm-unlink.t          Test failed path removal and batch retry
