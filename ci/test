@@ -18,7 +18,6 @@ test_shared() {
     (cd contrib && make warnings)
     (cd frontends && make warnings optional)
     (cd tests && make warnings benchmarks)
-    (cd tests && make warnings && make)
     make check-manifest
     make test
 }
