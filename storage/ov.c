@@ -407,6 +407,8 @@ OVexpiregroup(char *group, int *lo, void *cookie,
         warn("ovopen must be called first");
         return false;
     }
+    if (EXPunlinkfailed)
+        return false;
     return ov.expiregroup(group, lo, &lookup);
 }
 

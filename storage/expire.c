@@ -527,6 +527,26 @@ EXPkeepit(char *Entry, time_t when, time_t expires)
 }
 
 /*
+**  Confirm delayed-removal output before a backend commits overview
+**  deletions.  A failed batch must remain available for a later expiry run.
+*/
+bool
+OVEXPflush(void)
+{
+    if (EXPunlinkfailed)
+        return false;
+    if (EXPunlinkfile == NULL)
+        return true;
+    if (!ferror(EXPunlinkfile) && fflush(EXPunlinkfile) != EOF)
+        return true;
+    syswarn("can't write to -z file; stopping expiry");
+    EXPunlinkfailed = true;
+    fclose(EXPunlinkfile);
+    EXPunlinkfile = NULL;
+    return false;
+}
+
+/*
 **  An article can be removed.  Either print a note, or actually remove it.
 **  Takes in the Xref information so that it can pass this to the storage
 **  API callback used to generate the list of files to remove.
@@ -536,6 +556,8 @@ OVEXPremove(TOKEN token, bool deletedgroups, char **xref, int ngroups)
 {
     bool scheduled;
 
+    if (EXPunlinkfailed)
+        return;
     EXPunlinked++;
     if (deletedgroups) {
         EXPprocessed++;
@@ -564,10 +586,10 @@ OVEXPremove(TOKEN token, bool deletedgroups, char **xref, int ngroups)
             }
             return;
         }
-        syswarn("can't write to -z file; ignoring it for rest of run");
-        EXPunlinkfailed = true;
-        fclose(EXPunlinkfile);
-        EXPunlinkfile = NULL;
+        /* Record the failure without falling back to cancellation through
+           the read-only storage API.  The backend retains this batch. */
+        OVEXPflush();
+        return;
     }
     /* Inline-cancel path.  Tombstone is written only on a successful
      * SMcancel (or NOENT, where the article is already gone): the log
@@ -766,6 +788,8 @@ OVgroupbasedexpire(TOKEN token, const char *group, const char *data, int len,
     bool purge;
     char *Xref;
 
+    if (EXPunlinkfailed)
+        return false;
     if (SMprobe(SELFEXPIRE, &token, NULL)) {
         if (!OVignoreselfexpire)
             /* this article should be kept */

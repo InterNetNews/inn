@@ -1,7 +1,7 @@
 #! /bin/sh
 # A partial removal list must never allow a complete tombstone log to be
 # promoted.  Exercise real expiry, storage, and removal with injected I/O
-# failures at the producer's write, final flush, and close.
+# failures at the producer's write, buffered flush, and close.
 
 . "${C_TAP_SOURCE:-.}/tap/libtap.sh"
 plan 45

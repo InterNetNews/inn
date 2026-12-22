@@ -770,6 +770,13 @@ and discard the pending tombstone log, even if a prefix of the list
 was written successfully.  Processing that partial list can no longer
 promote tombstones for articles whose removal paths were lost.
 
+Removal paths are now flushed before committing each batch of overview
+deletions.  A write or flush failure stops expiry and preserves overview
+for the affected batch and later groups, so the remaining articles can
+be expired on a later run.  Previously the fallback tried to cancel
+articles through read-only storage, then dropped their overview even
+though their files remained.  See expireover(8) for retry instructions.
+
 =item *
 
 B<nnrpd> now closes the client connection before finalizing its embedded

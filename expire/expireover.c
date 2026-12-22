@@ -546,13 +546,15 @@ main(int argc, char *argv[])
             warn("can't expire %s", line);
         else if (lowmark != NULL && low != 0)
             fprintf(lowmark, "%s %d\n", line, low);
+        if (EXPunlinkfailed)
+            break;
         line = QIOread(qp);
     }
     if (signalled)
         warn("received signal, exiting");
 
     /* If desired, purge all deleted newsgroups. */
-    if (!signalled && purge_deleted)
+    if (!signalled && !EXPunlinkfailed && purge_deleted)
         if (!OVexpiregroup(NULL, NULL, &lookup, check_history))
             warn("can't expire deleted newsgroups");
 
