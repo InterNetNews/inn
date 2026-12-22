@@ -16,6 +16,17 @@ static struct timeval tick;
 static unsigned int calls;
 static bool partial, reduced;
 
+/* Catch a missing descriptor check before FD_SET can access the set out
+   of bounds.  GCC cannot see the range check in libinn's isvalidfd when
+   it inlines the calls with FD_SETSIZE into main. */
+static void
+checked_fd_set(socket_type fd, fd_set *set)
+{
+    if (fd < 0 || fd >= FD_SETSIZE)
+        bail("FD_SET called with invalid descriptor %d", fd);
+    FD_SET(fd, set);
+}
+
 static int
 interrupt_wait(int nfds UNUSED, fd_set *reads, fd_set *writes,
                fd_set *except UNUSED, struct timeval *tv)
@@ -62,11 +73,14 @@ read_ticks(clockid_t id, struct timespec *ts)
 #undef gettimeofday
 #undef clock_gettime
 
+#undef FD_SET
+#define FD_SET checked_fd_set
 #undef select
 #define select interrupt_wait
 #include "../../../lib/network-innbind.c"
 #include "../../../lib/network.c"
 #undef select
+#undef FD_SET
 #undef inn_deadline_now_r
 #undef inn_deadline_now
 
