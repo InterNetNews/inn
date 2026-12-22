@@ -743,6 +743,7 @@ dnl checking, which catches a few more issues.
 dnl
 dnl For Clang, try -Weverything but disable some of the warnings:
 dnl
+dnl   -Wallocator-wrappers            Apple's typed allocation is not used.
 dnl   -Wcast-qual                     Some structs require casting away const.
 dnl   -Wclass-varargs                 Not an actual problem.
 dnl   -Wcovered-switch-default        Does not do harm to have default cases.
@@ -799,8 +800,8 @@ m4_foreach_w([flag],
      -Wmissing-prototypes -Wmissing-declarations
      -Wnormalized=nfc -Wredundant-decls -Wrestrict -Wnested-externs -Winline
      -Winvalid-pch -Wvla -Wuse-after-free=3 -Wno-unused-function
-     -Weverything -Wno-cast-qual -Wno-class-varargs -Wno-covered-switch-default
-     -Wno-c++-keyword -Wno-default-const-init-var
+     -Weverything -Wno-allocator-wrappers -Wno-cast-qual -Wno-class-varargs
+     -Wno-covered-switch-default -Wno-c++-keyword -Wno-default-const-init-var
      -Wno-disabled-macro-expansion -Wno-excess-padding -Wno-extra-semi-stmt
      -Wno-implicit-int-conversion -Wno-implicit-void-ptr-cast
      -Wno-packed -Wno-padded
