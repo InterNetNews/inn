@@ -1554,8 +1554,9 @@ B<-out> and B<-keyout> options to C<openssl req>).  This parameter is only
 used if INN is built with TLS/SSL support.  The default value is
 I<pathetc>/key.pem.
 
-This file must only be readable by the news user or B<innd> and B<nnrpd>
-will refuse to use it.
+This file must be readable by the news user and must not have any
+permissions set for other users.  Otherwise, B<innd> and B<nnrpd> will
+refuse to use it.
 
 =back
 
