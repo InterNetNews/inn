@@ -916,6 +916,10 @@ tdx_data_expire_start(const char *group, struct group_data *data,
         index->count++;
     }
 
+    /* Keep the old group if its removal paths could not be written. */
+    if (!OVEXPflush())
+        goto fail;
+
     /* Done; the rest happens in tdx_data_rebuild_finish. */
     tdx_search_close(search);
     data->refcount--;
