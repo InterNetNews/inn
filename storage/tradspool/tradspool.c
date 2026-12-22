@@ -1116,7 +1116,9 @@ tradspool_cancel(TOKEN token)
     }
 
     tradspool_freearticle(article);
-    for (i = 1; i < numxrefs; ++i) {
+    /* Unlike article.groups in tradspool_store, this includes the server
+       name.  Skip it and the primary entry, which is removed last. */
+    for (i = 2; i < numxrefs; ++i) {
         if (!ParseXrefEntry(xrefs[i], &group_len, &artnum))
             continue;
         ng = xrefs[i];
@@ -1127,13 +1129,15 @@ tradspool_cancel(TOKEN token)
         linkpath = xmalloc(length);
         snprintf(linkpath, length, "%s/%s/%lu", innconf->patharticles, ng,
                  artnum);
-        /* repeated unlinkings of a crossposted article may fail on account
-           of the file no longer existing without it truly being an error */
-        if (unlink(linkpath) < 0 && (errno != ENOENT || i == 1))
+        /* A previous cancellation attempt may have removed any of the
+           crosspost links before failing on another one. */
+        if (unlink(linkpath) < 0 && errno != ENOENT)
             error = errno;
         free(linkpath);
     }
-    if (unlink(path) < 0 && (errno != ENOENT || numxrefs <= 1))
+    /* Keep the primary on failure so a retry can read its Xref header
+       and find the remaining crosspost links. */
+    if (error == 0 && unlink(path) < 0 && (errno != ENOENT || numxrefs <= 1))
         error = errno;
     free(path);
     for (i = 0; i < numxrefs; ++i)
@@ -1464,7 +1468,8 @@ tradspool_flushcacheddata(FLUSHTYPE type UNUSED)
 **  could give the name of a file which is not in the spool; fastrm notably
 **  takes a line beginning with a slash as an absolute path.
 **  Return false for an empty or partial list, since it cannot confirm
-**  removal of the entire article.
+**  removal of the entire article.  A malformed primary entry instead
+**  schedules token cancellation, which finds the primary through its map.
 */
 bool
 tradspool_printfiles(FILE *file, TOKEN token, char **xref, int ngroups)
@@ -1475,6 +1480,15 @@ tradspool_printfiles(FILE *file, TOKEN token, char **xref, int ngroups)
     unsigned long artnum;
     bool complete = ngroups > 0;
 
+    if (ngroups > 0 && !ParseXrefEntry(xref[0], &group_len, &artnum)) {
+        warn("tradspool: cancelling %s by token for bogus primary Xref %s",
+             TokenToText(token), xref[0]);
+        /* Storage accepts malformed primary group names.  Cancel by
+           token to resolve their existing paths without trusting the Xref.
+           Emit no filenames: cancellation must read the primary article
+           before removing it and its crosspost links. */
+        return fprintf(file, "%s\n", TokenToText(token)) >= 0;
+    }
     for (i = 0; i < ngroups; i++) {
         if (!ParseXrefEntry(xref[i], &group_len, &artnum)) {
             warn("tradspool: skipping bogus Xref entry %s of %s", xref[i],

@@ -32,7 +32,7 @@ if [ ! -x "$fastrm" ]; then
     exit 1
 fi
 
-echo 1..12
+echo 1..15
 
 # A private spool, so that sm.t and repeated runs do not interfere.
 tmp="$data/tradspool-xpost.tmp"
@@ -114,7 +114,28 @@ else
     sed 's/^/# fastrm: /' err
 fi
 
-# Cancel the now missing primary article first.  The next cancellation
+if [ -f spool/example/test/1 ]; then
+    printcount "ok" "# failed cancellation preserves a valid primary"
+else
+    printcount "not ok" "# failed cancellation removed the primary"
+fi
+
+# Retry with both secondary links absent.  The first was replaced by the
+# directory, and the first attempt already removed the second.
+rmdir spool/example/config/1 || exit 1
+if "$fastrm" -e "$tmp" <list >out 2>err; then
+    printcount "ok" "# retry accepts already removed crosspost links"
+else
+    printcount "not ok" "# retry failed after repairing the spool"
+    sed 's/^/# fastrm: /' err
+fi
+if [ ! -e spool/example/test/1 ]; then
+    printcount "ok" "# successful retry removes the primary"
+else
+    printcount "not ok" "# successful retry left the primary behind"
+fi
+
+# Cancel the missing primary article first.  The next cancellation
 # must report its own error even if open left ENOENT in errno.
 check_cancel_error() {
     printf '%s\n' "$token" "$1" >list

@@ -37,7 +37,7 @@ printfiles(const char *const *entries, int count)
     file = tmpfile();
     if (file == NULL)
         sysbail("cannot create a temporary file");
-    memset(&token, 0, sizeof(token));
+    token = TextToToken("@050000000001000000000000000700000000@");
     xref = bcalloc(count, sizeof(char *));
     for (i = 0; i < count; i++)
         xref[i] = bstrdup(entries[i]);
@@ -92,6 +92,13 @@ main(int argc, char *argv[])
     if (argc > 1) {
         TOKEN token = {0};
 
+        if (argc >= 4 && strcmp(argv[1], "--printfiles-token") == 0) {
+            if (!IsToken(argv[2]))
+                return 2;
+            token = TextToToken(argv[2]);
+            tradspool_printfiles(stdout, token, argv + 3, argc - 3);
+            return fflush(stdout) == EOF ? 1 : 0;
+        }
         if (argc < 3 || strcmp(argv[1], "--printfiles") != 0)
             return 2;
         tradspool_printfiles(stdout, token, argv + 2, argc - 2);
@@ -100,7 +107,8 @@ main(int argc, char *argv[])
 
     plan(ARRAY_SIZE(valid) + ARRAY_SIZE(invalid) + 1);
 
-    /* The entries which are not printed are reported with a warning. */
+    /* Invalid primary entries use the token; invalid secondary entries
+       are skipped.  Both are reported with a warning. */
     message_handlers_warn(0);
 
     for (i = 0; i < ARRAY_SIZE(valid); i++) {
@@ -110,7 +118,8 @@ main(int argc, char *argv[])
     }
     for (i = 0; i < ARRAY_SIZE(invalid); i++) {
         output = printfiles(&invalid[i], 1);
-        is_string("", output, "no file for %s", invalid[i]);
+        is_string("@050000000001000000000000000700000000@\n", output,
+                  "token cancellation for %s", invalid[i]);
         free(output);
     }
     output = printfiles(mixed, ARRAY_SIZE(mixed));
