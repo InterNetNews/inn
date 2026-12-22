@@ -76,10 +76,12 @@ trash_flushcacheddata(FLUSHTYPE type UNUSED)
     return true;
 }
 
-void
+bool
 trash_printfiles(FILE *file UNUSED, TOKEN token UNUSED, char **xref UNUSED,
                  int ngroups UNUSED)
 {
+    /* Nothing is stored, so there is no removal to schedule. */
+    return true;
 }
 
 char *

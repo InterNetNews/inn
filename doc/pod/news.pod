@@ -953,6 +953,13 @@ promote tombstones without removing any files.
 
 =item *
 
+With I<expiretombstone> enabled, delayed removal no longer records an
+article as removed when its removal list was empty or incomplete.
+This prevents malformed Xref entries or storage initialization errors
+from causing history entries to be dropped while article files remain.
+
+=item *
+
 B<nnrpd> now closes the client connection before finalizing its embedded
 Python interpreter.  Buffered Python output on the client socket is
 discarded.  Python waits for non-daemon threads started by reader hooks

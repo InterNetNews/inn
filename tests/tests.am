@@ -50,7 +50,7 @@ compiled_tests = tests/authprogs/ident.t tests/authprogs/ident-response.t \
     tests/overview/tradindexed.t tests/overview/xref.t \
     tests/storage/archive-path.t tests/storage/caf.t \
     tests/storage/cancel-tombstone.t tests/storage/cnfs-refresh.t \
-    tests/storage/token.t tests/storage/tradspool.t \
+    tests/storage/delayrm.t tests/storage/token.t tests/storage/tradspool.t \
     tests/util/innbind.t tests/runtests \
     tests/authprogs/ident-test tests/clients/getlist-active \
     tests/clients/nntpget-test \
@@ -547,6 +547,9 @@ tests_storage_cancel_tombstone_t_LDADD = $(test_storage_libs)
 
 tests_storage_cnfs_refresh_t_SOURCES = tests/storage/cnfs-refresh-t.c
 tests_storage_cnfs_refresh_t_LDADD = $(test_storage_libs)
+
+tests_storage_delayrm_t_SOURCES = tests/storage/delayrm-t.c
+tests_storage_delayrm_t_LDADD = $(test_storage_libs)
 
 tests_storage_token_t_SOURCES = tests/storage/token-t.c
 tests_storage_token_t_LDADD = $(test_storage_libs)
