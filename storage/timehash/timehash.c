@@ -635,10 +635,13 @@ timehash_printfiles(FILE *file, TOKEN token, char **xref UNUSED,
     time_t now;
     unsigned int seqnum;
     char *path;
+    bool success;
 
     BreakToken(token, &now, &seqnum);
     path = MakePath(now, seqnum, token.class);
-    return fprintf(file, "%s\n", path) >= 0;
+    success = fprintf(file, "%s\n", path) >= 0;
+    free(path);
+    return success;
 }
 
 void
