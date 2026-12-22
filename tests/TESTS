@@ -148,6 +148,7 @@ storage/sm
 storage/token
 storage/tradspool
 storage/tradspool-artnum
+storage/tradspool-primary
 storage/tradspool-xpost
 util/convdate
 util/innbind

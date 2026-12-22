@@ -1155,6 +1155,7 @@ tests/storage/makehistory.t           Tests for expire/makehistory
 tests/storage/sm.t                    Tests for frontends/sm
 tests/storage/token-t.c               Tests for storage token conversion
 tests/storage/tradspool-artnum.t      Tests for tradspool article number range
+tests/storage/tradspool-primary.t    Test malformed primary Xref removal
 tests/storage/tradspool-t.c           Tests for tradspool storage method
 tests/storage/tradspool-xpost.t       Tests for tradspool crosspost rollback
 tests/tap                             Helper scripts for TAP (Directory)

@@ -68,7 +68,7 @@ main(void)
 {
     static const char *const valid[] = {"example.test:007"};
     static const char *const invalid[] = {"example.test:"};
-    static const char *const partial[] = {"example.test:", "example.config:8"};
+    static const char *const partial[] = {"example.test:7", "example.config:"};
     char *path, *tmpdir;
     TOKEN token;
 
@@ -97,8 +97,9 @@ main(void)
 
     token = TextToToken("@050000000001000000000000000700000000@");
     check_case(token, valid, 1, "example/test/7\n", true, "complete list");
-    check_case(token, invalid, 1, "", false, "all entries skipped");
-    check_case(token, partial, 2, "example/config/8\n", false,
+    check_case(token, invalid, 1, "@050000000001000000000000000700000000@\n",
+               true, "malformed primary uses token cancellation");
+    check_case(token, partial, 2, "example/test/7\n", false,
                "partial crosspost list");
     check_case(token, NULL, 0, "", false, "empty list");
     check_case(token, valid, 1, "example/test/7\n", true,
