@@ -22,13 +22,17 @@ Alpine)
         --with-sasl --with-sqlite3 --with-zlib
     ;;
 Darwin)
-    brew install autoconf automake make berkeley-db cyrus-sasl openssl@3
+    brew install autoconf automake make berkeley-db cyrus-sasl openssl@3 \
+        perl python
     sasl_prefix=$(brew --prefix cyrus-sasl)
     export PATH="$sasl_prefix/sbin:$PATH"
+    python_prefix=$(brew --prefix python)
+    export PYTHON="$python_prefix/bin/python3"
     set -- --with-sqlite3 \
         --with-bdb="$(brew --prefix berkeley-db)" \
         --with-sasl="$sasl_prefix" \
-        --with-openssl="$(brew --prefix openssl@3)"
+        --with-openssl="$(brew --prefix openssl@3)" \
+        --with-perl --with-python
     ;;
 FreeBSD)
     MAKE='make'
@@ -53,13 +57,15 @@ NetBSD)
 OpenBSD)
     MAKE='make'
     sudo pkg_add -I autoconf%2.72 automake%1.16 sqlite3 db%v4 cyrus-sasl-- \
-        p5-DBD-SQLite p5-MIME-tools p5-Test-Pod
-    export AUTOCONF_VERSION=2.72 AUTOMAKE_VERSION=1.16
+        p5-DBD-SQLite p5-MIME-tools p5-Test-Pod python%3
+    export AUTOCONF_VERSION=2.72 AUTOMAKE_VERSION=1.16 \
+        PYTHON=/usr/local/bin/python3.14
     # Use the base LibreSSL for both nnrpd and the test client.
     export PATH="/usr/bin:$PATH"
     openssl version
     set -- --with-openssl=/usr --with-sqlite3=/usr/local --with-bdb=/usr/local \
-        --with-bdb-include=/usr/local/include/db4 --with-sasl=/usr/local
+        --with-bdb-include=/usr/local/include/db4 --with-sasl=/usr/local \
+        --with-perl --with-python
     ;;
 SunOS)
     sudo pkg install build-essential developer/build/automake system/header database/sqlite-3 \
