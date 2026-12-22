@@ -148,6 +148,13 @@ AC_DEFUN([INN_LIB_PYTHON],
             print(" ".join(distutils.sysconfig.get_config_vars( \
                 "LIBS", "LIBC", "LIBM", "BASEMODLIBS",          \
                 "LINKFORSHARED", "LDFLAGS")))'`])])
+ dnl A framework build on macOS reports the framework itself as LDLIBRARY,
+ dnl which -l cannot name.  Its LIBDIR has a libpython link to the framework.
+ AS_CASE([$py_ldlibrary],
+    [*.framework/*],
+    [py_ldlibrary=`$PYTHON -c 'import sysconfig; \
+        print("libpython%s.dylib" % (sysconfig.get_config_var("LDVERSION") \
+            or sysconfig.get_config_var("VERSION")))'`])
  PYTHON_CPPFLAGS="-isystem $py_include"
  py_libpython=`AS_ECHO(["$py_ldlibrary"]) \
     | sed -e 's/^lib//' -e 's/\.@<:@a-z@:>@*$//'`

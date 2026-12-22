@@ -1044,6 +1044,13 @@ Update the bundled GNU Libtool from 2.5.4 to 2.6.2.
 
 =item *
 
+B<configure> can now embed Python from a framework build on macOS, such as
+those installed by Homebrew or from python.org.  It previously passed the
+framework path that Python reports to the linker as a library name, and
+failed.
+
+=item *
+
 Fixed a long-standing use-after-reallocation in B<innd> when generating the
 Xref header field for an article crossposted to enough newsgroups to grow the
 internal buffer.  This bug could cause a spurious C<no matching entry in
