@@ -1,0 +1,65 @@
+##  Unofficial Debian and Ubuntu packages of the latest stable snapshot.
+##
+##  Builds the newest STABLE tarball of the nightly pre-release with Debian's
+##  own packaging, then installs the packages in a clean container and starts
+##  the server.  The packages are kept as artifacts of the run.
+
+name: packages
+
+# A failed snapshot of one branch does not stop the packages: the job only uses
+# published tarballs, which have passed the build and the tests.
+
+"on":
+  workflow_dispatch:
+  workflow_run:
+    workflows: [snapshots]
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  deb:
+    name: ${{ matrix.image }}
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.repository == 'InterNetNews/inn' &&
+       github.event.workflow_run.conclusion != 'cancelled')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['debian:12', 'debian:13', 'ubuntu:24.04']
+    env:
+      IMAGE: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Download the latest stable snapshot
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download nightly --repo InterNetNews/inn \
+              --pattern 'inn-STABLE-*' --dir snapshots
+          cd snapshots
+          tarball=$(ls inn-STABLE-*.tar.gz | sort | tail -n 1)
+          sha256sum -c "$tarball.sha256"
+          mkdir ../in ../out
+          mv "$tarball" ../in/
+          echo "TARBALL=$tarball" >>"$GITHUB_ENV"
+          echo "NAME=$(echo "$IMAGE" | tr : -)" >>"$GITHUB_ENV"
+      - name: Build the packages
+        run: >-
+          docker run --rm -v "$PWD:/inn" -w /inn "$IMAGE"
+          ci/deb build "in/$TARBALL" out
+      - name: Install the packages and start the server
+        run: >-
+          docker run --rm --hostname news.example.com -v "$PWD:/inn:ro" -w /inn
+          "$IMAGE" ci/deb check out
+      - uses: actions/upload-artifact@v7
+        with:
+          name: inn2-${{ env.NAME }}
+          path: out
+          if-no-files-found: error
