@@ -16,7 +16,7 @@
 
 /* Declared in storage/tradspool/tradspool.h, which depends on the internal
    headers of the storage library. */
-extern void tradspool_printfiles(FILE *file, TOKEN token, char **xref,
+extern bool tradspool_printfiles(FILE *file, TOKEN token, char **xref,
                                  int ngroups);
 
 
