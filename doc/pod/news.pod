@@ -74,6 +74,15 @@ for B<nnrpd>.
 
 =item *
 
+Sites using tradspool, particularly with I<xrefslave> enabled, may need
+to clean up links created by earlier versions from malformed secondary
+Xref entries (those after the first entry).  These entries are now
+skipped when creating or cancelling crosspost links, as well as during
+delayed removal.  Cancellation still removes the primary file using its
+storage token.
+
+=item *
+
 INN can now be built with GNU B<make>, B<bmake>, or OpenBSD B<make>.
 On FreeBSD, NetBSD, and OpenBSD, B<configure> selects the system
 B<make> by default.  To use GNU make there, run C<MAKE=gmake ./configure>
@@ -687,6 +696,20 @@ batch manually.  Files that are already absent are still ignored.
 B<expirerm> also now handles relative removal-list paths from the
 caller's working directory.  Previously, it could report success and
 promote tombstones without removing any files.
+
+=item *
+
+Delayed removal of tradspool articles now validates Xref entries before
+passing file names to B<fastrm>, preventing removal outside the article
+spool.  Malformed entries are skipped with a warning.  Article numbers
+with leading zeros are converted to the names used during storage so
+that the files are removed correctly.  This affects sites using
+I<delayrm>, particularly with I<xrefslave> enabled.
+
+When creating or cancelling crosspost links, tradspool applies the same
+validation to entries after the first (primary) Xref entry.  This
+prevents malformed or out-of-range numbers from creating links that
+delayed removal skips.  See L</Upgrading to 2.7.5> for existing links.
 
 =item *
 

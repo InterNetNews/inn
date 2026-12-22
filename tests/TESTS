@@ -145,6 +145,7 @@ storage/makedbz
 storage/makehistory
 storage/sm
 storage/token
+storage/tradspool
 storage/tradspool-artnum
 storage/tradspool-xpost
 util/convdate
