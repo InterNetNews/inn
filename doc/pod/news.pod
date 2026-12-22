@@ -97,6 +97,15 @@ Request Authenticators.
 
 =item *
 
+Run B<inncheck> and fix any duplicate key it reports in F<incoming.conf>.
+B<innd> now also rejects a key repeated at global scope or in the same
+group when a peer or group entry comes between the two.  Previously it
+used the later value for the peers that followed.  B<innd> stops reading
+the file at a duplicate key, so it does not load the peers listed after
+it.
+
+=item *
+
 Programs using B<OVadd> should check for B<OVADDREJECTED> and
 B<OVADDPARTIAL> as well as B<OVADDFAILED>.  Both new results mean that
 at least one overview record exceeded a size limit.  B<OVADDREJECTED>
