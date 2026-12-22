@@ -1596,6 +1596,8 @@ expire_one(char const *group, int *low, const struct overview_lookup *lookup)
         if (!finish_response())
             return false;
 
+        if (!OVEXPflush())
+            return false;
         if (delcount > 0) {
             memcpy(request->data + off_count, &delcount, sizeof delcount);
             finish_request();

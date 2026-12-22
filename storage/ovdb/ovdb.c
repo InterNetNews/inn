@@ -3121,6 +3121,11 @@ ovdb_expiregroup(const char *group, int *lo,
             TXN_RETRY(t_expgroup_loop, tid);
         }
 
+        if (!OVEXPflush()) {
+            TXN_ABORT(t_expgroup_loop, tid);
+            return false;
+        }
+
         if (lowest != 0 && lowest != (u_int32_t) -1)
             gi.low = lowest;
 
