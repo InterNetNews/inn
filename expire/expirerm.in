@@ -22,9 +22,10 @@ if [ ! -f "$1" ]; then
     exit 0
 fi
 
-eval "cd ${SPOOL} \
-    && ${RMPROC} <\"$1\" \
-    && mv \"$1\" ${MOST_LOGS}/expire.list"
+# Resolve the list before changing directory, and keep later checks and
+# the archive move in the caller's working directory.
+(cd "${SPOOL}" && eval "${RMPROC}") <"$1" \
+    && mv "$1" "${MOST_LOGS}/expire.list"
 if [ -f "$1" ]; then
     echo "Expire had problems removing articles on $(hostname)" \
         | eval ${MAIL}
