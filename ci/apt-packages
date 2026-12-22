@@ -21,4 +21,5 @@ openssl
 perl
 python3-dev
 sasl2-bin
+wamerican
 zlib1g-dev
