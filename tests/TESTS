@@ -150,6 +150,7 @@ storage/delayrm
 storage/makedbz
 storage/makehistory
 storage/sm
+storage/timehash
 storage/token
 storage/tradspool
 storage/tradspool-artnum

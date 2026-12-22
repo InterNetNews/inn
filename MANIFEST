@@ -1179,6 +1179,7 @@ tests/storage/delayrm-t.c             Test delayed-removal tombstone accounting
 tests/storage/makedbz.t               Tests for expire/makedbz
 tests/storage/makehistory.t           Tests for expire/makehistory
 tests/storage/sm.t                    Tests for frontends/sm
+tests/storage/timehash-t.c            Test timehash removal pathname ownership
 tests/storage/token-t.c               Tests for storage token conversion
 tests/storage/tradspool-artnum.t      Tests for tradspool article number range
 tests/storage/tradspool-t.c           Tests for tradspool storage method
