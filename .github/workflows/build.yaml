@@ -293,6 +293,9 @@ jobs:
             make -j"$(nproc)" warnings WARNINGS=-Werror
           '
       - name: Run the INN suite
+        env:
+          # Fil-C's glibc does not look in the runner's zoneinfo directory.
+          TZDIR: /usr/share/zoneinfo
         run: |
           nix develop ./ci/fil-c --no-write-lock-file \
             --override-input filnix "$FILNIX_INPUT" \
