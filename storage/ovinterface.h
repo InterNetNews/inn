@@ -66,6 +66,7 @@ void OVEXPcleanup(void);
 
 extern time_t OVnow;
 extern FILE *EXPunlinkfile;
+extern bool EXPunlinkfailed;
 
 /* Tombstone log: when set, OVEXPremove appends the textual form of each
  * successfully cancelled token to this stream.  A subsequent expire run

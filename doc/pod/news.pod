@@ -968,6 +968,12 @@ article as removed when its removal list was empty or incomplete.
 This prevents malformed Xref entries or storage initialization errors
 from causing history entries to be dropped while article files remain.
 
+B<expireover> also now checks the final flush and close of a delayed
+removal list.  Any write or close failure makes it exit with an error
+and discard the pending tombstone log, even if a prefix of the list
+was written successfully.  Processing that partial list can no longer
+promote tombstones for articles whose removal paths were lost.
+
 =item *
 
 Fixed a memory leak when generating delayed-removal lists for timehash
