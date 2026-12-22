@@ -51,7 +51,10 @@ Linux)
             set --
             ;;
         esac
-        install_rpms --enablerepo="$repo" "$db"
+        # MIME::Parser and Test::MinimumVersion are in EPEL.
+        dnf install -y epel-release
+        install_rpms --enablerepo="$repo" "$db" perl-MIME-tools \
+            perl-Test-MinimumVersion
     fi
     set -- "$@" --with-krb5 --with-openssl "$perl" --with-python \
         --with-sasl --with-sqlite3 --with-zlib
