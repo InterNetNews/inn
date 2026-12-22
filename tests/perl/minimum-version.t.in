@@ -76,9 +76,16 @@ if (!$ENV{C_TAP_SOURCE}) {
     BAIL_OUT('C_TAP_SOURCE environment variable not set');
 }
 
-# Skip tests if Test::MinimumVersion is not installed.
+# Skip tests if Test::MinimumVersion is not installed.  If an installed copy
+# cannot be loaded, give the error in the skip reason, since the test harness
+# discards standard error.
 if (!eval { require Test::MinimumVersion }) {
-    plan(skip_all => 'Test::MinimumVersion required to test version limits');
+    my $reason = 'Test::MinimumVersion required to test version limits';
+    if ($@ !~ m{ \A Can't [ ] locate [ ] Test/MinimumVersion[.]pm }xms) {
+        my ($error) = split(m{\n}xms, $@);
+        $reason = "Test::MinimumVersion cannot be loaded: $error";
+    }
+    plan(skip_all => $reason);
 }
 Test::MinimumVersion->import();
 
