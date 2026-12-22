@@ -33,6 +33,7 @@ setup() {
 runasuser: "$user"
 runasgroup: "$group"
 groupbaseexpiry: false
+overcachesize: 1
 EOF
     echo 'example.test 0000000001 0000000001 y' >db/active
     token=$("$root/frontends/sm" -s <"$data/articles/1") \
