@@ -109,6 +109,7 @@ static char *ActiveData;
    This should be cleaned up with a better internal interface. */
 time_t OVnow;
 FILE *EXPunlinkfile;
+bool EXPunlinkfailed;
 FILE *OVtombstonefile;
 bool OVignoreselfexpire;
 bool OVusepost;
@@ -551,18 +552,20 @@ OVEXPremove(TOKEN token, bool deletedgroups, char **xref, int ngroups)
              * is skipped, the .NEW file is wiped by the next
              * expireover and never consumed, so a partial rmfile
              * never lets expire drop history for live articles. */
-            if (scheduled && OVtombstonefile != NULL) {
+            if (scheduled && OVtombstonefile != NULL
+                && !ferror(OVtombstonefile)) {
                 fprintf(OVtombstonefile, "%s\n", TokenToText(token));
                 if (ferror(OVtombstonefile)) {
                     syswarn("can't write tombstone log; ignoring it"
                             " for rest of run");
-                    fclose(OVtombstonefile);
-                    OVtombstonefile = NULL;
+                    /* Keep the stream and its lock until expireover
+                       invalidates the pending log during finalization. */
                 }
             }
             return;
         }
         syswarn("can't write to -z file; ignoring it for rest of run");
+        EXPunlinkfailed = true;
         fclose(EXPunlinkfile);
         EXPunlinkfile = NULL;
     }
@@ -577,13 +580,12 @@ OVEXPremove(TOKEN token, bool deletedgroups, char **xref, int ngroups)
      * missing article, which is recoverable by a periodic non-tombstone
      * reconciliation run. */
     if (SMcancel(token) || SMerrno == SMERR_NOENT) {
-        if (OVtombstonefile != NULL) {
+        if (OVtombstonefile != NULL && !ferror(OVtombstonefile)) {
             fprintf(OVtombstonefile, "%s\n", TokenToText(token));
             if (ferror(OVtombstonefile)) {
                 syswarn("can't write tombstone log; ignoring it for"
                         " rest of run");
-                fclose(OVtombstonefile);
-                OVtombstonefile = NULL;
+                /* The owner must still finalize and invalidate the log. */
             }
         }
     } else if (SMerrno != SMERR_UNINIT) {

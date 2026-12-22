@@ -14,6 +14,7 @@ control/pgpverify-syslog
 control/pgpverify-tempfile
 control/sendme
 docs/pod
+expire/delayrm
 expire/expireover
 expire/fastrm-short
 expire/fastrm-unlink
