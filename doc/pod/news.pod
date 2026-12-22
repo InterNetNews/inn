@@ -928,15 +928,25 @@ Valid entries in the same article are still archived.
 
 Delayed removal of tradspool articles now validates Xref entries before
 passing file names to B<fastrm>, preventing removal outside the article
-spool.  Malformed entries are skipped with a warning.  Article numbers
-with leading zeros are converted to the names used during storage so
-that the files are removed correctly.  This affects sites using
-I<delayrm>, particularly with I<xrefslave> enabled.
+spool.  Malformed secondary entries are skipped with a warning.
+Article numbers with leading zeros are converted to the names used
+during storage so that the files are removed correctly.  This affects
+sites using I<delayrm>, particularly with I<xrefslave> enabled.
 
 When creating or cancelling crosspost links, tradspool applies the same
 validation to entries after the first (primary) Xref entry.  This
 prevents malformed or out-of-range numbers from creating links that
 delayed removal skips.  See L</Upgrading to 2.7.5> for existing links.
+
+If the primary Xref entry is malformed, delayed removal now schedules
+cancellation by storage token.  This finds the existing primary file
+through the tradspool map and removes its valid crosspost links, instead
+of leaving the primary file behind.  Article acceptance and storage
+token mappings are unchanged.  This also handles existing articles
+that still have overview records from which to expire them.
+
+Cancellation also retains the primary article if a crosspost link cannot
+be removed, so a retry can find and remove the remaining links.
 
 =item *
 
