@@ -1,0 +1,85 @@
+#!/bin/sh
+#
+# Build Debian packages from an INN source tarball, or check built ones.
+#
+#     ci/deb build <tarball> <output directory>
+#     ci/deb check <directory with the packages>
+#
+# Run it as root in a throwaway Debian or Ubuntu container.  The packaging is
+# Debian's own (inn2 2.7.3-1), downloaded from snapshot.debian.org and
+# verified.  It only fits the 2.7 branch.  Newer packaging needs a debhelper
+# that Debian 13 does not have.
+
+set -eu
+
+packaging_url=https://snapshot.debian.org/file/13cb1e0a3c3d1f86295ab0621dc5aa2a2a635699
+packaging_sha256=29350eb048ec1c029d5ce2e312abd3b05c3741104e33227fa652c4cf6517f605
+
+export DEBIAN_FRONTEND=noninteractive
+export LC_ALL=C.UTF-8
+
+build() {
+    tarball=$(realpath "$1")
+    mkdir -p "$2"
+    out=$(realpath "$2")
+    apt-get update -qq
+    apt-get install -y -qq --no-install-recommends \
+        build-essential ca-certificates curl devscripts equivs gnupg1 \
+        procps quilt >/dev/null
+    work=$(mktemp -d)
+    cd "$work"
+    curl -fsSL --retry 3 -o debian.tar.xz "$packaging_url"
+    echo "$packaging_sha256  debian.tar.xz" | sha256sum -c -
+
+    mkdir src
+    tar xzf "$tarball" -C src --strip-components=1
+    # The day of the snapshot, from a name like inn-STABLE-20261220.tar.gz.
+    day=$(basename "$tarball" .tar.gz | sed 's/.*-//')
+    base=$(sed -n 's/^VERSION[[:space:]]*=[[:space:]]*//p' \
+        src/Makefile.global.in)
+    # shellcheck disable=SC1091
+    . /etc/os-release
+    version="$base~git$day-1~$ID$VERSION_ID"
+
+    mv src "inn2-$base"
+    tar czf "inn2_$base~git$day.orig.tar.gz" "inn2-$base"
+    cd "inn2-$base"
+    tar xJf ../debian.tar.xz
+    # /var/log/news must not be group-writable (Debian bug #1135792).
+    sed -i '/chmod -R g+w/{N;s/ \\\n.*//;}' debian/rules
+    # These three no longer apply.  With gnupg1 installed, force-autoconf is
+    # not needed.  dash-unbatch only changes script headers.
+    sed -i -e '/^force-autoconf$/d' -e '/^dash-unbatch$/d' \
+        -e '/^no-makedbz-on-install$/d' debian/patches/series
+    sed -i '/^install-config:/s/ \$(SPECIAL)//' site/rules.mk.in
+    QUILT_PATCHES=debian/patches quilt push -a
+    DEBFULLNAME='INN snapshot' DEBEMAIL=root@localhost \
+        dch --newversion "$version" --distribution UNRELEASED \
+        --force-distribution 'Automatic build of an INN snapshot.'
+    mk-build-deps --install --remove \
+        --tool 'apt-get -y -qq --no-install-recommends' debian/control
+    dpkg-buildpackage -b -us -uc
+    cd "$work"
+    cp ./inn2_*.deb ./inn2-inews_*.deb ./inn2-dev_*.deb "$out"
+    (cd "$out" && sha256sum ./*.deb >SHA256SUMS && cat SHA256SUMS)
+}
+
+check() {
+    cd "$1"
+    apt-get update -qq
+    apt-get install -y ./inn2_*.deb ./inn2-inews_*.deb
+    /usr/lib/news/bin/innconfval -v
+    # Debian's init script also creates /run/news without systemd.
+    /etc/init.d/inn2 start
+    su news -s /bin/sh -c '/usr/lib/news/bin/ctlinnd -t 30 mode'
+    /etc/init.d/inn2 stop
+}
+
+case ${1:-} in
+build) build "$2" "$3" ;;
+check) check "$2" ;;
+*)
+    echo "Usage: $0 build <tarball> <output directory> | check <directory>" >&2
+    exit 2
+    ;;
+esac
