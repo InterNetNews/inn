@@ -27,7 +27,7 @@ if test -w "$work/spool/locked"; then
     skip_all "directory permissions are not enforced for this user"
 fi
 
-plan 13
+plan 30
 trap 'cleanup; finish' 0
 
 # Run the real expirerm body with test paths and a local mail stub.
@@ -49,30 +49,48 @@ MAIL_LOG="$work/mail"
 NEWSMASTER=test.invalid
 export PATH SPOOL PATHDB MOST_LOGS MAILCMD MAIL_LOG NEWSMASTER
 
-printf '%s\n' good/1 locked/1 good/missing >"$work/remove.list"
-printf '%s\n' '# inn-tombstone v1' \
-    '@050000000001000000000000000100000000@' >"$work/expected.tokens"
-cp "$work/expected.tokens" "$PATHDB/expireover.tombstone.NEW"
 expirerm="$srcdir/../expire/expirerm.in"
-/bin/sh "$expirerm" "$work/remove.list" >"$work/out" 2>"$work/err"
-status=$?
-ok "expirerm reports the failed unlink" test "$status" -eq 1
-ok "fastrm identifies the unlink failure" grep -Fq "can't unlink" "$work/err"
-ok "the failed removal leaves its file" test -f "$SPOOL/locked/1"
-ok "other files in the batch are removed" test ! -e "$SPOOL/good/1"
-ok "the failed batch is retained" test -f "$work/remove.list"
-ok "pending tombstones are retained" test -f "$PATHDB/expireover.tombstone.NEW"
-ok "failed removals are not confirmed" test ! -e "$PATHDB/expireover.tombstone"
+for path_kind in absolute relative; do
+    case $path_kind in
+    absolute) list="$work/remove.list" ;;
+    relative) list=remove.list ;;
+    esac
+    : >"$work/spool/locked/1"
+    : >"$work/spool/good/1"
+    chmod 555 "$work/spool/locked" || bail "chmod failed"
+    rm -f "$MOST_LOGS/expire.list" "$PATHDB/expireover.tombstone" "$MAIL_LOG"
+    printf '%s\n' good/1 locked/1 good/missing >"$work/remove.list"
+    printf '%s\n' '# inn-tombstone v1' \
+        '@050000000001000000000000000100000000@' >"$work/expected.tokens"
+    cp "$work/expected.tokens" "$PATHDB/expireover.tombstone.NEW"
+    (cd "$work" && /bin/sh "$expirerm" "$list") >"$work/out" 2>"$work/err"
+    status=$?
+    ok "$path_kind: expirerm reports the failed unlink" test "$status" -eq 1
+    ok "$path_kind: fastrm identifies the unlink failure" \
+        grep -Fq "can't unlink" "$work/err"
+    ok "$path_kind: the failed removal leaves its file" test -f "$SPOOL/locked/1"
+    ok "$path_kind: other files in the batch are removed" test ! -e "$SPOOL/good/1"
+    ok "$path_kind: the failed batch is retained" test -f "$work/remove.list"
+    ok "$path_kind: pending tombstones are retained" \
+        test -f "$PATHDB/expireover.tombstone.NEW"
+    ok "$path_kind: failed removals are not confirmed" \
+        test ! -e "$PATHDB/expireover.tombstone"
+    ok "$path_kind: the administrator is notified" test -s "$MAIL_LOG"
 
-# Retry the entire batch after repairing permissions. Already removed and
-# nonexistent files are harmless, so a successful retry can promote the log.
-chmod 755 "$SPOOL/locked" || bail "chmod failed"
-/bin/sh "$expirerm" "$work/remove.list" >"$work/out" 2>"$work/err"
-status=$?
-ok "the repaired batch succeeds" test "$status" -eq 0
-ok "retry removes the remaining file" test ! -e "$SPOOL/locked/1"
-ok "retry ignores files already removed" test ! -s "$work/err"
-ok "the successful batch is archived" test -f "$MOST_LOGS/expire.list"
-ok "successful removal promotes the tombstones" \
-    cmp -s "$work/expected.tokens" "$PATHDB/expireover.tombstone"
-ok "the pending log has been renamed" test ! -e "$PATHDB/expireover.tombstone.NEW"
+    # Retry the entire batch after repairing permissions. Already removed and
+    # nonexistent files are harmless, so a successful retry can promote the log.
+    chmod 755 "$SPOOL/locked" || bail "chmod failed"
+    rm -f "$MAIL_LOG"
+    (cd "$work" && /bin/sh "$expirerm" "$list") >"$work/out" 2>"$work/err"
+    status=$?
+    ok "$path_kind: the repaired batch succeeds" test "$status" -eq 0
+    ok "$path_kind: retry removes the remaining file" test ! -e "$SPOOL/locked/1"
+    ok "$path_kind: retry ignores files already removed" test ! -s "$work/err"
+    ok "$path_kind: the successful batch is archived" \
+        test -f "$MOST_LOGS/expire.list"
+    ok "$path_kind: successful removal promotes the tombstones" \
+        cmp -s "$work/expected.tokens" "$PATHDB/expireover.tombstone"
+    ok "$path_kind: the pending log has been renamed" \
+        test ! -e "$PATHDB/expireover.tombstone.NEW"
+    ok "$path_kind: successful retry sends no failure mail" test ! -e "$MAIL_LOG"
+done
