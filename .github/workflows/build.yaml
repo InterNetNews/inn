@@ -283,6 +283,9 @@ jobs:
           sudo ci/install
           ./autogen
           sudo install -d -m 700 -o "$(id -un)" /var/filc/panics
+      # Only the client side is built with Fil-C; the KDC is Ubuntu's.
+      - name: Install MIT Kerberos test tools
+        run: sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y krb5-admin-server krb5-kdc
       - name: Build with Filnix
         run: |
           nix develop ./ci/fil-c --no-write-lock-file \
