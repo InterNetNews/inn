@@ -165,13 +165,14 @@ resolved Fil-C toolchain to be available from the public binary caches. It
 disables local builds for this check, so an expired toolchain fails promptly
 instead of consuming the job timeout by compiling Fil-C.
 
-The job runs `make test` with author tests enabled. The xmalloc tests
-inject allocation failures so Fil-C exercises INN's default and custom
-error handlers for all eight wrappers. The TAP harness redirects test
-programs' standard error, so the job also collects Fil-C's reports in
-`/var/filc/panics`. Any report produced during the suite is printed to
-the job log and fails the check, including a panic in a child whose exit
-status the test overlooked.
+The job runs `make test` with author tests enabled. It installs Ubuntu's
+MIT Kerberos KDC tools so that the Kerberos tests run `auth_krb5` against
+a real KDC. The xmalloc tests inject allocation failures so Fil-C
+exercises INN's default and custom error handlers for all eight wrappers.
+The TAP harness redirects test programs' standard error, so the job also
+collects Fil-C's reports in `/var/filc/panics`. Any report produced during
+the suite is printed to the job log and fails the check, including a panic
+in a child whose exit status the test overlooked.
 
 The `nnrpd/auth-program` test connects to nnrpd over loopback. It checks
 accepted and rejected credentials for each configured authentication
