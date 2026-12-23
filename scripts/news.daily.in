@@ -362,7 +362,7 @@ if ${DOEXPIRE}; then
         ##  If paused, by innwatch, then turn pause into throttle
         ##  as we're going to stay that way for a while now.
         ctlinnd -t $TOUT -s throttle \
-            "$(expr \"${SERVERMODE}\" : 'Server paused \(.*\)')" || {
+            "$(expr "${SERVERMODE}" : 'Server paused \(.*\)')" || {
             (
                 echo "$0: Cannot throttle while innwatch paused"
                 ${INNSTAT}

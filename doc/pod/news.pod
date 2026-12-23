@@ -1269,6 +1269,13 @@ has throttled or paused because of a high load.  With the rules in the
 default F<innwatch.ctl>, B<innwatch> could then stop checking the free
 disk space.
 
+=item *
+
+Fixed B<news.daily> when B<innwatch> has paused the server.  Since INN
+2.7.0, B<news.daily> exited before running B<expire> and left its lock
+file behind.  B<innwatch> does nothing while that file exists, so the
+server stayed paused even when the reason for the pause was gone.
+
 =back
 
 =head1 Changes in 2.7.4 (2026-06-22)
