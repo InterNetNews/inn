@@ -326,6 +326,14 @@ ovsqlite overview method.
 
 =item *
 
+B<hissqlite> and B<ovsqlite-server> now use a shorter scratch file
+name when testing WAL mode if the path to the scratch database or its
+journal would exceed the system limit.  With a long database path,
+B<hissqlite> could otherwise fail to open the history and
+B<ovsqlite-server> could unnecessarily fall back to a rollback journal.
+
+=item *
+
 The use of the I<domain> parameter is now disambiguated:
 
 =over 2
