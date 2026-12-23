@@ -41,20 +41,15 @@ Linux)
     else
         # Test::Pod is in PowerTools on AlmaLinux 8 and CRB on 9 and 10.
         repo=crb
-        db=libdb-devel
-        set -- --with-bdb
         case $(rpm -E '%{rhel}') in
         8) repo=powertools ;;
-        10)
-            # AlmaLinux 10 dropped Berkeley DB. Use GDBM's ndbm API.
-            db=gdbm-devel
-            set --
-            ;;
         esac
-        # MIME::Parser and Test::MinimumVersion are in EPEL.
+        # MIME::Parser and Test::MinimumVersion are in EPEL, as is Berkeley
+        # DB for AlmaLinux 10, which dropped it.
         dnf install -y epel-release
-        install_rpms --enablerepo="$repo" "$db" perl-MIME-tools \
+        install_rpms --enablerepo="$repo" libdb-devel perl-MIME-tools \
             perl-Test-MinimumVersion
+        set -- --with-bdb
     fi
     set -- "$@" --with-krb5 --with-openssl "$perl" --with-python \
         --with-sasl --with-sqlite3 --with-zlib

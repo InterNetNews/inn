@@ -96,11 +96,11 @@ VMs. QEMU runs Debian on little-endian PowerPC, FreeBSD on both
 big-endian (`powerpc64`) and little-endian (`ppc64le`) PowerPC, and
 NetBSD 11.1 on SPARC64.
 
-The Linux jobs test SASL, Kerberos and the SQLite utilities. AlmaLinux
-10 builds `ckpasswd` with GDBM's ndbm compatibility library. The other
-Linux jobs use Berkeley DB and also test the ovdb overview method.
-The AlmaLinux jobs enable EPEL for MIME::Parser and Test::MinimumVersion
-to run the control message and minimum Perl version tests.
+The Linux jobs test SASL, Kerberos and the SQLite utilities. They use
+Berkeley DB and also test the ovdb overview method. The AlmaLinux jobs
+enable EPEL for MIME::Parser and Test::MinimumVersion to run the control
+message and minimum Perl version tests. AlmaLinux 10 dropped Berkeley DB,
+so its job also installs it from EPEL.
 DragonFly BSD, NetBSD and Solaris build with embedded Perl and Python.
 DragonFly BSD uses packaged OpenSSL for both nnrpd and the TLS test
 client because its base LibreSSL libraries are private.
