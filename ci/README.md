@@ -18,6 +18,12 @@ own optimization levels. This replaces the full set of flags, which
 also includes `-O3` and `-DDEBUG=1`. The warning flags apply to INN and
 test objects only.
 
+CI runs the test suite through `ci/check-tap`, except in the snapshot
+builds. It enables verbose test output and fails if a result puts a skip
+or todo directive after its description. `runtests` recognizes a directive
+only directly after the test number, so it counts a result such as
+`ok 3 - name # skip reason` as a pass.
+
 On pull requests, the formatting job runs clang-format, Black, perltidy,
 and shfmt on the changed files each tool handles. It checks whole files
 and prints a diff if formatting is needed. To apply the same fixes locally,

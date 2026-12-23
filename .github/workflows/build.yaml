@@ -44,7 +44,7 @@ jobs:
           make -C frontends warnings optional
           make -C tests warnings benchmarks
           make -C tests warnings
-          make -C tests
+          ci/check-tap make -C tests
           make check-manifest
 
   sanitizers:
@@ -79,7 +79,7 @@ jobs:
           ASAN_OPTIONS: detect_leaks=1:strict_string_checks=1:log_path=${{ runner.temp }}/sanitizer
           LSAN_OPTIONS: suppressions=${{ github.workspace }}/.github/lsan.supp:print_suppressions=0
           UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1:report_error_type=1:log_path=${{ runner.temp }}/sanitizer
-        run: make -j"$(nproc)" warnings test WARNINGS=-Werror
+        run: ci/check-tap make -j"$(nproc)" warnings test WARNINGS=-Werror
       - name: Check for sanitizer reports from test processes
         if: ${{ !cancelled() }}
         run: |
@@ -182,7 +182,7 @@ jobs:
         env:
           MSAN_OPTIONS: halt_on_error=1:exit_code=86:log_path=${{ runner.temp }}/msan
           SASLPASSWD2: ${{ runner.temp }}/msan-sasl/sbin/saslpasswd2
-        run: make -j"$(nproc)" warnings test WARNINGS=-Werror
+        run: ci/check-tap make -j"$(nproc)" warnings test WARNINGS=-Werror
       - name: Upload MemorySanitizer reports
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
@@ -302,7 +302,7 @@ jobs:
         run: |
           nix develop ./ci/fil-c --no-write-lock-file \
             --override-input filnix "$FILNIX_INPUT" \
-            --command make -j"$(nproc)" warnings test WARNINGS=-Werror
+            --command ci/check-tap make -j"$(nproc)" warnings test WARNINGS=-Werror
       - name: Check for Fil-C panics
         if: ${{ !cancelled() }}
         run: |
@@ -393,7 +393,7 @@ jobs:
           "${build[@]}" -j"$(nproc)" frontends/sm
           # Each generator must replace a missing header on an incremental build.
           rm storage/methods.h history/hissqlite/hissqlite-read.h
-          "${build[@]}" -j"$(nproc)" check
+          "$GITHUB_WORKSPACE/ci/check-tap" "${build[@]}" -j"$(nproc)" check
           header="$GITHUB_WORKSPACE/storage/buffindexed/shmem.h"
           touch "$header"
           "${build[@]}" -j"$(nproc)" frontends/sm storage/buffindexed/buffindexed_d
