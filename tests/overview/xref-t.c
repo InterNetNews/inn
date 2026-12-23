@@ -916,6 +916,93 @@ test_expire(int n, TOKEN token, TOKEN trash)
     vector_free(innconf->extraoverviewhidden);
 }
 
+/* A group whose files cannot be created is still added.  Its adds fail
+   until the files can be created, and the first add after that records the
+   index inode that cancellation checks. */
+static void
+test_create_failure(int n, TOKEN token)
+{
+    struct overview_group stats = {0, 0, 0, NF_FLAG_OK};
+    struct overview_data article = {0};
+    struct overview *overview;
+    char *group, *path, *xref;
+    TOKEN found;
+    unsigned int cache, suffix;
+
+    article.token = token;
+    article.overview = "Subject\tAuthor\tDate\t<create@example.com>\t\t100\t2";
+    article.overlen = strlen(article.overview);
+    for (cache = 0; cache < 2; cache++) {
+        innconf->overcachesize = cache ? 20 : 0;
+        overview = overview_open(OV_READ | OV_WRITE);
+        if (overview == NULL)
+            die("Cannot open overview");
+        for (suffix = 0; suffix < 2; suffix++) {
+            xasprintf(&group, "example.create%u%u", cache, suffix);
+            xasprintf(&path, "ov-tmp/e/c/%s.%s", group,
+                      suffix ? "IDX" : "DAT");
+            xasprintf(&xref, "%s:200", group);
+            if (mkdir(path, 0755) < 0)
+                sysdie("Cannot block %s", path);
+            ok(n++, overview_group_add(overview, group, &stats));
+            ok(n++, !overview_add_xref(overview, xref, &article));
+            if (rmdir(path) < 0)
+                sysdie("Cannot unblock %s", path);
+            ok(n++, overview_add_xref(overview, xref, &article));
+            ok(n++, overview_cancel(overview, group, 200));
+            ok(n++, !overview_token(overview, group, 200, &found));
+            free(xref);
+            free(path);
+            free(group);
+        }
+        overview_close(overview);
+    }
+    innconf->overcachesize = 20;
+}
+
+/* Older versions could leave a group in use with index inode zero.  It must
+   allow cancellation even before the next add records the inode. */
+static void
+test_zero_inode(int n, TOKEN token)
+{
+    const char *group = "example.zero";
+    struct overview_group stats = {0, 0, 0, NF_FLAG_OK};
+    struct overview_data article = {0};
+    struct overview *overview;
+    struct group_index *index;
+    struct group_entry *entry;
+    TOKEN found;
+
+    article.token = token;
+    article.overview = "Subject\tAuthor\tDate\t<zero@example.com>\t\t100\t2";
+    article.overlen = strlen(article.overview);
+    overview = overview_open(OV_READ | OV_WRITE);
+    if (overview == NULL || !overview_group_add(overview, group, &stats)
+        || !overview_add_xref(overview, "example.zero:1", &article))
+        die("Cannot create zero-inode group");
+    overview_close(overview);
+    index = tdx_index_open(true);
+    entry = tdx_index_entry(index, group);
+    if (entry == NULL || !tdx_index_rebuild_start(index, entry))
+        die("Cannot lock zero-inode group");
+    entry->indexinode = 0;
+    tdx_index_rebuild_abort(index, entry);
+    overview = overview_open(OV_READ);
+    if (overview == NULL)
+        die("Cannot open zero-inode group");
+    ok(n++, overview_token(overview, group, 1, &found));
+    overview_close(overview);
+    overview = overview_open(OV_READ | OV_WRITE);
+    if (overview == NULL)
+        die("Cannot reopen zero-inode group");
+    ok(n++, overview_cancel(overview, group, 1)
+                && !overview_token(overview, group, 1, &found));
+    ok(n++, overview_add_xref(overview, "example.zero:2", &article)
+                && entry->indexinode != 0);
+    overview_close(overview);
+    tdx_index_close(index);
+}
+
 int
 main(void)
 {
@@ -944,9 +1031,10 @@ main(void)
 
     /* Seven group/article pairs, four inserts, the count, eighteen
        cancellation checks, seventeen expiration checks, twenty-one
-       reader and rebuild checks, six interrupted installation checks and
-       one allocation check. */
-    test_init(7 * 4 + 4 + 5 + 16 + 17 + 21 + 6 + 1);
+       reader and rebuild checks, six interrupted installation checks, one
+       allocation check, twenty creation checks and three checks of a
+       zero inode. */
+    test_init(7 * 4 + 4 + 5 + 16 + 17 + 21 + 6 + 1 + 20 + 3);
 
     fake_innconf();
     overview = overview_init();
@@ -1005,6 +1093,8 @@ main(void)
     test_rebuild_failure(n + 19, token);
     test_interrupted_install(n + 37, token);
     test_expire(n + 43, token, trash);
+    test_create_failure(n + 61, token);
+    test_zero_inode(n + 81, token);
 
     if (system("/bin/rm -rf ov-tmp spool") < 0)
         sysdie("Cannot rm ov-tmp spool");
