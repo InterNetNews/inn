@@ -11,6 +11,7 @@
 
 #ifdef HAVE_SQLITE3
 
+#    include <limits.h>
 #    include <stdio.h>
 #    include <stdlib.h>
 #    include <string.h>
@@ -157,7 +158,7 @@ sqlite_helper_wal_probe(sqlite3 *db, char *reason, size_t size)
     char suffix[32];
     sqlite3_vfs *vfs;
     const char *slash;
-    size_t dirlen;
+    size_t dirlen, journal_len;
     bool ok = false;
     int status;
 
@@ -174,21 +175,23 @@ sqlite_helper_wal_probe(sqlite3 *db, char *reason, size_t size)
     snprintf(suffix, sizeof(suffix), "-probe-%lu", (unsigned long) getpid());
     path = concat(dbname, suffix, (char *) 0);
 
-    /* SQLite opens a database only if its name followed by "-journal" fits
-       within its limit for path names, and SQLite creates that journal
-       beside it.  Where the long name does not fit either limit, use the
-       short hidden name ".p" followed by the process ID in hexadecimal in the
-       same directory.  For process IDs below 16777216 (Linux keeps them
+    /* The journal beside the scratch database must fit within SQLite's
+       path limit, the system path limit and the directory's file name
+       limit.  Only PATH_MAX counts the terminating nul.  If the long
+       name does not fit, use ".p" followed by the process ID in hexadecimal
+       in the same directory.  For process IDs below 16777216 (Linux keeps them
        below 4194304), that name is no longer than the shortest database
        name, "<name>.sqlite" with a one-letter name, so it fits wherever the
        database does. */
     vfs = sqlite3_vfs_find(NULL);
     slash = strrchr(dbname, '/');
     dirlen = (slash == NULL) ? 0 : (size_t) (slash - dbname) + 1;
-    if ((vfs != NULL
-         && strlen(path) + strlen("-journal") > (size_t) vfs->mxPathname)
-        || strlen(path) - dirlen + strlen("-journal")
-               > probe_name_max(dbname, dirlen)) {
+    journal_len = strlen(path) + strlen("-journal");
+    if ((vfs != NULL && journal_len > (size_t) vfs->mxPathname)
+#    ifdef PATH_MAX
+        || journal_len >= PATH_MAX
+#    endif
+        || journal_len - dirlen > probe_name_max(dbname, dirlen)) {
         free(path);
         snprintf(suffix, sizeof(suffix), ".p%lx", (unsigned long) getpid());
         path = xmalloc(dirlen + strlen(suffix) + 1);

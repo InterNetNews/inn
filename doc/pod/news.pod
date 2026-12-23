@@ -487,6 +487,14 @@ expiry state, not history files).  Thanks to Kevin Bowling for this feature.
 
 =item *
 
+B<hissqlite> and B<ovsqlite-server> now use a shorter scratch file
+name when testing WAL mode if the path to the scratch database or its
+journal would exceed the system limit.  With a long database path,
+B<hissqlite> could otherwise fail to open the history and
+B<ovsqlite-server> could unnecessarily fall back to a rollback journal.
+
+=item *
+
 XBATCH transfers now use unique spool file names.  Previously, two batches
 completed in the same second on one connection received successful responses,
 but the second batch replaced the first before it could be processed.
