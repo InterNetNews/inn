@@ -77,8 +77,8 @@ SunOS)
     # The extra repository installs Berkeley DB outside the run path.
     export LDFLAGS="-Wl,-R/opt/ooce/lib/amd64"
     # OmniOS libkrb5 lacks krb5_get_init_creds_opt_alloc and its free function.
-    set -- --with-sqlite3=/usr --with-openssl --with-zlib --with-python \
-        --with-bdb --with-bdb-include=/opt/ooce/include \
+    set -- --with-sqlite3=/usr --with-openssl --with-zlib --with-perl \
+        --with-python --with-bdb --with-bdb-include=/opt/ooce/include \
         --with-bdb-lib=/opt/ooce/lib/amd64 --without-krb5
     ;;
 *)
