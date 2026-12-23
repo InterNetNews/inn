@@ -68,7 +68,7 @@ sub result {
 sub skip_test {
     my ($name, $reason) = @_;
     $number++;
-    print "ok $number - $name # skip $reason\n";
+    print "ok $number # skip $reason ($name)\n";
 }
 
 sub command_path {

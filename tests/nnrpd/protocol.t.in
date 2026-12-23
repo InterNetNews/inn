@@ -528,8 +528,8 @@ END_FILTER
     print "# $_\n" for split(/\n/, $filtered_error);
 } else {
     $number++;
-    print "ok $number - Perl filter adds extra headers to POST"
-      . " # skip built without embedded Perl\n";
+    print "ok $number # skip built without embedded Perl"
+      . " (Perl filter adds extra headers to POST)\n";
 }
 if ($built{DO_PERL}) {
     write_file('filter_nnrpd.pl', <<'END_FILTER');
@@ -581,8 +581,8 @@ END_FILTER
     print "# $_\n" for split(/\n/, $filter_error);
 } else {
     $number++;
-    print "ok $number - Perl header rewrites survive consecutive POSTs"
-      . " # skip built without embedded Perl\n";
+    print "ok $number # skip built without embedded Perl"
+      . " (Perl header rewrites survive consecutive POSTs)\n";
 }
 my @post_headers = (
     'From: reader@example.com', 'Newsgroups: example.test',
