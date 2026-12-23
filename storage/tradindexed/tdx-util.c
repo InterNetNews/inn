@@ -312,6 +312,7 @@ group_rebuild(const char *group, const char *path)
     struct stat st;
     ARTNUM old_base;
     ino_t old_inode;
+    bool restored;
 
     index = tdx_index_open(true);
     if (index == NULL)
@@ -326,6 +327,8 @@ group_rebuild(const char *group, const char *path)
     }
     if (!tdx_index_rebuild_start(index, entry))
         die("cannot start index rebuild for %s", group);
+    if (entry->indexinode == TDX_REPAIR_INODE)
+        die("group %s requires repair before rebuilding", group);
     info = *entry;
     data = tdx_data_rebuild_start(group);
     if (data == NULL) {
@@ -412,9 +415,9 @@ group_rebuild(const char *group, const char *path)
     entry->indexinode = info.indexinode;
     entry->base = info.base;
     inn_msync_page(entry, sizeof(*entry), MS_ASYNC);
-    if (!tdx_data_rebuild_finish(group)) {
+    if (!tdx_data_rebuild_finish(group, &restored)) {
         entry->base = old_base;
-        entry->indexinode = old_inode;
+        entry->indexinode = restored ? old_inode : TDX_REPAIR_INODE;
         inn_msync_page(entry, sizeof(*entry), MS_ASYNC);
         tdx_index_rebuild_abort(index, entry);
         die("cannot finish rebuilding data for group %s", group);

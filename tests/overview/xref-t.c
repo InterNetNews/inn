@@ -62,12 +62,34 @@ data_open(const char *path, int flags, mode_t mode)
     return fd;
 }
 
+/* Fail renames and unlinks during installation and its rollback. */
+static bool fail_install;
+static bool fail_remove_data;
+static const char *remove_old_data;
+
+static int
+rebuild_unlink(const char *path)
+{
+    size_t length = strlen(path);
+    if (fail_remove_data && length >= 4
+        && strcmp(path + length - 4, ".DAT") == 0) {
+        errno = EIO;
+        return -1;
+    }
+    return unlink(path);
+}
+
 static int
 rebuild_rename(const char *from, const char *to)
 {
     size_t length = strlen(to);
     int status;
 
+    if (fail_install
+        && (strstr(from, ".IDX-NEW") || strstr(from, ".DAT-BAK"))) {
+        errno = EIO;
+        return -1;
+    }
     status = rename(from, to);
     if (status == 0 && crash_after_backup && length >= 8
         && strcmp(to + length - 8, ".DAT-BAK") == 0)
@@ -91,11 +113,13 @@ audit_xpwrite(int fd, const void *buffer, size_t size, off_t offset)
 
 #define open(path, flags, mode) data_open(path, flags, mode)
 #define rename                  rebuild_rename
+#define unlink                  rebuild_unlink
 #define xpwrite(fd, buffer, size, offset) \
     audit_xpwrite(fd, buffer, size, offset)
 #include "../../storage/tradindexed/tdx-data.c"
 #undef open
 #undef rename
+#undef unlink
 #undef xpwrite
 
 /* Used as the artificial token for all articles inserted into overview. */
@@ -670,13 +694,18 @@ test_rebuild_failure(int n, TOKEN token)
     vector_free(innconf->extraoverviewhidden);
 }
 
-/* Expire all but the second article in a group. */
+/* Expire all but the second article in a group.  Optionally remove the
+   old DAT while the rebuild runs. */
 static bool
 retain_second(void *cookie, const char *message_id UNUSED)
 {
     int *calls = cookie;
 
-    return ++*calls == 2;
+    if (++*calls != 2)
+        return false;
+    if (remove_old_data != NULL && unlink(remove_old_data) < 0)
+        sysdie("Cannot remove old DAT");
+    return true;
 }
 
 /* A crash after a rebuild moves the old DAT aside leaves the old IDX and no
@@ -691,6 +720,7 @@ test_interrupted_install(int n, TOKEN token)
     const char *idx = "ov-tmp/e/c/example.crash.IDX";
     const char *dat = "ov-tmp/e/c/example.crash.DAT";
     const char *backup = "ov-tmp/e/c/example.crash.DAT-BAK";
+    const char *saved = "ov-tmp/e/c/example.crash.saved";
     struct overview_group stats = {0, 0, 0, NF_FLAG_OK};
     struct overview_data article = {0}, result;
     struct overview_expire expire = {0};
@@ -754,6 +784,24 @@ test_interrupted_install(int n, TOKEN token)
     entry = tdx_index_entry(index, group);
     if (entry == NULL || !tdx_index_rebuild_start(index, entry))
         die("Cannot lock group %s", group);
+
+    /* After restoring DAT, the old IDX pairs with it under the new base.  If
+       the repair then cannot open IDX, the group must stay refused. */
+    if (rename(idx, saved) < 0 || mkdir(idx, 0755) < 0)
+        sysdie("Cannot block %s", idx);
+    tdx_data_audit(group, entry, true);
+    if (rmdir(idx) < 0 || rename(saved, idx) < 0)
+        sysdie("Cannot unblock %s", idx);
+    tdx_index_rebuild_abort(index, entry);
+    overview = overview_open(OV_READ);
+    if (overview == NULL)
+        die("Cannot open group %s", group);
+    ok(n++, entry->indexinode == TDX_REPAIR_INODE && access(backup, F_OK) < 0
+                && !overview_token(overview, group, 300, &found));
+    overview_close(overview);
+    if (!tdx_index_rebuild_start(index, entry))
+        die("Cannot lock group %s", group);
+
     fail_repair = true;
     tdx_data_audit(group, entry, true);
     fail_repair = false;
@@ -1003,6 +1051,160 @@ test_zero_inode(int n, TOKEN token)
     tdx_index_close(index);
 }
 
+/* If restoring DAT fails too, no new operation may use the mixed pair or
+   delete the backup. Cached searches still own a consistent old pair. */
+static void
+test_rollback_failure(int n, TOKEN token)
+{
+    const char *group = "example.rollback";
+    const char *dat = "ov-tmp/e/r/example.rollback.DAT";
+    const char *backup = "ov-tmp/e/r/example.rollback.DAT-BAK";
+    struct overview_group stats = {0, 0, 0, NF_FLAG_OK};
+    struct overview_data article = {0};
+    struct overview_expire expire = {0};
+    struct overview *overview;
+    struct stat before, after;
+    ARTNUM low;
+    TOKEN found;
+    int calls = 0;
+    struct group_index *index;
+    struct group_entry *entry;
+
+    innconf->groupbaseexpiry = false;
+    innconf->extraoverviewadvertised = vector_new();
+    innconf->extraoverviewhidden = vector_new();
+    overview = overview_open(OV_READ | OV_WRITE);
+    article.token = token;
+    article.overview =
+        "Subject\tAuthor\tDate\t<example-3@example.com>\t\t100\t2";
+    article.overlen = strlen(article.overview);
+    if (overview == NULL || !overview_group_add(overview, group, &stats)
+        || !overview_add_xref(overview, "example.rollback:1", &article)
+        || !overview_add_xref(overview, "example.rollback:2", &article)
+        || stat(dat, &before) < 0)
+        die("Cannot create rollback test group");
+    expire.has_token = retain_second;
+    expire.cookie = &calls;
+    fail_install = true;
+    ok(n++, !overview_expire(overview, group, &low, &expire));
+    fail_install = false;
+    ok(n++, stat(backup, &after) == 0 && before.st_ino == after.st_ino);
+    ok(n++, !overview_add_xref(overview, "example.rollback:3", &article));
+    ok(n++, !overview_cancel(overview, group, 1));
+    ok(n++, !overview_expire(overview, group, &low, &expire));
+    ok(n++, stat(backup, &after) == 0 && before.st_ino == after.st_ino);
+    overview_close(overview);
+    overview = overview_open(OV_READ);
+    if (overview == NULL)
+        die("Cannot reopen overview");
+    ok(n++, !overview_token(overview, group, 1, &found));
+    ok(n++, overview_search_open(overview, group, 1, 1) == NULL);
+    overview_close(overview);
+
+    index = tdx_index_open(true);
+    entry = tdx_index_entry(index, group);
+    if (entry == NULL || !tdx_index_rebuild_start(index, entry))
+        die("Cannot lock rollback test group");
+    if (unlink(dat) < 0 || mkdir(dat, 0755) < 0)
+        sysdie("Cannot block rollback repair");
+    tdx_data_audit(group, entry, true);
+    ok(n++, entry->indexinode == TDX_REPAIR_INODE && stat(backup, &after) == 0
+                && before.st_ino == after.st_ino);
+    if (rmdir(dat) < 0)
+        sysdie("Cannot unblock rollback repair");
+    tdx_data_audit(group, entry, true);
+    tdx_index_rebuild_abort(index, entry);
+    tdx_index_close(index);
+    ok(n++, stat(dat, &after) == 0 && before.st_ino == after.st_ino);
+    overview = overview_open(OV_READ);
+    if (overview == NULL)
+        die("Cannot reopen repaired overview");
+    ok(n++, overview_token(overview, group, 1, &found));
+    ok(n++, overview_token(overview, group, 2, &found));
+    overview_close(overview);
+    vector_free(innconf->extraoverviewadvertised);
+    vector_free(innconf->extraoverviewhidden);
+}
+
+/* A failed rollback can have no backup if DAT was already missing. The
+   explicit repair must check the remaining records and enable new writes. */
+static void
+test_rollback_without_backup(int n, TOKEN token)
+{
+    const char *group = "example.nobackup";
+    const char *dat = "ov-tmp/e/n/example.nobackup.DAT";
+    const char *backup = "ov-tmp/e/n/example.nobackup.DAT-BAK";
+    struct overview_group stats = {0, 0, 0, NF_FLAG_OK};
+    struct overview_data article = {0};
+    struct overview_expire expire = {0};
+    struct overview *overview;
+    struct group_index *index;
+    struct group_entry *entry;
+    ARTNUM low;
+    TOKEN found;
+    int calls = 0;
+
+    innconf->groupbaseexpiry = false;
+    innconf->extraoverviewadvertised = vector_new();
+    innconf->extraoverviewhidden = vector_new();
+    overview = overview_open(OV_READ | OV_WRITE);
+    article.token = token;
+    article.overview =
+        "Subject\tAuthor\tDate\t<example-3@example.com>\t\t100\t2";
+    article.overlen = strlen(article.overview);
+    if (overview == NULL || !overview_group_add(overview, group, &stats)
+        || !overview_add_xref(overview, "example.nobackup:1", &article)
+        || !overview_add_xref(overview, "example.nobackup:2", &article))
+        die("Cannot create group without backup");
+    expire.has_token = retain_second;
+    expire.cookie = &calls;
+    remove_old_data = dat;
+    fail_install = fail_remove_data = true;
+    ok(n++, !overview_expire(overview, group, &low, &expire));
+    fail_install = fail_remove_data = false;
+    remove_old_data = NULL;
+    overview_close(overview);
+    ok(n++, access(backup, F_OK) < 0 && errno == ENOENT);
+    index = tdx_index_open(true);
+    entry = tdx_index_entry(index, group);
+    if (entry == NULL || !tdx_index_rebuild_start(index, entry))
+        die("Cannot lock group without backup");
+    ok(n++, entry->indexinode == TDX_REPAIR_INODE);
+
+    /* A repair that cannot remove a stale record must keep the marker. */
+    fail_repair = true;
+    tdx_data_audit(group, entry, true);
+    fail_repair = false;
+    tdx_index_rebuild_abort(index, entry);
+    overview = overview_open(OV_READ);
+    if (overview == NULL)
+        die("Cannot open group without backup");
+    ok(n++, entry->indexinode == TDX_REPAIR_INODE
+                && !overview_token(overview, group, 1, &found));
+    overview_close(overview);
+    if (!tdx_index_rebuild_start(index, entry))
+        die("Cannot lock group without backup");
+
+    repair_seen = false;
+    repair_inode = &entry->indexinode;
+    tdx_data_audit(group, entry, true);
+    repair_inode = NULL;
+    ok(n++, repair_seen && repair_inode_seen == TDX_REPAIR_INODE
+                && entry->indexinode != TDX_REPAIR_INODE);
+    tdx_index_rebuild_abort(index, entry);
+    tdx_index_close(index);
+    overview = overview_open(OV_READ | OV_WRITE);
+    if (overview == NULL)
+        die("Cannot reopen group without backup");
+    ok(n++, !overview_token(overview, group, 1, &found));
+    ok(n++, !overview_token(overview, group, 2, &found));
+    ok(n++, overview_add_xref(overview, "example.nobackup:3", &article));
+    ok(n++, overview_token(overview, group, 3, &found));
+    overview_close(overview);
+    vector_free(innconf->extraoverviewadvertised);
+    vector_free(innconf->extraoverviewhidden);
+}
+
 int
 main(void)
 {
@@ -1031,10 +1233,10 @@ main(void)
 
     /* Seven group/article pairs, four inserts, the count, eighteen
        cancellation checks, seventeen expiration checks, twenty-one
-       reader and rebuild checks, six interrupted installation checks, one
-       allocation check, twenty creation checks and three checks of a
-       zero inode. */
-    test_init(7 * 4 + 4 + 5 + 16 + 17 + 21 + 6 + 1 + 20 + 3);
+       reader and rebuild checks, seven interrupted installation checks, one
+       allocation check, twenty creation checks, three checks of a zero
+       inode, twelve rollback checks and nine rollbacks without a backup. */
+    test_init(7 * 4 + 4 + 5 + 16 + 17 + 21 + 7 + 1 + 20 + 3 + 12 + 9);
 
     fake_innconf();
     overview = overview_init();
@@ -1092,9 +1294,12 @@ main(void)
     test_reader(n + 16, token);
     test_rebuild_failure(n + 19, token);
     test_interrupted_install(n + 37, token);
-    test_expire(n + 43, token, trash);
-    test_create_failure(n + 61, token);
-    test_zero_inode(n + 81, token);
+    test_create_failure(n + 44, token);
+    test_zero_inode(n + 64, token);
+    test_rollback_failure(n + 67, token);
+    test_rollback_without_backup(n + 79, token);
+    /* This test closes the legacy API and frees shared expiration state. */
+    test_expire(n + 88, token, trash);
 
     if (system("/bin/rm -rf ov-tmp spool") < 0)
         sysdie("Cannot rm ov-tmp spool");

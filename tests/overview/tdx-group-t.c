@@ -28,6 +28,7 @@ static size_t rebuild_call_count;
 static struct group_entry rebuild_entry;
 static struct group_data rebuild_data;
 static bool test_rollback;
+static bool restore_data = true;
 
 int tdx_util_main(int argc, char *argv[]);
 
@@ -74,8 +75,9 @@ record_extra_fields(bool hidden UNUSED)
 }
 
 static bool
-record_rebuild_finish(const char *group UNUSED)
+record_rebuild_finish(const char *group UNUSED, bool *restored)
 {
+    *restored = restore_data;
     rebuild_calls[rebuild_call_count++] = 'F';
     return false;
 }
@@ -86,6 +88,15 @@ record_rebuild_abort(struct group_index *index UNUSED,
 {
     rebuild_calls[rebuild_call_count++] = 'A';
     return true;
+}
+
+static bool
+record_index_finish(struct group_index *index UNUSED,
+                    struct group_entry *entry UNUSED,
+                    struct group_entry *replacement UNUSED)
+{
+    rebuild_calls[rebuild_call_count++] = 'I';
+    longjmp(rebuild_jump, 1);
 }
 
 static void record_rebuild_die(const char *format UNUSED, ...)
@@ -99,16 +110,17 @@ record_rebuild_die(const char *format UNUSED, ...)
 
 /* Include the utility so that the test can verify the ordering of calls in
    its otherwise private group_rebuild function. */
-#define main                    tdx_util_main
-#define die                     record_rebuild_die
-#define HISopen                 record_history_open
-#define overview_extra_fields   record_extra_fields
-#define tdx_data_rebuild_start  record_rebuild_data
-#define tdx_data_rebuild_finish record_rebuild_finish
-#define tdx_index_entry         record_index_entry
-#define tdx_index_open          record_index_open
-#define tdx_index_rebuild_start record_rebuild_lock
-#define tdx_index_rebuild_abort record_rebuild_abort
+#define main                     tdx_util_main
+#define die                      record_rebuild_die
+#define HISopen                  record_history_open
+#define overview_extra_fields    record_extra_fields
+#define tdx_data_rebuild_start   record_rebuild_data
+#define tdx_data_rebuild_finish  record_rebuild_finish
+#define tdx_index_entry          record_index_entry
+#define tdx_index_open           record_index_open
+#define tdx_index_rebuild_start  record_rebuild_lock
+#define tdx_index_rebuild_abort  record_rebuild_abort
+#define tdx_index_rebuild_finish record_index_finish
 #include "../../storage/tradindexed/tdx-util.c"
 #undef main
 #undef die
@@ -120,12 +132,14 @@ record_rebuild_die(const char *format UNUSED, ...)
 #undef tdx_index_open
 #undef tdx_index_rebuild_start
 #undef tdx_index_rebuild_abort
+#undef tdx_index_rebuild_finish
 
 /* A rebuild must lock the group before touching its shared -NEW files. */
 static void
 test_rebuild_locking(void)
 {
     rebuild_call_count = 0;
+    rebuild_entry.indexinode = 123;
     test_rollback = false;
     if (setjmp(rebuild_jump) == 0)
         group_rebuild("example.test", ".");
@@ -158,8 +172,10 @@ test_rebuild_rollback(void)
     ok(rebuild_call_count == 4 && rebuild_calls[0] == 'L'
            && rebuild_calls[1] == 'D' && rebuild_calls[2] == 'F'
            && rebuild_calls[3] == 'A' && rebuild_entry.base == 72
-           && rebuild_entry.indexinode == 123,
-       "failed group rebuild restores its base and index inode");
+           && rebuild_entry.indexinode
+                  == (restore_data ? 123 : TDX_REPAIR_INODE),
+       restore_data ? "failed group rebuild restores its base and index inode"
+                    : "failed rollback disables the group");
     if (rmdir(path) < 0)
         sysbail("cannot remove temporary article directory");
     free(path);
@@ -184,7 +200,7 @@ main(void)
     if (size < 0 || (uintmax_t) size != bytes)
         skip_all("off_t cannot represent the oversized test index");
 
-    plan(6);
+    plan(8);
     ok(tdx_index_entry_count(sizeof(struct group_header), &count),
        "accept an empty index");
     is_int(0, count, "empty index has no entries");
@@ -195,5 +211,13 @@ main(void)
     is_int(EOVERFLOW, oerrno, "oversized entry count sets errno");
     test_rebuild_locking();
     test_rebuild_rollback();
+    restore_data = false;
+    test_rebuild_rollback();
+    test_rollback = false;
+    rebuild_call_count = 0;
+    if (setjmp(rebuild_jump) == 0)
+        group_rebuild("example.test", ".");
+    ok(rebuild_call_count == 1 && rebuild_calls[0] == 'L',
+       "disabled group rebuild leaves the saved files untouched");
     return 0;
 }
