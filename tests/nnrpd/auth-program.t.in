@@ -59,7 +59,7 @@ alarm 0;
 sub skip_test {
     my ($label, $reason) = @_;
     $number++;
-    print "ok $number - $label # skip $reason\n";
+    print "ok $number # skip $reason ($label)\n";
 }
 
 sub check_reader {
