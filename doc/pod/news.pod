@@ -1262,6 +1262,13 @@ a local daylight saving time change, in the skipped or repeated hour, is
 handled like a syslog line at that local time, so the report range and
 elapsed time can be wrong, as for syslog logs.
 
+=item *
+
+Fixed B<innwatch> when B<news.daily> restarts a server that B<innwatch>
+has throttled or paused because of a high load.  With the rules in the
+default F<innwatch.ctl>, B<innwatch> could then stop checking the free
+disk space.
+
 =back
 
 =head1 Changes in 2.7.4 (2026-06-22)
