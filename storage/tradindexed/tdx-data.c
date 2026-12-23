@@ -786,6 +786,8 @@ fail:
 **  Finish the process of packing a group by replacing the new index with the
 **  old index.  Also reopen the index file and update indexinode to keep our
 **  caller from having to close and reopen the index file themselves.
+**  Returns false only if the new index was not installed; if reopening it
+**  fails, the index descriptor is left closed.
 */
 bool
 tdx_data_pack_finish(struct group_data *data)
@@ -805,8 +807,7 @@ tdx_data_pack_finish(struct group_data *data)
     } else {
         free(newidx);
         free(idx);
-        if (!file_open_index(data, NULL))
-            return false;
+        file_open_index(data, NULL);
         return true;
     }
 }

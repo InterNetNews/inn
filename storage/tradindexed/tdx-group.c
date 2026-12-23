@@ -1062,6 +1062,11 @@ tdx_data_add(struct group_index *index, struct group_entry *entry,
             inn_msync_page(entry, sizeof(*entry), MS_ASYNC);
             goto fail;
         }
+
+        /* The new index is installed.  If it could not be reopened, keep
+           its base and inode and let the next add reopen it. */
+        if (data->indexfd < 0)
+            goto fail;
     }
 
     /* Store the data. */
