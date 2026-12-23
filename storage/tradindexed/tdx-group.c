@@ -49,36 +49,44 @@
 **   6) Rename the index file to its correct name.
 **   7) Release the write lock.
 **
-**  If step 6 fails, we restore the old data file, base and index inode
-**  before unlocking.  A writer opening the files between steps 5 and 6
-**  could then cache the old index with the discarded data file.  The index
-**  inode would still match on subsequent writes.  Writers therefore take
-**  a read lock when filling the cache and a write lock for each update.
+**  If step 6 fails, we restore the old data file, then the old base, then
+**  the old index inode before unlocking.  A writer opening the files
+**  between steps 5 and 6 could then cache the old index with the discarded
+**  data file.  The index inode would still match on subsequent writes.
+**  Writers therefore take a read lock when filling the cache and a write
+**  lock for each update.
 **
-**  Read-only clients use the following procedure:
+**  Read-only clients that map group.index use the following procedure:
 **
-**   1) Open the group data files (both index and data).
+**   1) Open the group index file and then its data file.
 **   2) Store copies of the current high water mark and base in variables.
 **   3) Check to be sure the index inode matches the master index file.
+**   4) Check that the base still matches the copy and that the data file
+**      we opened is still the one installed under its name.
 **
 **  For a successful rebuild, a match means the high water mark and base
 **  correspond to the index we opened (the inode value is updated first).
-**  Even if the files are later rebuilt, we continue reading the same open
-**  files.  They may have further data appended to them, but that's safe.
+**  A rebuild that rolls back restores the old index inode, so step 3 alone
+**  could accept a base copied during the rebuild, or a data file opened
+**  between rebuild steps 5 and 6.  Step 4 detects both.  Even if the files
+**  are later rebuilt, we continue reading the same open files.  They may
+**  have further data appended to them, but that's safe.
 **
-**  If opening the files fails or the index inode doesn't match, someone may
-**  have rebuilt the files while we were trying to open them (step 5 briefly
-**  leaves no data file).  Continue with the following procedure:
+**  If opening the files or any check fails, someone may have rebuilt the
+**  files while we were trying to open them (rebuild step 5 briefly leaves
+**  no data file).  Continue with the following procedure:
 **
-**   4) Obtain a read lock on the group entry in the main index.
-**   5) Close the data files that we opened.
-**   6) Reopen the data files.
-**   7) Grab the current high water mark and base.
-**   8) Release the read lock.
+**   5) Obtain a read lock on the group entry in the main index.
+**   6) Close the data files that we opened.
+**   7) Reopen the data files.
+**   8) Grab the current high water mark and base.
+**   9) Release the read lock.
 **
 **  In other words, if there appears to be contention, we fall back to using
 **  locking so that we don't try to loop (which also avoids an infinite loop
-**  in the event of corruption of the main index).
+**  in the event of corruption of the main index).  Readers without mmap
+**  keep a private copy of group.index, so they always use the locked
+**  procedure and reread their group entry under the lock.
 **
 **  Note that once we have a consistent set of data files open, we don't need
 **  to aggressively check for new data files until someone asks for an article
@@ -213,21 +221,23 @@ index_lock(int fd, enum inn_locktype type)
 }
 
 
-/*
-**  Lock the group entry for a particular group.  Takes the offset of that
-**  group entry from the start of the group entries (not the start of the
-**  file; we have to add the size of the group header).  Used for coordinating
-**  updates of the data for a group.
-*/
+/* Group entry numbers are relative to the end of the header. */
+static off_t
+index_group_offset(ptrdiff_t number)
+{
+    return sizeof(struct group_header) + number * sizeof(struct group_entry);
+}
+
+
+/* Lock one group entry to coordinate updates to its data files. */
 static bool
-index_lock_group(int fd, ptrdiff_t offset, enum inn_locktype type)
+index_lock_group(int fd, ptrdiff_t number, enum inn_locktype type)
 {
     bool status;
-    size_t size;
+    off_t offset = index_group_offset(number);
 
-    size = sizeof(struct group_entry);
-    offset = offset * size + sizeof(struct group_header);
-    status = inn_lock_range(fd, type, true, offset, size);
+    status =
+        inn_lock_range(fd, type, true, offset, sizeof(struct group_entry));
     if (!status)
         syswarn("tradindexed: cannot %s group entry at %lu",
                 (type == INN_LOCK_UNLOCK) ? "unlock" : "lock",
@@ -905,6 +915,51 @@ data_open_locked(struct group_data *data, const struct group_entry *entry,
 
 
 /*
+**  Refresh a reader's private copy of one group entry while holding the
+**  group lock.  A deleted group may have had its slot reused.  Keep the
+**  hash chain consistent with the rest of the reader's copy.
+*/
+static bool
+index_refresh_entry(struct group_index *index, struct group_entry *entry)
+{
+    struct group_entry current;
+    off_t offset = index_group_offset(entry - index->entries);
+
+    if (lseek(index->fd, offset, SEEK_SET) < 0
+        || xread(index->fd, (char *) &current, sizeof(current)) < 0) {
+        syswarn("tradindexed: cannot read group entry from %s", index->path);
+        return false;
+    }
+    if (current.deleted != 0
+        || memcmp(&current.hash, &entry->hash, sizeof(current.hash)) != 0)
+        return false;
+    current.next = entry->next;
+    *entry = current;
+    return true;
+}
+
+
+/*
+**  Check that an open data file is still the one installed for its group.
+**  A rebuild that rolls back reinstalls the previous data file.
+*/
+static bool
+data_file_current(const struct group_data *data)
+{
+    struct stat open_st, path_st;
+    char *path;
+    bool current;
+
+    path = concat(data->path, ".DAT", (char *) 0);
+    current = fstat(data->datafd, &open_st) == 0 && stat(path, &path_st) == 0
+              && open_st.st_dev == path_st.st_dev
+              && open_st.st_ino == path_st.st_ino;
+    free(path);
+    return current;
+}
+
+
+/*
 **  Open the data files for a particular group.  Callers that have already
 **  looked up the group index entry can pass it in to avoid a second lookup.
 */
@@ -912,6 +967,10 @@ struct group_data *
 tdx_data_open(struct group_index *index, const char *group,
               struct group_entry *entry)
 {
+    /* Volatile preserves the repeated reads below.  It provides no CPU memory
+       ordering or atomicity.  Revisit the reader/writer publication protocol
+       when integrating locks or portable interprocess atomics (issue #664). */
+    const volatile struct group_entry *current;
     struct group_data *data;
     ptrdiff_t offset;
     bool opened;
@@ -924,20 +983,27 @@ tdx_data_open(struct group_index *index, const char *group,
     offset = entry - index->entries;
     data = tdx_data_new(group, index->writable);
 
-    /* Readers can try an unlocked open.  Copy the article range before
-       checking the inode as described at the top of this file. */
-    if (!index->writable && tdx_data_open_files(data)) {
-        data->high = entry->high;
-        data->base = entry->base;
-        if (entry->indexinode == data->indexinode)
+    /* Readers that map group.index see its current entries and can try an
+       unlocked open as described at the top of this file.  Read the shared
+       entry through a volatile pointer so that the base is reread after
+       the inode. */
+    current = entry;
+    if (!index->writable && innconf->tradindexedmmap
+        && tdx_data_open_files(data)) {
+        data->high = current->high;
+        data->base = current->base;
+        if (current->indexinode == data->indexinode
+            && current->base == data->base && data_file_current(data))
             return data;
     }
 
     /* Wait for a rebuild to commit or roll back before opening either
-       file for writing or retrying a read that failed or mismatched. */
+       file for writing or retrying a read that failed or mismatched.
+       Readers without mmap also reread their private copy of the entry. */
     if (!index_lock_group(index->fd, offset, INN_LOCK_READ))
         goto fail;
-    opened = data_open_locked(data, entry, group);
+    opened = (innconf->tradindexedmmap || index_refresh_entry(index, entry))
+             && data_open_locked(data, entry, group);
     index_lock_group(index->fd, offset, INN_LOCK_UNLOCK);
     if (opened)
         return data;
@@ -969,7 +1035,8 @@ tdx_data_add(struct group_index *index, struct group_entry *entry,
 
     /* Make sure we have the most current data files and that we have the
        right base article number. */
-    if (entry->indexinode != data->indexinode
+    if ((entry->indexinode != data->indexinode || data->indexfd < 0
+         || data->datafd < 0)
         && !data_open_locked(data, entry, HashToText(entry->hash)))
         goto fail;
 
@@ -1132,9 +1199,9 @@ tdx_expire(const char *group, ARTNUM *low,
     old_low = entry->low;
     old_high = entry->high;
 
-    /* We already hold the write lock.  On an inode mismatch, the read
-       lock in tdx_data_open would replace it and the subsequent unlock
-       would leave the entire rebuild unprotected. */
+    /* We already hold the write lock.  The read lock in tdx_data_open
+       would replace it and the subsequent unlock would leave the entire
+       rebuild unprotected. */
     data = tdx_data_new(group, true);
     if (!data_open_locked(data, entry, group))
         goto fail;

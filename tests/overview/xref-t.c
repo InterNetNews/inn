@@ -14,6 +14,8 @@
 #include <sys/uio.h>
 #include <sys/wait.h>
 
+#include "../../storage/tradindexed/tdx-private.h"
+#include "../../storage/tradindexed/tdx-structure.h"
 #include "inn/innconf.h"
 #include "inn/libinn.h"
 #include "inn/messages.h"
@@ -26,10 +28,12 @@
 
 /* Run the overview API on a copy of tdx-data.c whose file operations can
    be interrupted at chosen points.  Fail the next missing_data read-only
-   DAT opens.  Exit as a crash would once a rebuild has moved its old DAT
-   aside.  Record the group inode when the audit first repairs a record, and
+   DAT opens.  After the next one that succeeds, rename swap_data over it.
+   Exit as a crash would once a rebuild has moved its old DAT aside.
+   Record the group inode when the audit first repairs a record, and
    optionally fail that repair. */
 static int missing_data;
+static const char *swap_data;
 static bool crash_after_backup;
 static bool fail_repair;
 static const ino_t *repair_inode;
@@ -40,14 +44,22 @@ static int
 data_open(const char *path, int flags, mode_t mode)
 {
     size_t length = strlen(path);
+    bool reader_data = (flags & O_ACCMODE) == O_RDONLY && length >= 4
+                       && strcmp(path + length - 4, ".DAT") == 0;
+    int fd;
 
-    if (missing_data > 0 && (flags & O_ACCMODE) == O_RDONLY && length >= 4
-        && strcmp(path + length - 4, ".DAT") == 0) {
+    if (reader_data && missing_data > 0) {
         missing_data--;
         errno = ENOENT;
         return -1;
     }
-    return open(path, flags, mode);
+    fd = open(path, flags, mode);
+    if (reader_data && fd >= 0 && swap_data != NULL) {
+        if (rename(swap_data, path) < 0)
+            sysdie("Cannot rename %s to %s", swap_data, path);
+        swap_data = NULL;
+    }
+    return fd;
 }
 
 static int
@@ -397,6 +409,73 @@ test_cancel_after_expire(int n, TOKEN token, TOKEN trash)
     vector_free(innconf->extraoverviewhidden);
 }
 
+/* Open group.index without mmap, then have a writer lower the group's
+   base before the reader first opens the group files. */
+static void
+test_reader(int n, TOKEN token)
+{
+    struct overview *overview;
+    struct overview_data article = {0};
+    const char *index = "ov-tmp/e/p/example.pack.IDX";
+    const char *new_index = "ov-tmp/e/p/example.pack.IDX-NEW";
+    struct overview_group stats = {0, 0, 0, NF_FLAG_OK};
+    struct stat st;
+    int fd;
+    TOKEN found;
+    pid_t pid;
+    int status;
+
+    innconf->tradindexedmmap = false;
+    overview = overview_open(OV_READ);
+    if (overview == NULL)
+        die("Cannot open overview without mmap");
+    pid = fork();
+    if (pid < 0)
+        sysdie("Cannot fork overview writer");
+    if (pid == 0) {
+        alarm(5);
+        overview_close(overview);
+        innconf->tradindexedmmap = true;
+        overview = overview_open(OV_READ | OV_WRITE);
+        article.token = token;
+        article.overview =
+            "Subject\tAuthor\tDate\t<early@example.com>\t\t100\t2";
+        article.overlen = strlen(article.overview);
+        if (overview == NULL
+            || !overview_add_xref(overview, "example.cancel:1", &article))
+            _exit(1);
+        overview_close(overview);
+        _exit(0);
+    }
+    alarm(10);
+    if (waitpid(pid, &status, 0) != pid || !WIFEXITED(status)
+        || WEXITSTATUS(status) != 0)
+        die("Cannot lower the base of example.cancel");
+    alarm(0);
+    ok(n++, overview_token(overview, "example.cancel", 1, &found));
+    ok(n++, overview_token(overview, "example.cancel", 203, &found));
+    overview_close(overview);
+    innconf->tradindexedmmap = true;
+
+    /* Leave an oversized temporary index behind, as a failed rebuild
+       could.  An add below the old base must discard its stale tail. */
+    overview = overview_open(OV_READ | OV_WRITE);
+    article.token = token;
+    article.overview = "Subject\tAuthor\tDate\t<early@example.com>\t\t100\t2";
+    article.overlen = strlen(article.overview);
+    if (overview == NULL
+        || !overview_group_add(overview, "example.pack", &stats)
+        || !overview_add_xref(overview, "example.pack:500", &article))
+        die("Cannot create example.pack");
+    fd = open(new_index, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    if (fd < 0 || ftruncate(fd, 1024 * 1024) < 0 || close(fd) < 0)
+        sysdie("Cannot create oversized %s", new_index);
+    if (!overview_add_xref(overview, "example.pack:1", &article))
+        die("Cannot repack example.pack");
+    ok(n++, stat(index, &st) == 0 && st.st_size < 1024 * 1024);
+    overview_close(overview);
+}
+
 /* Drop the article and force the final rename of the new index to fail. */
 static bool
 discard_index(void *cookie, const char *message_id UNUSED)
@@ -478,6 +557,31 @@ test_rebuild_failure(int n, TOKEN token)
     ok(n++, overview_add_xref(overview, "example.rebuild:2", &article));
     set_group_index_mode(O_RDWR);
 
+    /* Replacing IDX forces a cached reopen.  If opening DAT then fails,
+       the next add must try the reopen again. */
+    contents = ReadInFile(index, &before);
+    if (contents == NULL)
+        sysdie("Cannot read %s", index);
+    fd = open(copy, O_WRONLY | O_CREAT | O_EXCL, 0600);
+    if (fd < 0 || xwrite(fd, contents, before.st_size) < 0 || close(fd) < 0
+        || rename(copy, index) < 0)
+        sysdie("Cannot replace %s", index);
+    free(contents);
+    if (stat(index, &after) < 0)
+        sysdie("Cannot stat %s", index);
+    group_index = tdx_index_open(true);
+    group_entry = tdx_index_entry(group_index, group);
+    if (group_entry == NULL)
+        die("Cannot find group %s", group);
+    group_entry->indexinode = after.st_ino;
+    tdx_index_close(group_index);
+    if (rename(data, backup) < 0 || mkdir(data, 0755) < 0)
+        sysdie("Cannot replace %s with a directory", data);
+    ok(n++, !overview_add_xref(overview, "example.rebuild:3", &article));
+    if (rmdir(data) < 0 || rename(backup, data) < 0)
+        sysdie("Cannot restore %s", data);
+    ok(n++, overview_add_xref(overview, "example.rebuild:3", &article));
+
     /* Replacing IDX without updating the group inode must make a
        cancellation fail before it can blank the new index. */
     contents = ReadInFile(index, &before);
@@ -506,6 +610,10 @@ test_rebuild_failure(int n, TOKEN token)
     overview = overview_open(OV_READ);
     if (overview == NULL)
         die("Cannot reopen overview");
+    /* A reader that maps group.index opens an installed pair unlocked. */
+    set_group_index_mode(O_WRONLY);
+    ok(n++, overview_token(overview, group, 2, &found));
+    set_group_index_mode(O_RDONLY);
     search = overview_search_open(overview, group, 2, 2);
     ok(n++, search != NULL && overview_search(overview, search, &result)
                 && result.overlen >= 2
@@ -514,6 +622,16 @@ test_rebuild_failure(int n, TOKEN token)
         overview_search_close(overview, search);
     overview_close(overview);
 
+    /* A reader without mmap must lock to reread its copy of the entry. */
+    innconf->tradindexedmmap = false;
+    overview = overview_open(OV_READ);
+    if (overview == NULL)
+        die("Cannot reopen overview without mmap");
+    set_group_index_mode(O_WRONLY);
+    ok(n++, !overview_token(overview, group, 2, &found));
+    overview_close(overview);
+    innconf->tradindexedmmap = true;
+
     /* Installing a rebuild briefly leaves no DAT.  A reader that cannot
        open it must retry under the group lock. */
     overview = overview_open(OV_READ);
@@ -521,6 +639,32 @@ test_rebuild_failure(int n, TOKEN token)
         die("Cannot reopen overview");
     missing_data = 1;
     ok(n++, overview_token(overview, group, 1, &found) && missing_data == 0);
+    overview_close(overview);
+
+    /* A reader can open the old IDX and then the DAT installed by a rebuild
+       whose IDX rename fails.  The rollback restores the old base and inode,
+       so only the DAT check catches the discarded file.  Mark article 1 in
+       that copy to see which file a search uses. */
+    contents = ReadInFile(data, &before);
+    if (contents == NULL || before.st_size < 2 || contents[0] != '1')
+        die("Cannot read article 1 from %s", data);
+    contents[0] = '9';
+    fd = open(copy, O_WRONLY | O_CREAT | O_EXCL, 0600);
+    if (fd < 0 || xwrite(fd, contents, before.st_size) < 0 || close(fd) < 0
+        || rename(data, backup) < 0 || rename(copy, data) < 0)
+        sysdie("Cannot install a discarded copy of %s", data);
+    free(contents);
+    overview = overview_open(OV_READ);
+    if (overview == NULL)
+        die("Cannot reopen overview");
+    swap_data = backup;
+    search = overview_search_open(overview, group, 1, 1);
+    ok(n++, swap_data == NULL && search != NULL
+                && overview_search(overview, search, &result)
+                && result.overlen >= 2
+                && memcmp(result.overview, "1\t", 2) == 0);
+    if (search != NULL)
+        overview_search_close(overview, search);
     overview_close(overview);
     vector_free(innconf->extraoverviewadvertised);
     vector_free(innconf->extraoverviewhidden);
@@ -799,10 +943,10 @@ main(void)
     }
 
     /* Seven group/article pairs, four inserts, the count, eighteen
-       cancellation checks, seventeen expiration checks, thirteen rebuild
-       checks, six interrupted installation checks and one allocation
-       check. */
-    test_init(7 * 4 + 4 + 5 + 16 + 17 + 13 + 6 + 1);
+       cancellation checks, seventeen expiration checks, twenty-one
+       reader and rebuild checks, six interrupted installation checks and
+       one allocation check. */
+    test_init(7 * 4 + 4 + 5 + 16 + 17 + 21 + 6 + 1);
 
     fake_innconf();
     overview = overview_init();
@@ -857,9 +1001,10 @@ main(void)
     ok(n++, overview_token(overview, "example.test3", 3, &found));
     overview_close(overview);
     test_cancel_after_expire(n, token, trash);
-    test_rebuild_failure(n + 16, token);
-    test_interrupted_install(n + 29, token);
-    test_expire(n + 35, token, trash);
+    test_reader(n + 16, token);
+    test_rebuild_failure(n + 19, token);
+    test_interrupted_install(n + 37, token);
+    test_expire(n + 43, token, trash);
 
     if (system("/bin/rm -rf ov-tmp spool") < 0)
         sysdie("Cannot rm ov-tmp spool");

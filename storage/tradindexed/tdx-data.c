@@ -738,6 +738,10 @@ tdx_data_pack_start(struct group_data *data, ARTNUM artnum)
     fd = file_open(data->path, "IDX-NEW", true, false);
     if (fd < 0)
         return false;
+    if (ftruncate(fd, 0) < 0) {
+        syswarn("tradindexed: cannot truncate %s.IDX-NEW", data->path);
+        goto fail;
+    }
     if (fstat(fd, &st) < 0) {
         warn("tradindexed: cannot stat %s.IDX-NEW", data->path);
         goto fail;

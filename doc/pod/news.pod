@@ -457,6 +457,21 @@ written by older versions are unchanged.
 
 =item *
 
+If C<tradindexed> overview is shared over NFS, check that advisory file
+locks work on reader and writer hosts before upgrading.  Overview updates
+and group opens by writers such as B<innd> now fail when the group lock
+cannot be acquired.  So do reader opens that need the lock: all of them
+when I<tradindexedmmap> is false, and otherwise those that overlap a
+rebuild of the group.  This includes NFS setups where the lock manager
+is missing.  Repeated overview add failures can cause B<innd> to
+throttle.
+
+When I<tradindexedmmap> is false, readers now take a read lock when
+opening a group's overview files.  Opening a group can then wait for
+its expiration or rebuild to finish.
+
+=item *
+
 Before upgrading, check every I<max_rate> in F<readers.conf> and the
 files it includes.  Use a nonnegative decimal integer in bytes per
 second, or C<0> to disable the limit.  For example, earlier versions of

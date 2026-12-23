@@ -373,11 +373,6 @@ group_rebuild(const char *group, const char *path)
         }
 
         artdata.number = strtoul(files->strings[file], NULL, 10);
-        if (artdata.number > info.high)
-            info.high = artdata.number;
-        if (artdata.number < info.low || info.low == 0)
-            info.low = artdata.number;
-        info.count++;
         overview =
             overview_build(artdata.number, article, size, extra, overview);
         artdata.overview = overview->data;
@@ -391,8 +386,15 @@ group_rebuild(const char *group, const char *path)
         }
         if (HISlookup(history, p, &artdata.arrived, NULL, &artdata.expires,
                       &artdata.token)) {
-            if (!tdx_data_store(data, &artdata))
+            if (!tdx_data_store(data, &artdata)) {
                 warn("cannot store data for %s", filename);
+            } else {
+                if (artdata.number > info.high)
+                    info.high = artdata.number;
+                if (artdata.number < info.low || info.low == 0)
+                    info.low = artdata.number;
+                info.count++;
+            }
         } else {
             warn("cannot find article %s in history", p);
         }
