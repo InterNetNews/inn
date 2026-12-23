@@ -112,9 +112,15 @@ struct group_entry {
                          group is still valid. */
     ino_t indexinode; /* The inode of the index file for the group,
                          used to detect when the file has been
-                         recreated and swapped out. */
+                         recreated and swapped out, or 0 if not yet
+                         recorded. */
     struct loc next;  /* Next block in this chain. */
 };
+
+/* The indexinode of a group that needs repair, after a failed rollback or
+   during a repair of an interrupted rebuild.  No file uses this inode
+   number, so the group stays unavailable until tdx-util -F succeeds. */
+#define TDX_REPAIR_INODE (~(ino_t) 0)
 
 /* An entry in the per-group .IDX index file. */
 struct index_entry {

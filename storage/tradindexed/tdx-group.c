@@ -899,12 +899,17 @@ tdx_index_close(struct group_index *index)
 /*
 **  Open the current files for a group while holding its lock, and copy the
 **  article range that describes them.  Callers decide whether to use files
-**  whose index inode does not match the group entry.
+**  whose index inode does not match the group entry.  TDX_REPAIR_INODE
+**  marks a group whose failed rollback must be repaired first.
 */
 static bool
 data_open_locked(struct group_data *data, const struct group_entry *entry,
                  const char *group)
 {
+    if (entry->indexinode == TDX_REPAIR_INODE) {
+        warn("tradindexed: group %s requires repair", group);
+        return false;
+    }
     if (!tdx_data_open_files(data))
         return false;
     if (entry->indexinode != 0 && entry->indexinode != data->indexinode)
@@ -1186,6 +1191,7 @@ tdx_expire(const char *group, ARTNUM *low,
     struct group_data *data = NULL;
     ARTNUM old_base, old_low, old_high;
     ino_t old_inode;
+    bool restored;
 
     index = tdx_index_open(true);
     if (index == NULL)
@@ -1221,9 +1227,9 @@ tdx_expire(const char *group, ARTNUM *low,
     inn_msync_page(entry, sizeof(*entry), MS_ASYNC);
     tdx_data_close(data);
     data = NULL;
-    if (!tdx_data_rebuild_finish(group)) {
+    if (!tdx_data_rebuild_finish(group, &restored)) {
         entry->base = old_base;
-        entry->indexinode = old_inode;
+        entry->indexinode = restored ? old_inode : TDX_REPAIR_INODE;
         inn_msync_page(entry, sizeof(*entry), MS_ASYNC);
         goto fail;
     }
@@ -1623,7 +1629,8 @@ index_audit_group(struct group_index *index, struct group_entry *entry,
     ptrdiff_t offset;
 
     offset = entry - index->entries;
-    index_lock_group(index->fd, offset, INN_LOCK_WRITE);
+    if (!index_lock_group(index->fd, offset, INN_LOCK_WRITE))
+        return;
     group = hash_lookup(hashmap, &entry->hash);
     if (group == NULL) {
         warn("tradindexed: group %ld not found in active file",

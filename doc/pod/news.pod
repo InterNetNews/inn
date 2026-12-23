@@ -1208,6 +1208,12 @@ the previous data file is moved aside, overview writes to that group
 fail until B<tdx-util -F> restores it.  The method now stops overview
 operations if it cannot lock a group.  Check the news log for these
 errors because repeated overview failures can cause B<innd> to throttle.
+If both installation and restoration of the old data fail, the group is
+left unavailable and its saved data is retained.  After correcting the
+filesystem error, run B<tdx-util -F> to restore the saved data and repair
+the group.  If no backup exists, the repair validates the remaining
+files, removes invalid records, and restores the group's index inode.
+Check its output before resuming normal operation.
 
 =item *
 

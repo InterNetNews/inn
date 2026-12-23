@@ -170,7 +170,8 @@ bool tdx_data_pack_finish(struct group_data *);
    group_data will have no effect on the data for that group.  Does not handle
    updating the index entries; that must be done separately. */
 struct group_data *tdx_data_rebuild_start(const char *group);
-bool tdx_data_rebuild_finish(const char *group);
+/* On failure, restored says whether the previous files are still usable. */
+bool tdx_data_rebuild_finish(const char *group, bool *restored);
 
 /* Start the expiration of a newsgroup and do most of the work, filling out
    the provided group_entry struct.  Complete with tdx_data_rebuild_finish. */

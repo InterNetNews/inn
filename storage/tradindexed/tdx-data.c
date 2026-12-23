@@ -844,12 +844,13 @@ fail:
 **  permanent names.
 */
 bool
-tdx_data_rebuild_finish(const char *group)
+tdx_data_rebuild_finish(const char *group, bool *restored)
 {
     char *base, *newidx, *idx, *newdat, *bakdat, *dat;
     bool installed = false;
     bool saved = false;
 
+    *restored = true;
     base = group_path(group);
     idx = concat(base, ".IDX", (char *) 0);
     newidx = concat(base, ".IDX-NEW", (char *) 0);
@@ -885,10 +886,13 @@ tdx_data_rebuild_finish(const char *group)
     return true;
 
 fail:
-    if (saved && rename(bakdat, dat) < 0)
+    if (saved && rename(bakdat, dat) < 0) {
         syswarn("tradindexed: cannot restore old data for %s", dat);
-    else if (!saved && installed && unlink(dat) < 0)
+        *restored = false;
+    } else if (!saved && installed && unlink(dat) < 0) {
         syswarn("tradindexed: cannot remove installed data %s", dat);
+        *restored = false;
+    }
     free(idx);
     free(newidx);
     free(dat);
@@ -1127,12 +1131,23 @@ tdx_data_audit(const char *group, struct group_entry *index, bool fix)
     bool failed = false;
 
     data = tdx_data_new(group, true);
-    /* An interrupted rebuild can leave the old DAT in DAT-BAK.  Restore it
-       before auditing. */
-    if (data_moved_aside(data->path)) {
+    /* An interrupted rebuild can leave the old DAT in DAT-BAK, and so can a
+       rollback that failed to restore it.  Restore it before auditing.
+       After a failed rollback without a backup, validate the files that
+       remain.  Mark the group first: the restored DAT pairs with the old
+       IDX, so the group must stay refused until the audit below succeeds. */
+    if (index->indexinode == TDX_REPAIR_INODE
+        || data_moved_aside(data->path)) {
         char *backup = concat(data->path, ".DAT-BAK", (char *) 0);
         char *dat = concat(data->path, ".DAT", (char *) 0);
-        bool restored = fix && rename(backup, dat) == 0;
+        bool restored;
+
+        if (fix) {
+            index->indexinode = TDX_REPAIR_INODE;
+            inn_msync_page(index, sizeof(*index), MS_ASYNC);
+            restored = rename(backup, dat) == 0 || errno == ENOENT;
+        } else
+            restored = access(backup, F_OK) < 0 && errno == ENOENT;
 
         if (!restored)
             warn("tradindexed: restore %s before repairing %s", backup, group);
@@ -1212,8 +1227,9 @@ tdx_data_audit(const char *group, struct group_entry *index, bool fix)
         }
     }
 
-    if (fix_inode && !failed) {
-        index->indexinode = data->indexinode;
+    /* A group whose repair failed stays unavailable until one succeeds. */
+    if (fix_inode) {
+        index->indexinode = failed ? TDX_REPAIR_INODE : data->indexinode;
         changed = true;
     }
 
