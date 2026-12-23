@@ -12,7 +12,7 @@ report_dir=$1
 jobs=$(nproc)
 # The POD and Perl tests also check the scripts generated under contrib.
 make -j"$jobs" warnings optional contrib-all WARNINGS=-Werror
-make -j"$jobs" warnings test WARNINGS=-Werror
+ci/check-tap make -j"$jobs" warnings test WARNINGS=-Werror
 
 mkdir -p "$report_dir"
 for component in authprogs backends contrib control expire frontends \

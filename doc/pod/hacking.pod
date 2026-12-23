@@ -219,11 +219,14 @@ containing the count of test cases in that file, and then for each test a
 line saying C<ok n> or C<not ok n> where C<n> is the test case number.
 (If a test is skipped for some reason, such as a test of an optional
 feature that wasn't compiled into INN, the test program should output C<ok
-n # skip>.)  Add any rules necessary to build the test to
-F<tests/tests.am> and make sure it creates an executable ending in F<.t>.
-Then add its name to F<tests/TESTS> without the F<.t> ending.  Automake
-tracks the headers used by each compiled test, including those that build
-a separate copy of a source file with test-specific compiler flags.
+n # skip> followed by the reason.  The directive must directly follow the
+test number: B<runtests> counts C<ok n - description # skip> as a pass,
+and CI rejects such results.)  Add any rules necessary to build the test
+to F<tests/tests.am> and make sure it creates an executable ending in
+F<.t>.  Then add its name to F<tests/TESTS> without the F<.t> ending.
+Automake tracks the headers used by each compiled test, including those
+that build a separate copy of a source file with test-specific compiler
+flags.
 
 For C tests, you probably want to use the functions in
 F<tests/tap/basic.c> (prototypes in F<tests/tap/basic.h>) to handle
