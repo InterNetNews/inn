@@ -1,0 +1,52 @@
+#!/bin/sh
+
+##  Run a command that runs the test suite and check its TAP results.
+##
+##  runtests recognizes a skip or todo directive only directly after the test
+##  number, so it counts a result such as "ok 3 - name # skip reason" as a
+##  pass.  Run the given command with verbose test output, which copies each
+##  result to standard output, and fail if a result line puts a directive
+##  after its description.  A failed command keeps its exit status even if
+##  the check also fails.
+
+set -eu
+
+if [ $# -eq 0 ]; then
+    echo "Usage: $0 command [argument ...]" >&2
+    exit 1
+fi
+
+work=$(mktemp -d "${TMPDIR:-/tmp}/check-tap.XXXXXX")
+trap 'rm -rf "$work"' 0
+C_TAP_VERBOSE=1
+export C_TAP_VERBOSE
+
+{
+    status=0
+    "$@" || status=$?
+    echo "$status" >"$work/status"
+} 2>&1 | tee "$work/output"
+status=$(cat "$work/status")
+
+# Require whitespace or a digit after "ok" to ignore words such as "okay".
+# Strip the optional test number and any surrounding whitespace.
+# A description can itself start with "#".  Only the first directive matters,
+# since its reason may contain another one.
+scan_status=0
+LC_ALL=C awk '
+    /^(not )?ok([[:space:]]|[0-9])/ {
+        rest = tolower($0)
+        sub(/^(not )?ok[[:space:]]*[0-9]*[[:space:]]*/, "", rest)
+        if (match(rest, /#[[:space:]]*(skip|todo)/) > 1) {
+            if (!bad)
+                print "Put TAP directives directly after the test number."
+            print
+            bad = 1
+        }
+    }
+    END { if (bad) exit 1 }
+' "$work/output" >&2 || scan_status=$?
+if [ "$status" -eq 0 ]; then
+    status=$scan_status
+fi
+exit "$status"
