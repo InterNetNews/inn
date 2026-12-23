@@ -241,8 +241,9 @@ check_reader(
     },
 );
 
-# These platforms expose updated titles through ps while nnrpd is running.
-if ($^O eq 'linux' || ($^O eq 'freebsd' && $built{HAVE_SETPROCTITLE})) {
+# ps shows the title nnrpd sets on Linux, where INN rewrites the arguments,
+# and wherever the system provides setproctitle.
+if ($^O eq 'linux' || $built{HAVE_SETPROCTITLE}) {
     check_reader(
         'process title shows connected client',
         access_config('default: reader'),
