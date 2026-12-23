@@ -1061,10 +1061,10 @@ tdx_data_add(struct group_index *index, struct group_entry *entry,
         || !index_lock_group(index->fd, offset, INN_LOCK_WRITE))
         return false;
 
-    /* Make sure we have the most current data files and that we have the
-       right base article number. */
-    if ((entry->indexinode != data->indexinode || data->indexfd < 0
-         || data->datafd < 0)
+    /* Another writer can change the base without replacing the index,
+       for example by storing the first article in an empty group. */
+    if ((entry->indexinode != data->indexinode || entry->base != data->base
+         || data->indexfd < 0 || data->datafd < 0)
         && !data_open_locked(data, entry, HashToText(entry->hash)))
         goto fail;
 

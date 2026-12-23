@@ -1312,6 +1312,51 @@ test_create_lock(int n)
     tdx_index_close(index);
 }
 
+/* A second writer can set the base of an empty group without changing
+   the index inode.  The first writer must use that base on its next add. */
+static void
+test_cached_base(int n, TOKEN token)
+{
+    const char *group = "example.base";
+    struct group_index *index;
+    struct group_entry *entry;
+    struct group_data *first, *second;
+    struct article article = {0};
+    struct overview *overview;
+    TOKEN found;
+
+    index = tdx_index_open(true);
+    if (index == NULL || !tdx_index_add(index, group, 0, 0, NF_FLAG_OK_STRING))
+        die("Cannot create group %s", group);
+    entry = tdx_index_entry(index, group);
+    first = tdx_data_open(index, group, entry);
+    second = tdx_data_open(index, group, entry);
+    if (first == NULL || second == NULL)
+        die("Cannot open group %s twice", group);
+    article.token = token;
+    article.number = 200;
+    article.overview =
+        "200\tSubject\tAuthor\tDate\t<a@example.com>\t\t100\t2\r\n";
+    article.overlen = strlen(article.overview);
+    if (!tdx_data_add(index, entry, second, &article))
+        die("Cannot set the base of %s", group);
+    tdx_data_close(second);
+    article.number = 300;
+    article.overview =
+        "300\tSubject\tAuthor\tDate\t<b@example.com>\t\t100\t2\r\n";
+    article.overlen = strlen(article.overview);
+    ok(n++, tdx_data_add(index, entry, first, &article));
+    tdx_data_close(first);
+    tdx_index_close(index);
+
+    overview = overview_open(OV_READ);
+    if (overview == NULL)
+        die("Cannot reopen group %s", group);
+    ok(n++, overview_token(overview, group, 200, &found)
+                && overview_token(overview, group, 300, &found));
+    overview_close(overview);
+}
+
 int
 main(void)
 {
@@ -1343,8 +1388,9 @@ main(void)
        reader and rebuild checks, seven interrupted installation checks, one
        allocation check, twenty creation checks, three checks of a zero
        inode, twelve rollback checks, nine rollbacks without a backup, four
-       repack checks and three creation lock checks. */
-    test_init(7 * 4 + 4 + 5 + 16 + 17 + 21 + 7 + 1 + 20 + 3 + 12 + 9 + 4 + 3);
+       repack checks, three creation lock checks and two cached base checks. */
+    test_init(7 * 4 + 4 + 5 + 16 + 17 + 21 + 7 + 1 + 20 + 3 + 12 + 9 + 4 + 3
+              + 2);
 
     fake_innconf();
     overview = overview_init();
@@ -1408,8 +1454,9 @@ main(void)
     test_rollback_without_backup(n + 79, token);
     test_repack_reopen(n + 88, token);
     test_create_lock(n + 92);
+    test_cached_base(n + 95, token);
     /* This test closes the legacy API and frees shared expiration state. */
-    test_expire(n + 95, token, trash);
+    test_expire(n + 97, token, trash);
 
     if (system("/bin/rm -rf ov-tmp spool") < 0)
         sysdie("Cannot rm ov-tmp spool");
