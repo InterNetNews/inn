@@ -130,6 +130,30 @@ audit_xpwrite(int fd, const void *buffer, size_t size, off_t offset)
 #undef unlink
 #undef xpwrite
 
+/* Use a copy of tdx-group.c as well, so that another index handle can add a
+   group just as tdx_index_add takes the index lock for the same group. */
+static struct group_index *racing_index;
+static const char *racing_group;
+
+static bool
+index_lock_hook(int fd, enum inn_locktype type, bool block, off_t offset,
+                off_t size)
+{
+    const char *group = racing_group;
+
+    if (group != NULL && type == INN_LOCK_WRITE && offset == 0) {
+        racing_group = NULL;
+        if (!tdx_index_add(racing_index, group, 0, 0, NF_FLAG_OK_STRING))
+            die("Cannot add %s from another index handle", group);
+    }
+    return inn_lock_range(fd, type, block, offset, size);
+}
+
+#define inn_lock_range(fd, type, block, offset, size) \
+    index_lock_hook(fd, type, block, offset, size)
+#include "../../storage/tradindexed/tdx-group.c"
+#undef inn_lock_range
+
 /* Used as the artificial token for all articles inserted into overview. */
 static const TOKEN faketoken = {1, 1, ""};
 
@@ -1256,6 +1280,28 @@ test_repack_reopen(int n, TOKEN token)
     overview_close(overview);
 }
 
+/* A group added by another process after tdx_index_add looks it up, but
+   before it takes the index lock, must not be added a second time. */
+static void
+test_create_race(int n)
+{
+    const char *group = "example.race";
+    struct group_index *index;
+
+    index = tdx_index_open(true);
+    racing_index = tdx_index_open(true);
+    if (index == NULL || racing_index == NULL)
+        die("Cannot open group.index twice");
+    racing_group = group;
+    ok(n++, tdx_index_add(index, group, 0, 0, NF_FLAG_OK_STRING)
+                && racing_group == NULL);
+    ok(n++, tdx_index_delete(index, group)
+                && tdx_index_entry(index, group) == NULL);
+    tdx_index_close(racing_index);
+    racing_index = NULL;
+    tdx_index_close(index);
+}
+
 int
 main(void)
 {
@@ -1286,9 +1332,9 @@ main(void)
        cancellation checks, seventeen expiration checks, twenty-one
        reader and rebuild checks, seven interrupted installation checks, one
        allocation check, twenty creation checks, three checks of a zero
-       inode, twelve rollback checks, nine rollbacks without a backup and
-       four repack checks. */
-    test_init(7 * 4 + 4 + 5 + 16 + 17 + 21 + 7 + 1 + 20 + 3 + 12 + 9 + 4);
+       inode, twelve rollback checks, nine rollbacks without a backup, four
+       repack checks and two concurrent creation checks. */
+    test_init(7 * 4 + 4 + 5 + 16 + 17 + 21 + 7 + 1 + 20 + 3 + 12 + 9 + 4 + 2);
 
     fake_innconf();
     overview = overview_init();
@@ -1351,8 +1397,9 @@ main(void)
     test_rollback_failure(n + 67, token);
     test_rollback_without_backup(n + 79, token);
     test_repack_reopen(n + 88, token);
+    test_create_race(n + 92);
     /* This test closes the legacy API and frees shared expiration state. */
-    test_expire(n + 92, token, trash);
+    test_expire(n + 94, token, trash);
 
     if (system("/bin/rm -rf ov-tmp spool") < 0)
         sysdie("Cannot rm ov-tmp spool");

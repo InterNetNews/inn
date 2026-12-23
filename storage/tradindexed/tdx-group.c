@@ -770,6 +770,19 @@ tdx_index_entry(struct group_index *index, const char *group)
 }
 
 
+/* Record a changed flag for an existing group. */
+static void
+index_set_flag(struct group_index *index, long loc, const char *flag)
+{
+    struct group_entry *entry = &index->entries[loc];
+
+    if (entry->flag != *flag) {
+        entry->flag = *flag;
+        inn_msync_page(entry, sizeof(*entry), MS_ASYNC);
+    }
+}
+
+
 /*
 **  Add a new newsgroup to the group.index file.  Takes the newsgroup name,
 **  its high and low water marks, and the newsgroup flag.  Note that aliased
@@ -792,16 +805,25 @@ tdx_index_add(struct group_index *index, const char *group, ARTNUM low,
        we're all done. */
     loc = index_find(index, group);
     if (loc != -1) {
-        entry = &index->entries[loc];
-        if (entry->flag != *flag) {
-            entry->flag = *flag;
-            inn_msync_page(entry, sizeof(*entry), MS_ASYNC);
-        }
+        index_set_flag(index, loc, flag);
         return true;
     }
 
     if (!index_lock(index->fd, INN_LOCK_WRITE))
         return false;
+
+    /* Another process may have added the group or grown the index since the
+       lookup above, so map the current index and look again. */
+    if (!index_maybe_remap(index, LONG_MAX)) {
+        index_lock(index->fd, INN_LOCK_UNLOCK);
+        return false;
+    }
+    loc = index_find(index, group);
+    if (loc != -1) {
+        index_set_flag(index, loc, flag);
+        index_lock(index->fd, INN_LOCK_UNLOCK);
+        return true;
+    }
 
     /* Find a free entry.  If we don't have any free space, make some. */
     if (index->header->freelist.recno == -1)
