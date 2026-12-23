@@ -800,7 +800,8 @@ tdx_index_add(struct group_index *index, const char *group, ARTNUM low,
         return true;
     }
 
-    index_lock(index->fd, INN_LOCK_WRITE);
+    if (!index_lock(index->fd, INN_LOCK_WRITE))
+        return false;
 
     /* Find a free entry.  If we don't have any free space, make some. */
     if (index->header->freelist.recno == -1)
@@ -906,7 +907,7 @@ data_open_locked(struct group_data *data, const struct group_entry *entry,
 {
     if (!tdx_data_open_files(data))
         return false;
-    if (entry->indexinode != data->indexinode)
+    if (entry->indexinode != 0 && entry->indexinode != data->indexinode)
         warn("tradindexed: index inode mismatch for %s", group);
     data->base = entry->base;
     data->high = entry->high;
@@ -1063,6 +1064,12 @@ tdx_data_add(struct group_index *index, struct group_entry *entry,
         goto fail;
     if (entry->base == 0)
         entry->base = data->base;
+
+    /* A group whose index could not be created when it was added has no
+       recorded inode.  Record it after the base once an add succeeds. */
+    if (entry->indexinode == 0)
+        entry->indexinode = data->indexinode;
+
     if (entry->low == 0 || entry->low > article->number)
         entry->low = article->number;
     if (entry->high < article->number)
@@ -1103,7 +1110,7 @@ tdx_index_cancel(struct group_index *index, struct group_entry *entry,
         return false;
     data = tdx_data_new(group, true);
     if (!data_open_locked(data, entry, group)
-        || entry->indexinode != data->indexinode)
+        || (entry->indexinode != 0 && entry->indexinode != data->indexinode))
         goto done;
     status = tdx_data_cancel(data, artnum);
 
