@@ -135,37 +135,88 @@ EOF
 INNCONF="$tmpdir/inn.conf"
 export INNCONF
 
-# TCP listeners publish their address in a port file.
-server_ready() {
-    [ -S "$1/ovsqlite.sock" ] || [ -s "$1/ovsqlite.port" ]
+# Stop the server; return 0 if it exited normally or on SIGTERM.  A server
+# still running after 30 seconds is killed, which counts as a failure.  The
+# watchdog checks every tenth of a second, so it ends soon after the server.
+stop_server() {
+    kill $server_pid 2>/dev/null
+    (
+        sw_waited=0
+        while kill -0 $server_pid 2>/dev/null; do
+            if [ $sw_waited -ge 300 ]; then
+                kill -9 $server_pid 2>/dev/null
+                break
+            fi
+            sleep 0.1
+            sw_waited=$((sw_waited + 1))
+        done
+    ) >/dev/null 2>&1 &
+    watchdog=$!
+    wait $server_pid 2>/dev/null
+    server_rc=$?
+    kill $watchdog 2>/dev/null
+    wait $watchdog 2>/dev/null
+    if [ "$server_rc" -ne 0 ] && [ "$server_rc" -ne 143 ]; then
+        echo "# ovsqlite-server stopped with status $server_rc"
+        return 1
+    fi
+    return 0
+}
+
+# Start the given command with its log in $1/$2. Wait up to $3 seconds
+# for a Unix socket or a TCP port file while the child is still running.
+# On failure, reap the child and show its diagnostics before returning.
+start_server() {
+    run_dir=$1
+    server_log=$1/$2
+    seconds=$3
+    shift 3
+    rm -f "$run_dir/ovsqlite.sock" "$run_dir/ovsqlite.port"
+    "$@" >"$server_log" 2>&1 &
+    server_pid=$!
+    waited=0
+    while kill -0 "$server_pid" 2>/dev/null; do
+        if [ -S "$run_dir/ovsqlite.sock" ] \
+            || [ -s "$run_dir/ovsqlite.port" ]; then
+            return 0
+        fi
+        if [ "$waited" -ge "$((seconds * 10))" ]; then
+            echo "# Timed out waiting $seconds seconds for ovsqlite-server"
+            stop_server
+            sed 's/^/# /' "$server_log"
+            return 1
+        fi
+        sleep 0.1
+        waited=$((waited + 1))
+    done
+    wait "$server_pid" 2>/dev/null
+    echo "# ovsqlite-server exited before opening its listener (status $?)"
+    sed 's/^/# /' "$server_log"
+    return 1
+}
+
+check_stop() {
+    if stop_server; then
+        printcount "ok" "# $1"
+    else
+        printcount "not ok" "# $1"
+        sed 's/^/# /' "$server_log"
+    fi
+}
+
+# Fail the startup check and skip only the checks that need this server.
+startup_failed() {
+    printcount "not ok" "# $1"
+    while [ "$count" -le "$2" ]; do
+        printcount "ok" "# skip $1 failed"
+    done
 }
 
 # Test 1: start ovsqlite-server in debug/foreground mode.
-$server -d >"$tmpdir/server.log" 2>&1 &
-server_pid=$!
-
-# Wait for the listener (up to 5 seconds).
-waited=0
-while ! server_ready "$tmpdir" && [ $waited -lt 50 ]; do
-    # Check if server died.
-    if ! kill -0 $server_pid 2>/dev/null; then
-        echo "# Server exited prematurely, log:"
-        sed 's/^/# /' "$tmpdir/server.log"
-        printcount "not ok" "# server startup"
-        rm -rf "$tmpdir"
-        exit 1
-    fi
-    sleep 0.1
-    waited=$(expr $waited + 1)
-done
-
-if server_ready "$tmpdir"; then
+if start_server "$tmpdir" server.log 5 "$server" -d; then
     printcount "ok" "# server started"
 else
-    echo "# Server listener not found after 5s, log:"
-    sed 's/^/# /' "$tmpdir/server.log"
-    printcount "not ok" "# server started"
-    kill $server_pid 2>/dev/null
+    startup_failed "server startup" 45
     rm -rf "$tmpdir"
     exit 1
 fi
@@ -281,14 +332,7 @@ else
 fi
 
 # Test 8: stop the server gracefully.
-kill $server_pid 2>/dev/null
-wait $server_pid 2>/dev/null
-server_rc=$?
-if [ $server_rc -le 128 ] || [ $server_rc -eq 143 ]; then
-    printcount "ok" "# server stopped"
-else
-    printcount "ok" "# server stopped (signal)"
-fi
+check_stop "server stopped"
 
 # Tests 9-18: report database statistics and vacuum with ovsqlite-util.
 # Run the source directly with -p so the test does not depend on an installed
@@ -415,43 +459,23 @@ fi
 # Simulate INN restart: start a new server against the existing WAL database,
 # shut it down, verify the reader can still read all data.  This is the
 # scenario where nnrpd outlives a server restart cycle.
-rm -f "$tmpdir/ovsqlite.sock" "$tmpdir/ovsqlite.port"
-$server -d >"$tmpdir/server2.log" 2>&1 &
-server_pid=$!
-waited=0
-while ! server_ready "$tmpdir" && [ $waited -lt 50 ]; do
-    if ! kill -0 $server_pid 2>/dev/null; then
-        echo "# Server restart failed, log:"
-        sed 's/^/# /' "$tmpdir/server2.log"
-        printcount "not ok" "# server restart"
-        printcount "not ok" "# server re-stop"
-        printcount "not ok" "# reader after restart"
-        rm -rf "$tmpdir"
-        exit 1
-    fi
-    sleep 0.1
-    waited=$(expr $waited + 1)
-done
-if server_ready "$tmpdir"; then
+if start_server "$tmpdir" server2.log 5 "$server" -d; then
     printcount "ok" "# server restart"
-else
-    printcount "not ok" "# server restart"
-fi
+    check_stop "server re-stop"
 
-kill $server_pid 2>/dev/null
-wait $server_pid 2>/dev/null
-printcount "ok" "# server re-stop"
-
-# Reader should still work — data survives the restart cycle.
-reader_output=$($reader 2>&1)
-reader_rc=$?
-reader_count=$(echo "$reader_output" | grep -c "^ok ")
-if [ $reader_rc -eq 0 ] && [ "$reader_count" -eq 5 ]; then
-    printcount "ok" "# reader after restart"
+    # Check the data again after the restart.
+    reader_output=$($reader 2>&1)
+    reader_rc=$?
+    reader_count=$(echo "$reader_output" | grep -c "^ok ")
+    if [ $reader_rc -eq 0 ] && [ "$reader_count" -eq 5 ]; then
+        printcount "ok" "# reader after restart"
+    else
+        echo "# Reader after restart failed (rc=$reader_rc):"
+        echo "$reader_output" | sed 's/^/# /'
+        printcount "not ok" "# reader after restart"
+    fi
 else
-    echo "# Reader after restart failed (rc=$reader_rc):"
-    echo "$reader_output" | sed 's/^/# /'
-    printcount "not ok" "# reader after restart"
+    startup_failed "server restart" 26
 fi
 
 # Tests 27-36: the idle commit, a burst of writes and the low mark cutoff.
@@ -460,18 +484,7 @@ fi
 # connection checks that nothing is committed during the burst and that the
 # commit follows once the writes stop, even with read requests arriving.
 # This is done last because the burst changes the database.
-rm -f "$tmpdir/ovsqlite.sock" "$tmpdir/ovsqlite.port"
-$server -d >"$tmpdir/server3.log" 2>&1 &
-server_pid=$!
-waited=0
-while ! server_ready "$tmpdir" && [ $waited -lt 50 ]; do
-    if ! kill -0 $server_pid 2>/dev/null; then
-        break
-    fi
-    sleep 0.1
-    waited=$(expr $waited + 1)
-done
-if server_ready "$tmpdir" && kill -0 $server_pid 2>/dev/null; then
+if start_server "$tmpdir" server3.log 5 "$server" -d; then
     printcount "ok" "# server start for the burst"
     burst_output=$($writer burst 2>&1)
     burst_rc=$?
@@ -487,26 +500,9 @@ if server_ready "$tmpdir" && kill -0 $server_pid 2>/dev/null; then
     forward_result 6 "# oversized records below and at the original low mark"
     forward_result 7 "# crosspost with below-cutoff group last"
     forward_result 8 "# burst writer close"
+    check_stop "server stop after the burst"
 else
-    echo "# Server start for the burst failed, log:"
-    sed 's/^/# /' "$tmpdir/server3.log"
-    printcount "not ok" "# server start for the burst"
-    printcount "not ok" "# burst writer open"
-    printcount "not ok" "# no commit during a burst of writes"
-    printcount "not ok" "# idle commit not postponed by read requests"
-    printcount "not ok" "# crosspost with below-cutoff group first"
-    printcount "not ok" "# lowest stored article before enabling the cutoff"
-    printcount "not ok" "# oversized records below and at the original low mark"
-    printcount "not ok" "# crosspost with below-cutoff group last"
-    printcount "not ok" "# burst writer close"
-fi
-kill $server_pid 2>/dev/null
-wait $server_pid 2>/dev/null
-server_rc=$?
-if [ $server_rc -eq 0 ] || [ $server_rc -eq 143 ]; then
-    printcount "ok" "# server stop after the burst"
-else
-    printcount "not ok" "# server stop after the burst (status $server_rc)"
+    startup_failed "server start for the burst" 36
 fi
 
 # Tests 37-45: the WAL probe.  A directory in place of the shared-memory
@@ -548,47 +544,12 @@ export INNCONF
 # database, which a probe that runs removes.  Wait up to 30 seconds: a new
 # database can take several seconds on a slow system.
 start_fallback_server() {
-    rm -f "$fbdir/ovsqlite.sock" "$fbdir/ovsqlite.port"
     # The shell replaces itself with the server, so $$ is the server's pid.
-    sh -c 'if [ "$3" = stale ]; then
+    start_server "$fbdir" "$1" 30 sh -c 'if [ "$3" = stale ]; then
             : >"$1/ovsqlite.db-probe-$$"
         else
             mkdir -p "$1/ovsqlite.db-probe-$$-shm"
-        fi && exec "$2" -d' sh "$fbdir" "$server" "$2" >"$fbdir/$1" 2>&1 &
-    server_pid=$!
-    waited=0
-    while ! server_ready "$fbdir" && [ $waited -lt 300 ]; do
-        if ! kill -0 $server_pid 2>/dev/null; then
-            break
-        fi
-        sleep 0.1
-        waited=$(expr $waited + 1)
-    done
-    server_ready "$fbdir" && kill -0 $server_pid 2>/dev/null
-}
-
-# Stop the server; return 0 if it exited normally or on SIGTERM.  A server
-# still running after 30 seconds is killed, which counts as a failure.  The
-# watchdog checks every tenth of a second, so it ends soon after the server.
-stop_fallback_server() {
-    kill $server_pid 2>/dev/null
-    (
-        sw_waited=0
-        while kill -0 $server_pid 2>/dev/null; do
-            if [ $sw_waited -ge 300 ]; then
-                kill -9 $server_pid 2>/dev/null
-                break
-            fi
-            sleep 0.1
-            sw_waited=$(expr $sw_waited + 1)
-        done
-    ) >/dev/null 2>&1 &
-    watchdog=$!
-    wait $server_pid 2>/dev/null
-    server_rc=$?
-    kill $watchdog 2>/dev/null
-    wait $watchdog 2>/dev/null
-    [ $server_rc -eq 0 ] || [ $server_rc -eq 143 ]
+        fi && exec "$2" -d' sh "$fbdir" "$server" "$2"
 }
 
 # Run the reader through the server; return 0 if all its tests passed.
@@ -646,22 +607,18 @@ if start_fallback_server server.log block; then
     fi
     # A successful journal deletion at shutdown must not be reported as
     # a failure.
-    if stop_fallback_server \
+    if stop_server \
         && ! grep -q 'failed to delete the rollback journal' \
             "$fbdir/server.log"; then
         printcount "ok" "# server stopped in rollback mode"
     else
-        printcount "not ok" "# server stopped in rollback mode (status $server_rc)"
+        sed 's/^/# /' "$fbdir/server.log"
+        printcount "not ok" "# server stopped in rollback mode"
     fi
 else
-    echo "# Server start with an unusable WAL probe failed, log:"
-    sed 's/^/# /' "$fbdir/server.log"
-    printcount "not ok" "# server start with an unusable WAL probe"
-    printcount "not ok" "# probe failure reported"
-    printcount "not ok" "# writer works in rollback mode"
-    printcount "not ok" "# data read back through the server"
-    printcount "not ok" "# server stopped in rollback mode"
-    stop_fallback_server || :
+    startup_failed "server start with an unusable WAL probe" 45
+    rm -rf "$tmpdir" "$fbdir"
+    exit 1
 fi
 
 header=$(header_bytes "$fbdir/ovsqlite.db")
@@ -669,23 +626,6 @@ if [ "$header" = "1 1" ]; then
     printcount "ok" "# database not switched to WAL mode"
 else
     printcount "not ok" "# database not switched to WAL mode (header: $header)"
-fi
-
-# The data must survive a restart, which runs the failing probe again on
-# the existing database, and the database must stay out of WAL mode.
-restart_ok=false
-if start_fallback_server server2.log block && fallback_reader; then
-    restart_ok=true
-fi
-if ! stop_fallback_server; then
-    restart_ok=false
-fi
-header=$(header_bytes "$fbdir/ovsqlite.db")
-if [ "$restart_ok" = true ] && [ "$header" = "1 1" ]; then
-    printcount "ok" "# data kept after a restart, still not in WAL mode"
-else
-    sed 's/^/# /' "$fbdir/server2.log"
-    printcount "not ok" "# data kept after a restart (header: $header)"
 fi
 
 # Print the files of a probe's scratch database left in directory $1,
@@ -698,33 +638,51 @@ probe_leftovers() {
     done
 }
 
-leftovers=$(probe_leftovers "$fbdir")
-if [ -z "$leftovers" ] \
-    && grep -q 'cannot use WAL mode' "$fbdir/server2.log"; then
-    printcount "ok" "# scratch database removed after a failed probe"
+# The data must survive a restart, which runs the failing probe again on
+# the existing database, and the database must stay out of WAL mode.
+if start_fallback_server server2.log block; then
+    restart_ok=true
+    fallback_reader || restart_ok=false
+    stop_server || restart_ok=false
+    header=$(header_bytes "$fbdir/ovsqlite.db")
+    if [ "$restart_ok" = true ] && [ "$header" = "1 1" ]; then
+        printcount "ok" "# data kept after a restart, still not in WAL mode"
+    else
+        sed 's/^/# /' "$fbdir/server2.log"
+        printcount "not ok" "# data kept after a restart (header: $header)"
+    fi
+
+    leftovers=$(probe_leftovers "$fbdir")
+    if [ -z "$leftovers" ] \
+        && grep -q 'cannot use WAL mode' "$fbdir/server2.log"; then
+        printcount "ok" "# scratch database removed after a failed probe"
+    else
+        echo "# Scratch files left after the failed probe: $leftovers"
+        printcount "not ok" "# scratch database removed after a failed probe"
+    fi
 else
-    printcount "not ok" "# scratch database removed after a failed probe: $leftovers"
+    startup_failed "server restart in rollback mode" 44
 fi
 
 # Once WAL mode works, a probe runs again on the database, which is still in
 # rollback mode: it must remove a stale scratch database of its process
 # first and its own afterwards, and the server must then switch the database
 # to WAL mode.
-wal_ok=false
 if start_fallback_server server3.log stale; then
     wal_ok=true
-fi
-if ! stop_fallback_server; then
-    wal_ok=false
-fi
-header=$(header_bytes "$fbdir/ovsqlite.db")
-leftovers=$(probe_leftovers "$fbdir")
-if [ "$wal_ok" = true ] && [ "$header" = "2 2" ] && [ -z "$leftovers" ]; then
-    printcount "ok" "# scratch database removed after a working probe"
+    stop_server || wal_ok=false
+    header=$(header_bytes "$fbdir/ovsqlite.db")
+    leftovers=$(probe_leftovers "$fbdir")
+    if [ "$wal_ok" = true ] \
+        && [ "$header" = "2 2" ] && [ -z "$leftovers" ]; then
+        printcount "ok" "# scratch database removed after a working probe"
+    else
+        sed 's/^/# /' "$fbdir/server3.log"
+        echo "# Database header: $header, scratch files: $leftovers"
+        printcount "not ok" "# scratch database removed after a working probe"
+    fi
 else
-    sed 's/^/# /' "$fbdir/server3.log"
-    printcount "not ok" \
-        "# scratch database removed after a working probe: $header $leftovers"
+    printcount "not ok" "# server start with a working WAL probe"
 fi
 INNCONF="$tmpdir/inn.conf"
 export INNCONF
