@@ -40,12 +40,14 @@ rebuild() {
 check_error() {
     diagnostic=$1
     shift
-    if ! make_history "$@" 2>"$work/error" \
+    status=0
+    make_history "$@" 2>"$work/error" || status=$?
+    if [ "$status" -eq 1 ] \
         && grep -F "$diagnostic" "$work/error" >/dev/null; then
         printcount "ok" "$diagnostic"
     else
-        printcount "not ok" "expected $diagnostic"
-        cat "$work/error" >&2
+        printcount "not ok" "expected $diagnostic (exit $status)"
+        sed 's/^/# /' "$work/error"
     fi
 }
 
@@ -133,30 +135,55 @@ run_overview() {
         -e 'alarm 15; exec @ARGV or die "exec $ARGV[0]: $!\n"' "$@"
 }
 
+# runtests discards standard error. Show the status and any diagnostics
+# as TAP comments on failure. Use the shell's signal numbering for alarm.
+report_status() {
+    if [ "$2" -gt 128 ]; then
+        case $(kill -l "$2" 2>/dev/null) in
+        ALRM | SIGALRM)
+            echo "# $1 timed out after 15 seconds (status $2)"
+            return
+            ;;
+        esac
+    fi
+    echo "# $1 returned status $2"
+}
+
 # With buffindexed, -F pipes the articles to overchan.  Article 2 is
 # crossposted to both groups but is below the low mark in example.test.
 # Use a fresh database for each run.  inndf sums over active, so give it
 # just one group at a time to check both copies of the crosspost.
 check_buffindexed() {
-    expected_test=$1
-    expected_config=$2
+    expected_test="$1 overview records stored"
+    expected_config="$2 overview records stored"
     shift 2
     rm -f "$work/group.index"
     dd if=/dev/zero of="$work/buffer" bs=1024 count=1024 2>/dev/null || exit 1
     cat "$work/test" "$work/config" >"$work/active"
-    if run_overview "$makehistory" -x -O -F "$@" 2>"$work/error"; then
+    status=0
+    run_overview "$makehistory" -x -O -F "$@" 2>"$work/error" || status=$?
+    if [ "$status" -eq 0 ]; then
         cp "$work/test" "$work/active"
-        test_count=$(run_overview ../../backends/inndf -n)
+        test_count=$(run_overview ../../backends/inndf -n 2>>"$work/error")
+        test_status=$?
         cp "$work/config" "$work/active"
-        config_count=$(run_overview ../../backends/inndf -n)
-        if [ "$test_count" = "$expected_test overview records stored" ] \
-            && [ "$config_count" = "$expected_config overview records stored" ]; then
+        config_count=$(run_overview ../../backends/inndf -n 2>>"$work/error")
+        config_status=$?
+        if [ "$test_status" -eq 0 ] && [ "$config_status" -eq 0 ] \
+            && [ "$test_count" = "$expected_test" ] \
+            && [ "$config_count" = "$expected_config" ]; then
             printcount "ok" "# buffindexed -F $*"
             return
         fi
-        echo "# example.test: $test_count, example.config: $config_count"
+        report_status "inndf for example.test" "$test_status"
+        report_status "inndf for example.config" "$config_status"
+        printf '%s\n' "example.test: $test_count" \
+            "example.config: $config_count" \
+            | sed 's/^/# /'
+    else
+        report_status makehistory "$status"
     fi
-    cat "$work/error" >&2
+    sed 's/^/# /' "$work/error"
     printcount "not ok" "# buffindexed -F $*"
 }
 
@@ -181,12 +208,15 @@ mv "$work/failed.conf" "$work/inn.conf"
 printf '%s\n' '#! /bin/sh' 'cat >/dev/null' 'exit 1' >"$work/overchan"
 chmod +x "$work/overchan"
 rm -f "$work/.rebuildoverview"
-if ! run_overview "$makehistory" -x -O -F -I 2>"$work/error" \
+status=0
+run_overview "$makehistory" -x -O -F -I 2>"$work/error" || status=$?
+if [ "$status" -eq 1 ] \
     && grep -F 'overchan failed' "$work/error" >/dev/null \
     && [ ! -f "$work/.rebuildoverview" ]; then
     printcount "ok" "# failed overchan"
 else
-    cat "$work/error" >&2
+    report_status makehistory "$status"
+    sed 's/^/# /' "$work/error"
     printcount "not ok" "# failed overchan"
 fi
 
@@ -204,17 +234,21 @@ run_overview sh -c '
     exec >"$1/storage.conf"
     mv "$1/overview" "$1/saved" || exit 1
     cat etc/storage.conf
-' sh "$work" &
+' sh "$work" 2>"$work/feeder-error" &
 feeder=$!
 status=0
 run_overview "$makehistory" -x -O -F -T "$work" 2>"$work/error" || status=$?
-if wait "$feeder" && [ "$status" -eq 1 ] \
+feeder_status=0
+wait "$feeder" || feeder_status=$?
+if [ "$feeder_status" -eq 0 ] && [ "$status" -eq 1 ] \
     && grep -F 'cannot open overview' "$work/error" >/dev/null \
     && [ ! -f "$work/.rebuildoverview" ]; then
     printcount "ok" "# failed final overview writer"
 else
-    cat "$work/error" >&2
-    printcount "not ok" "# failed final overview writer (exit $status)"
+    report_status "FIFO feeder" "$feeder_status"
+    report_status makehistory "$status"
+    sed 's/^/# /' "$work/feeder-error" "$work/error"
+    printcount "not ok" "# failed final overview writer"
 fi
 
 # Done with the first test.  Clean up.
