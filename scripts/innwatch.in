@@ -183,7 +183,7 @@ do
 
     ##  Check to see if innd is running.
     ##  Notify the newsmaster if it has stopped or just restarted.
-    if ctlinnd -s -t 120 mode 2>/dev/null; then
+    if SERVERMODE=$(ctlinnd -t 120 mode 2>/dev/null); then
         ${HASEXITED} && {
             HASEXITED=false
             ${MAILCMD} -a "${ADDHEADER}" -s "INND is now running" \
@@ -201,10 +201,20 @@ do
     ##  If innd has exited & restarted, put the new one into the
     ##  same state the old one was in.
     nPID=$(cat ${SERVERPID} 2>/dev/null)
-    test -n "${nPID}" -a "${PID}" -ne "${nPID}" && {
+    if [ -n "${nPID}" ] && [ "${PID}" != "${nPID}" ]; then
         test -n "${INND}" -a "${INND}" != go && ctlinnd -s "${INND}" "${REASON}"
         PID="${nPID}"
-    }
+    elif [ "${PID}" = "${nPID}" ] && [ -n "${STATE}" ]; then
+        ##  news.daily may have resumed the same server.  Check all
+        ##  the rules again, even if the original condition persists.
+        case "${SERVERMODE}" in
+        'Server running'*)
+            STATE=''
+            REASON=''
+            INND=''
+            ;;
+        esac
+    fi
 
     VALUE=0
     PREVEXP=''
