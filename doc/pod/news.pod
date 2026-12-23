@@ -1406,6 +1406,14 @@ a local daylight saving time change, in the skipped or repeated hour, is
 handled like a syslog line at that local time, so the report range and
 elapsed time can be wrong, as for syslog logs.
 
+=item *
+
+B<innwatch> now rechecks its rules when B<innd> resumes, including
+after B<news.daily> or a manual C<ctlinnd go>.  If the load still
+exceeds I<innwatchpauseload>, the default rules pause or throttle
+B<innd> again on the next pass.  Previously, B<innwatch> could leave
+the server running under high load and stop checking free disk space.
+
 =back
 
 =head1 Changes in 2.7.4 (2026-06-22)
