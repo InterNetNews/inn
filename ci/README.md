@@ -39,13 +39,15 @@ tests, tzdata for the date conversion tests and procps-ng for the reader
 process title test.
 
 The portability jobs run the suite with SQLite enabled. FreeBSD and NetBSD
-also test Cancel-Lock. All three BSDs and macOS exercise the Berkeley DB
-overview backend and build with Cyrus SASL. The BSDs install DBD::SQLite
-for the history and overview utility tests and Test::Pod for documentation
+also test Cancel-Lock. All three BSDs, macOS and illumos (OmniOS) exercise
+the Berkeley DB overview backend. The BSDs and macOS build with Cyrus SASL.
+The BSDs install DBD::SQLite for the history and overview utility tests,
+MIME::Parser for the `controlchan` tests and Test::Pod for documentation
 checks. OpenBSD uses the base system's LibreSSL for nnrpd and
 `/usr/bin/openssl` for the TLS test. NetBSD also checks the minimum
-supported Perl version. FreeBSD builds with embedded Perl and Python,
-NetBSD with embedded Perl, and illumos (OmniOS) with embedded Python.
+supported Perl version. FreeBSD, OpenBSD and macOS build with embedded
+Perl and Python, NetBSD with embedded Perl, and illumos with embedded
+Python.
 
 To reproduce a portability job, run `ci/portable` from the repository root
 on the target OS (as root in a fresh container for Alpine). It installs
