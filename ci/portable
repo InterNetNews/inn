@@ -71,15 +71,20 @@ OpenBSD)
     ;;
 SunOS)
     sudo pkg install build-essential developer/build/automake system/header database/sqlite-3 \
-        library/security/openssl-3 runtime/python-313 ooce/database/bdb
-    export PATH="/usr/xpg4/bin:$PATH"
+        library/security/openssl-3 runtime/python-313 ooce/database/bdb \
+        ooce/library/security/libsasl2
+    # The SASL tests need saslpasswd2 and pluginviewer from /opt/ooce/sbin.
+    export PATH="/usr/xpg4/bin:$PATH:/opt/ooce/sbin"
     export CC="gcc -m64" PYTHON=/usr/bin/python3.13
-    # The extra repository installs Berkeley DB outside the run path.
+    # The extra repository installs Berkeley DB and Cyrus SASL outside the
+    # run path.
     export LDFLAGS="-Wl,-R/opt/ooce/lib/amd64"
     # OmniOS libkrb5 lacks krb5_get_init_creds_opt_alloc and its free function.
     set -- --with-sqlite3=/usr --with-openssl --with-zlib --with-perl \
         --with-python --with-bdb --with-bdb-include=/opt/ooce/include \
-        --with-bdb-lib=/opt/ooce/lib/amd64 --without-krb5
+        --with-bdb-lib=/opt/ooce/lib/amd64 --with-sasl \
+        --with-sasl-include=/opt/ooce/include \
+        --with-sasl-lib=/opt/ooce/lib/amd64 --without-krb5
     ;;
 *)
     echo "Unsupported portability CI platform: $os" >&2
