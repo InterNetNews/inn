@@ -118,8 +118,11 @@ NGparseentry(NEWSGROUP *ngp, char *p, char *end)
     htp->Groups[htp->Used++] = ngp;
 
     if (innconf->enableoverview
-        && !OVgroupadd(ngp->Name, lo, ngp->Last, ngp->Rest))
-        return false;
+        && !OVgroupadd(ngp->Name, lo, ngp->Last, ngp->Rest)) {
+        syslog(L_FATAL, "%s cant add group %s to overview", LogName,
+               ngp->Name);
+        exit(1);
+    }
 
     return true;
 }
