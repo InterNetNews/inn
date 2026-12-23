@@ -32,8 +32,17 @@ chmod +x "$MAILCMD" || bail "cannot prepare mail stub"
 NEWSMASTER=test.invalid
 export PATH MAILCMD NEWSMASTER
 
-absent() {
-    ! "$helper" present "$1" "$2"
+# A failed open or a timeout cannot establish that a record is absent.
+# Also reject lookup warnings, since OVgetartinfo returns false on errors.
+check_record() {
+    result=$("$helper" lookup "$2" "$3" 2>&1)
+    rc=$?
+    if [ "$rc" -eq 0 ] && [ "$result" = "$1" ]; then
+        return 0
+    fi
+    diag "$name: expected $2:$3 $1, lookup exited with status $rc"
+    printf '%s\n' "$result" | sed 's/^/# /'
+    return 1
 }
 remaining() {
     if [ "$mode" = purge ]; then
@@ -44,8 +53,9 @@ remaining() {
         && test -f spool/example/later/1
 }
 expired() {
-    absent example.config 1 && absent example.config 2 \
-        && absent example.later 1
+    check_record absent example.config 1 \
+        && check_record absent example.config 2 \
+        && check_record absent example.later 1
 }
 removed() {
     test ! -e spool/example/config/1 && test ! -e spool/example/config/2 \
@@ -84,10 +94,12 @@ for method in tradindexed buffindexed ovsqlite ovdb ovdb-nocompact; do
             || bail "cannot create inn.conf"
         # Relative pathrun keeps Unix socket names short even with a long
         # TMPDIR.  All clients and the foreground server use this directory.
+        # Cache only our three groups to avoid a warning on low fd limits.
         cat >>"$INNCONF" <<EOF
 runasuser: "$user"
 runasgroup: "$group"
 pathrun: run
+overcachesize: 3
 groupbaseexpiry: true
 expiretombstone: true
 EOF
@@ -160,20 +172,21 @@ EOF
             cmp -s expected.list remove.list
         ok "$name: no read-only cancellation fallback" \
             test "$(grep -c 'read only storage api' log)" -eq 0
-        ok "$name: earlier batch expired" absent example.test 1
+        ok "$name: earlier batch expired" \
+            check_record absent example.test 1
         if [ "$mode" = purge ]; then
             ok "$name: active group's first record expired" \
-                absent example.config 1
+                check_record absent example.config 1
             ok "$name: active group's second record expired" \
-                absent example.config 2
+                check_record absent example.config 2
         else
             ok "$name: failed batch retains its first record" \
-                "$helper" present example.config 1
+                check_record present example.config 1
             ok "$name: failed batch retains its second record" \
-                "$helper" present example.config 2
+                check_record present example.config 2
         fi
         ok "$name: later group is not purged" \
-            "$helper" present example.later 1
+            check_record present example.later 1
         ok "$name: pending tombstones are discarded" \
             test ! -e db/expireover.tombstone.NEW
         ok "$name: partial list can be processed" \
