@@ -45,9 +45,8 @@ The BSDs install DBD::SQLite for the history and overview utility tests,
 MIME::Parser for the `controlchan` tests and Test::Pod for documentation
 checks. OpenBSD uses the base system's LibreSSL for nnrpd and
 `/usr/bin/openssl` for the TLS test. NetBSD also checks the minimum
-supported Perl version. FreeBSD, OpenBSD and macOS build with embedded
-Perl and Python, NetBSD with embedded Perl, and illumos with embedded
-Python.
+supported Perl version. The BSDs and macOS build with embedded Perl and
+Python, and illumos with embedded Python.
 
 To reproduce a portability job, run `ci/portable` from the repository root
 on the target OS (as root in a fresh container for Alpine). It installs
