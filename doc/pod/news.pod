@@ -1190,7 +1190,9 @@ index after expiration replaces cached group files.  Group rebuilds
 install the data file before the index and restore the previous data
 if installing the new index fails.  If a rebuild is interrupted while
 the previous data file is moved aside, overview writes to that group
-fail until B<tdx-util -F> restores it.
+fail until B<tdx-util -F> restores it.  The method now stops overview
+operations if it cannot lock a group.  Check the news log for these
+errors because repeated overview failures can cause B<innd> to throttle.
 
 =item *
 
