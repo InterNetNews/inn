@@ -29,11 +29,13 @@
 /* Run the overview API on a copy of tdx-data.c whose file operations can
    be interrupted at chosen points.  Fail the next missing_data read-only
    DAT opens.  After the next one that succeeds, rename swap_data over it.
-   Exit as a crash would once a rebuild has moved its old DAT aside.
+   Fail the next fail_index_open writable IDX opens.  Exit as a crash would
+   once a rebuild has moved its old DAT aside.
    Record the group inode when the audit first repairs a record, and
    optionally fail that repair. */
 static int missing_data;
 static const char *swap_data;
+static int fail_index_open;
 static bool crash_after_backup;
 static bool fail_repair;
 static const ino_t *repair_inode;
@@ -51,6 +53,12 @@ data_open(const char *path, int flags, mode_t mode)
     if (reader_data && missing_data > 0) {
         missing_data--;
         errno = ENOENT;
+        return -1;
+    }
+    if (fail_index_open > 0 && (flags & O_ACCMODE) == O_RDWR && length >= 4
+        && strcmp(path + length - 4, ".IDX") == 0) {
+        fail_index_open--;
+        errno = EIO;
         return -1;
     }
     fd = open(path, flags, mode);
@@ -1205,6 +1213,49 @@ test_rollback_without_backup(int n, TOKEN token)
     vector_free(innconf->extraoverviewhidden);
 }
 
+/* Once a repack has renamed its new index into place, the group must keep
+   the new base and inode even if reopening that index fails. */
+static void
+test_repack_reopen(int n, TOKEN token)
+{
+    const char *group = "example.repack";
+    const char *idx = "ov-tmp/e/r/example.repack.IDX";
+    struct overview_group stats = {0, 0, 0, NF_FLAG_OK};
+    struct overview_data article = {0};
+    struct overview *overview;
+    struct group_index *index;
+    struct group_entry *entry;
+    struct stat st;
+    TOKEN found;
+
+    article.token = token;
+    article.overview = "Subject\tAuthor\tDate\t<repack@example.com>\t\t100\t2";
+    article.overlen = strlen(article.overview);
+    overview = overview_open(OV_READ | OV_WRITE);
+    if (overview == NULL || !overview_group_add(overview, group, &stats)
+        || !overview_add_xref(overview, "example.repack:500", &article))
+        die("Cannot create group %s", group);
+
+    /* Article 300 is below the base of 372, so its add repacks the index. */
+    fail_index_open = 1;
+    ok(n++, !overview_add_xref(overview, "example.repack:300", &article));
+    fail_index_open = 0;
+    index = tdx_index_open(true);
+    entry = index == NULL ? NULL : tdx_index_entry(index, group);
+    ok(n++, entry != NULL && stat(idx, &st) == 0 && entry->base == 172
+                && entry->indexinode == st.st_ino);
+    if (index != NULL)
+        tdx_index_close(index);
+    ok(n++, overview_add_xref(overview, "example.repack:300", &article));
+    overview_close(overview);
+    overview = overview_open(OV_READ);
+    if (overview == NULL)
+        die("Cannot reopen group %s", group);
+    ok(n++, overview_token(overview, group, 300, &found)
+                && overview_token(overview, group, 500, &found));
+    overview_close(overview);
+}
+
 int
 main(void)
 {
@@ -1235,8 +1286,9 @@ main(void)
        cancellation checks, seventeen expiration checks, twenty-one
        reader and rebuild checks, seven interrupted installation checks, one
        allocation check, twenty creation checks, three checks of a zero
-       inode, twelve rollback checks and nine rollbacks without a backup. */
-    test_init(7 * 4 + 4 + 5 + 16 + 17 + 21 + 7 + 1 + 20 + 3 + 12 + 9);
+       inode, twelve rollback checks, nine rollbacks without a backup and
+       four repack checks. */
+    test_init(7 * 4 + 4 + 5 + 16 + 17 + 21 + 7 + 1 + 20 + 3 + 12 + 9 + 4);
 
     fake_innconf();
     overview = overview_init();
@@ -1298,8 +1350,9 @@ main(void)
     test_zero_inode(n + 64, token);
     test_rollback_failure(n + 67, token);
     test_rollback_without_backup(n + 79, token);
+    test_repack_reopen(n + 88, token);
     /* This test closes the legacy API and frees shared expiration state. */
-    test_expire(n + 88, token, trash);
+    test_expire(n + 92, token, trash);
 
     if (system("/bin/rm -rf ov-tmp spool") < 0)
         sysdie("Cannot rm ov-tmp spool");
