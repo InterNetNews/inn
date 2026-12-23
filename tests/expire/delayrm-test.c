@@ -85,7 +85,7 @@ overview_command(int argc, char **argv)
     TOKEN token;
     OVADDRESULT result;
     bool purge = strcmp(argv[1], "setup-purge") == 0;
-    int i, status = 0;
+    int i;
 
     if (!innconf_read(NULL) || !OVopen(OV_READ | OV_WRITE))
         die("cannot open overview");
@@ -119,12 +119,15 @@ overview_command(int argc, char **argv)
                 die("cannot add overview for %s:%d", groups[i], numbers[i]);
         }
     } else {
+        bool present;
+
         if (argc != 4)
-            die("present needs a group and article number");
-        status = OVgetartinfo(argv[2], atoi(argv[3]), &token) ? 0 : 1;
+            die("lookup needs a group and article number");
+        present = OVgetartinfo(argv[2], atoi(argv[3]), &token);
+        puts(present ? "present" : "absent");
     }
     OVclose();
-    return status;
+    return 0;
 }
 
 #define main          expireover_main
@@ -144,7 +147,7 @@ main(int argc, char **argv)
     if (argc > 1
         && (strcmp(argv[1], "setup") == 0
             || strcmp(argv[1], "setup-purge") == 0
-            || strcmp(argv[1], "present") == 0))
+            || strcmp(argv[1], "lookup") == 0))
         return overview_command(argc, argv);
     failure = getenv("INN_TEST_DELAYRM");
     if (failure == NULL)
