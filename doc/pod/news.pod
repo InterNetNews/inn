@@ -466,6 +466,12 @@ rebuild of the group.  This includes NFS setups where the lock manager
 is missing.  Repeated overview add failures can cause B<innd> to
 throttle.
 
+If B<innd> cannot lock F<group.index> to add a missing group while
+reading F<active>, it logs the group name and exits.  This can happen
+at startup or after B<ctlinnd newgroup> has already added the group
+to F<active>.  Restore locking before restarting B<innd> or it will
+exit again.
+
 When I<tradindexedmmap> is false, readers now take a read lock when
 opening a group's overview files.  Opening a group can then wait for
 its expiration or rebuild to finish.

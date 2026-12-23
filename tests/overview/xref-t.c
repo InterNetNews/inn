@@ -132,6 +132,7 @@ audit_xpwrite(int fd, const void *buffer, size_t size, off_t offset)
 
 /* Use a copy of tdx-group.c as well, so that another index handle can add a
    group just as tdx_index_add takes the index lock for the same group. */
+static bool fail_header_lock;
 static struct group_index *racing_index;
 static const char *racing_group;
 
@@ -141,6 +142,10 @@ index_lock_hook(int fd, enum inn_locktype type, bool block, off_t offset,
 {
     const char *group = racing_group;
 
+    if (fail_header_lock && type == INN_LOCK_WRITE && offset == 0) {
+        errno = ENOLCK;
+        return false;
+    }
     if (group != NULL && type == INN_LOCK_WRITE && offset == 0) {
         racing_group = NULL;
         if (!tdx_index_add(racing_index, group, 0, 0, NF_FLAG_OK_STRING))
@@ -1280,10 +1285,11 @@ test_repack_reopen(int n, TOKEN token)
     overview_close(overview);
 }
 
-/* A group added by another process after tdx_index_add looks it up, but
+/* Refuse to create a group without the header lock.  On retry, a group
+   added by another process after tdx_index_add looks it up, but
    before it takes the index lock, must not be added a second time. */
 static void
-test_create_race(int n)
+test_create_lock(int n)
 {
     const char *group = "example.race";
     struct group_index *index;
@@ -1292,6 +1298,10 @@ test_create_race(int n)
     racing_index = tdx_index_open(true);
     if (index == NULL || racing_index == NULL)
         die("Cannot open group.index twice");
+    fail_header_lock = true;
+    ok(n++, !tdx_index_add(index, group, 0, 0, NF_FLAG_OK_STRING)
+                && tdx_index_entry(index, group) == NULL);
+    fail_header_lock = false;
     racing_group = group;
     ok(n++, tdx_index_add(index, group, 0, 0, NF_FLAG_OK_STRING)
                 && racing_group == NULL);
@@ -1333,8 +1343,8 @@ main(void)
        reader and rebuild checks, seven interrupted installation checks, one
        allocation check, twenty creation checks, three checks of a zero
        inode, twelve rollback checks, nine rollbacks without a backup, four
-       repack checks and two concurrent creation checks. */
-    test_init(7 * 4 + 4 + 5 + 16 + 17 + 21 + 7 + 1 + 20 + 3 + 12 + 9 + 4 + 2);
+       repack checks and three creation lock checks. */
+    test_init(7 * 4 + 4 + 5 + 16 + 17 + 21 + 7 + 1 + 20 + 3 + 12 + 9 + 4 + 3);
 
     fake_innconf();
     overview = overview_init();
@@ -1397,9 +1407,9 @@ main(void)
     test_rollback_failure(n + 67, token);
     test_rollback_without_backup(n + 79, token);
     test_repack_reopen(n + 88, token);
-    test_create_race(n + 92);
+    test_create_lock(n + 92);
     /* This test closes the legacy API and frees shared expiration state. */
-    test_expire(n + 94, token, trash);
+    test_expire(n + 95, token, trash);
 
     if (system("/bin/rm -rf ov-tmp spool") < 0)
         sysdie("Cannot rm ov-tmp spool");
