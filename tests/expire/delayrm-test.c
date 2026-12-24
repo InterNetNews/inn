@@ -13,6 +13,7 @@
 
 #include "../../storage/buffindexed/buffindexed.h"
 #include "../../storage/ovinterface.h"
+#include "../../storage/tradindexed/tradindexed.h"
 
 static const char *failure;
 
@@ -118,15 +119,40 @@ overview_command(int argc, char **argv)
     if (strcmp(argv[1], "setup-crossposts") == 0) {
         int limit;
 
-        if (argc != 7)
-            die("setup-crossposts needs a limit and two token/Xref pairs");
+        if (argc != 9)
+            die("setup-crossposts needs a limit and three token/Xref pairs");
         if (!OVgroupadd((char *) "example.test", 1, 0, (char *) "y")
-            || !OVgroupadd((char *) "example.config", 1, 0, (char *) "y"))
+            || !OVgroupadd((char *) "example.config", 1, 0, (char *) "y")
+            || !OVgroupadd((char *) "example.later", 1, 0, (char *) "y"))
             die("cannot create crosspost groups");
         /* Allow for the article number (one or two digits), tab and CRLF. */
         limit = atoi(argv[2]);
-        add_crosspost(argv[3], argv[4], limit - 4, OVADDPARTIAL);
-        add_crosspost(argv[5], argv[6], limit - 5, OVADDCOMPLETED);
+        add_crosspost(argv[3], argv[4], limit == 0 ? 400 : limit - 4,
+                      limit == 0 ? OVADDCOMPLETED : OVADDPARTIAL);
+        add_crosspost(argv[5], argv[6], limit == 0 ? 400 : limit - 5,
+                      OVADDCOMPLETED);
+        /* Exercise skipped numbers far below either method's size limit. */
+        add_crosspost(argv[7], argv[8], 400, OVADDCOMPLETED);
+    } else if (strcmp(argv[1], "setup-legacy") == 0) {
+        if (argc != 3)
+            die("setup-legacy needs a storage token");
+        /* Simulate records written by an older overchan.  Insert them
+           directly so this still tests expiry after its parser changes. */
+        for (i = 0; i < 2; i++) {
+            int number = i == 0 ? 1 : 10;
+            const char *group = i == 0 ? "example.test" : "example.config";
+
+            snprintf(data, sizeof(data),
+                     "%d\tTest\tuser@example.com\t"
+                     "6 Mar 2004 21:39:54 -0800\t"
+                     "<example-1@example.com>\t\t100\t1\t"
+                     "Xref: host example.test:+1 example.config:+10\r\n",
+                     number);
+            result = tradindexed_add(group, number, TextToToken(argv[2]), data,
+                                     strlen(data), 1120456320, 0);
+            if (result != OVADDCOMPLETED)
+                die("cannot add legacy overview for %s", group);
+        }
     } else if (strcmp(argv[1], "setup") == 0 || purge) {
         if (argc != 6)
             die("setup needs four storage tokens");
@@ -185,6 +211,7 @@ main(int argc, char **argv)
     if (argc > 1
         && (strcmp(argv[1], "setup") == 0
             || strcmp(argv[1], "setup-crossposts") == 0
+            || strcmp(argv[1], "setup-legacy") == 0
             || strcmp(argv[1], "setup-purge") == 0
             || strcmp(argv[1], "lookup") == 0))
         return overview_command(argc, argv);
