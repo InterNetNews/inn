@@ -47,7 +47,7 @@ main(void)
     /* Expire on the Date field; the record ends after the Subject field. */
     OVusepost = true;
     data = record("1\tSubject only\r\n", &len);
-    ok(OVgroupbasedexpire(token, "example.test", data, len, 0, 0),
+    ok(OVgroupbasedexpire(token, "example.test", data, len, 0, 0, 0),
        "record without a Date field is dropped");
     free(data);
 
@@ -57,7 +57,7 @@ main(void)
                   "Sat, 06 Mar 2004 21:39:44 -0800\t<x@example.com>\t\t"
                   "100\t2\r\n",
                   &len);
-    ok(OVgroupbasedexpire(token, "example.test", data, len, 0, 0),
+    ok(OVgroupbasedexpire(token, "example.test", data, len, 0, 0, 0),
        "record without an Xref field is dropped");
     free(data);
 
