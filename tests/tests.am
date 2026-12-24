@@ -62,13 +62,17 @@ check_PROGRAMS += $(compiled_tests)
 EXTRA_PROGRAMS += tests/lib/history-bench
 
 check_LIBRARIES = tests/tap/libtap.a tests/lib/libportable-test.a \
-    tests/innd/libchan-test.a tests/innd/libxbatch-test.a \
-    tests/innd/libxref-test.a tests/storage/libarchive-test.a
+    tests/innd/libchan-test.a tests/innd/liboverview-reject-test.a \
+    tests/innd/libxbatch-test.a tests/innd/libxref-test.a \
+    tests/storage/libarchive-test.a
 check_LIBRARIES += tests/innd/libhooks-test.a tests/innd/libpeer-test.a \
     tests/innfeed/libmain-test.a tests/nnrpd/libtrackpost-test.a
 tests_innd_libhooks_test_a_SOURCES = innd/perl.c
 tests_innd_libhooks_test_a_CPPFLAGS = $(AM_CPPFLAGS) $(SYSTEMD_CFLAGS) \
     -DCCaddhist=test_CCaddhist
+tests_innd_liboverview_reject_test_a_SOURCES = innd/art.c
+tests_innd_liboverview_reject_test_a_CPPFLAGS = $(AM_CPPFLAGS) \
+    $(SYSTEMD_CFLAGS) -DOVadd=test_OVadd
 tests_innd_libpeer_test_a_SOURCES = innd/rc.c
 tests_innd_libpeer_test_a_CPPFLAGS = $(AM_CPPFLAGS) $(SYSTEMD_CFLAGS) \
     -Dx_realloc=peer_limit_test_realloc
@@ -227,7 +231,9 @@ tests_innd_sockbuf_t_LDADD = $(innd_objects) tests/tap/libtap.a $(innd_libs)
 
 tests_innd_takethis_fail_t_SOURCES = tests/innd/takethis-fail-t.c tests/innd/fakeinnd.c
 tests_innd_takethis_fail_t_LDFLAGS = $(innd_ldflags)
-tests_innd_takethis_fail_t_LDADD = $(innd_objects) tests/tap/libtap.a $(innd_libs)
+tests_innd_takethis_fail_t_LDADD = \
+    $(innd_objects:innd/art.o=tests/innd/liboverview-reject-test.a) \
+    tests/tap/libtap.a $(innd_libs)
 
 tests_innd_xbatch_t_SOURCES = tests/innd/xbatch-t.c tests/innd/fakeinnd.c
 tests_innd_xbatch_t_LDFLAGS = $(innd_ldflags)

@@ -29,6 +29,7 @@
 static const TOKEN faketoken = {1, 1, ""};
 
 #define OVERSIZED_LENGTH 100001
+#define CROSSPOST_SIZE   99996
 
 #ifdef HAVE_SQLITE3
 /* The server commits a WAL transaction after 250 ms without a modifying
@@ -235,20 +236,25 @@ write_burst(struct snapshot *snap, const char *group, long long before,
 }
 #endif
 
-/* An oversized record can only be rejected if the server would have
-   stored it.  Exercise the cutoff on both sides of the low water mark. */
+/* Pad the overview data to exercise the protocol size limit. */
 static OVADDRESULT
-add_oversized(const char *xref)
+add_padded(const char *xref, int length)
 {
     char *data;
     OVADDRESULT result;
 
-    data = xmalloc(OVERSIZED_LENGTH);
-    memset(data, 'x', OVERSIZED_LENGTH);
-    memcpy(data + OVERSIZED_LENGTH - strlen(xref), xref, strlen(xref));
-    result = OVadd(faketoken, data, OVERSIZED_LENGTH, 1, 0);
+    data = xmalloc(length);
+    memset(data, 'x', length);
+    memcpy(data + length - strlen(xref), xref, strlen(xref));
+    result = OVadd(faketoken, data, length, 1, 0);
     free(data);
     return result;
+}
+
+static OVADDRESULT
+add_oversized(const char *xref)
+{
+    return add_padded(xref, OVERSIZED_LENGTH);
 }
 
 /* Parse a line from the overview data file.  Nul-terminates the group name
@@ -330,6 +336,28 @@ check_cutoff(void)
               && OVgetartinfo(current, 2, &token)
               && OVgroupstats(current, &low, NULL, &count, NULL) && low == 2
               && count == 2);
+
+    /* The client skips oversized records for missing or old groups. */
+    ok(8, add_oversized("\tXref: inn.example.com example.absent:1"
+                        " example.current:10 example.old:1")
+              == OVADDREJECTED);
+
+    /* At 99996 bytes, the article number, tab and CRLF bring article 1
+       to the 100000-byte limit.  Article 10 is one byte over.  Only the
+       server can tell us whether it stored the shorter record. */
+    ok(9, add_padded("\tXref: inn.example.com example.absent:1"
+                     " example.current:10",
+                     CROSSPOST_SIZE)
+              == OVADDREJECTED);
+    ok(10, add_padded("\tXref: inn.example.com example.current:10"
+                      " example.old:1",
+                      CROSSPOST_SIZE)
+               == OVADDREJECTED);
+    ok(11, add_padded("\tXref: inn.example.com example.old:11"
+                      " example.current:4",
+                      CROSSPOST_SIZE)
+                   == OVADDPARTIAL
+               && OVgetartinfo(current, 4, &token));
 }
 
 /* Burst mode, run by ovsqlite-integ.t on the finished database, which must
@@ -395,7 +423,7 @@ run_burst_tests(void)
 
     check_cutoff();
     OVclose();
-    ok(8, true);
+    ok(12, true);
 }
 #endif
 
@@ -418,7 +446,7 @@ main(int argc, char *argv[])
 
     if (argc > 1 && strcmp(argv[1], "burst") == 0) {
 #ifdef HAVE_SQLITE3
-        test_init(8);
+        test_init(12);
         alarm(30);
         run_burst_tests();
         return 0;
