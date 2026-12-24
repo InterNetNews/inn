@@ -837,6 +837,14 @@ L</Upgrading to 2.7.5>.
 
 =item *
 
+The ovdb overview method now reports failures to commit group
+creations, changes and deletions.  Previously, B<innd> could accept
+articles for a new group without storing their overview records.
+Deleting a group already absent from ovdb no longer leaves a
+transaction open that can block later writes.
+
+=item *
+
 When every B<ovdb_server> worker has reached I<maxrsconn>, the parent
 now accepts and closes new connections so that readers can fall back to
 direct database access.  Previously, the parent could keep assigning a
