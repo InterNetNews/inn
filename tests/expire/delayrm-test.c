@@ -3,11 +3,13 @@
 #include "portable/system.h"
 
 #include <fcntl.h>
+#include <time.h>
 
 #include "inn/innconf.h"
 #include "inn/libinn.h"
 #include "inn/messages.h"
 #include "inn/ov.h"
+#include "inn/xmalloc.h"
 
 #include "../../storage/buffindexed/buffindexed.h"
 #include "../../storage/ovinterface.h"
@@ -73,6 +75,30 @@ close_overview(void)
 
 static int expireover_main(int, char **);
 
+/* Pad the Subject so that only the article number distinguishes a record
+   that fits exactly from one that exceeds the method's limit. */
+static void
+add_crosspost(const char *token, const char *xref, int len,
+              OVADDRESULT expected)
+{
+    char *data, *fields;
+    OVADDRESULT result;
+
+    fields = concat("\tuser@example.com\t6 Mar 2004 21:39:54 -0800\t"
+                    "<example-1@example.com>\t\t100\t1\tXref: host ",
+                    xref, (char *) 0);
+    if (len <= 0 || (size_t) len < strlen(fields))
+        die("invalid crosspost size");
+    data = xmalloc(len);
+    memset(data, 'x', len);
+    memcpy(data + len - strlen(fields), fields, strlen(fields));
+    result = OVadd(TextToToken(token), data, len, time(NULL) - 86400, 0);
+    if (result != expected)
+        die("unexpected OVadd result %d for %s", (int) result, xref);
+    free(data);
+    free(fields);
+}
+
 /* Prepare and inspect real overview records for the retry test. */
 static int
 overview_command(int argc, char **argv)
@@ -89,7 +115,19 @@ overview_command(int argc, char **argv)
 
     if (!innconf_read(NULL) || !OVopen(OV_READ | OV_WRITE))
         die("cannot open overview");
-    if (strcmp(argv[1], "setup") == 0 || purge) {
+    if (strcmp(argv[1], "setup-crossposts") == 0) {
+        int limit;
+
+        if (argc != 7)
+            die("setup-crossposts needs a limit and two token/Xref pairs");
+        if (!OVgroupadd((char *) "example.test", 1, 0, (char *) "y")
+            || !OVgroupadd((char *) "example.config", 1, 0, (char *) "y"))
+            die("cannot create crosspost groups");
+        /* Allow for the article number (one or two digits), tab and CRLF. */
+        limit = atoi(argv[2]);
+        add_crosspost(argv[3], argv[4], limit - 4, OVADDPARTIAL);
+        add_crosspost(argv[5], argv[6], limit - 5, OVADDCOMPLETED);
+    } else if (strcmp(argv[1], "setup") == 0 || purge) {
         if (argc != 6)
             die("setup needs four storage tokens");
         for (i = 0; i < 4; i++) {
@@ -146,6 +184,7 @@ main(int argc, char **argv)
     alarm(30);
     if (argc > 1
         && (strcmp(argv[1], "setup") == 0
+            || strcmp(argv[1], "setup-crossposts") == 0
             || strcmp(argv[1], "setup-purge") == 0
             || strcmp(argv[1], "lookup") == 0))
         return overview_command(argc, argv);
