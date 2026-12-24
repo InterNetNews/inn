@@ -848,6 +848,12 @@ Existing readers can still send requests during that time.
 
 =item *
 
+The ovdb overview method now reports a storage error if S<Berkeley DB>
+cannot commit a new overview record.  Previously, B<innd> could
+accept an article without logging the loss of its overview record.
+
+=item *
+
 The ovdb overview method now clears the padding in new overview record
 headers.  The padding could previously contain bytes from earlier heap
 allocations.
