@@ -1209,17 +1209,31 @@ method.  Thanks to Benoit Izac for the bug report.
 The C<tradindexed> overview method now cancels articles in the current
 index after expiration replaces cached group files.  Group rebuilds
 install the data file before the index and restore the previous data
-if installing the new index fails.  If a rebuild is interrupted while
-the previous data file is moved aside, overview writes to that group
-fail until B<tdx-util -F> restores it.  The method now stops overview
-operations if it cannot lock a group.  Check the news log for these
-errors because repeated overview failures can cause B<innd> to throttle.
-If both installation and restoration of the old data fail, the group is
-left unavailable and its saved data is retained.  After correcting the
-filesystem error, run B<tdx-util -F> to restore the saved data and repair
-the group.  If no backup exists, the repair validates the remaining
-files, removes invalid records, and restores the group's index inode.
-Check its output before resuming normal operation.
+if installing the new index fails.
+
+If a rebuild is interrupted while the previous data file is moved
+aside, reader opens, overview writes and B<tdx-util -R> for that
+group fail until B<tdx-util -F> repairs it.  If the staged index
+matches the published rebuild inode, repair validates and installs
+the rebuilt files and raises the high water mark if necessary to
+include all recovered articles.  A failed repair keeps the saved
+files.  Correct the reported error before retrying.  If damaged
+files prevent repair, see tdx-util(8) for how to rebuild overview
+from a traditional spool.
+
+If both installation and restoration of the old data fail, the group
+is left unavailable and its saved data is retained.  After correcting
+the filesystem error, run B<tdx-util -F> to restore the saved data and
+repair the group.  If the staged index is missing, or a rollback
+failed, repair audits the previous or remaining files under the
+recorded base and removes invalid records.  If the base changed, this
+can remove all overview records even though the articles remain in the
+spool.  Check the repair output and rebuild the affected group's
+overview if necessary before resuming operation.
+
+The method now stops overview operations if it cannot lock a group.
+Check the news log for these errors because repeated overview failures
+can cause B<innd> to throttle.
 
 =item *
 

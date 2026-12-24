@@ -104,6 +104,12 @@ problems is to throw away data that's unrecoverable, so be warned that
 using this option may result in inaccessible articles if their overview
 data has been corrupted.
 
+If a rebuild was interrupted while the old data file was set aside,
+B<-F> checks the saved files and completes the installation when it
+can identify and validate the rebuilt index and data.  Repair raises
+the high water mark if necessary to include all valid records.  It
+never lowers it for expired articles.
+
 To see what would be changed by B<-F>, run B<tdx-util> with B<-A> first.
 
 =item B<-f> I<status>
@@ -189,6 +195,19 @@ name of the file must match the article number of the article.
 
 If this option is given, the B<-n> option must also be given to specify
 the newsgroup on which to act.
+
+If an interrupted installation is pending, B<-R> refuses to overwrite
+the files needed for recovery.  Run B<tdx-util -F> first and check
+its diagnostics.
+
+If damaged files prevent repair, you can rebuild from a complete
+traditional spool with matching history entries.  Stop the server
+and move the group's F<.IDX>, F<.DAT>, F<.IDX-NEW>, F<.DAT-NEW> and
+F<.DAT-BAK> files, where present, to a safe location.  Leave
+F<group.index> in place.  Run B<tdx-util -F> again to clear any
+repair mark on the group.  Check its diagnostics, rebuild the group
+from the spool with B<-R> and verify its overview before restarting
+the server.
 
 =back
 
