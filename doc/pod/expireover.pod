@@ -54,12 +54,19 @@ one-by-one as its age passes the expiration threshold for that group as
 set in F<expire.ctl>, and then when it expires out of the last newsgroup,
 it will be deleted from the news spool.
 
-With B<buffindexed> and B<ovsqlite>, a longer article number can put
-a crosspost's overview record over the size limit in some groups.
-If the record is too large for every group that still keeps the
-article, B<expireover> keeps the remaining overview records so it can
-find the article again.  The article then stays visible in groups
-whose records would otherwise have expired.
+A crosspost may have overview records in only some of its groups.
+When writing overview directly, B<innd> and B<makehistory> skip Xref
+entries whose article number is zero or does not start with a digit.
+This applies to every overview method.  With B<buffindexed> and
+B<ovsqlite>, a longer article number can also put a record over the
+size limit.
+
+If these checks rule out every group still keeping the article,
+B<expireover> retains the remaining overview records so it can find
+the article again.  This can keep the article visible past a group's
+expiry date and hold back its low water mark.  B<expireover> also
+applies these checks to existing records whose writer may have
+accepted other number syntax, such as C<+10>.
 
 Articles that are stored in self-expiring storage backends such as CNFS
 are normally treated differently and not expired until they expire out of

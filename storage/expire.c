@@ -777,22 +777,24 @@ OVfindheaderindex(void)
 static int
 EXPfirstfit(const char *data, int len, int maxlen, int count, bool keep_only)
 {
-    const char *tab, *number;
-    size_t room;
-    int i;
+    ARTNUM artnum;
+    int i, room = 0;
 
-    tab = memchr(data, '\t', len);
-    if (tab == NULL)
-        return 0;
-    room = (tab - data) + (maxlen - len);
+    if (maxlen > 0) {
+        const char *tab = memchr(data, '\t', len);
+
+        if (tab == NULL)
+            return 0;
+        room = (tab - data) + (maxlen - len);
+    }
     for (i = 0; i < count; i++) {
         if (keep_only && krps[i] != Keep)
             continue;
-        /* The Xref number follows the nul that replaced the colon.
-           OVadd prints it without leading zeroes. */
-        number = arts[i] + strlen(arts[i]) + 1;
-        number += strspn(number, "0");
-        if (strspn(number, "0123456789") <= room)
+        /* The Xref number follows the nul that replaced the colon. */
+        artnum = OVxrefnumber(arts[i] + strlen(arts[i]) + 1);
+        if (artnum == 0)
+            continue;
+        if (maxlen == 0 || snprintf(NULL, 0, "%lu", artnum) <= room)
             return i;
     }
     return count;
@@ -813,6 +815,7 @@ OVgroupbasedexpire(TOKEN token, const char *group, const char *data, int len,
     int i;
     int count;
     time_t when;
+    bool checkfit;
     bool poisoned;
     bool keeper;
     bool delete;
@@ -862,6 +865,10 @@ OVgroupbasedexpire(TOKEN token, const char *group, const char *data, int len,
         return true;
     }
 
+    /* OVadd prints at most 20 digits for an unsigned long.  Away from
+       the size limit, check only potentially skipped Xref numbers. */
+    checkfit = maxlen > 0 && len > maxlen - 20 && len <= maxlen;
+
     /* arts is now an array of strings, each of which is a group name, a
        colon, and an article number.  EXPkeepit wants just pure group names,
        so replace the colons with nuls (deleting the overview entry if it
@@ -874,7 +881,9 @@ OVgroupbasedexpire(TOKEN token, const char *group, const char *data, int len,
             EXPoverindexdrop++;
             return true;
         }
-        *p = '\0';
+        *p++ = '\0';
+        if (*p < '1' || *p > '9')
+            checkfit = true;
     }
 
     /* First check all postings */
@@ -894,12 +903,15 @@ OVgroupbasedexpire(TOKEN token, const char *group, const char *data, int len,
     }
     EXPprocessed++;
 
-    /* Only records near the size limit can fit in some groups but not
-       others.  OVadd prints at most 20 digits for an unsigned long. */
-    if (maxlen > 0 && len > maxlen - 20 && len <= maxlen) {
+    /* A single record is its own expiry path, including the synthetic
+       entry above for an article without Xref. */
+    if (count > 1 && checkfit) {
         if (OVearliest) {
-            /* The first Xref entry may itself have been rejected. */
+            /* If no entry matches OVadd's rules, preserve the original
+               choice.  Other writers may accept different Xref syntax. */
             first = EXPfirstfit(data, len, maxlen, count, false);
+            if (first == count)
+                first = 0;
         } else if (delete && !keeper && !purge) {
             /* If no group still keeping the article could store its
                overview, retain this copy for a later expiry run. */

@@ -57,6 +57,9 @@ bool OVopen_with_fdlimit(int mode, int fdlimit);
    addition to the usual innd channel allowance. */
 unsigned long OVfdreserve(int fdlimit);
 
+/* Return zero for an Xref number that OVadd skips. */
+ARTNUM OVxrefnumber(const char *number);
+
 bool OVgroupbasedexpire(TOKEN token, const char *group, const char *data,
                         int len, int maxlen, time_t arrived, time_t expires);
 bool OVarticleexists(const struct overview_lookup *, TOKEN token,
