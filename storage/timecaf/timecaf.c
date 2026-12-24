@@ -720,9 +720,12 @@ timecaf_freearticle(ARTHANDLE *article)
 
 /* Do cancels of all the article ids collected for a given pathname. */
 
-static void
+static bool
 DoCancels(void)
 {
+    bool success = true;
+    int status;
+
     if (DeletePath != NULL) {
         if (NumDeleteArtnums != 0) {
             /*
@@ -734,9 +737,22 @@ DoCancels(void)
                 && strcmp(WritingFile.path, DeletePath) == 0) {
                 CloseOpenFile(&WritingFile);
             }
-            /* XXX should really check err. code here, but not much we can
-             * really do. */
-            CAFRemoveMultArts(DeletePath, NumDeleteArtnums, DeleteArtnums);
+            /* An article already removed needs no further action.  Report
+               other errors here since switching files and shutting down
+               also flush the queue. */
+            status =
+                CAFRemoveMultArts(DeletePath, NumDeleteArtnums, DeleteArtnums);
+            if (status < 0 && caf_error != CAF_ERR_ARTNOTHERE) {
+                if (caf_error == CAF_ERR_IO) {
+                    errno = caf_errno;
+                    SMseterror(SMERR_UNDEFINED, NULL);
+                } else {
+                    SMseterror(SMERR_INTERNAL, CAFErrorStr());
+                }
+                warn("timecaf: cannot cancel articles in %s: %s", DeletePath,
+                     SMerrorstr);
+                success = false;
+            }
             free(DeleteArtnums);
             DeleteArtnums = NULL;
             NumDeleteArtnums = MaxDeleteArtnums = 0;
@@ -744,6 +760,7 @@ DoCancels(void)
         free(DeletePath);
         DeletePath = NULL;
     }
+    return success;
 }
 
 bool
@@ -758,7 +775,8 @@ timecaf_cancel(TOKEN token)
     if (DeletePath == NULL) {
         DeletePath = path;
     } else if (strcmp(DeletePath, path) != 0) {
-        /* different path, so flush all pending cancels. */
+        /* A failure in the previous file does not prevent queuing this
+           cancellation. */
         DoCancels();
         DeletePath = path;
     } else {
@@ -979,7 +997,7 @@ bool
 timecaf_flushcacheddata(FLUSHTYPE type)
 {
     if (type == SM_ALL || type == SM_CANCELLEDART)
-        DoCancels();
+        return DoCancels();
     return true;
 }
 

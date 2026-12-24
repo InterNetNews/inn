@@ -284,8 +284,10 @@ B<SMretrieve> and B<SMnext>.  If B<SMnext> will be called with previously
 returned B<ARTHANDLE>, B<SMfreearticle> should not be called as B<SMnext>
 frees allocated memory internally.
 
-The B<SMcancel> function removes the article specified with I<token>.
-It returns true if cancellation is successful or returns false if not.
+The B<SMcancel> function requests removal of the article specified by
+I<token>.  It returns true if the request succeeded.  The timecaf method
+queues cancellations.  Call B<SMflushcacheddata> with C<SM_CANCELLEDART>
+to process pending cancellations and check the result.
 B<SMcancel> fails if B<SM_RDWR> has not been set to true with B<SMsetup>.
 
 The B<SMcanceltombstone> function appends the I<token> to the out-of-band
@@ -296,8 +298,7 @@ B<ARTcancel> and B<sm -r>).  It is a no-op when I<expiretombstone> or
 I<groupbaseexpiry> is false in F<inn.conf>, or when I<token> has type
 B<TOKEN_EMPTY>.  The function returns true on success (token appended,
 flushed, file closed), false on any failure path.  Callers can ignore
-the return value (the cancel itself has already succeeded by the time
-this is called).
+the return value (the cancellation request has already been accepted).
 
 The B<SMprobe> function checks the token on B<PROBETYPE>.  I<type> is
 one of following:
@@ -334,8 +335,12 @@ written even when it returns false.  Callers must also check for output
 errors when flushing or closing I<file>.  Delayed-removal tombstones must
 only be recorded when this function returns true.
 
-The B<SMflushcacheddata> function flushes cached data on each storage
-method.  I<type> is one of the following:
+The B<SMflushcacheddata> function flushes cached data on all initialized
+storage methods.  It returns false if any method fails to flush its
+cached data and true otherwise.  An article already missing from timecaf
+does not count as an error.  If cleaning a CAF file fails after the
+articles have been removed, timecaf logs a warning and the cancellation
+still succeeds.  I<type> is one of the following:
 
 =over 4
 

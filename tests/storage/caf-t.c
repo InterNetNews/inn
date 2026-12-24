@@ -1,4 +1,4 @@
-/*  Test suite for CAF file layout validation and cleaning.
+/*  Test suite for CAF file layout, cleaning and cancellation.
 **
 **  Written by Kevin Bowling in 2026.
 */
@@ -9,9 +9,13 @@
 
 #include <fcntl.h>
 #include <sys/stat.h>
+#include <sys/uio.h>
 
+#include "inn/innconf.h"
 #include "inn/libinn.h"
+#include "inn/storage.h"
 #include "tap/basic.h"
+#include "tap/messages.h"
 
 #define CAF_INNARDS 1
 #include "../../storage/timecaf/caf.h"
@@ -64,6 +68,163 @@ write_test_file(const char *path, const CAFHEADER *head,
 }
 
 
+/* A fixed arrival time puts both articles in 0000.CF. */
+static TOKEN
+store_article(char *data)
+{
+    struct iovec iov = {data, strlen(data)};
+    ARTHANDLE article = ARTHANDLE_INITIALIZER;
+    TOKEN token;
+
+    article.type = TOKEN_EMPTY;
+    article.arrived = 1;
+    article.data = data;
+    article.len = iov.iov_len;
+    article.iov = &iov;
+    article.iovcnt = 1;
+    article.groups = (char *) "test.caf";
+    article.groupslen = strlen(article.groups);
+    token = SMstore(article);
+    if (token.type == TOKEN_EMPTY)
+        bail("cannot store article: %s", SMerrorstr);
+    return token;
+}
+
+static void
+check_clean_failure(const char *path, bool duplicate)
+{
+    char first[] = "Message-ID: <one@test.caf>\r\n\r\nFirst\r\n.\r\n";
+    char second[] = "Message-ID: <two@test.caf>\r\n\r\nSecond\r\n.\r\n";
+    TOKEN cancelled = store_article(first);
+    TOKEN keep = store_article(second);
+    ARTHANDLE *article;
+    char *tmp;
+    bool flushed;
+
+    /* Block the cleaner's temporary file even when running as root.
+       The CAF file itself is still writable. */
+    xasprintf(&tmp, "%s.%lu", path, (unsigned long) getpid());
+    if (mkdir(tmp, 0700) < 0)
+        sysbail("cannot create %s", tmp);
+    if (!SMcancel(cancelled) || (duplicate && !SMcancel(cancelled)))
+        bail("cannot queue cancellation");
+    errors_capture();
+    flushed = SMflushcacheddata(SM_CANCELLEDART);
+    errors_uncapture();
+    ok(flushed && errors != NULL && strstr(errors, "cannot clean") != NULL
+           && strstr(errors, path) != NULL
+           && strstr(errors, "cannot cancel") == NULL,
+       "%s cancellation succeeds and reports the cleaning error",
+       duplicate ? "duplicate" : "single");
+    free(errors);
+    errors = NULL;
+
+    article = SMretrieve(cancelled, RETR_ALL);
+    ok(article == NULL && SMerrno == SMERR_NOENT, "cancelled article is gone");
+    if (article != NULL)
+        SMfreearticle(article);
+    article = SMretrieve(keep, RETR_ALL);
+    ok(article != NULL && article->len == sizeof(second) - 1
+           && memcmp(article->data, second, article->len) == 0,
+       "other article is intact");
+    if (article != NULL)
+        SMfreearticle(article);
+    if (rmdir(tmp) < 0 || unlink(path) < 0)
+        sysbail("cannot remove test files");
+    free(tmp);
+}
+
+/* Use the storage API to flush article 1 in a known CAF file. */
+static void
+check_cancels(void)
+{
+    char dir[] = "caf-cancel-XXXXXX";
+    const char *path = "timecaf-00/00/0000.CF";
+    char next[] = "timecaf-00/00/0001.CF";
+    struct stat st;
+    TOKEN token = TextToToken("@040000000000000100000000000000000000@");
+    TOKEN other = TextToToken("@040000000001000100000000000000000000@");
+    CAFHEADER head = test_header();
+    CAFTOCENT entry;
+    bool value = true;
+    FILE *config;
+
+    if (mkdtemp(dir) == NULL || chdir(dir) < 0 || mkdir("timecaf-00", 0700) < 0
+        || mkdir("timecaf-00/00", 0700) < 0)
+        sysbail("cannot create test spool");
+    config = fopen("storage.conf", "w");
+    if (config == NULL
+        || fputs("method timecaf {\n newsgroups: *\n class: 0\n}\n", config)
+               == EOF
+        || fclose(config) != 0)
+        sysbail("cannot write storage.conf");
+    innconf = xcalloc(1, sizeof(*innconf));
+    innconf->pathetc = xstrdup(".");
+    innconf->patharticles = xstrdup(".");
+    if (!SMsetup(SM_RDWR, &value) || !SMinit())
+        bail("cannot initialize storage");
+
+    check_clean_failure(path, false);
+    check_clean_failure(path, true);
+
+    errors_capture();
+    ok(SMcancel(token) && SMflushcacheddata(SM_CANCELLEDART) && errors == NULL,
+       "a missing CAF file needs no cancellation");
+    memset(&entry, 0, sizeof(entry));
+    write_test_file(path, &head, &entry, head.StartDataBlock);
+    ok(SMcancel(token) && SMflushcacheddata(SM_ALL) && errors == NULL,
+       "an already cancelled article needs no cancellation");
+
+    head.FreeZoneIndexSize--;
+    write_test_file(path, &head, &entry, head.StartDataBlock);
+    ok(SMcancel(token) && SMflushcacheddata(SM_HEAD) && errors == NULL,
+       "flushing headers leaves cancels queued");
+    ok(!SMflushcacheddata(SM_CANCELLEDART) && errors != NULL
+           && strstr(errors, "cannot cancel") != NULL
+           && SMerrno == SMERR_INTERNAL,
+       "flushing cancels reports a damaged CAF file");
+    errors_capture();
+    ok(SMflushcacheddata(SM_ALL) && errors == NULL,
+       "the failed batch was cleared");
+
+    /* Switching files flushes the old batch.  Even if it failed, the
+       next article must still be queued for cancellation. */
+    head = test_header();
+    entry.Offset = head.StartDataBlock;
+    entry.Size = 1;
+    write_test_file(next, &head, &entry, head.StartDataBlock + head.BlockSize);
+    if (CAFStatArticle(next, 1, &st) < 0)
+        bail("cannot find the test article");
+    ok(SMcancel(token) && SMcancel(other) && errors != NULL,
+       "switching files reports the previous batch's failure");
+    errors_capture();
+    ok(SMflushcacheddata(SM_ALL) && errors == NULL
+           && CAFStatArticle(next, 1, &st) < 0
+           && caf_error == CAF_ERR_ARTNOTHERE,
+       "the next batch removes its article");
+    unlink(next);
+
+    if (unlink(path) < 0 || mkdir(path, 0700) < 0)
+        sysbail("cannot replace CAF file with a directory");
+    ok(SMcancel(token) && !SMflushcacheddata(SM_ALL) && errors != NULL,
+       "flushing all cached data reports an open error");
+    errors_capture();
+    if (!SMcancel(token))
+        bail("cannot queue cancel");
+    SMshutdown();
+    ok(errors != NULL, "shutdown reports a failed cancellation");
+    errors_uncapture();
+    free(errors);
+    errors = NULL;
+    innconf_free(innconf);
+    innconf = NULL;
+    if (rmdir(path) < 0 || rmdir("timecaf-00/00") < 0
+        || rmdir("timecaf-00") < 0 || unlink("storage.conf") < 0
+        || chdir("..") < 0 || rmdir(dir) < 0)
+        sysbail("cannot remove test spool");
+}
+
+
 int
 main(void)
 {
@@ -79,7 +240,7 @@ main(void)
     int error, fd, status;
     char bit = 1;
 
-    plan(25);
+    plan(40);
     unlink(path);
     memset(&entry, 0, sizeof(entry));
 
@@ -250,5 +411,6 @@ main(void)
     }
 
     unlink(path);
+    check_cancels();
     return 0;
 }
