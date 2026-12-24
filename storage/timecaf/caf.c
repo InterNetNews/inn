@@ -1389,8 +1389,8 @@ CAFOpenReadTOC(char *path, CAFHEADER *ch, CAFTOCENT **tocpp)
 /*
 ** Cancel/expire articles from a CAF file.  This involves zeroing the Size
 ** field of the TOC entry, and updating the Free field of the CAF header.
-** note that no disk space is actually freed by this process; space will only
-** be returned to the OS when the cleaner daemon runs on the CAF file.
+** Cleaning the file afterwards can reclaim disk space.  Report any cleaning
+** error separately since the cancellations have already been written.
 */
 
 int
@@ -1405,7 +1405,7 @@ CAFRemoveMultArts(char *path, unsigned int narts, ARTNUM *artnums)
     size_t freed_bytes, i, numblksfreed;
     unsigned int j;
     off_t curblk;
-    int errorfound = false;
+    bool missing = false;
 
     while (true) {
         /* try to open the file and lock it */
@@ -1465,10 +1465,8 @@ CAFRemoveMultArts(char *path, unsigned int narts, ARTNUM *artnums)
 
         /* Is the requested article even in the file? */
         if (art < head.Low || art > head.High) {
-            CAFError(CAF_ERR_ARTNOTHERE);
-            errorfound = true;
-            continue; /* don't abandon the whole remove if just one art is
-                         missing */
+            missing = true;
+            continue;
         }
 
         if (CAFGetTOCEnt(fd, &head, art, &tocent) < 0) {
@@ -1478,10 +1476,8 @@ CAFRemoveMultArts(char *path, unsigned int narts, ARTNUM *artnums)
         }
 
         if (tocent.Size == 0) {
-            CAFError(CAF_ERR_ARTNOTHERE);
-            errorfound = true;
-            continue; /* don't abandon the whole remove if just one art is
-                         missing */
+            missing = true;
+            continue;
         }
 
         if (tocent.Offset < head.StartDataBlock
@@ -1558,9 +1554,15 @@ CAFRemoveMultArts(char *path, unsigned int narts, ARTNUM *artnums)
     }
 
     if (CAFClean(path, 0, 10.0) < 0)
-        errorfound = true;
+        warn("timecaf: cannot clean %s: %s", path,
+             caf_error == CAF_ERR_IO ? strerror(caf_errno) : CAFErrorStr());
 
-    return errorfound ? -1 : 0;
+    /* CAFClean can change caf_error.  Set the removal error last. */
+    if (missing) {
+        CAFError(CAF_ERR_ARTNOTHERE);
+        return -1;
+    }
+    return 0;
 }
 
 /*
@@ -1715,9 +1717,8 @@ CAFClean(char *path, int verbose, double PercentFreeThreshold)
 
     /* Stat the file to see how big it is */
     if (fstat(fdin, &statbuf) < 0) {
-        close(fdin);
         CAFError(CAF_ERR_IO);
-        perror(path);
+        close(fdin);
         free(newpath);
         return -1;
     }
@@ -1869,7 +1870,7 @@ CAFClean(char *path, int verbose, double PercentFreeThreshold)
             ** stuff that might fail on write.
             */
             if (fseeko(infile, toc_offset, SEEK_SET) < 0) {
-                perror(path);
+                CAFError(CAF_ERR_IO);
                 free(tocarray);
                 free(newpath);
                 fclose(infile);
@@ -2008,7 +2009,7 @@ CAFClean(char *path, int verbose, double PercentFreeThreshold)
     newtocarray = xcalloc(active_count, sizeof(CAFTOCENT));
 
     if (fseeko(outfile, 0, SEEK_SET) < 0) {
-        perror(newpath);
+        CAFError(CAF_ERR_IO);
         free(tocarray);
         free(newtocarray);
         fclose(infile);
@@ -2020,7 +2021,7 @@ CAFClean(char *path, int verbose, double PercentFreeThreshold)
 
     /* read in the CAFheader from the new file. */
     if (fread(&newhead, sizeof(CAFHEADER), 1, outfile) < 1) {
-        perror(newpath);
+        CAFError(ferror(outfile) ? CAF_ERR_IO : CAF_ERR_BADFILE);
         free(tocarray);
         free(newtocarray);
         fclose(infile);
@@ -2112,7 +2113,7 @@ CAFClean(char *path, int verbose, double PercentFreeThreshold)
                 ncur = newstartoffset - startoffset;
                 if (fwrite(zerobuff, sizeof(char), ncur, outfile) < ncur) {
                     /* write failed, must be disk error of some sort. */
-                    perror(newpath);
+                    CAFError(CAF_ERR_IO);
                     goto errorexit; /* yeah, it's a goto.  eurggh. */
                 }
             }
@@ -2129,7 +2130,7 @@ CAFClean(char *path, int verbose, double PercentFreeThreshold)
     ** that might fail on write.
     */
     if (fseeko(outfile, 0, SEEK_SET) < 0) {
-        perror(newpath);
+        CAFError(CAF_ERR_IO);
         free(newtocarray);
         fclose(infile);
         fclose(outfile);
@@ -2161,7 +2162,7 @@ CAFClean(char *path, int verbose, double PercentFreeThreshold)
     */
     if (fseeko(outfile, sizeof(CAFHEADER) + newhead.FreeZoneTabSize, SEEK_SET)
         < 0) {
-        perror(newpath);
+        CAFError(CAF_ERR_IO);
         free(newtocarray);
         fclose(infile);
         fclose(outfile);

@@ -823,6 +823,14 @@ fail after all the records had been written.
 
 =item *
 
+The timecaf storage method now reports errors when processing queued
+cancellations.  Previously, a cancelled article could remain in the
+spool without any warning.  An article that is already gone is still
+treated as successfully cancelled.  If cleaning the CAF file fails
+after cancellation, timecaf reports the cleaning error separately.
+
+=item *
+
 CAF headers written by the timecaf storage method no longer contain
 uninitialized structure padding.  The padding could previously store small
 fragments of stale process memory in spool files.
