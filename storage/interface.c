@@ -934,14 +934,16 @@ bool
 SMflushcacheddata(FLUSHTYPE type)
 {
     int i;
+    bool success = true;
 
+    /* Each method reports its own errors.  Flush the others even if one
+       fails. */
     for (i = 0; i < NUM_STORAGE_METHODS; i++) {
         if (method_data[i].initialized == INIT_DONE
             && !storage_methods[i].flushcacheddata(type))
-            warn("SM: can't flush cached data method '%s'",
-                 storage_methods[i].name);
+            success = false;
     }
-    return true;
+    return success;
 }
 
 bool
