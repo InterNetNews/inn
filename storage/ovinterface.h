@@ -58,7 +58,7 @@ bool OVopen_with_fdlimit(int mode, int fdlimit);
 unsigned long OVfdreserve(int fdlimit);
 
 bool OVgroupbasedexpire(TOKEN token, const char *group, const char *data,
-                        int len, time_t arrived, time_t expires);
+                        int len, int maxlen, time_t arrived, time_t expires);
 bool OVarticleexists(const struct overview_lookup *, TOKEN token,
                      const char *data, int len);
 void OVEXPremove(TOKEN token, bool deletedgroups, char **xref, int ngroups);

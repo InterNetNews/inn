@@ -770,15 +770,46 @@ OVfindheaderindex(void)
 }
 
 /*
-**  Do the work of expiring one line.  Assumes article still exists in the
-**  spool.  Returns true if article should be purged, or return false.
+**  Find the first Xref entry whose overview record fits, or return count
+**  if none do.  Only the leading article number varies between copies.
+**  Check its width without opening another group while expiring this one.
+*/
+static int
+EXPfirstfit(const char *data, int len, int maxlen, int count, bool keep_only)
+{
+    const char *tab, *number;
+    size_t room;
+    int i;
+
+    tab = memchr(data, '\t', len);
+    if (tab == NULL)
+        return 0;
+    room = (tab - data) + (maxlen - len);
+    for (i = 0; i < count; i++) {
+        if (keep_only && krps[i] != Keep)
+            continue;
+        /* The Xref number follows the nul that replaced the colon.
+           OVadd prints it without leading zeroes. */
+        number = arts[i] + strlen(arts[i]) + 1;
+        number += strspn(number, "0");
+        if (strspn(number, "0123456789") <= room)
+            return i;
+    }
+    return count;
+}
+
+/*
+**  Do the work of expiring one line.  Assumes the article still exists in
+**  the spool.  maxlen is the method's record size limit, or zero for none.
+**  Return true to drop this overview record.
 */
 bool
 OVgroupbasedexpire(TOKEN token, const char *group, const char *data, int len,
-                   time_t arrived, time_t expires)
+                   int maxlen, time_t arrived, time_t expires)
 {
     static char *Group = NULL;
     char *p;
+    int first = 0;
     int i;
     int count;
     time_t when;
@@ -863,10 +894,23 @@ OVgroupbasedexpire(TOKEN token, const char *group, const char *data, int len,
     }
     EXPprocessed++;
 
+    /* Only records near the size limit can fit in some groups but not
+       others.  OVadd prints at most 20 digits for an unsigned long. */
+    if (maxlen > 0 && len > maxlen - 20 && len <= maxlen) {
+        if (OVearliest) {
+            /* The first Xref entry may itself have been rejected. */
+            first = EXPfirstfit(data, len, maxlen, count, false);
+        } else if (delete && !keeper && !purge) {
+            /* If no group still keeping the article could store its
+               overview, retain this copy for a later expiry run. */
+            keeper = EXPfirstfit(data, len, maxlen, count, true) == count;
+        }
+    }
+
     if (OVearliest) {
         if (delete || poisoned || token.type == TOKEN_EMPTY) {
-            /* delete article if this is first entry */
-            if (strcmp(group, arts[0]) == 0) {
+            /* Only one group should schedule removal of the article. */
+            if (first < count && strcmp(group, arts[first]) == 0) {
                 for (i = 0; i < count; i++)
                     arts[i][strlen(arts[i])] = ':';
                 OVEXPremove(token, false, arts, count);

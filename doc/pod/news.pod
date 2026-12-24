@@ -150,6 +150,13 @@ articles itself.  If another group reports a storage error, B<innd>
 logs that error instead of the size rejection and may still accept
 the article.
 
+If the record was too large for every group still keeping a crosspost,
+B<expireover> could drop the last overview record and leave the article
+in the spool indefinitely.  With the default group-based expiry rules,
+B<expireover> now keeps the remaining records visible until it can
+remove the article.  With B<-e>, the first group in Xref whose record
+fits now handles removal.
+
 =item *
 
 The B<-o> flag of B<innfeed>, which limits the amount of article data

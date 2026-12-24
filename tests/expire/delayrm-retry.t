@@ -1,8 +1,9 @@
 #! /bin/sh
-# Removal-list errors must leave overview available for a later expiry run.
+# Retain overview for later expiry after removal-list errors or a partial
+# crosspost to a group with a longer retention period.
 
 . "${C_TAP_SOURCE:-.}/tap/libtap.sh"
-plan 176
+plan 232
 
 root=$(cd "${C_TAP_BUILD:-.}/.." && pwd) || bail "cannot find build tree"
 data=$(cd "${C_TAP_SOURCE:-.}/data" && pwd) || bail "cannot find test data"
@@ -62,6 +63,66 @@ removed() {
         && test ! -e spool/example/later/1
 }
 
+# Expire a partial crosspost and a complete control.
+# Reverse the Xref order for delayed removal, so the missing overview
+# record belongs to the primary spool path.
+check_crossposts() {
+    printf '%s\n' 'example.test 2 1 y' 'example.config 11 1 y' >db/active
+    printf '%s\n' '*:A:0:0:0' 'example.config:A:0:10:10' >etc/expire.ctl
+    set -- "$limit"
+    for number in 1 2; do
+        short="example.test:$number"
+        long=$((number + 9))
+        xref="$short example.config:$long"
+        if [ "$mode" != inline ]; then
+            # The article number in overview has no leading zeroes.
+            xref="example.config:0$long $short"
+        fi
+        sed -e 's/^Newsgroups:.*/Newsgroups: example.test,example.config/' \
+            -e "s/^Xref:.*/Xref: host $xref/" "$data/articles/1" >article
+        token=$("$root/frontends/sm" -s <article) || bail "cannot store $xref"
+        set -- "$@" "$token" "$xref"
+    done
+    "$helper" setup-crossposts "$@" || bail "cannot prepare crossposts"
+    set -- "${PERL:-perl}" -e 'alarm 30; exec @ARGV or die "exec: $!\n"' \
+        "$root/expire/expireover" -s -q
+    if [ "$mode" = earliest ]; then
+        # Only one group per article should schedule removal with -e.
+        ok "$name: expire both groups" "$@" -e -w 20 -z remove.list
+        printf '%s\n' example/config/10 example/config/11 \
+            example/test/1 example/test/2 >expected.list
+        LC_ALL=C sort remove.list >actual.list || bail "cannot sort paths"
+        ok "$name: schedule each path once" cmp -s expected.list actual.list
+        ok "$name: process removal list" /bin/sh "$expirerm" remove.list
+        ok "$name: primary path removed" test ! -e spool/example/config/10
+        return
+    fi
+    if [ "$mode" = delayed ]; then
+        set -- "$@" -z remove.list
+    fi
+    ok "$name: first expiry pass" "$@"
+    ok "$name: partial crosspost retains its only record" \
+        check_record present example.test 1
+    ok "$name: oversized record is absent" \
+        check_record absent example.config 10
+    ok "$name: complete crosspost expires in the first group" \
+        check_record absent example.test 2
+    ok "$name: complete crosspost remains in the other group" \
+        check_record present example.config 11
+    if [ "$mode" = delayed ]; then
+        ok "$name: no premature removal" test ! -s remove.list
+    fi
+    ok "$name: first spool path survives" test -f spool/example/test/1
+    ok "$name: second spool path survives" test -f spool/example/config/10
+    ok "$name: second expiry pass" "$@" -w 20
+    if [ "$mode" = delayed ]; then
+        ok "$name: process removal list" /bin/sh "$expirerm" remove.list
+    fi
+    ok "$name: retained record expires" check_record absent example.test 1
+    ok "$name: first spool path removed" test ! -e spool/example/test/1
+    ok "$name: second spool path removed" test ! -e spool/example/config/10
+}
+
 for method in tradindexed buffindexed ovsqlite ovdb ovdb-nocompact; do
     case "$method" in
     ovsqlite) feature=HAVE_SQLITE3 ;;
@@ -71,12 +132,22 @@ for method in tradindexed buffindexed ovsqlite ovdb ovdb-nocompact; do
     if [ -n "$feature" ] \
         && ! grep -q "^#define $feature " "$root/include/config.h"; then
         skip_block 32 "$method support not compiled"
+        if [ "$method" = ovsqlite ]; then
+            skip_block 28 "$method support not compiled"
+        fi
         continue
     fi
     modes='early late'
-    if [ "$method" = buffindexed ]; then
-        modes="$modes purge"
-    fi
+    case "$method" in
+    buffindexed)
+        limit=8192
+        modes="$modes purge inline delayed earliest"
+        ;;
+    ovsqlite)
+        limit=100000
+        modes="$modes inline delayed earliest"
+        ;;
+    esac
     for mode in $modes; do
         name="$method/$mode"
         mkdir -p "$work/$name" || bail "cannot create $name"
@@ -144,6 +215,13 @@ EOF
                 sleep 0.1
                 waited=$((waited + 1))
             done
+            ;;
+        esac
+        case "$mode" in
+        inline | delayed | earliest)
+            check_crossposts
+            cleanup
+            continue
             ;;
         esac
         set --

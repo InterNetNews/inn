@@ -1008,7 +1008,7 @@ tdx_data_expire_start(const char *group, struct group_data *data,
             continue;
         if (innconf->groupbaseexpiry)
             if (OVgroupbasedexpire(article.token, group, article.overview,
-                                   article.overlen, article.arrived,
+                                   article.overlen, 0, article.arrived,
                                    article.expires))
                 continue;
         if (!tdx_data_store(new_data, &article))
