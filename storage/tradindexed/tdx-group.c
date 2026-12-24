@@ -23,31 +23,22 @@
 **  piece of data in the main index file required to interpret the individual
 **  index file, namely the article base of that index.
 **
-**  We can make the following assumptions:
+**  The first article sets the base of an empty index without changing
+**  its inode.  Subsequent changes to the base require repacking or
+**  rebuilding the index.  All files for a group are in the same directory,
+**  so we can distinguish the old and new indexes by their inode numbers.
 **
-**   - The high water mark for a group is monotonically increasing; in other
-**     words, the highest numbered article in a group won't ever decrease.
-**
-**   - While the article base may either increase or decrease, it will never
-**     change unless the inode of the index file on disk also changes, since
-**     changing the base requires rewriting the index file.
-**
-**   - No two files will have the same inode (this requirement should be safe
-**     even in strange Unix file formats, since the files are all in the same
-**     directory).
-**
-**  We therefore use the following procedure to update the data: The high
-**  water mark may be changed at any time but surrounded in a write lock.  The
-**  base may only be changed as part of an index rebuild.  To do an index
-**  rebuild, we follow the following procedure:
+**  Writers update the article range under the group write lock.  To
+**  rebuild both files, expiration and tdx-util use the following steps:
 **
 **   1) Obtain a write lock on the group entry in the main index.
 **   2) Write out new index and data files to new temporary file names.
 **   3) Store the new index inode into the main index.
-**   4) Update the high, low, and base article numbers in the main index.
+**   4) Store the new base in the main index.
 **   5) Move the old data file aside and rename the new one into place.
 **   6) Rename the index file to its correct name.
-**   7) Release the write lock.
+**   7) Update the high and low water marks and article count.
+**   8) Release the write lock.
 **
 **  If step 6 fails, we restore the old data file, then the old base, then
 **  the old index inode before unlocking.  A writer opening the files
@@ -64,8 +55,8 @@
 **   4) Check that the base still matches the copy and that the data file
 **      we opened is still the one installed under its name.
 **
-**  For a successful rebuild, a match means the high water mark and base
-**  correspond to the index we opened (the inode value is updated first).
+**  For a successful rebuild, a match means the base corresponds to the
+**  index we opened.  The high water mark can lag until rebuild step 7.
 **  A rebuild that rolls back restores the old index inode, so step 3 alone
 **  could accept a base copied during the rebuild, or a data file opened
 **  between rebuild steps 5 and 6.  Step 4 detects both.  Even if the files
@@ -852,7 +843,7 @@ tdx_index_add(struct group_index *index, const char *group, ARTNUM low,
     entry->count = 0;
     entry->flag = *flag;
     data = tdx_data_new(group, index->writable);
-    if (!tdx_data_open_files(data))
+    if (!tdx_data_open_files(data, true))
         warn("tradindexed: unable to create data files for %s", group);
     entry->indexinode = data->indexinode;
     tdx_data_close(data);
@@ -932,7 +923,7 @@ data_open_locked(struct group_data *data, const struct group_entry *entry,
         warn("tradindexed: group %s requires repair", group);
         return false;
     }
-    if (!tdx_data_open_files(data))
+    if (!tdx_data_open_files(data, true))
         return false;
     if (entry->indexinode != 0 && entry->indexinode != data->indexinode)
         warn("tradindexed: index inode mismatch for %s", group);
@@ -1017,7 +1008,7 @@ tdx_data_open(struct group_index *index, const char *group,
        the inode. */
     current = entry;
     if (!index->writable && innconf->tradindexedmmap
-        && tdx_data_open_files(data)) {
+        && tdx_data_open_files(data, false)) {
         data->high = current->high;
         data->base = current->base;
         if (current->indexinode == data->indexinode
@@ -1645,8 +1636,8 @@ index_audit_header(struct group_index *index, bool fix)
 **  Audit a particular group entry for any inconsistencies.  This doesn't
 **  check any of the structure, or whether the group is deleted, just the data
 **  as stored in the group data files (mostly by calling tdx_data_audit to do
-**  the real work).  Note that while the low water mark may be updated, the
-**  high water mark is left unchanged.
+**  the real work).  Repair may raise the high water mark to cover all valid
+**  records, but never lowers it.
 */
 static void
 index_audit_group(struct group_index *index, struct group_entry *entry,
