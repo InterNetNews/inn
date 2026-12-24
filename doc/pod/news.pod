@@ -22,6 +22,14 @@ Older versions are no longer accepted at configure time.
 
 =item *
 
+INN can no longer be built with embedded S<Python 2>.  The B<--with-python>
+option of B<configure> now requires S<Python 3.3.0> or later.  If you use
+filters or hooks written for S<Python 2>, convert them to S<Python 3> before
+upgrading.  In particular, they now receive memoryview objects instead of
+buffer objects.  See F<doc/hook-python> and the sample hooks for details.
+
+=item *
+
 SQLite's Write-Ahead Logging journal mode is now enabled by default for the
 ovsqlite overview method.  This setting notably improves read performance
 when multiple B<nnrpd> processes access the overview database simultaneously.

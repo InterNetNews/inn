@@ -38,18 +38,8 @@
  *  headers on some systems). */
 #    include "Python.h"
 
-#    if PY_MAJOR_VERSION >= 3
-#        define PyInt_AS_LONG      PyLong_AS_LONG
-#        define PyInt_Check        PyLong_Check
-#        define PyInt_FromLong     PyLong_FromLong
-#        define PyString_AS_STRING PyUnicode_AsUTF8
-#        define PyString_AsString  PyUnicode_AsUTF8
-#        define PyString_Check     PyUnicode_Check
-#        define PYBUFF_FROMMEMORY(str, len) \
-            PyMemoryView_FromMemory((str), (len), PyBUF_WRITE)
-#    else
-#        define PYBUFF_FROMMEMORY(str, len) PyBuffer_FromMemory((str), (len))
-#    endif
+#    define PYBUFF_FROMMEMORY(str, len) \
+        PyMemoryView_FromMemory((str), (len), PyBUF_WRITE)
 
 #    include "inn/hashtab.h"
 #    include "inn/innconf.h"
@@ -122,7 +112,7 @@ PYstring(PyObject *object)
 {
     const char *string;
 
-    string = PyString_AsString(object);
+    string = PyUnicode_AsUTF8(object);
     if (string == NULL)
         PyErr_Clear();
     return string;
@@ -164,7 +154,7 @@ PY_authenticate(char *file, char *User, char *Password, int *code,
     PyDict_SetItemString(PYauthinfo, PYTHONipaddress, PYauthitem[authnum++]);
 
     /* Client port number. */
-    PYauthitem[authnum] = PyInt_FromLong(Client.port);
+    PYauthitem[authnum] = PyLong_FromLong(Client.port);
     PyDict_SetItemString(PYauthinfo, PYTHONport, PYauthitem[authnum++]);
 
     /* Server interface the connection comes to. */
@@ -178,7 +168,7 @@ PY_authenticate(char *file, char *User, char *Password, int *code,
     PyDict_SetItemString(PYauthinfo, PYTHONintipaddr, PYauthitem[authnum++]);
 
     /* Server port number. */
-    PYauthitem[authnum] = PyInt_FromLong(Client.serverport);
+    PYauthitem[authnum] = PyLong_FromLong(Client.serverport);
     PyDict_SetItemString(PYauthinfo, PYTHONintport, PYauthitem[authnum++]);
 
     /* Username if known. */
@@ -214,7 +204,7 @@ PY_authenticate(char *file, char *User, char *Password, int *code,
     item = PyTuple_GetItem(result, 0);
 
     /* Check the item. */
-    if (!PyInt_Check(item)) {
+    if (!PyLong_Check(item)) {
         syslog(L_ERROR,
                "python authenticate method returned bad NNTP response code");
         Reply("%d Internal error (2).  Goodbye!\r\n", NNTP_FAIL_TERMINATING);
@@ -222,13 +212,13 @@ PY_authenticate(char *file, char *User, char *Password, int *code,
     }
 
     /* Store the code. */
-    *code = PyInt_AS_LONG(item);
+    *code = PyLong_AS_LONG(item);
 
     /* Get the error string. */
     item = PyTuple_GetItem(result, 1);
 
     /* Check the item. */
-    if (!PyString_Check(item)) {
+    if (!PyUnicode_Check(item)) {
         syslog(L_ERROR,
                "python authenticate method returned bad error string");
         Reply("%d Internal error (2).  Goodbye!\r\n", NNTP_FAIL_TERMINATING);
@@ -250,7 +240,7 @@ PY_authenticate(char *file, char *User, char *Password, int *code,
         item = PyTuple_GetItem(result, 2);
 
         /* Check the item. */
-        if (!PyString_Check(item)) {
+        if (!PyUnicode_Check(item)) {
             syslog(L_ERROR,
                    "python authenticate method returned bad username string");
             Reply("%d Internal error (2).  Goodbye!\r\n",
@@ -329,7 +319,7 @@ PY_access(char *file, struct vector *access_vec, char *User)
     PyDict_SetItemString(PYauthinfo, PYTHONipaddress, PYauthitem[authnum++]);
 
     /* Client port number. */
-    PYauthitem[authnum] = PyInt_FromLong(Client.port);
+    PYauthitem[authnum] = PyLong_FromLong(Client.port);
     PyDict_SetItemString(PYauthinfo, PYTHONport, PYauthitem[authnum++]);
 
     /* Server interface the connection comes to. */
@@ -343,7 +333,7 @@ PY_access(char *file, struct vector *access_vec, char *User)
     PyDict_SetItemString(PYauthinfo, PYTHONintipaddr, PYauthitem[authnum++]);
 
     /* Server port number. */
-    PYauthitem[authnum] = PyInt_FromLong(Client.serverport);
+    PYauthitem[authnum] = PyLong_FromLong(Client.serverport);
     PyDict_SetItemString(PYauthinfo, PYTHONintport, PYauthitem[authnum++]);
 
     /* Username. */
@@ -375,7 +365,7 @@ PY_access(char *file, struct vector *access_vec, char *User)
     buffer = xmalloc(BIG_BUFFER);
 
     while (PyDict_Next(result, &pos, &key, &value)) {
-        if (!PyString_Check(key)) {
+        if (!PyUnicode_Check(key)) {
             syslog(
                 L_ERROR,
                 "python access method return dictionary key %ld not a string",
@@ -384,7 +374,7 @@ PY_access(char *file, struct vector *access_vec, char *User)
                   NNTP_FAIL_TERMINATING);
             ExitWithStats(1, false);
         }
-        if (!PyString_Check(value)) {
+        if (!PyUnicode_Check(value)) {
             syslog(L_ERROR,
                    "python access method return dictionary value %ld not a "
                    "string",
@@ -484,7 +474,7 @@ PY_dynamic(char *User, char *NewsGroup, int PostFlag, char **reply_message)
     PyDict_SetItemString(PYauthinfo, PYTHONipaddress, PYauthitem[authnum++]);
 
     /* Client port number. */
-    PYauthitem[authnum] = PyInt_FromLong(Client.port);
+    PYauthitem[authnum] = PyLong_FromLong(Client.port);
     PyDict_SetItemString(PYauthinfo, PYTHONport, PYauthitem[authnum++]);
 
     /* Server interface the connection comes to. */
@@ -498,7 +488,7 @@ PY_dynamic(char *User, char *NewsGroup, int PostFlag, char **reply_message)
     PyDict_SetItemString(PYauthinfo, PYTHONintipaddr, PYauthitem[authnum++]);
 
     /* Server port number. */
-    PYauthitem[authnum] = PyInt_FromLong(Client.serverport);
+    PYauthitem[authnum] = PyLong_FromLong(Client.serverport);
     PyDict_SetItemString(PYauthinfo, PYTHONintport, PYauthitem[authnum++]);
 
     /* Username. */
@@ -525,7 +515,7 @@ PY_dynamic(char *User, char *NewsGroup, int PostFlag, char **reply_message)
     result = PyObject_CallFunction(proc, (char *) "O", PYauthinfo);
 
     /* Check the response. */
-    if (result == NULL || (result != Py_None && !PyString_Check(result))) {
+    if (result == NULL || (result != Py_None && !PyUnicode_Check(result))) {
         syslog(L_ERROR,
                "python dynamic method (%s access) returned wrong result",
                PostFlag ? "post" : "read");
@@ -685,7 +675,6 @@ static PyMethodDef nnrpdPyMethods[] = {
     METHOD(NULL, NULL, 0, "")};
 /* clang-format on */
 
-#    if PY_MAJOR_VERSION >= 3
 static struct PyModuleDef nnrpdPyModule = {
     PyModuleDef_HEAD_INIT,               /* m_base */
     (char *) "nnrpd",                    /* m_name */
@@ -698,7 +687,7 @@ static struct PyModuleDef nnrpdPyModule = {
     NULL,                                /* m_free */
 };
 
-PyMODINIT_FUNC
+static PyObject *
 PyInit_nnrpd(void)
 {
     PyObject *module = PyModule_Create(&nnrpdPyModule);
@@ -708,16 +697,6 @@ PyInit_nnrpd(void)
 
     return module;
 }
-#    else
-void
-PyInit_nnrpd(void)
-{
-    if (Py_InitModule3((char *) "nnrpd", nnrpdPyMethods,
-                       (char *) "nnrpd Python filter hook")
-        == NULL)
-        syslog(L_ERROR, "failed to initialize nnrpd python module");
-}
-#    endif
 
 
 /*
@@ -891,7 +870,7 @@ log_import_error(const char *file)
     Py_XDECREF(traceback);
 #    endif
     description = exception != NULL ? PyObject_Repr(exception) : NULL;
-    text = description != NULL ? PyString_AsString(description) : NULL;
+    text = description != NULL ? PyUnicode_AsUTF8(description) : NULL;
     syslog(L_ERROR, "cannot import Python hook %s: %s", file,
            text != NULL ? text : "unknown exception");
     Py_XDECREF(description);
