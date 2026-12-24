@@ -2445,8 +2445,8 @@ ARTpost(CHANNEL *cp)
 
         if (innconf->ignorenewsgroups && LikeNewgroup) {
             p = (char *) skip_fws(p);
-            /* A bare command has no target; use its Newsgroups field. */
-            if (*p != '\0') {
+            /* An empty first target uses the article's Newsgroups field. */
+            if (*p != '\0' && !NG_ISSEP(*p)) {
                 groupbuff[0] = p;
                 while (*p && !NG_ISSEP(*p) && !ARTisfws(p))
                     p++;
