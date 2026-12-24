@@ -163,8 +163,6 @@ test_python(void)
         "class BadTruth:\n"
         "    def __bool__(self):\n"
         "        raise ValueError('bad truth value')\n"
-        "    def __nonzero__(self):\n"
-        "        raise ValueError('bad truth value')\n"
         "class BadRepr(Exception):\n"
         "    def __repr__(self):\n"
         "        raise ValueError('bad exception representation')\n"
@@ -182,12 +180,10 @@ test_python(void)
         "            raise RuntimeError('filter_messageid test exception')\n"
         "        if 'truthy' in msgid:\n"
         "            return True\n"
-#    if PY_MAJOR_VERSION >= 3
         "        if 'bytes' in msgid:\n"
         "            return b'spam'\n"
-#    endif
         "        if 'surrogate' in msgid:\n"
-        "            return u'\\udcff'\n"
+        "            return '\\udcff'\n"
         "        if 'badtruth' in msgid:\n"
         "            return BadTruth()\n"
         "        if 'false' in msgid:\n"
@@ -231,10 +227,8 @@ test_python(void)
     char *result;
     const char length_id[] = "<length-check@example>";
     char mode_reason[] = "test mode change";
-#    if PY_MAJOR_VERSION >= 3
     /* A six-byte sequence accepted by is_valid_utf8 but not by Python. */
     char invalid_reason[] = "\374\277\277\277\277\277";
-#    endif
 
     if (mkdtemp(directory) == NULL)
         sysbail("cannot create Python filter directory");
@@ -287,12 +281,8 @@ test_python(void)
               "filter the next offer");
     is_string(invalid, run_midfilter("<truthy@example>", 16),
               "reject a truthy non-string");
-#    if PY_MAJOR_VERSION >= 3
     is_string(invalid, run_midfilter("<bytes@example>", 15),
-              "reject Python 3 bytes");
-#    else
-    skip("Python 3 bytes are not distinct under Python 2");
-#    endif
+              "reject a bytes object");
     is_string(invalid, run_midfilter("<surrogate@example>", 19),
               "reject a string that cannot be encoded");
     ok(run_midfilter("<false@example>", 15) == NULL,
@@ -307,7 +297,6 @@ test_python(void)
     is_string("hash-bound-returned", run_midfilter("<hashbound@example>", 19),
               "bound line removal by the supplied string");
 
-#    if PY_MAJOR_VERSION >= 3
     PYmode(OMrunning, OMpaused, invalid_reason);
     ok(strstr(last_error, "filter_mode arguments") != NULL
            && strstr(last_error, "UnicodeDecodeError") != NULL,
@@ -316,9 +305,6 @@ test_python(void)
     ok(PythonFilterActive, "keep filtering after a mode conversion error");
     is_string("valid rejection", run_midfilter("<valid@example>", 15),
               "filter the next offer after a mode conversion error");
-#    else
-    skip_block(4, "Python 2 passes the mode reason as bytes");
-#    endif
 
     PYmode(OMrunning, OMpaused, mode_reason);
     ok(PyErr_Occurred() == NULL,

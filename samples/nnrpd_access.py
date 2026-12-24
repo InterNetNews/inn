@@ -52,7 +52,7 @@ class ACCESS:
     def access(self, attributes):
         """Called when python_access: is encountered in readers.conf."""
 
-        # Just for debugging purposes (in Python 3.x syntax).
+        # Just for debugging purposes.
         #  syslog(
         #      "notice",
         #      "n_a access() invoked: hostname %s, ipaddress %s, port %lu,"
@@ -77,9 +77,6 @@ class ACCESS:
         #  )
 
         # Allow newsreading from specific host only.
-        # Python 2.x syntax:
-        #  if "127.0.0.1" == str(attributes["ipaddress"]):
-        # Python 3.x syntax:
         #  if b"127.0.0.1" == attributes["ipaddress"].tobytes():
         #      syslog(
         #          "notice",
@@ -107,13 +104,10 @@ myaccess = ACCESS()
 
 ##  ...and try to hook up on nnrpd.  This would make auth object methods
 ##  visible to nnrpd.
-import sys
-
 try:
     set_auth_hook(myaccess)
     syslog("notice", "access module successfully hooked into nnrpd")
-except Exception:  # Syntax valid in both Python 2.x and 3.x.
-    e = sys.exc_info()[1]
+except Exception as e:
     syslog(
         "error", "Cannot obtain nnrpd hook for access method: %s" % e.args[0]
     )

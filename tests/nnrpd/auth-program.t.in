@@ -437,11 +437,11 @@ if ($built{DO_PYTHON}) {
 from nnrpd import *
 class Hook:
     def access(self, attributes):
-        return {"read": "*", "post": u"\udcff"}
+        return {"read": "*", "post": "\udcff"}
     def authenticate(self, attributes):
-        return (481, u"\udcff")
+        return (481, "\udcff")
     def dynamic(self, attributes):
-        return u"\udcff"
+        return "\udcff"
 set_auth_hook(Hook())
 END_HOOK
     );

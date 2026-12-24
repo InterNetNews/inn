@@ -36,18 +36,8 @@
  *  headers on some systems). */
 #    include "Python.h"
 
-#    if PY_MAJOR_VERSION >= 3
-#        define PyInt_FromLong             PyLong_FromLong
-#        define PyString_AS_STRING         PyUnicode_AsUTF8
-#        define PyString_AsString          PyUnicode_AsUTF8
-#        define PyString_Check             PyUnicode_Check
-#        define PyString_FromStringAndSize PyBytes_FromStringAndSize
-#        define PyString_InternFromString  PyUnicode_InternFromString
-#        define PYBUFF_FROMMEMORY(str, len) \
-            PyMemoryView_FromMemory((str), (len), PyBUF_WRITE)
-#    else
-#        define PYBUFF_FROMMEMORY(str, len) PyBuffer_FromMemory((str), (len))
-#    endif
+#    define PYBUFF_FROMMEMORY(str, len) \
+        PyMemoryView_FromMemory((str), (len), PyBUF_WRITE)
 
 #    include "inn/innconf.h"
 #    include "inn/wire.h"
@@ -90,7 +80,7 @@ PYlogexception(const char *context, const char *messageid, int length)
     Py_XDECREF(traceback);
 #    endif
     description = exception != NULL ? PyObject_Repr(exception) : NULL;
-    text = description != NULL ? PyString_AsString(description) : NULL;
+    text = description != NULL ? PyUnicode_AsUTF8(description) : NULL;
     if (text == NULL)
         text = "unknown exception";
     if (messageid != NULL && length > 0)
@@ -112,11 +102,11 @@ PYstring(PyObject *object, const char *method)
 {
     const char *string;
 
-    if (!PyString_Check(object)) {
+    if (!PyUnicode_Check(object)) {
         syslog(L_ERROR, "python %s method returned a non-string", method);
         return NULL;
     }
-    string = PyString_AsString(object);
+    string = PyUnicode_AsUTF8(object);
     if (string == NULL) {
         PyErr_Clear();
         syslog(L_ERROR, "python %s method returned an invalid string", method);
@@ -199,7 +189,7 @@ PYartfilter(const ARTDATA *data, char *artBody, long artLen, int lines)
     PyDict_SetItem(PYheaders, PYbodykey, PYheaditem[hdrnum++]);
 
     /* ...and finally, the line count. */
-    PYheaditem[hdrnum] = PyInt_FromLong((long) lines);
+    PYheaditem[hdrnum] = PyLong_FromLong((long) lines);
     PyDict_SetItem(PYheaders, PYlineskey, PYheaditem[hdrnum++]);
 
     /* Now see if the filter likes it. */
@@ -388,8 +378,8 @@ PY_havehist(PyObject *self UNUSED, PyObject *args)
         return NULL;
 
     if (HIScheck(History, msgid))
-        return PyInt_FromLong(1);
-    return PyInt_FromLong(0);
+        return PyLong_FromLong(1);
+    return PyLong_FromLong(0);
 }
 
 
@@ -410,8 +400,8 @@ PY_cancel(PyObject *self UNUSED, PyObject *args)
     parambuf[1] = 0;
 
     if (!CCcancel(parambuf))
-        return PyInt_FromLong(1);
-    return PyInt_FromLong(0);
+        return PyLong_FromLong(1);
+    return PyLong_FromLong(0);
 }
 
 
@@ -438,8 +428,8 @@ PY_addhist(PyObject *self UNUSED, PyObject *args)
     parambuf[5] = 0;
 
     if (!CCaddhist(parambuf))
-        return PyInt_FromLong(1);
-    return PyInt_FromLong(0);
+        return PyLong_FromLong(1);
+    return PyLong_FromLong(0);
 }
 
 
@@ -460,7 +450,7 @@ PY_newsgroup(PyObject *self UNUSED, PyObject *args)
 
     ngp = NGfind(newsgroup);
     if (ngp == NULL)
-        return PyString_FromStringAndSize(NULL, 0);
+        return PyBytes_FromStringAndSize(NULL, 0);
 
     /* ngp->Rest is newline-terminated; find the end. */
     end = strchr(ngp->Rest, '\n');
@@ -475,13 +465,13 @@ PY_newsgroup(PyObject *self UNUSED, PyObject *args)
         size = MED_BUFFER;
     }
 
-    return PyString_FromStringAndSize(ngp->Rest, size);
+    return PyBytes_FromStringAndSize(ngp->Rest, size);
 }
 
 
 /*
-**  Return an article header to the external module as a string.  We
-**  don't use a buffer object here because that would make it harder,
+**  Return an article header to the external module as a bytes object.  We
+**  don't use a memoryview object here because that would make it harder,
 **  for example, to compare two on-spool articles.
 */
 static PyObject *
@@ -504,7 +494,7 @@ PY_head(PyObject *self UNUSED, PyObject *args)
         return Py_BuildValue((char *) "s", "");
     p = wire_to_native(art->data, art->len, &headerlen);
     SMfreearticle(art);
-    header = PyString_FromStringAndSize(p, headerlen);
+    header = PyBytes_FromStringAndSize(p, headerlen);
     free(p);
 
     return header;
@@ -512,7 +502,7 @@ PY_head(PyObject *self UNUSED, PyObject *args)
 
 
 /*
-**  Return a whole article to the external module as a string.
+**  Return a whole article to the external module as a bytes object.
 */
 static PyObject *
 PY_article(PyObject *self UNUSED, PyObject *args)
@@ -534,7 +524,7 @@ PY_article(PyObject *self UNUSED, PyObject *args)
         return Py_BuildValue((char *) "s", "");
     p = wire_to_native(arth->data, arth->len, &artlen);
     SMfreearticle(arth);
-    art = PyString_FromStringAndSize(p, artlen);
+    art = PyBytes_FromStringAndSize(p, artlen);
     free(p);
 
     return art;
@@ -663,7 +653,7 @@ PY_hashstring(PyObject *self UNUSED, PyObject *args)
     } else
         myhash = Hash(instring, (int) insize);
 
-    return PyString_FromStringAndSize((const char *) &myhash, sizeof(myhash));
+    return PyBytes_FromStringAndSize((const char *) &myhash, sizeof(myhash));
 }
 
 
@@ -690,7 +680,6 @@ static PyMethodDef INNPyMethods[] = {
     METHOD(NULL,              NULL,               0,            "")};
 /* clang-format on */
 
-#    if PY_MAJOR_VERSION >= 3
 static struct PyModuleDef INNPyModule = {
     PyModuleDef_HEAD_INIT,              /* m_base */
     (char *) "INN",                     /* m_name */
@@ -703,7 +692,7 @@ static struct PyModuleDef INNPyModule = {
     NULL,                               /* m_free */
 };
 
-PyMODINIT_FUNC
+static PyObject *
 PyInit_INN(void)
 {
     PyObject *module = PyModule_Create(&INNPyModule);
@@ -713,16 +702,6 @@ PyInit_INN(void)
 
     return module;
 }
-#    else
-void
-PyInit_INN(void)
-{
-    if (Py_InitModule3((char *) "INN", INNPyMethods,
-                       (char *) "innd Python filter hook")
-        == NULL)
-        syslog(L_ERROR, "failed to initialize innd python module");
-}
-#    endif
 
 
 /*
@@ -940,9 +919,9 @@ PYsetup(void)
 
     /* Preallocate keys for the article dictionary. */
     for (hp = ARTheaders; hp < ARRAY_END(ARTheaders); hp++)
-        PYheadkey[hp - ARTheaders] = PyString_InternFromString(hp->Name);
-    PYlineskey = PyString_InternFromString("__LINES__");
-    PYbodykey = PyString_InternFromString("__BODY__");
+        PYheadkey[hp - ARTheaders] = PyUnicode_InternFromString(hp->Name);
+    PYlineskey = PyUnicode_InternFromString("__LINES__");
+    PYbodykey = PyUnicode_InternFromString("__BODY__");
 
     syslog(L_NOTICE, "python interpreter initialized OK");
 }

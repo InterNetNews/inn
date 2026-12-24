@@ -5,8 +5,8 @@ filtering.  It is patterned after the Perl and (now obsolete) TCL hooks
 previously added by Bob Heiney and Christophe Wolfhugel.
 
 For this filter to work successfully, you will need to have at least
-S<Python 2.5.0> (in the 2.x series) or S<Python 3.3.0> (in the 3.x
-series) installed.  You can obtain it from L<http://www.python.org/>.
+S<Python 3.3.0> installed.  You can obtain it from
+L<http://www.python.org/>.
 
 The B<innd> Python interface and the original Python filtering documentation
 were written by Greg Andruk (nee Fluffy) <gerglery@usa.net>.  The Python
@@ -98,16 +98,14 @@ Note that all the above values are as they arrived, not modified
 by your INN (especially, the Xref header field, if present, is the one
 of the remote site which sent you the article, and not yours).
 
-These values will be buffer objects (for S<Python 2.x>) or memoryview
-objects (for S<Python 3.x>) holding the contents of the same named
-article headers, except for the special C<__BODY__> and C<__LINES__>
+These values will be memoryview objects holding the contents of the same
+named article headers, except for the special C<__BODY__> and C<__LINES__>
 items.  Items not present in the article will contain C<None>.
 
-C<art['__BODY__']> is a buffer/memoryview object containing the article's
-entire body, and C<art['__LINES__']> is a long integer holding B<innd>'s
-reckoning of the number of lines in the article.  All the other elements
-will be buffer/memoryview objects with the contents of the same-named
-article headers.
+C<art['__BODY__']> is a memoryview object containing the article's entire
+body, and C<art['__LINES__']> is an integer holding B<innd>'s reckoning of
+the number of lines in the article.  All the other elements will be
+memoryview objects with the contents of the same-named article headers.
 
 The Newsgroups header field body of the article is accessible inside
 the Python filter as C<art['Newsgroups']>.
@@ -115,12 +113,6 @@ the Python filter as C<art['Newsgroups']>.
 If interned strings are used in the filter, calls to C<art[__BODY__]> or
 C<art[Newsgroups]> are faster:
 
-    # Syntax for Python 2.x.
-    Newsgroups = intern("Newsgroups")
-    if art[Newsgroups] == buffer("misc.test"):
-        syslog("n", "Test group")
-
-    # Syntax for Python 3.x.
     import sys
     Newsgroups = sys.intern("Newsgroups")
     if art[Newsgroups] == memoryview(b"misc.test"):
@@ -196,51 +188,12 @@ filter.  A dummy F<INN.py> module is provided to facilitate testing outside
 the server.  To test, change into your filter directory and use a command
 like:
 
-    python -ic 'import INN, filter_innd'
+    python3 -ic 'import INN, filter_innd'
 
 You can define any subset of the methods listed above.  Check that each
 method takes the expected arguments.  A wrong argument count raises a
 C<TypeError> when B<innd> calls the method.  C<filter_art> and
 C<filter_messageid> should return a string encoded in UTF-8 or C<None>.
-
-=head2 A Note regarding Buffer Objects
-
-This section is not applicable to S<Python 3.x> where buffer objects have
-been replaced with memoryview objects.
-
-Buffer objects are cousins of strings, new in S<Python 1.5.2>.  Using buffer
-objects may take some getting used to, but we can create buffers much faster
-and with less memory than strings.
-
-For most of the operations you will perform in filters (like C<re.search>,
-C<string.find>, C<md5.digest>) you can treat buffers just like strings, but
-there are a few important differences you should know about:
-
-    # Make a string and two buffers.
-    s = "abc"
-    b = buffer("def")
-    bs = buffer("abc")
-
-    s == bs          # - This is false because the types differ...
-    buffer(s) == bs  # - ...but this is true, the types now agree.
-    s == str(bs)     # - This is also true, but buffer() is faster.
-    s[:2] == bs[:2]  # - True.  Buffer slices are strings.
-
-    # While most string methods will take either a buffer or a string,
-    # string.join (in the string module) insists on using only strings.
-    import string
-    string.join([str(b), s], '.')  # Returns 'def.abc'.
-    '.'.join([str(b), s])          # Returns 'def.abc' too.
-    '.'.join([b, s])               # This raises a TypeError.
-
-    e = s + b                      # This raises a TypeError, but...
-
-    # ...these two both return the string 'abcdef'.  The first one
-    # is faster -- choose buffer() over str() whenever you can.
-    e = buffer(s) + b
-    f = s + str(b)
-
-    g = b + '>'                    # This is legal, returns the string 'def>'.
 
 =head2 Functions Supplied by the Built-in B<innd> Module
 
@@ -319,26 +272,24 @@ with the previously listed functions.
     # We can look at the header or all of an article already on spool,
     # too.  Might be useful for long-memory despamming or
     # authentication things.  Each is returned (if present) as a
-    # string object (in Python 2.x) or a bytes object (in Python 3.x);
-    # otherwise you'll end up with an empty string.
+    # bytes object; otherwise you'll end up with an empty string.
     artbody = INN.article('<foo$bar.baz@bungmunch.edu>')
     artheader = INN.head('<foo$bar.baz@bungmunch.edu>')
 
     # As we can compute a hash digest for a string, we can obtain one
     # for artbody.  It might be of help to detect spam.  The digest is a
-    # string object (in Python 2.x) or a bytes object (in Python 3.x).
+    # bytes object.
     digest = INN.hashstring(artbody)
 
     # Finally, do you want to see if a given newsgroup is moderated or
     # whatever?  INN.newsgroup returns the last field of a group's
-    # entry in active as a string object (in Python 2.x) or a bytes
-    # object (in Python 3.x).
+    # entry in active as a bytes object.
     groupstatus = INN.newsgroup('alt.fan.karl-malden.nose')
-    if groupstatus == '':     # Compare to b'' for Python 3.x.
+    if groupstatus == b'':
         moderated = 'no such newsgroup'
-    elif groupstatus == 'y':  # Compare to b'y' for Python 3.x.
+    elif groupstatus == b'y':
         moderated = "nope"
-    elif groupstatus == 'm':  # Compare to b'm' for Python 3.x.
+    elif groupstatus == b'm':
         moderated = "yep"
     else:
         moderated = "something else"
@@ -605,9 +556,8 @@ only valid for the C<dynamic> method.
 
 =back
 
-All the above values are buffer objects (see the notes above on
-what buffer objects are) for S<Python 2.x> or memoryview objects for
-S<Python 3.x>.
+The I<port> and I<intport> values are integers.  All the other values are
+memoryview objects, or C<None> where noted.
 
 =head2 How to Use these Methods with B<nnrpd>
 
@@ -649,7 +599,7 @@ of functions as built-in B<nnrpd> module.  This stub module may be used
 when debugging your own module.  To test, change into your filter directory
 and use a command like:
 
-    python -ic 'import nnrpd, nnrpd_auth'
+    python3 -ic 'import nnrpd, nnrpd_auth'
 
 =head2 Functions Supplied by the Built-in B<nnrpd> Module
 
