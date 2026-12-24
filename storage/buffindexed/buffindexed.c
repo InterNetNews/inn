@@ -2620,8 +2620,8 @@ buffindexed_expiregroup(const char *group, int *lo,
                             &arrived, &expires)) {
                 if (innconf->groupbaseexpiry)
                     /* assuming "." is not real newsgroup */
-                    OVgroupbasedexpire(token, ".", data, len, arrived,
-                                       expires);
+                    OVgroupbasedexpire(token, ".", data, len, OV_BLOCKSIZE,
+                                       arrived, expires);
             }
             if (!OVEXPflush()) {
                 ovgroupunmap();
@@ -2677,7 +2677,8 @@ buffindexed_expiregroup(const char *group, int *lo,
         if (len == 0 || !OVarticleexists(lookup, token, data, len))
             continue;
         if (innconf->groupbaseexpiry
-            && OVgroupbasedexpire(token, group, data, len, arrived, expires))
+            && OVgroupbasedexpire(token, group, data, len, OV_BLOCKSIZE,
+                                  arrived, expires))
             continue;
 #ifdef OV_DEBUG
         if (!ovaddrec(&newge, artnum, token, data, len, arrived, expires,
