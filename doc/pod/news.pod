@@ -1232,6 +1232,16 @@ columns of the CNFS buffer status report.
 
 =item *
 
+B<innreport> can now write its HTML reports in a modern style, by setting
+the new I<html_style> option in F<innreport.conf> to C<modern>: HTML5 pages
+with light and dark themes, foldable sections, summary cards compared with
+the previous report, charts drawn in SVG without F<GD.pm>, trends on the
+index page, and the state of B<innd> when its status file is available.
+The pages use no JavaScript.  The classic style remains the default and is
+unchanged.
+
+=item *
+
 B<innreport> now recognizes the logs of cleanfeed-ng and Postfilter-NG, the
 maintained continuations of the historical Cleanfeed and Postfilter filters,
 respectively for B<innd> and B<nnrpd>.  Dedicated sections are also generated

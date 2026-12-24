@@ -11,7 +11,7 @@ B<innreport> B<-f> I<config-file> [B<-config>] [B<-help>] [B<-v>]
 [B<->[B<no>]B<html>] [B<->[B<no>]B<html-unknown>] [B<->[B<no>]B<notdaily>]
 [B<->[B<no>]B<unknown>] [B<-cycle> I<num-cycle>] [B<-dir> I<http-dir>]
 [B<-index> I<index-file>] [B<-maxunrec> I<num-lines>]
-[B<-path> I<pictures-dir>] [B<-separator> I<char>]
+[B<-path> I<pictures-dir>] [B<-separator> I<char>] [B<-style> I<style>]
 [B<-webpath> I<pictures-path>] I<log-file> [I<log-file> ...]
 
 =head1 DESCRIPTION
@@ -66,7 +66,8 @@ Skipped records include empty records and, when I<nnrpdcheckart> is true,
 records for articles no longer in storage.
 
 If you want B<innreport> to generate graphs in its HTML reports, you need
-the Perl graphic library F<GD.pm>.
+the Perl graphic library F<GD.pm>, unless the C<modern> HTML style is used
+(see B<-style>), which draws its charts without it.
 
 At least one non-empty log file to parse should be given at the end of the
 command line invoking B<innreport>.
@@ -176,6 +177,11 @@ Sets the separator between hours, minutes and seconds in file names if
 HTML reports are enabled and archived.  The default is C<.> as C<:> may
 not be properly read by all web browsers.  Be careful I<not> to use C</>
 as a separator, and to use only a valid file name character.
+
+=item B<-style> I<style>
+
+Selects the style of HTML reports, C<classic> or C<modern>.  The default is
+C<classic>.  See the I<html_style> option in innreport.conf(5).
 
 =item B<-unknown>
 

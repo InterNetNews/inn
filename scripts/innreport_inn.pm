@@ -3274,4 +3274,53 @@ sub host2dom($) {
     return "?";
 }
 
+# daily_totals: Return the headline numbers of the period as a list of
+# key/value pairs, in a fixed order.  The modern HTML style shows them as
+# summary cards and stores them, one line per report, in its history file
+# to draw trends.  Keys are short and stable because they end up in that
+# file; new keys may be added at the end.
+sub daily_totals() {
+    my $sum = sub {
+        my $h = shift;
+        my $t = 0;
+        foreach my $k (keys %$h) {
+            $t += $$h{$k} || 0;
+        }
+        return $t;
+    };
+    my @out_offered = (
+        \%innfeed_offered, \%nntplink_offered, \%innxbatch_offered,
+        \%innxmit_offered,
+    );
+    my @out_accepted = (
+        \%innfeed_accepted, \%nntplink_accepted, \%innxbatch_accepted,
+        \%innxmit_accepted,
+    );
+    my @out_size = (
+        \%innfeed_accepted_size, \%innfeed_rejected_size,
+        \%innxbatch_accepted_size, \%innxbatch_rejected_size,
+        \%innxmit_accepted_size, \%innxmit_rejected_size,
+    );
+    my ($out_offered, $out_accepted, $out_bytes) = (0, 0, 0);
+    $out_offered += &$sum($_) foreach @out_offered;
+    $out_accepted += &$sum($_) foreach @out_accepted;
+    $out_bytes += &$sum($_) foreach @out_size;
+
+    return (
+        'in_offered'    => &$sum(\%innd_offered),
+        'in_accepted'   => &$sum(\%innd_accepted),
+        'in_refused'    => &$sum(\%innd_refused),
+        'in_rejected'   => &$sum(\%innd_rejected),
+        'in_bytes'      => &$sum(\%inn_flow_size),
+        'out_offered'   => $out_offered,
+        'out_accepted'  => $out_accepted,
+        'out_bytes'     => $out_bytes,
+        'nnrp_sessions' => $nnrpd_connect_total,
+        'nnrp_articles' => &$sum(\%nnrpd_articles),
+        'nnrp_posts'    => &$sum(\%nnrpd_post_ok),
+        'nnrp_tls'      => &$sum(\%nnrpd_tls_sessions),
+        'auth_fail'     => &$sum(\%nnrpd_auth_failure),
+    );
+}
+
 1;

@@ -156,8 +156,13 @@ my $NOT_DAILY = "DONT";
 
 my %output;       # content of the configuration file.
 my $DEBUG = 0;    # set to 1 to verify the structure/content of the conf file.
+
+# Rows evaluated past a section's "top" value, for the folded part of
+# modern HTML tables.  Rows past that are only counted.
+my $MODERN_EXTRA_ROWS = 500;
 my $start_time = time;
-my @unique_hash_keys_unused = qw(factor sort unit);    # perltidy -wuk
+my @unique_hash_keys_unused    # perltidy -wuk
+  = qw(factor groups labels lines short_title sort unit);
 
 # Require Perl 5.002 or greater.
 require 5.002;
@@ -182,6 +187,7 @@ GetOptions(
     qw(
         -h -help
         -html!
+        -style=s
         -config
         -f=s
         -g! -graph!
@@ -324,6 +330,28 @@ $HTML_EXTENSION
   ? &GetValue($HTML_EXTENSION)
   : '.html';
 
+# Style of the HTML pages: "classic" (XHTML with GD graphs, the default) or
+# "modern" (HTML5 with inline SVG charts, written by innreport_html5.pm).
+my $HTML_STYLE = 'classic';
+$HTML_STYLE = &GetValue($output{'default'}{'html_style'})
+  if defined $output{'default'}{'html_style'};
+$HTML_STYLE = $ref{'style'} if defined $ref{'style'};
+die "Unknown HTML style \"$HTML_STYLE\" (classic or modern expected).\n"
+  unless $HTML_STYLE =~ m/^(classic|modern)$/;
+
+# Colour theme of the modern style: follow the browser, or always light or
+# dark.
+my $HTML_THEME = 'auto';
+$HTML_THEME = &GetValue($output{'default'}{'html_theme'})
+  if defined $output{'default'}{'html_theme'};
+die "Unknown HTML theme \"$HTML_THEME\" (auto, light or dark expected).\n"
+  unless $HTML_THEME =~ m/^(auto|light|dark)$/;
+
+# Show the innd status panel in the modern style?
+my $STATUS_PANEL = 1;
+$STATUS_PANEL = &IsTrue($output{'default'}{'status_panel'})
+  if defined $output{'default'}{'status_panel'};
+
 umask 022;
 
 BEGIN {
@@ -343,7 +371,8 @@ BEGIN {
     $HAVE_GD;
 }
 undef $GRAPH unless $HTML;
-if ($GRAPH && !$::HAVE_GD) {
+# The modern style draws its charts in SVG and does not need GD.
+if ($GRAPH && !$::HAVE_GD && $HTML_STYLE ne 'modern') {
     print "WARNING: can't make graphs as required.\n"
       . "         Install GD.pm or disable this option.\n\n";
     undef $GRAPH;
@@ -362,7 +391,7 @@ if ($HTML) {
         undef $HTML;
         $ARCHIVE = 0;
     }
-    if ($GRAPH) {
+    if ($GRAPH && $HTML_STYLE ne 'modern') {
         $IMG_dir = "." if defined $IMG_dir && $IMG_dir eq '';
         $IMG_pth .= "/" if $IMG_pth;
         $IMG_pth =~ s|/+|/|g;
@@ -381,6 +410,13 @@ if ($HTML) {
 }
 
 # Now, we are sure that HTML and graphs can be made if options are active.
+
+# True when the HTML pages are written by innreport_html5.pm.
+my $MODERN = $HTML && $HTML_STYLE eq 'modern';
+if ($MODERN) {
+    eval "use lib qw($LIBPATH); use innreport_html5;";
+    die "Can't find/load innreport_html5.pm : $@\n" if $@;
+}
 &Summary if defined $ref{'config'};
 
 my $unrecognize_max = 0;
@@ -687,7 +723,8 @@ $HTML_output = '';
 
 if ($HTML) {
     # Output the CSS in a file if a custom one is not already wanted.
-    if (!defined($output{'default'}{'html_css_url'})) {
+    # Modern pages embed their style sheet.
+    if (!$MODERN && !defined($output{'default'}{'html_css_url'})) {
         &Make_CSS($HTML_dir);
     }
 
@@ -729,7 +766,15 @@ if ($HTML) {
     }
 }
 
-&Write_all_results($HTML_output, \%output);
+if ($MODERN) {
+    # The text report is written as usual; only the HTML page differs.
+    $HTML = 0;
+    &Write_all_results('', \%output);
+    $HTML = 1;
+    &Write_Modern_Report($HTML_output, \%output);
+} else {
+    &Write_all_results($HTML_output, \%output);
+}
 
 if ($HTML && $index) {
     &Make_Index(
@@ -744,8 +789,13 @@ if ($ARCHIVE) {
     # rotate html files
     &Rotate($CYCLE, $HTML_dir, 'news-notice', $HTML_EXTENSION);
 
+    # Link the modern reports that are left to each other.
+    innreport_html5::update_links(
+        $HTML_dir, 'news-notice' . $suffix . $HTML_EXTENSION,
+    ) if $MODERN && $index;
+
     # rotate pictures
-    foreach my $report (@{ $output{'_order_'} }) {
+    foreach my $report ($MODERN ? () : @{ $output{'_order_'} }) {
         next if $report =~ m/^(default|index)$/;
         next unless defined $output{$report}{'graph'};
 
@@ -1196,6 +1246,11 @@ sub Make_Index($$$$) {
         $i++;
     }
     close DATA;
+
+    if ($MODERN) {
+        &Make_Modern_Index($rep, $indexname, $filename, \%data);
+        return 1;
+    }
 
     my $maintitle = "Daily Usenet report";
     $maintitle = &GetValue($outputdata{'default'}{'title'})
@@ -3125,6 +3180,493 @@ sub Write_Results {
     close HTML if $doHTML;
 }
 
+#====================================================================
+# Modern HTML style.  These functions evaluate the sections of the display
+# configuration file into plain structures and hand them to
+# innreport_html5.pm, which writes the pages.
+
+# Remove the double quotes around a configuration value.
+sub Unquote($) {
+    my $v = shift;
+    return '' unless defined $v;
+    $v =~ s/^\"\s*(.*?)\s*\"$/$1/s;
+    return $v;
+}
+
+# Is a configuration value "true"?
+sub IsTrue($) {
+    my $v = shift;
+    return defined $v && &Unquote($v) =~ m/^(1|true)$/i ? 1 : 0;
+}
+
+# Format one table cell with a column format, without the field widths
+# that only make sense in the text report.
+sub ModernCell($$) {
+    my ($format, $value) = @_;
+    $format = &Unquote($format);
+    $format = '%s' if $format eq '';
+    $format =~ s/\%-?(?:\d+(?:\.\d+)?)?s/\%s/g;
+    $format =~ s/\\n//g;
+    my $cell = sprintf($format, defined $value ? $value : '');
+    $cell =~ s/^\s+//;
+    $cell =~ s/\s+$//;
+    return $cell;
+}
+
+# Number of rows of a section in the text report (-1: all).
+sub Top_Text($) {
+    my $sec = shift;
+    return $sec->{'top_text'} if defined $sec->{'top_text'};
+    return defined $sec->{'top'} ? $sec->{'top'} : -1;
+}
+
+# Section_Table: Evaluate one section of the display configuration file for
+# the modern style, following the same rules as Write_Results.  Returns a
+# reference to a hash, or undef when the section is skipped, not wanted in
+# HTML or empty:
+#   name     section name
+#   title    section title (its short_title if set)
+#   top      number of rows to show before folding the rest (-1: all)
+#   count    number of rows (rows past "top" plus $MODERN_EXTRA_ROWS are
+#            counted but not evaluated)
+#   columns  column names
+#   rows     rows, each a reference to a list of formatted cells
+#   groups   for double sections, instead of rows: a list of { label,
+#            rows, count, subtotal }, each group listing its first "top"
+#            rows as the text report does
+#   total    the total row, or undef
+#   graphs   charts: { type => 'bars', title, unit, labels, values } or
+#            { type => 'stacked', title, keys, series => [ { name,
+#            values } ] }
+sub Section_Table($$) {
+    my ($report, $h) = @_;
+    my $sec = $h->{$report};
+    return unless defined $sec;
+    return if &IsTrue($sec->{'skip'});
+    # A section without its own html setting follows the default section.
+    my $want
+      = defined $sec->{'html'} ? $sec->{'html'} : $h->{'default'}{'html'};
+    die "Error in config file. Field 'html' is mandatory.\n" unless $want;
+    return unless &IsTrue($want);
+
+    my $data = $sec->{'data'}
+      || die "Error in section $report. Need a 'data' field.\n";
+    my $r_data = EvalHash($data);
+    my @keys = keys(%$r_data);
+    return unless @keys;
+
+    my $top
+      = defined $sec->{'top_html'}
+      ? $sec->{'top_html'}
+      : (defined $sec->{'top'} ? $sec->{'top'} : -1);
+    my @columns
+      = grep { !defined $_->{'html'} || &IsTrue($_->{'html'}) }
+      @{ $sec->{'column'} };
+    my $title = &Unquote($sec->{'short_title'}) || &Unquote($sec->{'title'});
+    my %table = (
+        'name'    => $report,
+        'title'   => $title,
+        'top'     => $top,
+        'columns' => [],
+        'rows'    => [],
+        'graphs'  => [],
+    );
+
+    if (&IsTrue($sec->{'double'})) {
+        &Section_Table_Double(\%table, $sec, $r_data, \@columns);
+        return \%table;
+    }
+
+    @{ $table{'columns'} } = map { &Unquote($_->{'name'}) } @columns;
+    my $sort
+      = defined $sec->{'sort'}
+      ? (PrepareEval($sec->{'sort'}))[0]
+      : sub { $a cmp $b };
+    my $limit = $top < 0 ? -1 : $top + $MODERN_EXTRA_ROWS;
+    # Totals use the last key shown in either report, as in Write_Results.
+    my $last = &Top_Text($sec);
+    $last = $top if $last >= 0 && ($top < 0 || $top > $last);
+    my ($num, $lastkey) = (0, undef);
+    my @shown;
+    foreach my $key (sort $sort @keys) {
+        next unless defined $key && defined $r_data->{$key};
+        $num++;
+        $lastkey = $key if $last < 0 || $num <= $last;
+        next if $limit >= 0 && $num > $limit;
+        my @row;
+        foreach my $c (@columns) {
+            my $value = &Unquote($c->{'value'});
+            my $r = $value ? &EvalExpr($value, $key, $num) : '';
+            push @row, &ModernCell($c->{'format'}, $r);
+        }
+        push @{ $table{'rows'} }, \@row;
+        push @shown, $key;
+    }
+    $table{'count'} = $num;
+
+    my @total;
+    foreach my $c (@columns) {
+        my $format
+          = defined $c->{'format_total'}
+          ? $c->{'format_total'}
+          : $c->{'format'};
+        my $value = &Unquote($c->{'total'});
+        my $r = $value ? &EvalExpr($value, $lastkey, $num) : '';
+        push @total, &ModernCell($format, $r);
+    }
+    $table{'total'} = \@total;
+
+    &Section_Graphs(\%table, $sec, \@shown, $top);
+    return \%table;
+}
+
+# Fill the groups of a double section, like the DOUBLE part of
+# Write_Results: one group per primary key, its rows sorted by decreasing
+# value, an optional subtotal row, and a grand total.
+sub Section_Table_Double($$$$) {
+    my ($table, $sec, $r_data, $columns) = @_;
+    my ($primary, @others);
+    foreach my $c (@$columns) {
+        if (!defined $primary && &IsTrue($c->{'primary'})) {
+            $primary = $c;
+        } else {
+            push @others, $c;
+        }
+    }
+    @{ $table->{'columns'} } = map { &Unquote($_->{'name'}) } @others;
+    my $top = $table->{'top'};
+    my $top_text = &Top_Text($sec);
+    my ($groups, $count, $lastkey) = (0, 0, undef);
+
+    foreach my $key1 (sort keys(%$r_data)) {
+        $groups++;
+        my @keys2 = reverse
+          sort { $r_data->{$key1}{$a} <=> $r_data->{$key1}{$b} }
+          keys(%{ $r_data->{$key1} });
+        # The heading is evaluated with the first row of the group.
+        my $label = $key1;
+        $label = &ModernCell(
+            $primary->{'format'},
+            &EvalExpr(&Unquote($primary->{'value'}), $keys2[0], 1, $key1),
+        ) if $primary && @keys2;
+        my (%group, @sums);
+        $group{'label'} = $label;
+        $group{'rows'} = [];
+        my $num = 0;
+        foreach my $key2 (@keys2) {
+            $num++;
+            my @row;
+            for my $i (0 .. $#others) {
+                my $c = $others[$i];
+                my $value = &Unquote($c->{'value'});
+                my $r = $value ? &EvalExpr($value, $key2, $num, $key1) : '';
+                $sums[$i] += $r
+                  if &Unquote($c->{'format'}) =~ m/\%-?(?:\d+(?:\.\d+)?)?d/;
+                push @row, &ModernCell($c->{'format'}, $r);
+            }
+            $lastkey = $key2;
+            push @{ $group{'rows'} }, \@row if $top < 0 || $num <= $top;
+        }
+        $count += $num;
+        $group{'count'} = $num;
+        # Write_Results prints a subtotal for each group when the section
+        # is truncated in both reports: the number of rows, then the sums.
+        if ($top >= 0 && $top_text >= 0) {
+            my @sub;
+            for my $i (0 .. $#others) {
+                my $c = $others[$i];
+                my $format
+                  = defined $c->{'format_total'}
+                  ? $c->{'format_total'}
+                  : $c->{'format'};
+                push @sub,
+                  &ModernCell(
+                      $format,
+                      $i == 0 ? $num : (defined $sums[$i] ? $sums[$i] : ''),
+                  );
+            }
+            $group{'subtotal'} = \@sub;
+        }
+        push @{ $table->{'groups'} }, \%group;
+    }
+    $table->{'count'} = $count;
+
+    # The total of the primary column goes in the first other column.
+    my @total;
+    for my $i (0 .. $#others) {
+        my $c = $i == 0 && $primary ? $primary : $others[$i];
+        my $format
+          = defined $c->{'format_total'}
+          ? $c->{'format_total'}
+          : $c->{'format'};
+        my $value = &Unquote($c->{'total'});
+        my $r = $value ? &EvalExpr($value, $lastkey, $groups, 1) : '';
+        push @total, &ModernCell($format, $r);
+    }
+    $table->{'total'} = \@total;
+}
+
+# Evaluate the graph blocks of a section into chart data.
+#   $keys  keys of the rows shown in the table, in table order
+#   $top   number of rows shown before folding (-1: all)
+sub Section_Graphs($$$$) {
+    my ($table, $sec, $keys, $top) = @_;
+    return unless $GRAPH && defined $sec->{'graph'};
+    foreach my $g (@{ $sec->{'graph'} }) {
+        my $type = &Unquote($g->{'type'});
+        my $title = &Unquote($g->{'title'});
+        my @data = @{ $g->{'data'} || [] };
+        if ($type eq 'histo3d') {
+            # One stacked bar per row of the table, as many as the table
+            # shows before folding (20 when it shows everything).
+            my $n = $top > 0 ? $top : 20;
+            my @bars = @$keys;
+            splice(@bars, $n) if @bars > $n;
+            my @series;
+            foreach my $d (@data) {
+                my $values = EvalHash($d->{'value'});
+                push @series, {
+                    'name'   => &Unquote($d->{'name'}),
+                    'values' => [map { $values->{$_} || 0 } @bars],
+                };
+            }
+            push @{ $table->{'graphs'} }, {
+                'type'   => 'stacked',
+                'title'  => $title,
+                'keys'   => \@bars,
+                'series' => \@series,
+            };
+        } elsif ($type eq 'histo' && @data == 2) {
+            # Same values as Histo: per-hour counts divided by the factor,
+            # scaled to a full hour for the partial first and last hours.
+            my $labels = EvalHash($data[0]{'value'});
+            my $values = EvalHash($data[1]{'value'});
+            my $factor = &Unquote($data[1]{'factor'}) || 1;
+            my (@l, @v);
+            foreach my $k (sort keys(%$values)) {
+                next unless defined $values->{$k};
+                my $v = $values->{$k};
+                my $time = $innreport_inn::inn_flow_time{$k};
+                $v = $v / $time * 3600 if $time && $time != 3600;
+                push @l, defined $labels->{$k} ? $labels->{$k} : $k;
+                push @v, $v / $factor;
+            }
+            push @{ $table->{'graphs'} }, {
+                'type'   => 'bars',
+                'title'  => $title,
+                'unit'   => &Unquote($data[1]{'name'}),
+                'labels' => \@l,
+                'values' => \@v,
+            };
+        }
+    }
+}
+
+# Fields shared by the modern report and index pages.
+sub Modern_Page() {
+    my $title = &Unquote($output{'default'}{'title'}) || 'Daily Usenet report';
+    $title =~ s/\\\"/\"/g;
+    my $footer = '';
+    if (defined $output{'default'}{'footer'}) {
+        $footer = &GetValue($output{'default'}{'footer'});
+        $footer =~ s/\\\"/\"/g;
+    }
+    my $encoding = 'UTF-8';
+    $encoding = &GetValue($output{'default'}{'encoding'})
+      if defined $output{'default'}{'encoding'};
+    return (
+        'title'        => $title,
+        'version'      => $INN::Config::version,
+        'server'       => $INN::Config::pathhost,
+        'theme'        => $HTML_THEME,
+        'encoding'     => $encoding,
+        'graph'        => $GRAPH,
+        'header_html'  => $HTML_header,
+        'footer_html'  => $HTML_footer,
+        'footer'       => $footer,
+        'running_time' => second2time(time - $start_time),
+    );
+}
+
+# Date of the first log line, as YYYY-MM-DD.
+sub Report_Date() {
+    my ($month, $day) = $first_date =~ /^(\S+)\s+(\d+)\s/;
+    $month = 1 + index("JanFebMarAprMayJunJulAugSepOctNovDec", $month) / 3;
+    my $year = $current_year;
+    $year-- if $wrap_around > 0;
+    return sprintf('%04d-%02d-%02d', $year, $month, $day);
+}
+
+# History record of this report: the date, the report file name and the
+# headline numbers from the module's daily_totals function, if any.
+# Returns references to the record and to the ordered list of its keys.
+sub Modern_Record($) {
+    my $file = shift;
+    my %record = ('date' => &Report_Date(), 'file' => $file);
+    my @order;
+    my $totals = \&{ $CLASS . '::daily_totals' };
+    if (defined &$totals) {
+        my @list = &$totals();
+        while (@list) {
+            my ($k, $v) = splice(@list, 0, 2);
+            $record{$k} = $v;
+            push @order, $k;
+        }
+    }
+    return (\%record, \@order);
+}
+
+# Write the modern report page.
+sub Write_Modern_Report($$) {
+    my ($filename, $h) = @_;
+    my @tables;
+    foreach my $k (@{ $h->{'_order_'} }) {
+        next if $k =~ m/^(default|index)$/;
+        my $t = &Section_Table($k, $h);
+        push @tables, $t if $t;
+    }
+
+    # Records for the summary cards: the history so far, then this report.
+    my ($file) = $filename =~ m|([^/]+)$|;
+    my ($record, undef) = &Modern_Record($file);
+    my $history
+      = innreport_html5::read_history("$HTML_dir/innreport-history.db");
+
+    # Before the first index update, use the past reports listed in
+    # innreport.db, as Make_Modern_Index will, so that this first report
+    # already compares with them.
+    if ($index
+        && !-e "$HTML_dir/innreport-history.db"
+        && open(my $db, '<', "$HTML_dir/innreport.db"))
+    {
+        my %data;
+        while (my $line = <$db>) {
+            chomp $line;
+            $data{$1} = $2 if $line =~ m/^([^|]+)\|(.*)$/;
+        }
+        close $db;
+        my @seeded = sort { innreport_html5::record_cmp($a, $b) }
+          @{ innreport_html5::valid_records(&Seed_History(\%data)) };
+        $history = \@seeded;
+    }
+    my @history
+      = grep { innreport_html5::record_cmp($_, $record) < 0 } @$history;
+    push @history, innreport_html5::derived_totals({%$record});
+
+    my $status;
+    if ($STATUS_PANEL) {
+        my @files;
+        push @files, "$INN::Config::pathhttp/inn_status.html"
+          if defined $INN::Config::pathhttp;
+        push @files, "$INN::Config::pathlog/inn.status"
+          if defined $INN::Config::pathlog;
+        $status = innreport_html5::read_status(@files);
+    }
+
+    my $unknown;
+    if (@unrecognize && $WANT_UNKNOWN && $WANT_HTML_UNKNOWN) {
+        my @lines = @unrecognize;
+        splice(@lines, $MAX_UNRECOGNIZED)
+          if $MAX_UNRECOGNIZED > 0 && @lines > $MAX_UNRECOGNIZED;
+        chomp(@lines);
+        $unknown = { 'lines' => \@lines, 'total' => $unrecognize_max };
+    }
+
+    innreport_html5::write_report(
+        $filename,
+        {
+            &Modern_Page(),
+            'first_date' => $first_date,
+            'last_date'  => $last_date,
+            'index'      => $index,
+            'history'    => \@history,
+            'status'     => $status,
+            'tables'     => \@tables,
+            'unknown'    => $unknown,
+        },
+    );
+}
+
+# Convert a size written by NiceByte ("28.8 MB") back to bytes.
+sub Size2Bytes($) {
+    my ($n, $unit) = shift =~ m/^\s*([\d.]+)\s*(\S*)/;
+    return 0 unless defined $n;
+    my %mult = ('KB' => 1024, 'MB' => 1024**2, 'GB' => 1024**3);
+    return int($n * ($mult{$unit} || 1));
+}
+
+# Does the index section have the default columns, in the default order?
+# The values of innreport.db have no names, so they can only be used then.
+sub Default_Index() {
+    my @values;
+    foreach my $c (@{ $output{'index'}{'column'} || [] }) {
+        push @values, split(/\|/, &Unquote($c->{'value'}));
+    }
+    my @names = qw(
+        date innd_offered innd_accepted inn_flow_size
+        innfeed_offered innfeed_accepted innfeed_accepted_size
+    );
+    return 0 unless @values == @names;
+    for my $i (0 .. $#names) {
+        return 0 unless $values[$i] =~ m/\b$names[$i]\b/;
+    }
+    return 1;
+}
+
+# History records rebuilt from innreport.db, used once when the history
+# file does not exist yet, so that the trends cover past reports.  Only
+# archived reports (with the date in their file name) of the default index
+# layout (dates, then offered, accepted and volume for incoming and
+# outgoing feeds) can be used.
+sub Seed_History($) {
+    my $data = shift;
+    my @records;
+    return \@records unless &Default_Index();
+    foreach my $file (keys(%$data)) {
+        my ($y, $m, $d) = $file =~ m/^news-notice\.(\d+)\.(\d+)\.(\d+)-/;
+        next unless $d;
+        my @v = split(/\|/, $data->{$file});
+        next unless @v == 7;
+        s/^\0+// foreach @v;
+        push @records,
+          {
+              'date'         => "$y-$m-$d",
+              'file'         => $file,
+              'in_offered'   => $v[1],
+              'in_accepted'  => $v[2],
+              'in_bytes'     => &Size2Bytes($v[3]),
+              'out_offered'  => $v[4],
+              'out_accepted' => $v[5],
+              'out_bytes'    => &Size2Bytes($v[6]),
+          };
+    }
+    return \@records;
+}
+
+# Update the history file and write the modern index page.
+#   $rep        HTML directory
+#   $indexname  file name of the index page
+#   $filename   file name of this report
+#   $data       records of innreport.db, by report file name
+sub Make_Modern_Index($$$$) {
+    my ($rep, $indexname, $filename, $data) = @_;
+    my ($record, $order) = &Modern_Record($filename);
+    my $history = innreport_html5::update_history(
+        "$rep/innreport-history.db", $record, $order, $CYCLE,
+        &Seed_History($data),
+    );
+    my $name = "$rep/$indexname";
+    $name =~ s|/+|/|g;
+    innreport_html5::write_index(
+        $name,
+        {
+            &Modern_Page(),
+            'history' => $history,
+            'dir'     => $rep,
+        },
+    );
+}
+
 sub PrepareEval($;$) {
     my $string = shift;
     my $double = shift;
@@ -3444,6 +3986,7 @@ sub Usage {
     print "  -html               HTML output";
     print " [default]" if ($HTML);
     print "\n";
+    print "  -style style        HTML style, classic or modern\n";
     print "  -g                  want graphs";
     print " [default]" if ($GRAPH);
     print "\n";
