@@ -285,6 +285,16 @@ the Message-ID.  The I<docancels> setting still governs local processing.
 
 =item *
 
+With I<xrefslave> enabled, B<innd> now rejects the entire article
+if any Xref entry lacks a group name or a valid article number,
+even for a group the server does not carry.  Previously, B<innd>
+could accept a number such as C<+5> that the overview writer would
+skip, leaving the article without an overview record.  A bad entry
+later in the field could also advance the high water marks of earlier
+groups even when B<innd> rejected the article.
+
+=item *
+
 B<innd> now ignores folding whitespace when splitting a Newsgroups header
 field.  A folded field no longer gains a phantom group that can trip
 F<newsfeeds> crosspost limits or cause rejection with I<verifygroups>.
