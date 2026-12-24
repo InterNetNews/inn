@@ -94,7 +94,7 @@ for prog in "$server" "$writer" "$reader"; do
     fi
 done
 
-echo 45
+echo 49
 
 # Set up temp directory with config files.  Use absolute paths because
 # the C test programs chdir to the test data directory before reading
@@ -216,7 +216,7 @@ startup_failed() {
 if start_server "$tmpdir" server.log 5 "$server" -d; then
     printcount "ok" "# server started"
 else
-    startup_failed "server startup" 45
+    startup_failed "server startup" 49
     rm -rf "$tmpdir"
     exit 1
 fi
@@ -478,7 +478,7 @@ else
     startup_failed "server restart" 26
 fi
 
-# Tests 27-36: the idle commit, a burst of writes and the low mark cutoff.
+# Tests 27-40: the idle commit, a burst of writes, cutoff and rejections.
 # Start a server once more and let the writer add a burst of articles to
 # one group, one article every 100 milliseconds, while an independent SQL
 # connection checks that nothing is committed during the burst and that the
@@ -499,13 +499,17 @@ if start_server "$tmpdir" server3.log 5 "$server" -d; then
     forward_result 5 "# lowest stored article before enabling the cutoff"
     forward_result 6 "# oversized records below and at the original low mark"
     forward_result 7 "# crosspost with below-cutoff group last"
-    forward_result 8 "# burst writer close"
+    forward_result 8 "# oversized records skipped by the client"
+    forward_result 9 "# fitting group missing on the server"
+    forward_result 10 "# fitting record below the cutoff on the server"
+    forward_result 11 "# fitting record stored on the server"
+    forward_result 12 "# burst writer close"
     check_stop "server stop after the burst"
 else
-    startup_failed "server start for the burst" 36
+    startup_failed "server start for the burst" 40
 fi
 
-# Tests 37-45: the WAL probe.  A directory in place of the shared-memory
+# Tests 41-49: the WAL probe.  A directory in place of the shared-memory
 # file of the probe's scratch database, ovsqlite.db-probe-<pid>, makes WAL
 # mode unusable there, as on a filesystem where that file cannot be mapped.
 # The server must then warn, keep a new database in rollback mode, and still
@@ -616,7 +620,7 @@ if start_fallback_server server.log block; then
         printcount "not ok" "# server stopped in rollback mode"
     fi
 else
-    startup_failed "server start with an unusable WAL probe" 45
+    startup_failed "server start with an unusable WAL probe" 49
     rm -rf "$tmpdir" "$fbdir"
     exit 1
 fi
@@ -661,7 +665,7 @@ if start_fallback_server server2.log block; then
         printcount "not ok" "# scratch database removed after a failed probe"
     fi
 else
-    startup_failed "server restart in rollback mode" 44
+    startup_failed "server restart in rollback mode" 48
 fi
 
 # Once WAL mode works, a probe runs again on the database, which is still in

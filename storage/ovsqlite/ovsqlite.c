@@ -942,11 +942,11 @@ ovsqlite_add(const char *group, ARTNUM artnum, TOKEN token, char *data,
            have skipped this group before reporting a rejection. */
         code = server_groupinfo(group, &info);
         if (code == response_no_group)
-            return OVADDCOMPLETED;
+            return OVADDSKIPPED;
         if (code != response_groupinfo)
             return OVADDFAILED;
         if (cutoff_enabled && r_artnum < info.low)
-            return OVADDCOMPLETED;
+            return OVADDSKIPPED;
         warn("ovsqlite: rejected oversized overview record for %s:%lu"
              " (%u bytes)",
              group, artnum, overview_len);
@@ -973,11 +973,10 @@ ovsqlite_add(const char *group, ARTNUM artnum, TOKEN token, char *data,
         return OVADDFAILED;
     switch (code) {
     case response_ok:
+        return OVADDCOMPLETED;
     case response_old_article:
     case response_no_group:
-        /* A missing group or an article below its low mark must not
-           prevent OVadd from trying the rest of a crosspost. */
-        return OVADDCOMPLETED;
+        return OVADDSKIPPED;
     default:
         return OVADDFAILED;
     }

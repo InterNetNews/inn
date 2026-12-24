@@ -218,9 +218,9 @@ tradindexed_add(const char *group, ARTNUM artnum, TOKEN token, char *data,
        the article number is lower than the low water mark for the group. */
     entry = tdx_index_entry(tradindexed->index, group);
     if (entry == NULL)
-        return OVADDCOMPLETED;
+        return OVADDSKIPPED;
     if (tradindexed->cutoff && entry->low > artnum)
-        return OVADDCOMPLETED;
+        return OVADDSKIPPED;
 
     /* Fill out the article data structure. */
     article.number = artnum;

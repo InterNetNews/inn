@@ -153,13 +153,15 @@ overview_group_delete(struct overview *overview, const char *group)
 
 
 /*
-**  Keep the method's result so that a crosspost can continue after a
-**  rejection while stopping on a storage failure.
+**  Distinguish rejection from storage failure so that a crosspost can
+**  continue after a rejection.
 */
 static OVADDRESULT
 add_record(struct overview *overview, const char *group,
            struct overview_data *data)
 {
+    OVADDRESULT result;
+
     /* We have to add the article number to the beginning of the overview data
        and CRLF to the end.  Use the overdata buffer as temporary storage
        space. */
@@ -171,10 +173,11 @@ add_record(struct overview *overview, const char *group,
     buffer_append(overview->overdata, data->overview, data->overlen);
     buffer_append(overview->overdata, "\r\n", 2);
 
-    /* Call the underlying method. */
-    return overview->method->add(
+    /* A skipped group is a success for both Boolean interfaces. */
+    result = overview->method->add(
         group, data->number, data->token, overview->overdata->data,
         overview->overdata->left, data->arrived, data->expires);
+    return result == OVADDSKIPPED ? OVADDCOMPLETED : result;
 }
 
 
@@ -192,10 +195,9 @@ overview_add(struct overview *overview, const char *group,
 
 /*
 **  Add overview data for an article using the provided Xref information (sans
-**  the leading hostname) to determine which groups and article numbers.  The
-**  data will be added to each.  Return true only if the overview was
-**  successfully stored in every group.  Don't make a big fuss over invalid
-**  Xref entries; just silently skip over them.
+**  the leading hostname) to determine which groups and article numbers.
+**  Return false on rejection or storage failure.  Skip invalid Xref entries,
+**  missing groups and articles below the configured cutoff.
 **
 **  I hate having to support this API, but both makehistory and overchan need
 **  it, so there's no point in making both of them implement it separately.

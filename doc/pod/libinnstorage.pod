@@ -126,7 +126,9 @@ libinnstorage - Routines for managing INN storage
         OVADDCOMPLETED,
         OVADDFAILED,
         OVADDGROUPNOMATCH,
-        OVADDREJECTED
+        OVADDREJECTED,
+        OVADDPARTIAL,
+        OVADDSKIPPED
     } OVADDRESULT;
 
     bool OVopen(int mode);
@@ -434,14 +436,18 @@ newsgroup is being added.
 The B<OVgroupdel> function informs the overview method that the specified
 newsgroup is being removed.
 
-The B<OVadd> function stores overview data.  It returns B<OVADDCOMPLETED> on
-success, B<OVADDFAILED> for a storage failure, or B<OVADDREJECTED> when an
-overview method cannot store at least one group record because of a
-per-record limit.  The size limit does not apply to records skipped
-because the newsgroup is unknown or the article is below the cutoff set
-with C<OVCUTOFFLOW>.  Other groups in a crosspost are still attempted
-after a record is rejected.  A subsequent storage failure takes precedence
-and B<OVadd> returns B<OVADDFAILED>.
+The B<OVadd> function stores overview data.  It returns B<OVADDCOMPLETED>
+on success and B<OVADDFAILED> for a storage failure.  If a record exceeds
+a size limit, B<OVadd> still tries the other groups in the crosspost.  It
+returns B<OVADDPARTIAL> if at least one record was stored and at least one
+was rejected, or B<OVADDREJECTED> if at least one record was rejected and
+none was stored.  A subsequent storage failure takes precedence and
+B<OVadd> returns B<OVADDFAILED>.
+
+Records skipped because the group is unknown or the article is below the
+cutoff set with C<OVCUTOFFLOW> count as neither stored nor rejected.
+Overview methods report these skips internally with B<OVADDSKIPPED>.
+B<OVadd> returns B<OVADDCOMPLETED> if all records are skipped.
 
 When I<ovgrouppat> is set, B<OVadd> returns B<OVADDGROUPNOMATCH> if a group
 matches a poison pattern.  An ordinary pattern mismatch is skipped.  If the

@@ -128,14 +128,15 @@ bool overview_group_add(struct overview *, const char *,
 bool overview_group_delete(struct overview *, const char *);
 
 /* Add data for an article.  This must be called for every group and article
-   number combination at which the article is stored. */
+   number combination at which the article is stored.  A missing group or an
+   article below the configured cutoff is skipped and returns true. */
 bool overview_add(struct overview *, const char *, struct overview_data *);
 
 /* Add data for an article, using the provided Xref information (without the
-   leading hostname) to determine which groups and article numbers.  The data
-   will be added to each group and article number combination listed.  Returns
-   true only if the overview was successfully stored in every group.  There is
-   no way to tell which group failed. */
+   leading hostname) to determine which groups and article numbers.  Returns
+   false if any record is rejected or a write fails.  Skipped groups count
+   as successes, as for overview_add.  There is no way to tell which group
+   failed. */
 bool overview_add_xref(struct overview *, const char *xref,
                        struct overview_data *);
 

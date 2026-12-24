@@ -2792,9 +2792,34 @@ ARTpost(CHANNEL *cp)
                     IOError("creating overview", 0);
                 syslog(L_ERROR, "%s cant store overview for %s", LogName,
                        TokenToText(token));
-            } else if (result == OVADDREJECTED) {
+            } else if (result == OVADDREJECTED || result == OVADDPARTIAL) {
                 syslog(L_NOTICE, "%s overview record rejected for %s", LogName,
                        TokenToText(token));
+            }
+            if (result == OVADDREJECTED && innconf->groupbaseexpiry
+                && !SMprobe(SELFEXPIRE, &token, NULL)) {
+                if (!SMcancel(token) && SMerrno != SMERR_NOENT) {
+                    syslog(L_ERROR, "%s cant remove article %s (SMerrno %d)",
+                           LogName, TokenToText(token), SMerrno);
+                    IOError("removing article without overview", 0);
+                } else if (innconf->immediatecancel
+                           && !SMflushcacheddata(SM_CANCELLEDART)) {
+                    syslog(L_ERROR, "%s cant cancel cached %s", LogName,
+                           TokenToText(token));
+                    IOError("flushing rejected article", 0);
+                }
+                snprintf(cp->Error, sizeof(cp->Error),
+                         "%d Can't store overview",
+                         ihave ? NNTP_FAIL_IHAVE_REJECT
+                               : NNTP_FAIL_TAKETHIS_REJECT);
+                ARTlog(data, ART_REJECT, cp->Error);
+                if (innconf->remembertrash && Mode == OMrunning
+                    && !InndHisRemember(HDR(HDR__MESSAGE_ID), data->Posted))
+                    syslog(L_ERROR, "%s cant write history %s %m", LogName,
+                           HDR(HDR__MESSAGE_ID));
+                ARTreject(REJECT_OTHER, cp);
+                TMRstop(TMR_OVERV);
+                return false;
             }
             OverviewCreated = result == OVADDCOMPLETED;
         }
