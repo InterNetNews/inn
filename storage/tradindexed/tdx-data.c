@@ -238,31 +238,96 @@ tdx_data_new(const char *group, bool writable)
 
 
 /*
-**  Whether an interrupted rebuild left the group's old DAT in DAT-BAK.  A new
-**  DAT beside the old IDX would make its entries point at the wrong records,
-**  so writers wait for tdx-util -F to restore the backup.
+**  A group name can leave room for .IDX and .DAT but not .DAT-BAK.
+**  Only the component limit rules out a backup.  If the whole path is
+**  too long, another host may have created one via a shorter mount path.
 */
 static bool
-data_moved_aside(const char *path)
+backup_missing(const char *path)
 {
-    struct stat st;
-    char *dat, *backup;
-    bool moved;
+    const char *slash;
+    char *dir;
+    long limit;
 
-    dat = concat(path, ".DAT", (char *) 0);
-    backup = concat(path, ".DAT-BAK", (char *) 0);
-    moved = stat(dat, &st) < 0 && errno == ENOENT && stat(backup, &st) == 0;
-    free(dat);
-    free(backup);
-    return moved;
+    if (errno != ENAMETOOLONG)
+        return errno == ENOENT;
+    slash = strrchr(path, '/');
+    if (slash == NULL)
+        return false;
+    dir = xstrndup(path, slash - path);
+    limit = pathconf(dir, _PC_NAME_MAX);
+    free(dir);
+    errno = ENAMETOOLONG;
+    return limit > 0 && strlen(slash + 1) > (size_t) limit;
 }
 
 
 /*
-**  Open the index and data files for a group.
+**  An interrupted install may leave DAT missing or the new DAT beside the
+**  old IDX.  Distinguish a missing file from a failed lookup so a new
+**  rebuild cannot discard files that repair may still need.
+*/
+enum rebuild_state {
+    REBUILD_CLEAR,
+    REBUILD_PENDING,
+    REBUILD_ERROR
+};
+
+static enum rebuild_state
+data_rebuild_state(const char *path)
+{
+    struct stat st;
+    char *file;
+    enum rebuild_state state = REBUILD_ERROR;
+
+    file = concat(path, ".DAT-BAK", (char *) 0);
+    if (stat(file, &st) < 0) {
+        if (backup_missing(file))
+            state = REBUILD_CLEAR;
+        goto done;
+    }
+    free(file);
+    file = concat(path, ".DAT", (char *) 0);
+    if (stat(file, &st) < 0) {
+        if (errno == ENOENT)
+            state = REBUILD_PENDING;
+        goto done;
+    }
+    free(file);
+    file = concat(path, ".IDX-NEW", (char *) 0);
+    if (stat(file, &st) == 0)
+        state = REBUILD_PENDING;
+    else if (errno == ENOENT)
+        state = REBUILD_CLEAR;
+
+done:
+    if (state == REBUILD_ERROR)
+        syswarn("tradindexed: cannot stat %s", file);
+    free(file);
+    return state;
+}
+
+
+/* Check under the group lock before opening or replacing the files. */
+static bool
+data_rebuild_ready(const char *path)
+{
+    enum rebuild_state state = data_rebuild_state(path);
+
+    if (state == REBUILD_PENDING)
+        warn("tradindexed: rebuild of %s is incomplete, run tdx-util -F",
+             path);
+    return state == REBUILD_CLEAR;
+}
+
+
+/*
+**  Open the index and data files for a group.  Skip the interrupted rebuild
+**  check only for a mapped reader's unlocked attempt, which validates the
+**  inode before accepting the files and retries under the lock on a mismatch.
 */
 bool
-tdx_data_open_files(struct group_data *data)
+tdx_data_open_files(struct group_data *data, bool check_rebuild)
 {
     unmap_index(data);
     unmap_data(data);
@@ -270,12 +335,8 @@ tdx_data_open_files(struct group_data *data)
     data->data = NULL;
     if (!file_open_index(data, NULL))
         goto fail;
-    if (data->writable && data_moved_aside(data->path)) {
-        warn("tradindexed: %s.DAT is missing but %s.DAT-BAK exists; run"
-             " tdx-util -F",
-             data->path, data->path);
+    if (check_rebuild && !data_rebuild_ready(data->path))
         goto fail;
-    }
     if (!file_open_data(data, NULL))
         goto fail;
     return true;
@@ -783,8 +844,8 @@ fail:
 
 
 /*
-**  Finish the process of packing a group by replacing the new index with the
-**  old index.  Also reopen the index file and update indexinode to keep our
+**  Finish the process of packing a group by replacing the old index with the
+**  new index.  Also reopen the index file and update indexinode to keep our
 **  caller from having to close and reopen the index file themselves.
 **  Returns false only if the new index was not installed; if reopening it
 **  fails, the index descriptor is left closed.
@@ -814,11 +875,9 @@ tdx_data_pack_finish(struct group_data *data)
 
 
 /*
-**  Open the data files for a group data rebuild, and return a struct
-**  group_data for the new files.  Calling this function doesn't interfere
-**  with the existing data for the group.  Either tdx_data_rebuild_abort or
-**  tdx_data_rebuild_finish should be called on the returned struct group_data
-**  when the caller is done.
+**  Open the temporary files for a rebuild under the group write lock.
+**  A previous rebuild may still need those names for tdx-util -F.  Check
+**  before deleting either file, including on the failure path.
 */
 struct group_data *
 tdx_data_rebuild_start(const char *group)
@@ -826,6 +885,10 @@ tdx_data_rebuild_start(const char *group)
     struct group_data *data;
 
     data = tdx_data_new(group, true);
+    if (!data_rebuild_ready(data->path)) {
+        tdx_data_close(data);
+        return NULL;
+    }
     tdx_data_delete(group, "-NEW");
     if (!file_open_index(data, "IDX-NEW"))
         goto fail;
@@ -1015,6 +1078,13 @@ tdx_data_delete(const char *group, const char *suffix)
         syswarn("tradindexed: cannot unlink %s", idx);
     if (unlink(dat) < 0 && errno != ENOENT)
         syswarn("tradindexed: cannot unlink %s", dat);
+    if (suffix == NULL) {
+        char *backup = concat(path, ".DAT-BAK", (char *) 0);
+
+        if (unlink(backup) < 0 && !backup_missing(backup))
+            syswarn("tradindexed: cannot unlink %s", backup);
+        free(backup);
+    }
     free(dat);
     free(idx);
     free(path);
@@ -1054,54 +1124,47 @@ tdx_data_index_dump(struct group_data *data, FILE *output)
 }
 
 
-/*
-**  Audit a specific index entry for a particular article.  If there's
-**  anything wrong with it, we delete it; to repair a particular group, it's
-**  best to just regenerate it from scratch.  Returns false if a needed
-**  deletion could not be written.
-*/
+/* Check a record before installing a rebuilt index or counting it. */
 static bool
-entry_audit(struct group_data *data, struct index_entry *entry,
-            const char *group, ARTNUM article, bool fix)
+entry_valid(const struct group_data *data, const struct index_entry *entry,
+            const char *group, ARTNUM article)
 {
-    struct index_entry new_entry;
-    off_t offset;
-
     if (entry->length < 0) {
         warn("tradindexed: negative length %d in %s:%lu", entry->length, group,
              article);
-        if (fix)
-            goto clear;
-        return true;
+        return false;
     }
     if (entry->offset < 0 || entry->offset > data->datalen
         || (off_t) entry->length > data->datalen) {
         warn("tradindexed: offset %lu or length %lu out of bounds for %s:%lu",
              (unsigned long) entry->offset, (unsigned long) entry->length,
              group, article);
-        if (fix)
-            goto clear;
-        return true;
+        return false;
     }
     if ((off_t) entry->length > data->datalen - entry->offset) {
         warn("tradindexed: offset %lu plus length %lu out of bounds for"
              " %s:%lu",
              (unsigned long) entry->offset, (unsigned long) entry->length,
              group, article);
-        if (fix)
-            goto clear;
-        return true;
+        return false;
     }
     if (!overview_check(data->data + entry->offset, entry->length, article)) {
         warn("tradindexed: malformed overview data for %s:%lu", group,
              article);
-        if (fix)
-            goto clear;
+        return false;
     }
     return true;
+}
 
-clear:
-    new_entry = *entry;
+
+/* Clear an invalid record on disk. */
+static bool
+entry_clear(const struct group_data *data, const struct index_entry *entry,
+            const char *group, ARTNUM article)
+{
+    struct index_entry new_entry = *entry;
+    off_t offset;
+
     new_entry.offset = 0;
     new_entry.length = 0;
     offset = (entry - data->index) * sizeof(struct index_entry);
@@ -1110,6 +1173,91 @@ clear:
         return false;
     }
     return true;
+}
+
+
+/*
+**  Finish an interrupted rebuild whose published inode identifies IDX-NEW.
+**  The group write lock protects these names from other rebuilds throughout
+**  validation and installation.  The overview directory is writable only by
+**  the news account and trusted administrators.  Validate the staged pair
+**  before moving either file.  On failure, retain the published inode and
+**  backup so another repair can retry either rename.
+*/
+static bool
+data_recover_rebuild(const char *group, struct group_entry *index)
+{
+    struct group_data *data;
+    struct stat st;
+    char *idx, *newidx, *dat, *newdat, *backup;
+    unsigned long entries, current;
+    bool status = false;
+    bool staged_data;
+
+    data = tdx_data_new(group, false);
+    idx = concat(data->path, ".IDX", (char *) 0);
+    newidx = concat(data->path, ".IDX-NEW", (char *) 0);
+    dat = concat(data->path, ".DAT", (char *) 0);
+    newdat = concat(data->path, ".DAT-NEW", (char *) 0);
+    backup = concat(data->path, ".DAT-BAK", (char *) 0);
+
+    if (stat(backup, &st) < 0) {
+        status = backup_missing(backup);
+        goto done;
+    }
+    if (stat(newidx, &st) < 0) {
+        status = errno == ENOENT;
+        goto done;
+    }
+    if (!file_open_index(data, "IDX-NEW"))
+        goto done;
+    if (data->indexinode != index->indexinode) {
+        warn("tradindexed: cannot identify rebuilt index for %s", group);
+        goto done;
+    }
+    staged_data = stat(newdat, &st) == 0;
+    if (!staged_data && errno != ENOENT)
+        goto done;
+    if (!file_open_data(data, staged_data ? "DAT-NEW" : "DAT")
+        || !map_index(data) || !map_data(data))
+        goto done;
+    entries = data->indexlen / sizeof(struct index_entry);
+    if (data->indexlen % sizeof(struct index_entry) != 0)
+        goto done;
+    for (current = 0; current < entries; current++) {
+        struct index_entry *entry = &data->index[current];
+
+        if (entry->length != 0
+            && !entry_valid(data, entry, group, index->base + current))
+            goto done;
+    }
+
+    /* DAT may already have been installed by an earlier interrupted repair
+       or rebuild.  Until IDX is installed, open_files refuses the group. */
+    if (staged_data && rename(newdat, dat) < 0) {
+        syswarn("tradindexed: cannot install rebuilt data for %s", group);
+        goto done;
+    }
+    if (rename(newidx, idx) < 0) {
+        syswarn("tradindexed: cannot install rebuilt index for %s", group);
+        goto done;
+    }
+    if (unlink(backup) < 0 && !backup_missing(backup))
+        syswarn("tradindexed: cannot remove backup %s", backup);
+    status = true;
+
+done:
+    if (!status)
+        warn(
+            "tradindexed: cannot complete rebuild of %s, saved files retained",
+            group);
+    free(backup);
+    free(newdat);
+    free(dat);
+    free(newidx);
+    free(idx);
+    tdx_data_close(data);
+    return status;
 }
 
 
@@ -1126,19 +1274,25 @@ tdx_data_audit(const char *group, struct group_entry *index, bool fix)
     long count;
     off_t expected;
     unsigned long entries, current;
-    ARTNUM low = 0;
+    ARTNUM low = 0, high = 0;
+    enum rebuild_state state;
     bool changed = false;
     bool fix_inode = false;
     bool failed = false;
 
+    if (fix && index->indexinode != TDX_REPAIR_INODE
+        && !data_recover_rebuild(group, index))
+        return;
     data = tdx_data_new(group, true);
     /* An interrupted rebuild can leave the old DAT in DAT-BAK, and so can a
        rollback that failed to restore it.  Restore it before auditing.
        After a failed rollback without a backup, validate the files that
        remain.  Mark the group first: the restored DAT pairs with the old
        IDX, so the group must stay refused until the audit below succeeds. */
-    if (index->indexinode == TDX_REPAIR_INODE
-        || data_moved_aside(data->path)) {
+    state = data_rebuild_state(data->path);
+    if (state == REBUILD_ERROR)
+        goto end;
+    if (index->indexinode == TDX_REPAIR_INODE || state == REBUILD_PENDING) {
         char *backup = concat(data->path, ".DAT-BAK", (char *) 0);
         char *dat = concat(data->path, ".DAT", (char *) 0);
         bool restored;
@@ -1146,9 +1300,9 @@ tdx_data_audit(const char *group, struct group_entry *index, bool fix)
         if (fix) {
             index->indexinode = TDX_REPAIR_INODE;
             inn_msync_page(index, sizeof(*index), MS_ASYNC);
-            restored = rename(backup, dat) == 0 || errno == ENOENT;
+            restored = rename(backup, dat) == 0 || backup_missing(backup);
         } else
-            restored = access(backup, F_OK) < 0 && errno == ENOENT;
+            restored = access(backup, F_OK) < 0 && backup_missing(backup);
 
         if (!restored)
             warn("tradindexed: restore %s before repairing %s", backup, group);
@@ -1159,7 +1313,7 @@ tdx_data_audit(const char *group, struct group_entry *index, bool fix)
             return;
         }
     }
-    if (!tdx_data_open_files(data)) {
+    if (!tdx_data_open_files(data, true)) {
         tdx_data_close(data);
         return;
     }
@@ -1195,20 +1349,32 @@ tdx_data_audit(const char *group, struct group_entry *index, bool fix)
         }
     }
 
-    /* Now iterate through all of the index entries.  In addition to checking
-       each one individually, also count the number of valid entries to check
-       the count in the index and verify that the low water mark is
-       correct. */
+    /* Count only valid records.  With tradindexedmmap disabled, clearing a
+       bad record on disk does not update the copy we are scanning. */
     for (current = 0, count = 0; current < entries; current++) {
+        ARTNUM article = index->base + current;
+
         entry = &data->index[current];
         if (entry->length == 0)
             continue;
-        if (!entry_audit(data, entry, group, index->base + current, fix))
-            failed = true;
-        if (entry->length != 0) {
-            if (low == 0)
-                low = index->base + current;
-            count++;
+        if (!entry_valid(data, entry, group, article)) {
+            if (fix && !entry_clear(data, entry, group, article))
+                failed = true;
+            continue;
+        }
+        if (low == 0)
+            low = article;
+        high = article;
+        count++;
+    }
+    /* An interrupted tdx-util -R may have installed articles above the
+       old high water mark.  Never lower it for expired articles. */
+    if (index->high < high) {
+        warn("tradindexed: high water mark too low for %s: %lu < %lu", group,
+             index->high, high);
+        if (fix) {
+            index->high = high;
+            changed = true;
         }
     }
     if (index->low != low && entries != 0) {

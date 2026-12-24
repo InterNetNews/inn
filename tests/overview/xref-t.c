@@ -19,6 +19,7 @@
 #include "inn/innconf.h"
 #include "inn/libinn.h"
 #include "inn/messages.h"
+#include "inn/nntp.h"
 #include "inn/ov.h"
 #include "inn/overview.h"
 #include "inn/storage.h"
@@ -37,10 +38,22 @@ static int missing_data;
 static const char *swap_data;
 static int fail_index_open;
 static bool crash_after_backup;
+static bool crash_after_data;
+static bool fail_data_install;
 static bool fail_repair;
 static const ino_t *repair_inode;
 static ino_t repair_inode_seen;
 static bool repair_seen;
+static int pause_rebuild_fd = -1;
+static int continue_rebuild_fd = -1;
+static unsigned int warning_count;
+
+static void
+count_warning(size_t length UNUSED, const char *format UNUSED,
+              va_list args UNUSED, int error UNUSED)
+{
+    warning_count++;
+}
 
 static int
 data_open(const char *path, int flags, mode_t mode)
@@ -98,7 +111,24 @@ rebuild_rename(const char *from, const char *to)
         errno = EIO;
         return -1;
     }
+    if (fail_data_install && strstr(from, ".DAT-NEW") != NULL) {
+        errno = EIO;
+        return -1;
+    }
     status = rename(from, to);
+    if (status == 0 && pause_rebuild_fd >= 0 && length >= 8
+        && strcmp(to + length - 8, ".DAT-BAK") == 0) {
+        char signal;
+
+        if (xwrite(pause_rebuild_fd, "1", 1) < 0
+            || xread(continue_rebuild_fd, &signal, 1) < 0)
+            _exit(2);
+        close(pause_rebuild_fd);
+        close(continue_rebuild_fd);
+        pause_rebuild_fd = continue_rebuild_fd = -1;
+    }
+    if (status == 0 && crash_after_data && strstr(from, ".DAT-NEW") != NULL)
+        _exit(0);
     if (status == 0 && crash_after_backup && length >= 8
         && strcmp(to + length - 8, ".DAT-BAK") == 0)
         _exit(0);
@@ -132,6 +162,7 @@ audit_xpwrite(int fd, const void *buffer, size_t size, off_t offset)
 
 /* Use a copy of tdx-group.c as well, so that another index handle can add a
    group just as tdx_index_add takes the index lock for the same group. */
+static int resume_rebuild_fd = -1;
 static bool fail_header_lock;
 static struct group_index *racing_index;
 static const char *racing_group;
@@ -142,6 +173,12 @@ index_lock_hook(int fd, enum inn_locktype type, bool block, off_t offset,
 {
     const char *group = racing_group;
 
+    if (resume_rebuild_fd >= 0 && type == INN_LOCK_READ && offset != 0) {
+        if (xwrite(resume_rebuild_fd, "1", 1) < 0)
+            sysdie("Cannot resume rebuild");
+        close(resume_rebuild_fd);
+        resume_rebuild_fd = -1;
+    }
     if (fail_header_lock && type == INN_LOCK_WRITE && offset == 0) {
         errno = ENOLCK;
         return false;
@@ -745,11 +782,8 @@ retain_second(void *cookie, const char *message_id UNUSED)
     return true;
 }
 
-/* A crash after a rebuild moves the old DAT aside leaves the old IDX and no
-   DAT, while the group entry already describes the new files.  A writer
-   must not create a DAT under that IDX.  Repair must restore the old DAT and
-   publish the inode only after removing the records that the new base no
-   longer matches, and not at all if removing one fails. */
+/* Without the staged index, repair must audit the old pair under the
+   published base.  Failed corrections must keep the group refused. */
 static void
 test_interrupted_install(int n, TOKEN token)
 {
@@ -815,6 +849,9 @@ test_interrupted_install(int n, TOKEN token)
     ok(n++, access(dat, F_OK) < 0 && errno == ENOENT);
     overview_close(overview);
 
+    /* Exercise fallback when the completed rebuild is no longer available. */
+    if (unlink("ov-tmp/e/c/example.crash.IDX-NEW") < 0)
+        sysdie("Cannot remove rebuilt index");
     if (stat(idx, &st) < 0)
         sysdie("Cannot stat %s", idx);
     index = tdx_index_open(true);
@@ -844,8 +881,13 @@ test_interrupted_install(int n, TOKEN token)
     fail_repair = false;
     kept = entry->indexinode != st.st_ino;
     repair_inode = &entry->indexinode;
+    /* The private index copy still contains both invalid records after
+       repair clears them on disk.  Neither may affect the range or count. */
+    innconf->tradindexedmmap = false;
     tdx_data_audit(group, entry, true);
+    innconf->tradindexedmmap = true;
     repair_inode = NULL;
+    ok(n++, entry->count == 0 && entry->high == 300);
     ok(n++, kept && repair_seen && repair_inode_seen != st.st_ino
                 && entry->indexinode == st.st_ino);
     tdx_index_rebuild_abort(index, entry);
@@ -861,10 +903,279 @@ test_interrupted_install(int n, TOKEN token)
             stray = true;
     if (search != NULL)
         overview_search_close(overview, search);
-    ok(n++, !stray);
+    ok(n++, !stray && !overview_token(overview, group, 300, &found));
     ok(n++, overview_add_xref(overview, "example.crash:301", &article)
                 && overview_token(overview, group, 301, &found));
     overview_close(overview);
+    vector_free(innconf->extraoverviewadvertised);
+    vector_free(innconf->extraoverviewhidden);
+}
+
+/* Repair an interrupted install with a writer still caching the old pair.
+   Failed repairs must preserve both the published inode and the saved
+   files, and a retry must retain article 300 under its original number. */
+static void
+test_recover_install(int n, TOKEN token, bool installed_data)
+{
+    const char *group =
+        installed_data ? "example.recover1" : "example.recover0";
+    struct overview_group stats = {0, 0, 0, NF_FLAG_OK};
+    struct overview_data article = {0};
+    struct overview_expire expire = {0};
+    struct overview *overview;
+    struct group_index *index;
+    struct group_entry *entry;
+    struct group_data *data;
+    struct group_index *reader;
+    struct search *search;
+    struct article result;
+    struct stat st;
+    char *path, *idx, *dat, *newidx, *newdat, *backup, *xref;
+    ARTNUM low;
+    TOKEN found;
+    ino_t inode;
+    pid_t pid;
+    int calls = 0, status, fd;
+    char saved;
+
+    path = group_path(group);
+    idx = concat(path, ".IDX", (char *) 0);
+    dat = concat(path, ".DAT", (char *) 0);
+    newidx = concat(path, ".IDX-NEW", (char *) 0);
+    newdat = concat(path, ".DAT-NEW", (char *) 0);
+    backup = concat(path, ".DAT-BAK", (char *) 0);
+    innconf->groupbaseexpiry = false;
+    innconf->extraoverviewadvertised = vector_new();
+    innconf->extraoverviewhidden = vector_new();
+    article.token = token;
+    article.overview =
+        "Subject\tAuthor\tDate\t<recover@example.com>\t\t100\t2";
+    article.overlen = strlen(article.overview);
+    overview = overview_open(OV_READ | OV_WRITE);
+    xasprintf(&xref, "%s:200 %s:300", group, group);
+    if (overview == NULL || !overview_group_add(overview, group, &stats)
+        || !overview_add_xref(overview, xref, &article))
+        die("Cannot create group %s", group);
+    free(xref);
+
+    fflush(stdout);
+    pid = fork();
+    if (pid < 0)
+        sysdie("Cannot fork expiration");
+    if (pid == 0) {
+        alarm(5);
+        overview_close(overview);
+        overview = overview_open(OV_READ | OV_WRITE);
+        expire.cookie = &calls;
+        expire.has_token = retain_second;
+        crash_after_backup = !installed_data;
+        crash_after_data = installed_data;
+        if (overview != NULL)
+            overview_expire(overview, group, &low, &expire);
+        _exit(1);
+    }
+    alarm(10);
+    if (waitpid(pid, &status, 0) != pid || !WIFEXITED(status)
+        || WEXITSTATUS(status) != 0 || stat(backup, &st) < 0
+        || stat(newidx, &st) < 0)
+        die("Expiration did not stop during installation");
+    alarm(0);
+    inode = st.st_ino;
+    index = tdx_index_open(true);
+    entry = tdx_index_entry(index, group);
+    if (entry == NULL || !tdx_index_rebuild_start(index, entry))
+        die("Cannot lock group %s", group);
+    ok(n++, entry->indexinode == inode && entry->base == 172);
+
+    /* Auditing without -F must preserve the interrupted installation. */
+    tdx_data_audit(group, entry, false);
+    ok(n++, stat(newidx, &st) == 0 && access(backup, F_OK) == 0
+                && entry->indexinode == inode);
+
+    /* Unrelated staging files must not be treated as the published rebuild. */
+    entry->indexinode = 0;
+    tdx_data_audit(group, entry, true);
+    ok(n++, access(newidx, F_OK) == 0 && access(backup, F_OK) == 0
+                && entry->indexinode == 0);
+    entry->indexinode = inode;
+
+    /* Do not install a pair whose overview data fails validation. */
+    fd = open(installed_data ? dat : newdat, O_RDWR);
+    if (fd < 0 || xread(fd, &saved, 1) < 0 || xpwrite(fd, "x", 1, 0) != 1)
+        sysdie("Cannot damage rebuilt data");
+    tdx_data_audit(group, entry, true);
+    ok(n++, access(newidx, F_OK) == 0 && access(backup, F_OK) == 0
+                && entry->indexinode == inode);
+    if (xpwrite(fd, &saved, 1, 0) != 1 || close(fd) < 0)
+        sysdie("Cannot restore rebuilt data");
+
+    /* A second tdx-util -R must not reuse the files needed by -F. */
+    data = tdx_data_rebuild_start(group);
+    ok(n++, data == NULL && stat(newidx, &st) == 0 && st.st_ino == inode
+                && access(backup, F_OK) == 0);
+    if (data != NULL)
+        tdx_data_close(data);
+
+    /* A failed data rename leaves the staged pair available for retry. */
+    if (!installed_data) {
+        fail_data_install = true;
+        tdx_data_audit(group, entry, true);
+        fail_data_install = false;
+        ok(n++, access(newdat, F_OK) == 0 && access(newidx, F_OK) == 0
+                    && access(backup, F_OK) == 0
+                    && entry->indexinode == inode);
+    } else
+        ok(n++, access(newdat, F_OK) < 0 && errno == ENOENT);
+
+    /* Fail after installing DAT.  Opens must refuse this mixed pair.
+       Keep the original cached writer untouched until repair succeeds. */
+    fail_install = true;
+    tdx_data_audit(group, entry, true);
+    fail_install = false;
+    ok(n++, access(newdat, F_OK) < 0 && access(newidx, F_OK) == 0
+                && access(backup, F_OK) == 0 && entry->indexinode == inode);
+    tdx_index_rebuild_abort(index, entry);
+    data = tdx_data_open(index, group, entry);
+    ok(n++, data == NULL);
+    if (data != NULL)
+        tdx_data_close(data);
+    reader = tdx_index_open(false);
+    if (reader == NULL)
+        die("Cannot open reader index");
+    warning_count = 0;
+    message_handlers_warn(1, count_warning);
+    data = tdx_data_open(reader, group, NULL);
+    message_handlers_warn(1, message_log_stderr);
+    ok(n++, data == NULL);
+    ok(n++, warning_count == 1);
+    if (data != NULL)
+        tdx_data_close(data);
+    tdx_index_close(reader);
+    if (!tdx_index_rebuild_start(index, entry))
+        die("Cannot relock group %s", group);
+    /* An interrupted tdx-util -R can leave the old high water mark
+       below the rebuilt range.  An expired article can leave it above. */
+    entry->high = installed_data ? 200 : 400;
+    tdx_data_audit(group, entry, true);
+    ok(n++, entry->indexinode == inode && entry->count == 1
+                && stat(idx, &st) == 0 && st.st_ino == inode
+                && access(backup, F_OK) < 0 && access(newidx, F_OK) < 0);
+    ok(n++, entry->low == 300 && entry->high == (installed_data ? 300 : 400));
+    tdx_index_rebuild_abort(index, entry);
+
+    /* The next add would itself raise a stale high water mark. */
+    data = tdx_data_open(index, group, entry);
+    search =
+        data == NULL ? NULL : tdx_search_open(data, 300, 300, entry->high);
+    ok(n++,
+       search != NULL && tdx_search(search, &result) && result.number == 300);
+    if (search != NULL)
+        tdx_search_close(search);
+    else if (data != NULL)
+        tdx_data_close(data);
+    tdx_index_close(index);
+
+    xasprintf(&xref, "%s:301", group);
+    ok(n++, overview_add_xref(overview, xref, &article));
+    free(xref);
+    overview_close(overview);
+    overview = overview_open(OV_READ);
+    if (overview == NULL)
+        die("Cannot reopen group %s", group);
+    ok(n++, overview_token(overview, group, 300, &found));
+    ok(n++, overview_token(overview, group, 301, &found));
+    ok(n++, !overview_token(overview, group, 401, &found));
+    overview_close(overview);
+    vector_free(innconf->extraoverviewadvertised);
+    vector_free(innconf->extraoverviewhidden);
+    free(backup);
+    free(newdat);
+    free(newidx);
+    free(dat);
+    free(idx);
+    free(path);
+}
+
+/* Pause a real expiration after saving DAT.  A mapped reader must retry
+   under the lock without warning about an installation still in progress. */
+static void
+test_reader_during_rebuild(int n, TOKEN token)
+{
+    const char *group = "example.reader";
+    struct overview_group stats = {0, 0, 0, NF_FLAG_OK};
+    struct overview_data article = {0};
+    struct overview_expire expire = {0};
+    struct overview *overview;
+    struct group_index *index;
+    struct group_data *data;
+    int ready[2], resume[2], calls = 0, status;
+    ARTNUM low;
+    pid_t pid;
+    char signal;
+
+    innconf->groupbaseexpiry = false;
+    innconf->extraoverviewadvertised = vector_new();
+    innconf->extraoverviewhidden = vector_new();
+    article.token = token;
+    article.overview = "Subject\tAuthor\tDate\t<reader@example.com>\t\t100\t2";
+    article.overlen = strlen(article.overview);
+    overview = overview_open(OV_READ | OV_WRITE);
+    if (overview == NULL || !overview_group_add(overview, group, &stats)
+        || !overview_add_xref(
+            overview, "example.reader:200 example.reader:300", &article))
+        die("Cannot create group %s", group);
+    overview_close(overview);
+
+    if (pipe(ready) < 0 || pipe(resume) < 0)
+        sysdie("Cannot create rebuild pipes");
+    fflush(stdout);
+    pid = fork();
+    if (pid < 0)
+        sysdie("Cannot fork expiration");
+    if (pid == 0) {
+        bool expired;
+
+        alarm(5);
+        close(ready[0]);
+        close(resume[1]);
+        pause_rebuild_fd = ready[1];
+        continue_rebuild_fd = resume[0];
+        overview = overview_open(OV_READ | OV_WRITE);
+        expire.cookie = &calls;
+        expire.has_token = retain_second;
+        expired = overview != NULL
+                  && overview_expire(overview, group, &low, &expire);
+        overview_close(overview);
+        _exit(expired ? 0 : 1);
+    }
+    alarm(10);
+    close(ready[1]);
+    close(resume[0]);
+    if (xread(ready[0], &signal, 1) < 0)
+        sysdie("Cannot wait for rebuild");
+    close(ready[0]);
+    index = tdx_index_open(false);
+    if (index == NULL)
+        die("Cannot open mapped reader index");
+    resume_rebuild_fd = resume[1];
+    warning_count = 0;
+    message_handlers_warn(1, count_warning);
+    data = tdx_data_open(index, group, NULL);
+    message_handlers_warn(1, message_log_stderr);
+    ok(n++, warning_count == 0);
+    ok(n++, data != NULL && tdx_article_entry(data, 300, data->high) != NULL);
+    ok(n++, resume_rebuild_fd == -1);
+    if (resume_rebuild_fd >= 0) {
+        close(resume_rebuild_fd);
+        resume_rebuild_fd = -1;
+    }
+    if (data != NULL)
+        tdx_data_close(data);
+    tdx_index_close(index);
+    if (waitpid(pid, &status, 0) != pid)
+        sysdie("Cannot wait for expiration");
+    ok(n++, WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    alarm(0);
     vector_free(innconf->extraoverviewadvertised);
     vector_free(innconf->extraoverviewhidden);
 }
@@ -1357,6 +1668,109 @@ test_cached_base(int n, TOKEN token)
     overview_close(overview);
 }
 
+/* Removing and recreating a group after an interrupted install must not
+   leave a backup that prevents creation of its new DAT. */
+static void
+test_delete_backup(int n, TOKEN token)
+{
+    const char *group = "example.deleted";
+    const char *dat = "ov-tmp/e/d/example.deleted.DAT";
+    const char *backup = "ov-tmp/e/d/example.deleted.DAT-BAK";
+    struct overview_group stats = {0, 0, 0, NF_FLAG_OK};
+    struct overview_data article = {0};
+    struct overview *overview;
+    TOKEN found;
+
+    article.token = token;
+    article.overview =
+        "Subject\tAuthor\tDate\t<deleted@example.com>\t\t100\t2";
+    article.overlen = strlen(article.overview);
+    overview = overview_open(OV_READ | OV_WRITE);
+    if (overview == NULL || !overview_group_add(overview, group, &stats)
+        || !overview_add_xref(overview, "example.deleted:200", &article))
+        die("Cannot create group %s", group);
+    overview_close(overview);
+    if (rename(dat, backup) < 0)
+        sysdie("Cannot save old DAT for %s", group);
+    overview = overview_open(OV_READ | OV_WRITE);
+    if (overview == NULL)
+        die("Cannot reopen overview");
+    ok(n++, overview_group_delete(overview, group));
+    ok(n++, access(backup, F_OK) < 0 && errno == ENOENT);
+    ok(n++,
+       overview_group_add(overview, group, &stats) && access(dat, F_OK) == 0);
+    ok(n++, overview_add_xref(overview, "example.deleted:201", &article));
+    overview_close(overview);
+    overview = overview_open(OV_READ);
+    if (overview == NULL)
+        die("Cannot reopen group %s", group);
+    ok(n++, overview_token(overview, group, 201, &found));
+    overview_close(overview);
+}
+
+/* The regular files fit but the backup name exceeds the directory's
+   component limit by one byte. */
+static void
+test_long_group(int n, TOKEN token)
+{
+    struct overview_group stats = {0, 0, 0, NF_FLAG_OK};
+    struct overview_data article = {0};
+    struct overview *overview;
+    struct group_index *index;
+    struct group_entry *entry;
+    char group[NNTP_MAXLEN_ARG + 1];
+    long length;
+    int i;
+    TOKEN found;
+
+    length = pathconf(innconf->pathoverview, _PC_NAME_MAX);
+    length -= (long) strlen(".DAT-BAK") - 1;
+    if (length <= 0 || length > NNTP_MAXLEN_ARG) {
+        skip_block(n, 6, "no suitable file name limit for a long group");
+        return;
+    }
+    memset(group, 'a', length);
+    group[length] = '\0';
+    article.number = 1;
+    article.token = token;
+    article.overview = "Subject\tAuthor\tDate\t<long@example.com>\t\t100\t2";
+    article.overlen = strlen(article.overview);
+
+    warning_count = 0;
+    message_handlers_warn(1, count_warning);
+    overview = overview_open(OV_READ | OV_WRITE);
+    if (overview == NULL)
+        die("Cannot open overview");
+    ok(n++, overview_group_add(overview, group, &stats) && warning_count == 0);
+    warning_count = 0;
+    ok(n++, overview_add(overview, group, &article) && warning_count == 0);
+    overview_close(overview);
+    for (i = 0; i < 2; i++) {
+        innconf->tradindexedmmap = i == 0;
+        warning_count = 0;
+        overview = overview_open(OV_READ);
+        ok(n++, overview != NULL && overview_token(overview, group, 1, &found)
+                    && warning_count == 0);
+        overview_close(overview);
+    }
+    innconf->tradindexedmmap = true;
+
+    index = tdx_index_open(true);
+    if (index == NULL)
+        die("Cannot open group index");
+    entry = tdx_index_entry(index, group);
+    if (entry == NULL || !tdx_index_rebuild_start(index, entry))
+        die("Cannot lock long group");
+    warning_count = 0;
+    tdx_data_audit(group, entry, true);
+    ok(n++, warning_count == 0 && entry->count == 1);
+    tdx_index_rebuild_abort(index, entry);
+    warning_count = 0;
+    ok(n++, tdx_index_delete(index, group) && warning_count == 0);
+    tdx_index_close(index);
+    message_handlers_warn(1, message_log_stderr);
+}
+
 int
 main(void)
 {
@@ -1385,12 +1799,15 @@ main(void)
 
     /* Seven group/article pairs, four inserts, the count, eighteen
        cancellation checks, seventeen expiration checks, twenty-one
-       reader and rebuild checks, seven interrupted installation checks, one
+       reader and rebuild checks, eight interrupted installation checks, one
        allocation check, twenty creation checks, three checks of a zero
        inode, twelve rollback checks, nine rollbacks without a backup, four
-       repack checks, three creation lock checks and two cached base checks. */
-    test_init(7 * 4 + 4 + 5 + 16 + 17 + 21 + 7 + 1 + 20 + 3 + 12 + 9 + 4 + 3
-              + 2);
+       repack checks, three creation lock checks, two cached base checks,
+       thirty-four interrupted rebuild recovery checks, five backup
+       deletion checks, four reader checks during a rebuild and six long
+       group name checks. */
+    test_init(7 * 4 + 4 + 5 + 16 + 17 + 21 + 8 + 1 + 20 + 3 + 12 + 9 + 4 + 3
+              + 2 + 34 + 5 + 4 + 6);
 
     fake_innconf();
     overview = overview_init();
@@ -1448,15 +1865,20 @@ main(void)
     test_reader(n + 16, token);
     test_rebuild_failure(n + 19, token);
     test_interrupted_install(n + 37, token);
-    test_create_failure(n + 44, token);
-    test_zero_inode(n + 64, token);
-    test_rollback_failure(n + 67, token);
-    test_rollback_without_backup(n + 79, token);
-    test_repack_reopen(n + 88, token);
-    test_create_lock(n + 92);
-    test_cached_base(n + 95, token);
+    test_create_failure(n + 45, token);
+    test_zero_inode(n + 65, token);
+    test_rollback_failure(n + 68, token);
+    test_rollback_without_backup(n + 80, token);
+    test_repack_reopen(n + 89, token);
+    test_create_lock(n + 93);
+    test_cached_base(n + 96, token);
+    test_recover_install(n + 98, token, false);
+    test_recover_install(n + 115, token, true);
+    test_delete_backup(n + 132, token);
+    test_reader_during_rebuild(n + 137, token);
+    test_long_group(n + 141, token);
     /* This test closes the legacy API and frees shared expiration state. */
-    test_expire(n + 97, token, trash);
+    test_expire(n + 147, token, trash);
 
     if (system("/bin/rm -rf ov-tmp spool") < 0)
         sysdie("Cannot rm ov-tmp spool");

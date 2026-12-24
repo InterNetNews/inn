@@ -140,8 +140,9 @@ bool tdx_expire(const char *group, ARTNUM *low,
 /* Create a new group data structure. */
 struct group_data *tdx_data_new(const char *group, bool writable);
 
-/* Open the data files for a group. */
-bool tdx_data_open_files(struct group_data *);
+/* Open the data files for a group.  Check for an interrupted rebuild except
+   during a mapped reader's speculative unlocked open. */
+bool tdx_data_open_files(struct group_data *, bool check_rebuild);
 
 /* Return the metadata about a particular article in a group. */
 const struct index_entry *tdx_article_entry(struct group_data *,
