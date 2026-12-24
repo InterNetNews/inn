@@ -205,6 +205,61 @@ same_meta(ARTNUM artnum, const TOKEN *token, time_t arrived)
            && arrived == ARRIVED(artnum);
 }
 
+/* Group changes have to report a commit failure even when all the
+   individual writes succeeded. */
+static void
+check_group_changes(void)
+{
+    char group[] = "test.ovdb.group";
+    DB_TXN_STAT *stats;
+    bool result;
+    int flag;
+
+    real_txn_begin = OVDBenv->txn_begin;
+    errors_capture();
+    commit_attempted = false;
+    OVDBenv->txn_begin = begin_with_failed_commit;
+    result = OVgroupadd(group, 1, 0, (char *) "y");
+    OVDBenv->txn_begin = real_txn_begin;
+    ok(commit_attempted && !result && errors != NULL
+           && !OVgroupstats(group, NULL, NULL, NULL, NULL),
+       "a failed group creation leaves the group absent");
+
+    if (!OVgroupadd(group, 1, 0, (char *) "y"))
+        bail("cannot create group on retry");
+    errors_capture();
+    commit_attempted = false;
+    OVDBenv->txn_begin = begin_with_failed_commit;
+    result = OVgroupadd(group, 0, 0, (char *) "m");
+    OVDBenv->txn_begin = real_txn_begin;
+    ok(commit_attempted && !result && errors != NULL
+           && OVgroupstats(group, NULL, NULL, NULL, &flag) && flag == 'y',
+       "a failed group update keeps the old flag");
+
+    errors_capture();
+    commit_attempted = false;
+    OVDBenv->txn_begin = begin_with_failed_commit;
+    result = OVgroupdel(group);
+    OVDBenv->txn_begin = real_txn_begin;
+    errors_uncapture();
+    ok(commit_attempted && !result && errors != NULL
+           && OVgroupstats(group, NULL, NULL, NULL, NULL),
+       "a failed group deletion keeps the group visible");
+    free(errors);
+    errors = NULL;
+
+    if (!OVgroupdel(group))
+        bail("cannot delete group on retry");
+    ok(OVgroupdel(group), "deleting a group twice succeeds");
+    if (OVDBenv->txn_stat(OVDBenv, &stats, 0) != 0) {
+        skip("Berkeley DB transaction statistics unavailable");
+    } else {
+        is_int(0, stats->st_nactive,
+               "no transaction left after repeated deletion");
+        free(stats);
+    }
+}
+
 #    ifdef HAVE_UNIX_DOMAIN_SOCKETS
 static bool
 read_exact(int fd, void *buffer, size_t length)
@@ -760,7 +815,7 @@ main(int argc UNUSED, char **argv UNUSED)
     if (!OVopen(OV_READ | OV_WRITE))
         bail("OVopen failed");
 
-    plan(24);
+    plan(29);
 
     if (!OVgroupadd((char *) ovgroup, 1, 0, (char *) "y"))
         bail("OVgroupadd failed");
@@ -964,6 +1019,8 @@ main(int argc UNUSED, char **argv UNUSED)
        "search goes on in its group after the group is removed and added "
        "again");
 
+    /* A leaked transaction can block the next write.  Run this last. */
+    check_group_changes();
     OVclose();
 #    ifdef HAVE_UNIX_DOMAIN_SOCKETS
     check_long_group_client(argv[0]);

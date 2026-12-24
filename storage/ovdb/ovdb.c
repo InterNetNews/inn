@@ -1941,7 +1941,11 @@ ovdb_groupadd(const char *group, ARTNUM lo, ARTNUM hi, char *flag)
         }
     }
 
-    TXN_COMMIT(t_groupadd, tid);
+    ret = TXN_COMMIT(t_groupadd, tid);
+    if (ret != 0) {
+        warn("OVDB: groupadd: txn_commit: %s", db_strerror(ret));
+        return false;
+    }
     return true;
 }
 
@@ -1970,6 +1974,7 @@ ovdb_groupdel(const char *group)
     ret = ovdb_getgroupinfo(group, &gi, true, tid, DB_RMW);
     switch (ret) {
     case DB_NOTFOUND:
+        TXN_ABORT(t_groupdel, tid);
         return true;
     case 0:
         break;
@@ -1995,7 +2000,7 @@ ovdb_groupdel(const char *group)
         TXN_RETRY(t_groupdel, tid);
     default:
         TXN_ABORT(t_groupdel, tid);
-        warn("OVDB: groupadd: groupinfo->put: %s", db_strerror(ret));
+        warn("OVDB: groupdel: groupinfo->put: %s", db_strerror(ret));
         return false;
     }
 
@@ -2011,7 +2016,11 @@ ovdb_groupdel(const char *group)
         return false;
     }
 
-    TXN_COMMIT(t_groupdel, tid);
+    ret = TXN_COMMIT(t_groupdel, tid);
+    if (ret != 0) {
+        warn("OVDB: groupdel: txn_commit: %s", db_strerror(ret));
+        return false;
+    }
     return true;
 }
 
