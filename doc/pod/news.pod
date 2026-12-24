@@ -258,6 +258,15 @@ B<overchan> reopen overview files for busy groups.
 
 =item *
 
+B<overchan> no longer reads the overview fields after Xref as more Xref
+entries.  When I<extraoverviewadvertised> or I<extraoverviewhidden>
+lists a header field written by the poster, such as Keywords, an article
+could add or replace overview records in groups it was not posted to.
+Overview data written directly by B<innd>, the default, was not
+affected.
+
+=item *
+
 The C<C> flag in F<newsfeeds> now also holds back articles with tens of
 thousands of newsgroups in their Followup-To header field, or, without one,
 in their Newsgroups header field.  The crosspost count used by this flag
