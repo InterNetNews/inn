@@ -1169,6 +1169,7 @@ tests/overview/ovsqlite-write-t.c     Writer helper for ovsqlite integration tes
 tests/overview/shmem-t.c              Tests for buffindexed IPC objects
 tests/overview/tdx-cache-t.c          Tests for tradindexed cache eviction
 tests/overview/tdx-group-t.c          Tests for tradindexed group index sizes
+tests/overview/xref-number-t.c        Tests for overview Xref number parsing
 tests/overview/xref-t.c               Test storing overview data by Xref
 tests/perl                            Test suite for Perl scripts (Directory)
 tests/perl/minimum-version.t.in       Tests for not too-new features of Perl

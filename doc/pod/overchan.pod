@@ -37,6 +37,14 @@ article in seconds since epoch or 0 if there is none, and <data> is the
 tab-separated overview data.  Each of these fields must be separated by a
 single space.
 
+Article numbers in the Xref overview field are parsed the same way as
+when B<innd> or B<makehistory> writes overview directly.  Entries with
+a zero number or a number that does not start with a decimal digit
+are skipped, including numbers with a leading plus or minus sign.
+For other entries, the initial decimal digits give the article number.
+Trailing text is ignored, and values exceeding the range of an unsigned
+long are capped at that type's maximum value.
+
 =head1 OPTIONS
 
 =over 4

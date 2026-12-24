@@ -14,7 +14,6 @@
 #include "portable/system.h"
 
 #include <assert.h>
-#include <errno.h>
 
 #include "inn/buffer.h"
 #include "inn/innconf.h"
@@ -208,7 +207,7 @@ overview_add_xref(struct overview *overview, const char *xref,
 {
     char *xref_copy;
     const char *group;
-    char *p, *end;
+    char *p;
     size_t i;
     OVADDRESULT result;
     bool success = true;
@@ -224,9 +223,8 @@ overview_add_xref(struct overview *overview, const char *xref,
         if (p == NULL || p == group || p[1] == '-')
             continue;
         *p = '\0';
-        errno = 0;
-        data->number = strtoul(p + 1, &end, 10);
-        if (data->number == 0 || *end != '\0' || errno == ERANGE)
+        data->number = OVxrefnumber(p + 1);
+        if (data->number == 0)
             continue;
         result = add_record(overview, group, data);
         if (result != OVADDCOMPLETED) {
@@ -263,7 +261,7 @@ overview_cancel_xref(struct overview *overview, TOKEN token)
     ARTHANDLE *art;
     const char *xref, *xrefend, *group;
     size_t xreflen, i;
-    char *xref_copy, *p, *end;
+    char *xref_copy, *p;
     ARTNUM artnum;
 
     art = SMretrieve(token, RETR_HEAD);
@@ -284,10 +282,12 @@ overview_cancel_xref(struct overview *overview, TOKEN token)
         p = (char *) strchr(group, ':');
         if (p == NULL || p == group || p[1] == '-')
             continue;
-        *p = '\0';
-        errno = 0;
-        artnum = strtoul(p + 1, &end, 10);
-        if (artnum == 0 || *end != '\0' || errno == ERANGE)
+        *p++ = '\0';
+        /* Older overchan versions stored numbers with a leading plus. */
+        if (*p == '+')
+            p++;
+        artnum = OVxrefnumber(p);
+        if (artnum == 0)
             continue;
 
         /* Don't worry about the return status; the article may have already
