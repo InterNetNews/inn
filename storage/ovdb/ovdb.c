@@ -2196,7 +2196,11 @@ ovdb_add(const char *group, ARTNUM artnum, TOKEN token, char *data, int len,
         }
     }
 
-    TXN_COMMIT(t_add, tid);
+    ret = TXN_COMMIT(t_add, tid);
+    if (ret != 0) {
+        warn("OVDB: add: txn_commit: %s", db_strerror(ret));
+        return OVADDFAILED;
+    }
     return OVADDCOMPLETED;
 }
 

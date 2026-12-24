@@ -30,7 +30,7 @@
 **  one batch, which this test does not do.
 **
 **  Berkeley DB only; skips when INN was built without it.  Also check
-**  read-server clients, fallback and shared memory permissions.
+**  commit failures, read-server clients, fallback and shared memory use.
 */
 
 #define LIBTEST_NEW_FORMAT 1
@@ -63,6 +63,7 @@
 #include "inn/ov.h"
 #include "inn/storage.h"
 #include "tap/basic.h"
+#include "tap/messages.h"
 
 #include "../storage/ovdb/ovdb-private.h"
 #include "../storage/ovdb/ovdb.h"
@@ -130,6 +131,14 @@ fake_innconf(void)
     innconf->runasuser = xstrdup(pw->pw_name);
 }
 
+/* A begin failure must report the error returned by Berkeley DB. */
+static int
+fail_begin(DB_ENV *env UNUSED, DB_TXN *parent UNUSED, DB_TXN **txn UNUSED,
+           uint32_t flags UNUSED)
+{
+    return EIO;
+}
+
 /* A minimal but realistically shaped overview record (field values only; the
    article number is the key, passed to ovdb_add separately). */
 static char *
@@ -144,6 +153,32 @@ make_overview(int artnum, int *len)
               artnum, artnum, ovgroup, artnum);
     *len = (int) strlen(data);
     return data;
+}
+
+/* A failed commit ends the transaction.  Abort a real transaction so the
+   writes succeed but no record is committed. */
+static int (*real_txn_begin)(DB_ENV *, DB_TXN *, DB_TXN **, uint32_t);
+static bool commit_attempted;
+
+static int
+fail_commit(DB_TXN *txn, uint32_t flags UNUSED)
+{
+    commit_attempted = true;
+    if (txn->abort(txn) != 0)
+        bail("cannot abort test transaction");
+    return EIO;
+}
+
+static int
+begin_with_failed_commit(DB_ENV *env, DB_TXN *parent, DB_TXN **txn,
+                         uint32_t flags)
+{
+    int status;
+
+    status = real_txn_begin(env, parent, txn, flags);
+    if (status == 0)
+        (*txn)->commit = fail_commit;
+    return status;
 }
 
 /* Whether the overview data of artnum, as returned by a search, is what the
@@ -556,7 +591,7 @@ main(int argc UNUSED, char **argv UNUSED)
     if (!OVopen(OV_READ | OV_WRITE))
         bail("OVopen failed");
 
-    plan(12);
+    plan(14);
 
     if (!OVgroupadd((char *) ovgroup, 1, 0, (char *) "y"))
         bail("OVgroupadd failed");
@@ -604,6 +639,33 @@ main(int argc UNUSED, char **argv UNUSED)
     OVclosesearch(search);
     ok(ordered && prev == NARTS,
        "open search returns the rest of the range in order");
+
+    data = make_overview(NARTS + 2, &len);
+    real_txn_begin = OVDBenv->txn_begin;
+    errors_capture();
+    OVDBenv->txn_begin = begin_with_failed_commit;
+    added = ovdb_add(ovgroup, NARTS + 2, faketoken, data, len,
+                     ARRIVED(NARTS + 2), 0);
+    OVDBenv->txn_begin = real_txn_begin;
+    errors_uncapture();
+    ok(commit_attempted && added == OVADDFAILED && errors != NULL
+           && strstr(errors, "txn_commit") != NULL
+           && strstr(errors, db_strerror(EIO)) != NULL,
+       "ovdb_add reports a failed commit");
+
+    errors_capture();
+    OVDBenv->txn_begin = fail_begin;
+    added = ovdb_add(ovgroup, NARTS + 2, faketoken, data, len,
+                     ARRIVED(NARTS + 2), 0);
+    OVDBenv->txn_begin = real_txn_begin;
+    errors_uncapture();
+    free(data);
+    ok(added == OVADDFAILED && errors != NULL
+           && strstr(errors, "txn_begin") != NULL
+           && strstr(errors, db_strerror(EIO)) != NULL,
+       "ovdb_add reports the error from txn_begin");
+    free(errors);
+    errors = NULL;
 
     /* A search over more than two batches returns each record once, in
        order, with its data. */

@@ -176,14 +176,14 @@ struct rs_artinfo {
 
 /* Used when TXN_RETRY will never be called, to avoid a warning about an
    unused label. */
-#    define TXN_START_NORETRY(label, tid)                                 \
-        {                                                                 \
-            int txn_ret;                                                  \
-            txn_ret = OVDBenv->txn_begin(OVDBenv, NULL, &tid, 0);         \
-            if (txn_ret != 0) {                                           \
-                warn("OVDB: " #label " txn_begin: %s", db_strerror(ret)); \
-                tid = NULL;                                               \
-            }                                                             \
+#    define TXN_START_NORETRY(label, tid)                                     \
+        {                                                                     \
+            int txn_ret;                                                      \
+            txn_ret = OVDBenv->txn_begin(OVDBenv, NULL, &tid, 0);             \
+            if (txn_ret != 0) {                                               \
+                warn("OVDB: " #label " txn_begin: %s", db_strerror(txn_ret)); \
+                tid = NULL;                                                   \
+            }                                                                 \
         }
 
 #    define TXN_START(label, tid) \
