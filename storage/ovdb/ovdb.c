@@ -218,6 +218,7 @@ static DB **dbs = NULL;
 static int oneatatime = 0;
 static int current_db = -1;
 static time_t eo_start = 0;
+static bool eo_failed = false;
 static int clientmode = 0;
 
 static DB *groupinfo = NULL;
@@ -2811,9 +2812,11 @@ ovdb_getartinfo(const char *group, ARTNUM artnum, TOKEN *token)
     return true;
 }
 
-bool
-ovdb_expiregroup(const char *group, int *lo,
-                 const struct overview_lookup *lookup)
+/* Distinguish a group missing at the initial lookup from a failure
+   that may have left an existing group's expiration time unchanged. */
+static bool
+expire_one_group(const char *group, int *lo,
+                 const struct overview_lookup *lookup, bool *missing)
 {
     DB *db, *ndb = NULL;
     DBT key, val, nkey, gkey, gval;
@@ -2826,23 +2829,6 @@ ovdb_expiregroup(const char *group, int *lo,
     group_id_t old_gid = 0;
     u_int32_t artnum = 0, currentart, lowest;
     int i, compact, done, currentcount, newcount;
-
-    if (eo_start == 0) {
-        eo_start = time(NULL);
-        delete_old_stuff(0); /* remove deleted groups first */
-    }
-
-    /* Special case: when called with NULL group, we're to clean out
-     * records for forgotten groups (groups removed from the active file
-     * but not from overview).
-     * This happens at the end of the expireover run, and only if all
-     * of the groups in the active file have been processed.
-     * delete_old_stuff(1) will remove groups that are in ovdb but
-     * have not been processed during this run.
-     */
-
-    if (group == NULL)
-        return delete_old_stuff(1);
 
     memset(&key, 0, sizeof key);
     memset(&nkey, 0, sizeof nkey);
@@ -2863,12 +2849,13 @@ ovdb_expiregroup(const char *group, int *lo,
         break;
     case TRYAGAIN:
         TXN_RETRY(t_expgroup_1, tid);
+    case DB_NOTFOUND:
+        *missing = true;
+        TXN_ABORT(t_expgroup_1, tid);
+        return false;
     default:
         warn("OVDB: expiregroup: ovdb_getgroupinfo failed: %s",
              db_strerror(ret));
-        goto fallthroughnotfound;
-    case DB_NOTFOUND:
-    fallthroughnotfound:
         TXN_ABORT(t_expgroup_1, tid);
         return false;
     }
@@ -2953,7 +2940,9 @@ ovdb_expiregroup(const char *group, int *lo,
         warn("OVDB: expiregroup: groupinfo->put: %s", db_strerror(ret));
         return false;
     }
-    TXN_COMMIT(t_expgroup_1, tid);
+    ret = TXN_COMMIT(t_expgroup_1, tid);
+    if (ret != 0)
+        goto commit_failed;
 
     if (cleanup) {
         if (delete_all_records(old_db, old_gid) == 0) {
@@ -3174,7 +3163,9 @@ ovdb_expiregroup(const char *group, int *lo,
             warn("OVDB: expiregroup: groupinfo->put: %s", db_strerror(ret));
             return false;
         }
-        TXN_COMMIT(t_expgroup_loop, tid);
+        ret = TXN_COMMIT(t_expgroup_loop, tid);
+        if (ret != 0)
+            goto commit_failed;
 
         currentcount += newcount;
         if (lowest != 0)
@@ -3226,12 +3217,47 @@ ovdb_expiregroup(const char *group, int *lo,
             warn("OVDB: expiregroup: groupinfo->put: %s", db_strerror(ret));
             return false;
         }
-        TXN_COMMIT(t_expgroup_recount, tid);
+        ret = TXN_COMMIT(t_expgroup_recount, tid);
+        if (ret != 0)
+            goto commit_failed;
     }
 
     if (lo)
         *lo = gi.low;
     return true;
+
+commit_failed:
+    warn("OVDB: expiregroup: txn_commit for %s: %s", group, db_strerror(ret));
+    return false;
+}
+
+bool
+ovdb_expiregroup(const char *group, int *lo,
+                 const struct overview_lookup *lookup)
+{
+    bool missing = false;
+    bool success;
+
+    if (eo_start == 0) {
+        eo_start = time(NULL);
+        delete_old_stuff(0); /* remove deleted groups first */
+    }
+
+    /* At the end of the run, purge groups whose expiration time predates
+       this run.  An incomplete pass can make a live group look forgotten. */
+    if (group == NULL) {
+        if (eo_failed) {
+            notice("OVDB: skipping purge of removed groups because group"
+                   " expiration failed");
+            return false;
+        }
+        return delete_old_stuff(1);
+    }
+
+    success = expire_one_group(group, lo, lookup, &missing);
+    if (!success && !missing)
+        eo_failed = true;
+    return success;
 }
 
 bool
@@ -3316,6 +3342,8 @@ ovdb_close(void)
 
     ovdb_close_berkeleydb();
     ovdb_releaselock();
+    eo_start = 0;
+    eo_failed = false;
 }
 
 #endif /* HAVE_BDB */

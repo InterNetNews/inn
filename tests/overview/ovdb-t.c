@@ -416,6 +416,175 @@ check_high_fd(const char *program)
 }
 #    endif
 
+/* Fail the commit of one particular transaction during expiration. */
+static unsigned int fail_at;
+
+static int
+begin_expire(DB_ENV *env, DB_TXN *parent, DB_TXN **txn, uint32_t flags)
+{
+    if (fail_at > 0 && --fail_at == 0)
+        return begin_with_failed_commit(env, parent, txn, flags);
+    return real_txn_begin(env, parent, txn, flags);
+}
+
+/* Start the group transaction, then fail to start the first batch. */
+static int
+begin_before_failure(DB_ENV *env, DB_TXN *parent, DB_TXN **txn, uint32_t flags)
+{
+    env->txn_begin = fail_begin;
+    return real_txn_begin(env, parent, txn, flags);
+}
+
+static void
+check_skipped_purge(const char *reason)
+{
+    bool result;
+
+    errors_capture();
+    result = OVexpiregroup(NULL, NULL, NULL, NULL);
+    errors_uncapture();
+    ok(!result && errors != NULL && strstr(errors, "skipping purge") != NULL
+           && strstr(errors, "expiration failed") != NULL,
+       "explain why the purge was skipped after %s", reason);
+    free(errors);
+    errors = NULL;
+}
+
+/* A group whose timestamp predates the run looks forgotten if expiration
+   fails before updating it.  Check the record as well as the return code. */
+static void
+check_purge(TOKEN token, char *data, int len)
+{
+    char group[] = "test.old";
+    char missing[] = "test.missing";
+    TOKEN found;
+    bool result;
+    int low = -1;
+
+    if (!OVgroupadd(group, 1, 0, (char *) "y")
+        || ovdb_add(group, 1, token, data, len, ARRIVED(1), 0)
+               != OVADDCOMPLETED)
+        bail("cannot populate %s", group);
+
+    /* Timestamps have one-second resolution.  A missing group runs the
+       initial cleanup without updating the timestamp of our test group. */
+    sleep(1);
+    if (OVexpiregroup(missing, NULL, NULL, NULL))
+        bail("unexpectedly found %s", missing);
+    real_txn_begin = OVDBenv->txn_begin;
+    errors_capture();
+    OVDBenv->txn_begin = begin_before_failure;
+    result = OVexpiregroup(group, &low, NULL, NULL);
+    OVDBenv->txn_begin = real_txn_begin;
+    errors_uncapture();
+    ok(!result && low == -1 && errors != NULL
+           && strstr(errors, "txn_begin") != NULL,
+       "expiration reports a failure to start the batch");
+
+    /* Neither a successful group nor a missing group clears the error. */
+    if (!OVgroupadd((char *) "test.empty", 1, 0, (char *) "y")
+        || !OVexpiregroup((char *) "test.empty", NULL, NULL, NULL)
+        || OVexpiregroup(missing, NULL, NULL, NULL))
+        bail("unexpected result expiring subsequent groups");
+    check_skipped_purge("a batch fails to start");
+    ok(OVgroupstats(group, NULL, NULL, NULL, NULL)
+           && OVgetartinfo(group, 1, &found)
+           && memcmp(&found, &token, sizeof(token)) == 0,
+       "the old group and its overview record survive the purge");
+
+    /* In the next run omit the old group.  A missing group alone must
+       not keep the purge from removing a genuinely forgotten group. */
+    OVclose();
+    if (!OVopen(OV_READ | OV_WRITE))
+        bail("cannot reopen ovdb");
+    ok(!OVexpiregroup(missing, NULL, NULL, NULL)
+           && OVexpiregroup(NULL, NULL, NULL, NULL)
+           && !OVgroupstats(group, NULL, NULL, NULL, NULL),
+       "a missing group does not block the next purge");
+}
+
+static void
+check_expiration(void)
+{
+    static char groups[][16] = {"test.start", "test.compact", "test.recount"};
+    char article[] = "Message-ID: <1@test.ovdb>\r\n\r\nSample\r\n.\r\n";
+    struct iovec iov = {article, sizeof(article) - 1};
+    ARTHANDLE handle = ARTHANDLE_INITIALIZER;
+    TOKEN token, found;
+    bool value = true, result;
+    char *data;
+    int low, len;
+    unsigned int i;
+    FILE *conf;
+
+    /* Keep a real article in the spool.  Each group should retain its
+       overview record when expiration checks that the article exists. */
+    innconf->groupbaseexpiry = false;
+    innconf->patharticles = xstrdup("ov-tmp");
+    conf = fopen("ov-tmp/storage.conf", "w");
+    if (conf == NULL
+        || fputs("method timehash {\n newsgroups: *\n class: 0\n}\n", conf)
+               == EOF
+        || fclose(conf) != 0)
+        sysbail("cannot write storage.conf");
+    if (!SMsetup(SM_RDWR, &value) || !SMinit())
+        bail("cannot initialize storage");
+    handle.type = TOKEN_EMPTY;
+    handle.data = article;
+    handle.len = iov.iov_len;
+    handle.iov = &iov;
+    handle.iovcnt = 1;
+    handle.groups = (char *) "test.compact:1";
+    handle.groupslen = strlen(handle.groups);
+    token = SMstore(handle);
+    if (token.type == TOKEN_EMPTY)
+        bail("cannot store article: %s", SMerrorstr);
+
+    if (!OVopen(OV_READ | OV_WRITE))
+        bail("cannot reopen ovdb");
+    data = make_overview(1, &len);
+    check_purge(token, data, len);
+    real_txn_begin = OVDBenv->txn_begin;
+    for (i = 0; i < ARRAY_SIZE(groups); i++) {
+        /* A one-record group needs the initial transaction and one
+           batch.  Adding the same number twice forces a recount in a
+           third transaction. */
+        if (!OVgroupadd(groups[i], 1, 0, (char *) "y")
+            || ovdb_add(groups[i], 1, token, data, len, ARRIVED(1), 0)
+                   != OVADDCOMPLETED)
+            bail("cannot populate %s", groups[i]);
+        if (i == 2
+            && ovdb_add(groups[i], 1, token, data, len, ARRIVED(1), 0)
+                   != OVADDCOMPLETED)
+            bail("cannot replace overview record");
+        ovdb_conf.nocompact = (i == 1) ? 0 : 1;
+        low = -1;
+        fail_at = i + 1;
+        commit_attempted = false;
+        errors_capture();
+        OVDBenv->txn_begin = begin_expire;
+        result = OVexpiregroup(groups[i], &low, NULL, NULL);
+        OVDBenv->txn_begin = real_txn_begin;
+        errors_uncapture();
+        ok(commit_attempted && !result && low == -1 && errors != NULL,
+           "%s reports a failed commit without publishing a low mark",
+           groups[i]);
+    }
+    free(data);
+    check_skipped_purge("a failed commit");
+    OVclose();
+
+    if (!OVopen(OV_READ | OV_WRITE))
+        bail("cannot reopen ovdb");
+    ok(OVgetartinfo(groups[1], 1, &found)
+           && memcmp(&found, &token, sizeof(token)) == 0,
+       "failed compaction preserves the original record after reopen");
+    ok(OVexpiregroup(NULL, NULL, NULL, NULL),
+       "reopening ovdb allows the next purge");
+    OVclose();
+    SMshutdown();
+}
+
 /* Use a separate environment so the other tests still cover mmap. */
 static void
 check_shm_permissions(void)
@@ -591,7 +760,7 @@ main(int argc UNUSED, char **argv UNUSED)
     if (!OVopen(OV_READ | OV_WRITE))
         bail("OVopen failed");
 
-    plan(14);
+    plan(24);
 
     if (!OVgroupadd((char *) ovgroup, 1, 0, (char *) "y"))
         bail("OVgroupadd failed");
@@ -805,6 +974,7 @@ main(int argc UNUSED, char **argv UNUSED)
     skip("no Unix domain sockets");
     skip("no Unix domain sockets");
 #    endif
+    check_expiration();
     check_shm_permissions();
     if (system("/bin/rm -rf ov-tmp") != 0)
         bail("cannot remove ov-tmp");
