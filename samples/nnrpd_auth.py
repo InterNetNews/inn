@@ -63,7 +63,7 @@ class AUTH:
     def authenticate(self, attributes):
         """Called when python_auth: is encountered in readers.conf."""
 
-        # Just for debugging purposes (in Python 3.x syntax).
+        # Just for debugging purposes.
         # By default, do not log passwords (available in attributes["pass"]).
         #  syslog(
         #      "notice",
@@ -89,14 +89,6 @@ class AUTH:
         #  )
 
         # Do username password authentication.
-        # Python 2.x syntax:
-        #  if (
-        #      attributes["user"]
-        #      and attributes["pass"]
-        #      and "foo" == str(attributes["user"])
-        #      and "foo" == str(attributes["pass"])
-        #  ):
-        # Python 3.x syntax:
         #  if (
         #      attributes["user"]
         #      and attributes["pass"]
@@ -126,13 +118,10 @@ myauth = AUTH()
 
 ##  ...and try to hook up on nnrpd.  This would make auth object methods
 ##  visible to nnrpd.
-import sys
-
 try:
     set_auth_hook(myauth)
     syslog("notice", "authentication module successfully hooked into nnrpd")
-except Exception:  # Syntax valid in both Python 2.x and 3.x.
-    e = sys.exc_info()[1]
+except Exception as e:
     syslog(
         "error",
         "Cannot obtain nnrpd hook for authentication method: %s" % e.args[0],

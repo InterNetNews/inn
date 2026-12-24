@@ -5,9 +5,7 @@ import nnrpd
 
 class Auth:
     def authenticate(self, attrs):
-        user = "reader".encode("ascii")
-        password = "test-password".encode("ascii")
-        if attrs["user"][:] == user and attrs["pass"][:] == password:
+        if attrs["user"] == b"reader" and attrs["pass"] == b"test-password":
             return (281, "ok")
         return (481, "denied")
 
