@@ -59,8 +59,9 @@ are normally treated differently and not expired until they expire out of
 the backend regardless of F<expire.ctl>.  See B<-N>, however.
 
 By default, B<expireover> purges all overview information for newsgroups
-that have been removed from the server; this behavior is suppressed if
-B<-f> is given.
+that have been removed from the server.  The B<-f> option suppresses
+this purge.  With C<ovdb>, B<expireover> also skips the purge for that
+run if it cannot expire a group already in the overview database.
 
 When B<expireover> opens the history database at startup, it builds a
 Bloom filter by default to speed up article existence checks.  For the

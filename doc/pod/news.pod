@@ -871,6 +871,16 @@ list in an Xref header field was exactly 8192 bytes long.
 
 =item *
 
+If expiration fails for a group in ovdb, B<expireover> now skips the
+final purge of removed groups for that run.  Previously, the purge
+could mistake a group with an old expiration time for a removed group
+and delete its overview records.
+
+With compaction enabled, ovdb now also checks that S<Berkeley DB>
+committed the new overview records before deleting the originals.
+
+=item *
+
 With compression enabled, the ovdb overview method now stores new records
 larger than 100,000 bytes uncompressed so that searches can read them.
 Older releases could write oversized compressed records that stopped a
