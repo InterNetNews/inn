@@ -65,7 +65,7 @@ run_innreport() {
     ' "$innreport" -f "$config" -notdaily "$1"
 }
 
-echo 1..29
+echo 1..33
 
 # Generate a session large enough to exercise the walker bitmap instead of
 # storing a thousand group lines in the fixture.
@@ -591,5 +591,105 @@ else
     printcount "not ok" "- fill-rate sample kept after a midnight reading"
     cat "$output"
 fi
+
+# Write HTML reports to a scratch directory, with the archive option unset
+# or set to the first argument, graphs wanted or not (second argument), on
+# the log.  The numbers drawn with GD are kept in the file "drawn".
+html="innreport-html"
+html_conf="innreport-html.conf"
+run_html() {
+    rm -rf "$html"
+    mkdir "$html" "$html/pics"
+    sed -e '/^};$/d' -e '/^ *html /d' -e '/^ *html_dir /d' \
+        -e '/^ *graph /d' -e '/^ *archive /d' "$config" >"$html_conf"
+    cat >>"$html_conf" <<EOF
+    html true;
+    html_dir "$html";
+    graph $2;
+    ${1:+archive $1;}
+};
+EOF
+    "$perl" -e '
+        $INN::Config::version = "INN test suite";
+        $INN::Config::pathhttp = ".";
+        my $script = shift;
+        my $drawn = shift;
+        if (eval { require GD }) {
+            no warnings "redefine";
+            my $string = \&GD::Image::string;
+            *GD::Image::string = sub {
+                open(my $fh, ">>", $drawn) or die;
+                print $fh "$_[4]\n";
+                close $fh;
+                $string->(@_);
+            };
+        }
+        do $script;
+        die $@ if $@;
+    ' "$innreport" "$html/drawn" -f "$html_conf" -notdaily "$log" \
+        >"$output" 2>&1
+}
+
+# With archive false, only the latest report is kept, without a date in its
+# file name.  By default and with archive true, the file name has the date.
+cp "$data/news.notice" "$log"
+archive=true
+run_html false false || archive=false
+[ -f "$html/news-notice.html" ] || archive=false
+for value in '' true; do
+    run_html "$value" false || archive=false
+    [ -f "$html/news-notice.html" ] && archive=false
+    ls "$html"/news-notice.*.12.06-*.html >/dev/null 2>&1 || archive=false
+done
+if $archive; then
+    printcount "ok" "- archive option"
+else
+    printcount "not ok" "- archive option"
+    cat "$output"
+fi
+
+# The label of the size chart is the unit of its values and of the table.
+if grep '"Kb/sec"' "$scripts/innreport-display.conf" >/dev/null; then
+    printcount "not ok" "- unit of the size chart"
+else
+    printcount "ok" "- unit of the size chart"
+fi
+
+if "$perl" -e 'exit(eval { require GD } ? 0 : 1)'; then
+    # Without a dated report, there is no data for the graphs of the index.
+    if run_html false true && [ -f "$html/index.html" ] \
+        && ! grep '<img' "$html/index.html" >/dev/null \
+        && run_html true true \
+        && grep '<img' "$html/index.html" >/dev/null; then
+        printcount "ok" "- index without data for its graphs"
+    else
+        printcount "not ok" "- index without data for its graphs"
+        cat "$output"
+    fi
+
+    # The hours of the graphs are in order when the report spans two months.
+    cat >"$log" <<'EOF'
+Jan 31 22:30:00.000 + peer.example.net <1@example.net> 1000 inn.example.org
+Jan 31 23:10:00.000 + peer.example.net <2@example.net> 1000 inn.example.org
+Feb  1 00:10:00.000 + peer.example.net <3@example.net> 1000 inn.example.org
+Feb  1 01:50:00.000 + peer.example.net <4@example.net> 1000 inn.example.org
+EOF
+    if run_html true true; then
+        hours=$(grep '^[0-9][0-9]$' "$html/drawn" | sed 4q | tr '\n' ' ')
+    else
+        hours=
+    fi
+    if [ "$hours" = "22 23 00 01 " ]; then
+        printcount "ok" "- hours in order at the end of a month"
+    else
+        printcount "not ok" "- hours in order at the end of a month"
+        echo "hours: $hours"
+        cat "$output"
+    fi
+else
+    printcount "ok" "# skip GD required for graphs"
+    printcount "ok" "# skip GD required for graphs"
+fi
+rm -rf "$html" "$html_conf"
 
 rm -f "$output" "$log"
