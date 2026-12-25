@@ -1,4 +1,4 @@
-/* Test deferred article retries, queue limits and batch shutdown. */
+/* Test deferred article retries, queue limits and closing a host. */
 
 #define LIBTEST_NEW_FORMAT 1
 
@@ -18,6 +18,10 @@ static TimeoutId retry_id;
 static size_t queue_space;
 static unsigned int idle_calls;
 static unsigned int articles_spooled;
+static struct host_s *closing_host;
+static Connection stale_connections[4];
+static unsigned int terminate_calls;
+static unsigned int stale_calls;
 
 /* Let send_delay seconds pass after the next reading, as while sending. */
 static struct timeval
@@ -44,6 +48,7 @@ record_sleep(EndpTCB callback, int seconds, void *data)
 #define prepareSleep       record_sleep
 #define cxnQueueArticle    fake_cxn_queue_article
 #define cxnQueueSpace      fake_cxn_queue_space
+#define cxnTerminate       fake_cxn_terminate
 #define delTape            fake_del_tape
 #define getArticle         fake_get_article
 #define listenerHostIsIdle fake_listener_host_is_idle
@@ -53,6 +58,7 @@ record_sleep(EndpTCB callback, int seconds, void *data)
 #undef listenerHostIsIdle
 #undef getArticle
 #undef delTape
+#undef cxnTerminate
 #undef cxnQueueSpace
 #undef cxnQueueArticle
 #undef prepareSleep
@@ -69,6 +75,30 @@ size_t
 fake_cxn_queue_space(Connection cxn UNUSED)
 {
     return queue_space;
+}
+
+/* Delete the connection at once, as for one that is not connected.  The real
+   host is freed with its last connection, so any later use of the array finds
+   stale connections in every slot. */
+void
+fake_cxn_terminate(Connection cxn)
+{
+    unsigned int i;
+    bool more = false;
+
+    if (closing_host->connections == stale_connections) {
+        stale_calls++;
+        return;
+    }
+    terminate_calls++;
+    for (i = 0; i < closing_host->maxConnections; i++) {
+        if (closing_host->connections[i] == cxn)
+            closing_host->connections[i] = NULL;
+        else if (closing_host->connections[i] != NULL)
+            more = true;
+    }
+    if (!more)
+        closing_host->connections = stale_connections;
 }
 
 Article
@@ -234,12 +264,40 @@ check_last_deferred_article(void)
        "host close cancels the retry timer");
 }
 
+/* A peer can end a connection in a low slot while the others stay open. */
+static void
+check_close_empty_slots(void)
+{
+    struct host_s host = {0};
+    struct host_param_s params = {0};
+    Connection connections[4] = {NULL};
+    unsigned int i;
+
+    host.params = &params;
+    host.myTape = (Tape) &host;
+    host.connections = connections;
+    host.maxConnections = 4;
+    params.peerName = (char *) "peer";
+    connections[1] = (Connection) &host;
+    connections[2] = (Connection) &params;
+    for (i = 0; i < 4; i++)
+        stale_connections[i] = (Connection) &host;
+    closing_host = &host;
+    terminate_calls = 0;
+    stale_calls = 0;
+
+    hostClose(&host);
+    is_int(2, terminate_calls,
+           "close terminates the connections after an empty slot");
+    is_int(0, stale_calls, "close stops after the last connection");
+}
+
 int
 main(void)
 {
     char *config;
 
-    plan(18);
+    plan(20);
     config = test_file_path("data/etc/inn.conf");
     if (config == NULL || !innconf_read(config))
         bail("cannot read test inn.conf");
@@ -250,6 +308,7 @@ main(void)
     check_full_queue(1);
     check_full_queue(0);
     check_last_deferred_article();
+    check_close_empty_slots();
     innconf_free(innconf);
     return 0;
 }

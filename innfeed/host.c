@@ -1467,7 +1467,7 @@ void
 hostClose(Host host)
 {
     unsigned int i;
-    unsigned int cxnCount;
+    unsigned int cxnSlots;
 
     d_printf(1, "Closing host %s\n", host->params->peerName);
 
@@ -1488,10 +1488,12 @@ hostClose(Host host)
        will end up getting deleted out from under us (via hostCxnGone()). If
        we are running with a malloc that scribbles over memory after freeing
        it, then we'd fail in the second for loop test. Trying to access
-       host->maxConnections. */
-    for (i = 0, cxnCount = 0; i < host->maxConnections; i++)
-        cxnCount += (host->connections[i] != NULL ? 1 : 0);
-    for (i = 0; i < cxnCount; i++)
+       host->maxConnections. So stop after the last slot in use; the slots
+       before it may be empty. */
+    for (i = 0, cxnSlots = 0; i < host->maxConnections; i++)
+        if (host->connections[i] != NULL)
+            cxnSlots = i + 1;
+    for (i = 0; i < cxnSlots; i++)
         if (host->connections[i] != NULL)
             cxnTerminate(host->connections[i]);
 }
