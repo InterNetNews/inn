@@ -23,6 +23,7 @@ bool useMMap;
 int SMerrno;
 char *SMerrorstr;
 
+static ARTHANDLE stored_article = ARTHANDLE_INITIALIZER;
 static ARTHANDLE guarded_article = ARTHANDLE_INITIALIZER;
 static void *guarded_mapping;
 static size_t guarded_mapping_size;
@@ -53,7 +54,8 @@ prepareSleep(EndpTCB function UNUSED, int seconds UNUSED, void *data UNUSED)
 bool
 IsToken(const char *text)
 {
-    return strcmp(text, "guarded-token") == 0;
+    return strcmp(text, "guarded-token") == 0
+           || strcmp(text, "stored-token") == 0;
 }
 
 TOKEN
@@ -71,6 +73,8 @@ SMretrieve(const TOKEN token UNUSED, const RETRTYPE amount UNUSED)
     long page_size;
     int fd;
 
+    if (stored_article.data != NULL)
+        return &stored_article;
     page_size = sysconf(_SC_PAGESIZE);
     if (page_size <= 0)
         return NULL;
@@ -162,9 +166,27 @@ guarded_article_is_rejected(void)
     return !accepted;
 }
 
+static bool
+nntp_matches(Article article, const char *expected)
+{
+    Buffer *buffers = artGetNntpBuffers(article);
+    size_t length = strlen(expected);
+    bool matches;
+
+    matches = buffers != NULL && buffers[0] != NULL && buffers[1] == NULL
+              && bufferDataSize(buffers[0]) == length
+              && memcmp(bufferBase(buffers[0]), expected, length) == 0;
+    if (buffers != NULL)
+        freeBufferArray(buffers);
+    return matches;
+}
+
 int
 main(void)
 {
+    static const char wire[] =
+        "X-Note: one\ntwo\r\nPath: x\r\n\r\n..body\r\n.\r\n";
+    static const char native[] = "Path: x\n\n.body\n";
     char article_data[750];
     char output[8192];
     char path[] = "/tmp/innfeed-article-XXXXXX";
@@ -172,7 +194,7 @@ main(void)
     int status;
     pid_t child;
 
-    plan(4);
+    plan(6);
     alarm(30);
 
     memset(article_data, 'a', sizeof(article_data));
@@ -206,6 +228,25 @@ main(void)
             sysbail("cannot wait for child");
     ok(WIFEXITED(status) && WEXITSTATUS(status) == 0,
        "bound the newline search in mapped article data");
+
+    /* The storage API returns wire format.  A bare LF in the first header
+       field must not cause another conversion; the bytes are sent as is. */
+    stored_article.data = wire;
+    stored_article.len = sizeof(wire) - 1;
+    article = newArticle("stored-token", "<stored@example>");
+    ok(nntp_matches(article, wire),
+       "send a stored article with a bare LF in its first line unchanged");
+    delArticle(article);
+
+    /* A file supplied by name may still need conversion when mapped. */
+    useMMap = true;
+    memcpy(path, "/tmp/innfeed-article-XXXXXX", sizeof(path));
+    write_article(path, native, sizeof(native) - 1);
+    article = newArticle(path, "<mapped@example>");
+    ok(nntp_matches(article, "Path: x\r\n\r\n..body\r\n.\r\n"),
+       "convert a mapped file in native format to wire format");
+    delArticle(article);
+    unlink(path);
 
     alarm(0);
     return 0;
