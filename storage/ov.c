@@ -16,7 +16,6 @@
 
 #include <assert.h>
 #include <ctype.h>
-#include <errno.h>
 #include <fcntl.h>
 #include <sys/stat.h>
 
@@ -135,6 +134,16 @@ OVgroupdel(char *group)
         return false;
     }
     return ((*ov.groupdel)(group));
+}
+
+/* Parse initial decimal digits as OVadd does, including strtoul's value
+   on overflow.  The overview writers must use the same article number. */
+ARTNUM
+OVxrefnumber(const char *number)
+{
+    if (!isdigit((unsigned char) *number))
+        return 0;
+    return strtoul(number, NULL, 10);
 }
 
 OVADDRESULT
@@ -265,9 +274,7 @@ OVadd(TOKEN token, char *data, int len, time_t arrived, time_t expires)
         if ((next = memchr(group, ':', xreflen - (group - xrefdata))) == NULL)
             return OVADDFAILED;
         *next++ = '\0';
-        if (!isdigit((unsigned char) *next))
-            continue;
-        artnum = strtoul(next, NULL, 10);
+        artnum = OVxrefnumber(next);
         if (artnum == 0)
             continue;
 
@@ -337,10 +344,12 @@ OVcancel(TOKEN token)
         p = (char *) strchr(group, ':');
         if (p == NULL || p == group || p[1] == '-')
             continue;
-        *p = '\0';
-        errno = 0;
-        artnum = strtoul(p + 1, NULL, 10);
-        if (artnum == 0 || errno == ERANGE)
+        *p++ = '\0';
+        /* Older overchan versions stored numbers with a leading plus. */
+        if (*p == '+')
+            p++;
+        artnum = OVxrefnumber(p);
+        if (artnum == 0)
             continue;
 
         /* Don't worry about the return status; the article may have already

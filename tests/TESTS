@@ -141,6 +141,7 @@ overview/shmem
 overview/tdx-cache
 overview/tdx-group
 overview/tradindexed
+overview/xref-number
 overview/xref
 perl/minimum-version
 storage/archive

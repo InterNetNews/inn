@@ -135,8 +135,10 @@ bool overview_add(struct overview *, const char *, struct overview_data *);
 /* Add data for an article, using the provided Xref information (without the
    leading hostname) to determine which groups and article numbers.  Returns
    false if any record is rejected or a write fails.  Skipped groups count
-   as successes, as for overview_add.  There is no way to tell which group
-   failed. */
+   as successes, as for overview_add.  Article numbers use the initial
+   decimal digits, capped at ULONG_MAX on overflow, as for OVadd.  Zero
+   and non-digit prefixes are skipped.  There is no way to tell which
+   group failed. */
 bool overview_add_xref(struct overview *, const char *xref,
                        struct overview_data *);
 
