@@ -123,7 +123,7 @@ my @MONTHS = qw(Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec);
 my $HISTORY_HEADER = '# innreport-history v1';
 
 # Marks around the links to the previous and next reports in the navigation
-# of a report, filled by set_links.
+# of a report, filled by update_report.
 my $PREV_MARKS = '<!--prev--><!--/prev-->';
 my $NEXT_MARKS = '<!--next--><!--/next-->';
 
@@ -185,20 +185,38 @@ sub format_bytes($) {
     return $u ? sprintf('%.1f %s', $v, $units[$u]) : "$v bytes";
 }
 
-# Short number for chart axes: 1500 becomes 1.5k.
-sub format_axis($$) {
-    my ($kind, $v) = @_;
-    return sprintf('%.0f%%', $v) if $kind eq 'pct';
-    if ($kind eq 'bytes') {
-        my $s = format_bytes($v);
-        $s =~ s/\.0 / /;
-        $s =~ s/^0 bytes$/0/;
-        return $s;
+# Number for a chart axis whose ticks are $step apart, with the decimals
+# needed to tell the ticks apart exactly, and without trailing zeros: 62.5,
+# then 125 for a step of 62.5.
+sub format_tick($$) {
+    my ($v, $step) = @_;
+    my $decimals = 0;
+    while ($decimals < 9) {
+        my $n = $step * 10**$decimals;
+        last if $n >= 1 && abs($n - sprintf('%.0f', $n)) < 1e-6 * $n;
+        $decimals++;
     }
-    return sprintf('%.0f', $v) if $v < 1000;
-    return sprintf('%.1fk', $v / 1000) if $v < 10000;
-    return sprintf('%.0fk', $v / 1000) if $v < 1000000;
-    return sprintf('%.1fM', $v / 1000000);
+    my $s = sprintf('%.*f', $decimals, $v);
+    $s =~ s/\.?0+$// if $decimals;
+    return commify($s);
+}
+
+# Short number for chart axes: 1500 becomes 1.5k.  The ticks of the axis are
+# $step apart.
+sub format_axis($$$) {
+    my ($kind, $v, $step) = @_;
+    return format_tick($v, $step) . '%' if $kind eq 'pct';
+    return '0' unless $v;
+    my ($base, @units)
+      = $kind eq 'bytes'
+      ? (1024, ' bytes', ' KB', ' MB', ' GB', ' TB')
+      : (1000, '', 'k', 'M');
+    my $unit = 1;
+    while ($v / $unit >= $base && @units > 1) {
+        $unit *= $base;
+        shift @units;
+    }
+    return format_tick($v / $unit, $step / $unit) . $units[0];
 }
 
 # "2026-12-06" to "Dec 6".
@@ -362,7 +380,7 @@ sub svg_bars($$$$) {
             '<line class="grid" x1="%d" x2="%d" y1="%.1f" y2="%.1f"/>',
             $left, $w - $right, $y, $y,
         );
-        my $tick = $v == int($v) ? commify($v) : sprintf('%.2g', $v);
+        my $tick = format_tick($v, $max / 4);
         $svg .= sprintf(
             '<text class="tick" x="%d" y="%.1f" text-anchor="end">%s</text>',
             $left - 6, $y + 4, $tick,
@@ -489,7 +507,8 @@ sub svg_lines($$) {
         );
         $svg .= sprintf(
             '<text class="tick" x="%d" y="%.1f" text-anchor="end">%s</text>',
-            $left - 6, $y + 4, format_axis($chart->{'kind'}, $max * $i / 4),
+            $left - 6, $y + 4,
+            format_axis($chart->{'kind'}, $max * $i / 4, $max / 4),
         );
     }
     # About six date labels along the bottom.
@@ -1192,23 +1211,39 @@ sub write_history($$$$) {
     }
 }
 
+# Add to the history the past reports it does not have, such as those written
+# in the classic style, which only updates innreport.db.
+#   $records  reference to the records of the history
+#   $past     reference to the records rebuilt from innreport.db
+# Returns a reference to all the records, oldest first.
+sub merge_history($$) {
+    my ($records, $past) = @_;
+    my %known = map { record_id($_) => 1 } @$records;
+    my @all = (
+        @$records,
+        grep { !$known{ record_id($_) } } @{ valid_records($past) },
+    );
+    @all = sort { record_cmp($a, $b) } @all;
+    return \@all;
+}
+
 # Add a record to the history file, replacing any record of the same
-# report (see record_id).
+# report (see record_id).  Without archiving, all reports have the same file
+# name: the older records then get the file name "-", as their report has been
+# overwritten.
 #   $file    path of the history file
 #   $record  reference to a hash with at least "date" (YYYY-MM-DD)
 #   $order   reference to the list of keys, in the order to store them
 #   $cycle   number of records to keep, 0 for all
-#   $seed    reference to records to add when the file does not exist yet
+#   $past    reference to the records rebuilt from innreport.db
 # Returns the updated list of records, oldest first.
 sub update_history($$$$$) {
-    my ($file, $record, $order, $cycle, $seed) = @_;
-    my $records
-      = -e $file
-      ? read_history($file)
-      : valid_records($seed);
+    my ($file, $record, $order, $cycle, $past) = @_;
+    my $records = merge_history(read_history($file), $past);
     my %r = %$record;
     my $id = record_id(\%r);
     @$records = grep { record_id($_) ne $id } @$records;
+    foreach (@$records) { $_->{'file'} = '-' if $_->{'file'} eq $r{'file'} }
     push @$records, derived_totals(\%r);
     @$records = sort { record_cmp($a, $b) } @$records;
     write_history($file, $records, ['file', @$order], $cycle);
@@ -1407,35 +1442,49 @@ sub write_report($$) {
 # Link the archived report $name and its neighbours to each other, once it
 # is written and old reports are deleted.  The oldest report left is updated
 # too, because the report it linked to may be gone.  Only the reports of the
-# history file that still exist are linked.
-#   $dir   HTML directory
-#   $name  file name of the report just written
-sub update_links($$) {
-    my ($dir, $name) = @_;
+# history file that still exist are linked.  When a report is written out of
+# order, the cards of the next one are updated to compare with it.
+#   $dir    HTML directory
+#   $name   file name of the report just written
+#   $graph  whether charts are wanted
+sub update_links($$$) {
+    my ($dir, $name, $graph) = @_;
+    my $history = read_history("$dir/innreport-history.db");
     my @reports
       = grep { record_id($_) eq $_->{'file'} && -e "$dir/$_->{'file'}" }
-      @{ read_history("$dir/innreport-history.db") };
+      @$history;
     my %wanted = (0 => 1);
+    my $written = @reports;
     for my $i (0 .. $#reports) {
         next unless $reports[$i]{'file'} eq $name;
+        $written = $i;
         $wanted{$_} = 1 foreach ($i - 1, $i, $i + 1);
     }
     for my $i (0 .. $#reports) {
         next unless $wanted{$i};
-        set_links(
-            "$dir/$reports[$i]{'file'}",
+        my $r = $reports[$i];
+        my $cards;
+        if ($i == $written + 1) {
+            my @past = grep { record_cmp($_, $r) < 0 } @$history;
+            $cards = summary_cards([@past, $r], $graph);
+        }
+        update_report(
+            "$dir/$r->{'file'}",
             $i > 0 ? $reports[$i - 1] : undef,
             $i < $#reports ? $reports[$i + 1] : undef,
+            $cards,
         );
     }
 }
 
 # Set the links to the previous and next reports in the navigation of the
 # report $file.  $prev and $next are history records, or undef for no link.
+# $cards replaces the summary cards, unless it is undef or has fewer cards
+# (the numbers of a record rebuilt from innreport.db are not complete).
 # Reports without the marks (written by another style) are left alone.  The
 # file is replaced atomically, keeping its permissions.
-sub set_links($$$) {
-    my ($file, $prev, $next) = @_;
+sub update_report($$$$) {
+    my ($file, $prev, $next, $cards) = @_;
     open(my $in, '<', $file) || return;
     my $old = do { local $/; <$in> };
     close $in;
@@ -1458,6 +1507,14 @@ sub set_links($$$) {
                         (<!--/prev-->[^\n]*?<!--next-->)[^\n]*?
                         (<!--/next-->)}
                        {$1$to_prev$2$to_next$3}x;
+
+    if ($cards && $html =~ m/^(<section class="cards"[^\n]*\n)/m) {
+        my ($old_cards, $start) = ($1, $-[0]);
+        my $count = () = $old_cards =~ m/<div class="card">/g;
+        my $new_count = () = $cards =~ m/<div class="card">/g;
+        substr($html, $start, length($old_cards), $cards)
+          if $new_count >= $count;
+    }
     return if $html eq $old;
     my $new = "$file.new";
     my $ok = open(my $out, '>', $new);
@@ -1482,6 +1539,8 @@ sub set_links($$$) {
 #   $page  reference to a hash with:
 #     title, version   texts for the header
 #     history          records, oldest first (see update_history)
+#     current          record of the report just written, which may have been
+#                      trimmed from the history
 #     dir              HTML directory, to check which reports still exist
 #     graph            whether charts are wanted
 #     header_html, footer_html, footer, running_time   optional extras
@@ -1489,6 +1548,20 @@ sub write_index($$) {
     my ($file, $page) = @_;
     my $title = title_html($page->{'title'});
     my $history = $page->{'history'};
+
+    # The header links to the newest report that still exists.  Without
+    # archiving, that is the one just written, which may not be the newest of
+    # the history.
+    my @links;
+    foreach my $r (reverse(@$history), $page->{'current'}) {
+        next if $r->{'file'} eq '-' || !-e "$page->{'dir'}/$r->{'file'}";
+        my $text
+          = $r->{'date'} eq $history->[-1]{'date'}
+          ? 'Latest report'
+          : escape(short_date($r->{'date'})) . ' report';
+        @links = ([$r->{'file'}, "$text &rarr;"]);
+        last;
+    }
     my $html = page_head("$title: index", $page) . page_header(
         $title,
         @$history
@@ -1497,9 +1570,7 @@ sub write_index($$) {
           . ', latest '
           . escape(short_date($history->[-1]{'date'}))
         : 'No reports yet',
-        @$history && $history->[-1]{'file'}
-        ? [[$history->[-1]{'file'}, 'Latest report &rarr;']]
-        : [],
+        \@links,
         $page->{'theme'},
     ) . summary_cards($history, $page->{'graph'});
 
@@ -1568,13 +1639,9 @@ sub write_index($$) {
               . "</tr></thead><tbody>\n";
             foreach my $r (@$list) {
                 my $date = escape(short_date($r->{'date'}) . " $y");
-                # Without archiving, every report has the same file name:
-                # only the latest one is still there.
                 my $f = $r->{'file'};
                 $date = '<a href="' . escape($f) . "\">$date</a>"
-                  if $f
-                  && -e "$page->{'dir'}/$f"
-                  && ($r == $history->[-1] || record_id($r) eq $f);
+                  if $f ne '-' && -e "$page->{'dir'}/$f";
                 $html .= "<tr><td class=\"t\">$date</td>";
                 foreach my $c (
                     ['count', 'in_accepted'], ['pct', 'acceptance'],

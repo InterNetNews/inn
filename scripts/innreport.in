@@ -162,7 +162,7 @@ my $DEBUG = 0;    # set to 1 to verify the structure/content of the conf file.
 my $MODERN_EXTRA_ROWS = 500;
 my $start_time = time;
 my @unique_hash_keys_unused    # perltidy -wuk
-  = qw(factor groups labels lines short_title sort unit);
+  = qw(current factor groups labels lines short_title sort unit);
 
 # Require Perl 5.002 or greater.
 require 5.002;
@@ -791,7 +791,7 @@ if ($ARCHIVE) {
 
     # Link the modern reports that are left to each other.
     innreport_html5::update_links(
-        $HTML_dir, 'news-notice' . $suffix . $HTML_EXTENSION,
+        $HTML_dir, 'news-notice' . $suffix . $HTML_EXTENSION, $GRAPH,
     ) if $MODERN && $index;
 
     # rotate pictures
@@ -3443,7 +3443,7 @@ sub Section_Graphs($$$$) {
             my $values = EvalHash($data[1]{'value'});
             my $factor = &Unquote($data[1]{'factor'}) || 1;
             my (@l, @v);
-            foreach my $k (sort keys(%$values)) {
+            foreach my $k (sort DateCompare keys(%$values)) {
                 next unless defined $values->{$k};
                 my $v = $values->{$k};
                 my $time = $innreport_inn::inn_flow_time{$k};
@@ -3532,22 +3532,17 @@ sub Write_Modern_Report($$) {
     my $history
       = innreport_html5::read_history("$HTML_dir/innreport-history.db");
 
-    # Before the first index update, use the past reports listed in
-    # innreport.db, as Make_Modern_Index will, so that this first report
-    # already compares with them.
-    if ($index
-        && !-e "$HTML_dir/innreport-history.db"
-        && open(my $db, '<', "$HTML_dir/innreport.db"))
-    {
+    # Add the past reports only listed in innreport.db, as Make_Modern_Index
+    # will, so that this report already compares with them.
+    if ($index && open(my $db, '<', "$HTML_dir/innreport.db")) {
         my %data;
         while (my $line = <$db>) {
             chomp $line;
             $data{$1} = $2 if $line =~ m/^([^|]+)\|(.*)$/;
         }
         close $db;
-        my @seeded = sort { innreport_html5::record_cmp($a, $b) }
-          @{ innreport_html5::valid_records(&Seed_History(\%data)) };
-        $history = \@seeded;
+        $history
+          = innreport_html5::merge_history($history, &Seed_History(\%data));
     }
     my @history
       = grep { innreport_html5::record_cmp($_, $record) < 0 } @$history;
@@ -3613,11 +3608,11 @@ sub Default_Index() {
     return 1;
 }
 
-# History records rebuilt from innreport.db, used once when the history
-# file does not exist yet, so that the trends cover past reports.  Only
-# archived reports (with the date in their file name) of the default index
-# layout (dates, then offered, accepted and volume for incoming and
-# outgoing feeds) can be used.
+# History records rebuilt from innreport.db, used for the reports the history
+# file does not have: those written before it existed, or since then in the
+# classic style.  Only archived reports (with the date in their file name) of
+# the default index layout (dates, then offered, accepted and volume for
+# incoming and outgoing feeds) can be used.
 sub Seed_History($) {
     my $data = shift;
     my @records;
@@ -3655,6 +3650,10 @@ sub Make_Modern_Index($$$$) {
         "$rep/innreport-history.db", $record, $order, $CYCLE,
         &Seed_History($data),
     );
+
+    # Delete old reports now, so that the index does not link to them.
+    &Rotate($CYCLE, $rep, 'news-notice', $HTML_EXTENSION) if $ARCHIVE;
+
     my $name = "$rep/$indexname";
     $name =~ s|/+|/|g;
     innreport_html5::write_index(
@@ -3662,6 +3661,7 @@ sub Make_Modern_Index($$$$) {
         {
             &Modern_Page(),
             'history' => $history,
+            'current' => $record,
             'dir'     => $rep,
         },
     );

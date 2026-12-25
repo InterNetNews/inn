@@ -65,7 +65,7 @@ run_innreport() {
     ' "$innreport" -f "$config" -notdaily "$1"
 }
 
-echo 1..49
+echo 1..54
 
 # Generate a session large enough to exercise the walker bitmap instead of
 # storing a thousand group lines in the fixture.
@@ -1105,6 +1105,148 @@ if run_modern "$modern" -notdaily -noarchive "$log" \
 else
     printcount "not ok" "- single report without archive"
     cat "$output"
+fi
+
+# Without archiving, the index links the only report with its own date, also
+# when a newer day was reported before it and when cycle drops its record.
+single=true
+for cycle in 0 1; do
+    reset_html
+    for day in 8 7; do
+        day_log $day >"$log"
+        run_modern "$modern" -notdaily -noarchive -cycle $cycle "$log" \
+            || single=false
+    done
+    index="$html/index.html"
+    grep 'href="news-notice\.html">Dec 7 report &rarr;<' "$index" \
+        >/dev/null || single=false
+    grep 'href="news-notice\.html">Dec 8' "$index" >/dev/null && single=false
+    grep '<td class="t">Dec 8 ' "$index" >/dev/null || single=false
+    if [ $cycle = 0 ]; then
+        grep '<td class="t"><a href="news-notice\.html">Dec 7 ' "$index" \
+            >/dev/null || single=false
+    fi
+done
+if $single; then
+    printcount "ok" "- single report linked with its own date"
+else
+    printcount "not ok" "- single report linked with its own date"
+    cat "$output"
+fi
+
+# Reports written in the classic style between modern ones are added to the
+# history, so that they are listed, compared with, and counted by cycle.
+mixed=true
+for cycle in 0 2; do
+    reset_html
+    day_log 6 >"$log"
+    run_modern "$modern" -notdaily -cycle $cycle "$log" || mixed=false
+    day_log 7 >"$log"
+    run_modern "$modern" -notdaily -cycle $cycle -style classic -nograph \
+        "$log" || mixed=false
+    day_log 8 >"$log"
+    run_modern "$modern" -notdaily -cycle $cycle "$log" || mixed=false
+    p6=$(day_page 6)
+    p7=$(day_page 7)
+    p8=$(day_page 8)
+    for file in "$p7" "$p8"; do
+        grep "<td class=\"t\"><a href=\"${file##*/}\">" "$html/index.html" \
+            >/dev/null || mixed=false
+    done
+    grep 'vs Dec 7' "$p8" >/dev/null || mixed=false
+    if [ $cycle = 0 ]; then
+        grep "<td class=\"t\"><a href=\"${p6##*/}\">" "$html/index.html" \
+            >/dev/null || mixed=false
+    else
+        [ ! -f "$p6" ] || mixed=false
+        grep '<td class="t">.*Dec 6 ' "$html/index.html" >/dev/null \
+            && mixed=false
+    fi
+    links_exist || mixed=false
+done
+if $mixed; then
+    printcount "ok" "- classic reports added to the modern index"
+else
+    printcount "not ok" "- classic reports added to the modern index"
+    cat "$output"
+fi
+
+# The cards of a report compare with one written later for the day before.
+reset_html
+for day in 6 8 7; do
+    day_log $day >"$log"
+    run_modern "$modern" -notdaily "$log"
+done
+p8=$(day_page 8)
+if grep 'vs Dec 7' "$p8" >/dev/null && ! grep 'vs Dec 6' "$p8" >/dev/null \
+    && [ "$(grep -c '<section class="cards"' "$p8")" = 1 ] \
+    && grep 'vs Dec 6' "$(day_page 7)" >/dev/null; then
+    printcount "ok" "- cards updated after a report out of order"
+else
+    printcount "not ok" "- cards updated after a report out of order"
+fi
+
+# The hours of the chart are in order when the report spans two months.
+reset_html
+cat >"$log" <<'EOF'
+Jan 31 22:30:00.000 + peer.example.net <1@example.net> 1000 inn.example.org
+Jan 31 23:10:00.000 + peer.example.net <2@example.net> 1000 inn.example.org
+Feb  1 00:10:00.000 + peer.example.net <3@example.net> 1000 inn.example.org
+Feb  1 01:50:00.000 + peer.example.net <4@example.net> 1000 inn.example.org
+EOF
+run_modern "$modern" -notdaily "$log"
+page=
+for file in "$html"/news-notice*.html; do
+    page="$file"
+done
+if "$perl" -e '
+    local $/;
+    my $text = <>;
+    my ($svg) = $text =~ m{(<svg viewBox.*?</svg>)}s;
+    my @hours = $svg =~ m{<title>(\d+): }g;
+    print "hours: @hours\n";
+    exit("@hours" eq "22 23 00 01" ? 0 : 1);
+' "$page"; then
+    printcount "ok" "- hours in order at the end of a month"
+else
+    printcount "not ok" "- hours in order at the end of a month"
+    cat "$output"
+fi
+
+# The labels of the chart axes are the exact values of the ticks.
+if "$perl" -e '
+    my $module = shift;
+    require $module;
+    my %charts = (
+        "0 62.5 125 187.5 250" =>
+          innreport_html5::svg_bars("t", "u", ["00"], [240]),
+        "0 1,250 2,500 3,750 5,000" =>
+          innreport_html5::svg_bars("t", "u", ["00"], [4000]),
+    );
+    my @lines = (
+        ["count", 10, "0 2.5 5 7.5 10"],
+        ["count", 2400, "0 625 1.25k 1.875k 2.5k"],
+        ["bytes", 2.4 * 1024**3, "0 640 MB 1.25 GB 1.875 GB 2.5 GB"],
+        ["pct", 240, "0% 62.5% 125% 187.5% 250%"],
+    );
+    foreach (@lines) {
+        my ($kind, $max, $want) = @$_;
+        my $chart = {
+            "title"  => "t",
+            "kind"   => $kind,
+            "series" => [{ "key" => "k", "class" => "s0" }],
+        };
+        my @records = map { { "date" => "2026-12-0$_", "k" => $max } } 1, 2;
+        $charts{$want} = innreport_html5::svg_lines($chart, \@records);
+    }
+    foreach my $want (keys %charts) {
+        my @ticks = $charts{$want} =~ m{text-anchor="end">([^<]*)<}g;
+        die "got @ticks instead of $want\n" if "@ticks" ne $want;
+    }
+' "$scripts/innreport_html5.pm"; then
+    printcount "ok" "- exact labels on chart axes"
+else
+    printcount "not ok" "- exact labels on chart axes"
 fi
 
 rm -rf "$output" "$modern" "$modern.dark" "$log" "$html"

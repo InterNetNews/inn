@@ -254,15 +254,16 @@ is not needed.  The pages use no JavaScript and load no other file.  Each
 report starts with summary cards comparing the main numbers with the previous
 report, and archived reports link to the previous and next ones; the link to
 the next one is added to a report when the next one is written, so I<html_dir>
-must stay writable.  Percentages get a small bar, and readers also listed as
+must stay writable.  When a report is written out of order, the cards of the
+next one are updated to compare with it.  Percentages get a small bar, and readers also listed as
 group walkers are marked.  The index page shows trends over the last reports
 and the list of reports by month.  To keep these numbers, B<innreport>
 maintains a small text file, F<innreport-history.db>, in I<html_dir>, trimmed
-according to the I<cycle> option; on its first run, it is filled from
-F<innreport.db>, with volumes rounded as they appear on the classic index page
-and without the reader numbers, which only later reports add (it starts
-empty if the columns of the C<index> section of the display configuration
-file were changed).  This file is
+according to the I<cycle> option; past reports it does not have, such as those
+written in the C<classic> style, are added from F<innreport.db>, with volumes
+rounded as they appear on the classic index page and without the reader
+numbers (none is added if the columns of the C<index> section of the display
+configuration file were changed).  This file is
 updated along with the index page, so the cards and trends need the I<index>
 option to be set.  The markup of I<title> is removed in this style, whereas
 I<footer> is kept as is.  Rows are not numbered, whatever the I<numbering>
