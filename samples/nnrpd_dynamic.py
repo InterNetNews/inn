@@ -55,7 +55,7 @@ class DYNACCESS:
         readers.conf and a reader requests either read or post
         permission for a particular newsgroup."""
 
-        # Just for debugging purposes (in Python 3.x syntax).
+        # Just for debugging purposes.
         #  syslog(
         #      "notice",
         #      "n_a dynamic() invoked: type %s, newsgroup %s, hostname %s,"
@@ -85,16 +85,13 @@ class DYNACCESS:
         #  )
 
         # Allow reading of any newsgroup but not posting.
-        # Python 2.x syntax:
-        #  if "post" == str(attributes["type"]):
-        # Python 3.x syntax:
         #  if b"post" == attributes["type"].tobytes():
         #      syslog(
         #          "notice",
         #          "dynamic authorization access for post access denied"
         #      )
         #      return "no posting for you"
-        #  elif "read" == str(attributes["type"]):
+        #  elif b"read" == attributes["type"].tobytes():
         #      syslog(
         #          "notice",
         #          "dynamic authorization access for read access granted"
@@ -104,7 +101,7 @@ class DYNACCESS:
         #      syslog(
         #          "notice",
         #          "dynamic authorization access type is not known: %s"
-        #          % attributes["type"]
+        #          % attributes["type"].tobytes().decode()
         #      )
         #      return "Internal error"
         return None
@@ -126,13 +123,10 @@ mydynaccess = DYNACCESS()
 
 ##  ...and try to hook up on nnrpd.  This would make auth object methods
 ##  visible to nnrpd.
-import sys
-
 try:
     set_auth_hook(mydynaccess)
     syslog("notice", "dynamic access module successfully hooked into nnrpd")
-except Exception:  # Syntax valid in both Python 2.x and 3.x.
-    e = sys.exc_info()[1]
+except Exception as e:
     syslog(
         "error",
         "Cannot obtain nnrpd hook for dynamic access method: %s" % e.args[0],

@@ -36,7 +36,7 @@ def article(messageid):
 
 
 def hashstring(mystring):
-    print("** hash: " + mystring)
+    print("** hash: %s" % mystring)
 
 
 def syslog(level, message):
