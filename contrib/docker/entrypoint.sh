@@ -16,6 +16,29 @@ set -eu
 P=/usr/local/news
 ETC=$P/etc
 
+# Prepare empty mounts and start syslog before running INN as news.
+if [ "$(id -u)" = 0 ]; then
+    for d in spool spool/articles spool/overview spool/incoming \
+        spool/incoming/bad spool/outgoing spool/archive spool/innfeed \
+        log log/OLD run tmp db; do
+        mkdir -p "$P/$d"
+        chown news:news "$P/$d"
+    done
+
+    busybox syslogd -n -O - &
+    logger=$!
+    tries=50
+    while [ ! -S /dev/log ]; do
+        if [ "$tries" -eq 0 ] || ! kill -0 "$logger" 2>/dev/null; then
+            echo "Cannot start syslogd" >&2
+            exit 1
+        fi
+        sleep 0.1
+        tries=$((tries - 1))
+    done
+    exec setpriv --reuid=news --regid=news --init-groups "$0"
+fi
+
 # set_conf KEY VALUE: set a parameter in inn.conf.
 set_conf() {
     if grep -q "^$1:" "$ETC/inn.conf"; then
@@ -48,7 +71,7 @@ access "all" {
 }
 EOT
     : >"$ETC/incoming.conf"
-    for peer in $(echo "${INN_PEERS:-}" | tr ',' ' '); do
+    for peer in $(printf '%s' "${INN_PEERS:-}" | tr ',' ' '); do
         printf 'peer "%s" {\n    hostname: "%s"\n}\n' "$peer" "$peer" \
             >>"$ETC/incoming.conf"
     done
@@ -56,40 +79,72 @@ EOT
     touch "$ETC/.docker-generated"
 fi
 
-# Empty volumes: the spool directories and the database.
-for d in spool spool/articles spool/overview spool/incoming spool/incoming/bad \
-    spool/outgoing spool/archive spool/innfeed log log/OLD run tmp db; do
-    mkdir -p "$P/$d"
-    chown news:news "$P/$d"
-done
-if [ ! -s "$P/db/active" ]; then
-    for g in control control.cancel junk; do
-        printf '%s 0000000000 0000000001 n\n' "$g"
-    done >"$P/db/active"
-    : >"$P/db/newsgroups"
-    : >"$P/db/active.times"
+# Use the same paths and flags as rc.news, including a mounted inn.conf.
+. "$P/lib/innshellvars"
+mkdir -p "$SPOOL" "$OVERVIEWDIR"
+
+# A replacement container has no pid file from the previous one.  Check
+# the article numbers on its first start as well as after a crash.
+renumber=
+if [ ! -f "$PATHRUN/.docker-started" ] || [ -f "$SERVERPID" ] \
+    || [ -f "$PATHRUN/.rebuildoverview" ]; then
+    renumber=-r
 fi
-for g in $(echo "${INN_GROUPS:-}" | tr ',' ' '); do
+
+if [ ! -s "$ACTIVE" ]; then
+    if [ -s "$NEWACTIVE" ]; then
+        mv "$NEWACTIVE" "$ACTIVE"
+        renumber=-r
+    elif [ -s "$OLDACTIVE" ]; then
+        cp "$OLDACTIVE" "$ACTIVE"
+        renumber=-r
+    else
+        # Only seed a new site.  Never reset article numbers on a used spool.
+        existing=$(find "$PATHDB" "$SPOOL" "$OVERVIEWDIR" \
+            -mindepth 1 -print -quit)
+        if [ -n "$existing" ] || [ -e "$HISTORY" ]; then
+            echo "Cannot recover $ACTIVE. Restore it from backup." >&2
+            exit 1
+        fi
+        for g in control control.cancel junk; do
+            printf '%s 0000000000 0000000001 n\n' "$g"
+        done >"$ACTIVE"
+        touch "$NEWSGROUPS" "$ACTIVETIMES"
+    fi
+fi
+for g in $(printf '%s' "${INN_GROUPS:-}" | tr ',' ' '); do
     if ! awk -v g="$g" '$1 == g { found = 1 } END { exit !found }' \
-        "$P/db/active"; then
-        printf '%s 0000000000 0000000001 y\n' "$g" >>"$P/db/active"
-        printf '%s\tGroup %s.\n' "$g" "$g" >>"$P/db/newsgroups"
+        "$ACTIVE"; then
+        printf '%s 0000000000 0000000001 y\n' "$g" >>"$ACTIVE"
+        printf '%s\tGroup %s.\n' "$g" "$g" >>"$NEWSGROUPS"
+        printf '%s %s %s\n' "$g" "$(date +%s)" "$NEWSMASTER" >>"$ACTIVETIMES"
     fi
 done
-chown news:news "$P/db/active" "$P/db/newsgroups" "$P/db/active.times"
-if [ ! -e "$P/db/history" ]; then
-    su news -s /bin/sh -c "cd $P/db && touch history && $P/bin/makedbz -i -o"
+
+# The first start may have stopped between creating history and finishing
+# its indexes.  Retry only for an empty hisv6 history.
+if [ "$HISMETHOD" = hisv6 ] && [ ! -s "$HISTORY" ]; then
+    if [ ! -s "$HISTORY.dir" ] || [ ! -f "$HISTORY.index" ] \
+        || [ ! -f "$HISTORY.hash" ]; then
+        touch "$HISTORY"
+        "$PATHBIN/makedbz" -i -o
+    fi
 fi
 
-# INN logs to syslog.  Send the messages to the output of the container.
-busybox syslogd -n -O - &
+# No previous processes survive a container restart, but their PIDs can
+# be reused.  Finish any removals left by news.daily delayrm.
+rm -f "$LOCKS"/LOCK*
+for list in "$MOST_LOGS"/expire.rm "$MOST_LOGS"/expire.rm.*; do
+    if [ -f "$list" ] && [ -s "$list" ]; then
+        if ! "$PATHBIN/expirerm" "$list"; then
+            echo "Could not finish $list. Will retry on restart." >&2
+        fi
+    fi
+done
 
-# Like rc.news, renumber the active file after an unclean stop, which leaves
-# the pid file.
-renumber=
-if [ -e "$P/run/innd.pid" ]; then
-    renumber=-r
-    rm -f "$P/run/innd.pid"
-fi
+rm -f "$SERVERPID" "$PATHRUN/.rebuildoverview"
+touch "$PATHRUN/.docker-started"
 
-exec "$P/bin/innd" -f $renumber
+# Split innflags into arguments without expanding file names.
+set -f
+exec "$INND" -f $renumber ${INNFLAGS:-}

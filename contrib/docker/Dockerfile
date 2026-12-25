@@ -26,7 +26,7 @@ FROM debian:trixie-slim
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         busybox libdb5.3t64 libnet-perl libperl5.40 libpython3.13 \
-        libsqlite3-0 libssl3t64 perl zlib1g \
+        libsqlite3-0 libssl3t64 perl util-linux zlib1g \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=build /usr/local/news /usr/local/news
 COPY contrib/docker/entrypoint.sh /usr/local/bin/inn-entrypoint
