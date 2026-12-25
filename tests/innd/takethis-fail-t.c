@@ -647,7 +647,7 @@ main(void)
                                "    newsgroups: *\n"
                                "    class: 0\n"
                                "}\n");
-    NGparsefile();
+    NGparsefile(false);
 
     histpath = concatpath(tmpdir, "history");
     History = HISopen(histpath, "hisv6", HIS_CREAT | HIS_RDWR);

@@ -73,7 +73,6 @@ NGparseentry(NEWSGROUP *ngp, char *p, char *end)
     NGHASH *htp;
     NEWSGROUP **ngpp;
     int i;
-    ARTNUM lo;
 
     if ((q = strchr(p, ' ')) == NULL)
         return false;
@@ -91,16 +90,15 @@ NGparseentry(NEWSGROUP *ngp, char *p, char *end)
     ngp->Lastwidth = q - ngp->LastString;
     if ((q = strchr(q, ' ')) == NULL || q > end)
         return false;
-    lo = (ARTNUM) atol(q + 1);
     if ((q = strchr(q + 1, ' ')) == NULL || q > end)
         return false;
     ngp->Rest = ++q;
     /* We count on atoi() to stop at the space after the digits! */
     ngp->Last = atol(ngp->LastString);
     ngp->nSites = 0;
-    ngp->Sites = xmalloc(NGHcount * sizeof(int));
+    ngp->Sites = NULL;
     ngp->nPoison = 0;
-    ngp->Poison = xmalloc(NGHcount * sizeof(int));
+    ngp->Poison = NULL;
     ngp->Alias = NULL;
 
     /* Find the right bucket for the group, make sure there is room. */
@@ -117,22 +115,18 @@ NGparseentry(NEWSGROUP *ngp, char *p, char *end)
     }
     htp->Groups[htp->Used++] = ngp;
 
-    if (innconf->enableoverview
-        && !OVgroupadd(ngp->Name, lo, ngp->Last, ngp->Rest)) {
-        syslog(L_FATAL, "%s cant add group %s to overview", LogName,
-               ngp->Name);
-        exit(1);
-    }
-
     return true;
 }
 
 
 /*
-**  Parse the active file, building the initial Groups global.
+**  Parse the active file, building the Groups global.  If KeepSites is true,
+**  only the active file changed:  the newsgroups which were already there
+**  keep their lists of sites, and the new ones are matched against the sites
+**  in use.  Otherwise, the lists are left empty, for SITEparsefile to fill.
 */
 void
-NGparsefile(void)
+NGparsefile(bool KeepSites)
 {
     char *p;
     char *q;
@@ -143,8 +137,21 @@ NGparsefile(void)
     char **strings;
     char *active;
     char *end;
+    NEWSGROUP *old = NULL;
+    NEWSGROUP *ogp;
+    int nOld = 0;
+    char *oldnames = NULL;
+    ARTNUM lo;
 
-    /* If re-reading, remove anything we might have had. */
+    /* If re-reading, remove anything we might have had, except for the
+     * newsgroups whose lists of sites are kept. */
+    if (KeepSites) {
+        old = Groups;
+        nOld = nGroups;
+        oldnames = NGnames.data;
+        Groups = NULL;
+        free(GroupPointers);
+    }
     NGclose();
 
     /* Get active file and space for group entries. */
@@ -182,15 +189,20 @@ NGparsefile(void)
         }
 
     /* Count the number of sites. */
-    SawMe = false;
-    for (strings = SITEreadfile(true), i = 0; (p = strings[i]) != NULL; i++)
-        if (SITEisme(p))
-            SawMe = true;
-    if (i == 0 || (i == 1 && SawMe)) {
-        syslog(L_ERROR, "%s bad_newsfeeds no feeding sites", LogName);
-        NGHcount = 1;
-    } else
-        NGHcount = i;
+    if (KeepSites) {
+        NGHcount = nSites > 0 ? nSites : 1;
+    } else {
+        SawMe = false;
+        for (strings = SITEreadfile(true), i = 0; (p = strings[i]) != NULL;
+             i++)
+            if (SITEisme(p))
+                SawMe = true;
+        if (i == 0 || (i == 1 && SawMe)) {
+            syslog(L_ERROR, "%s bad_newsfeeds no feeding sites", LogName);
+            NGHcount = 1;
+        } else
+            NGHcount = i;
+    }
 
     /* Loop over all lines in the active file, filling in the fields of
      * the Groups array. */
@@ -206,6 +218,37 @@ NGparsefile(void)
     for (i = NGH_SIZE, htp = NGHtable; --i >= 0; htp++)
         if (htp->Used > 1)
             qsort(htp->Groups, htp->Used, sizeof htp->Groups[0], NGcompare);
+
+    /* Hand over the lists of sites of the newsgroups which are still there. */
+    for (ogp = old, i = nOld; --i >= 0; ogp++)
+        if ((ngp = NGfind(ogp->Name)) != NULL) {
+            ngp->nSites = ogp->nSites;
+            ngp->Sites = ogp->Sites;
+            ngp->nPoison = ogp->nPoison;
+            ngp->Poison = ogp->Poison;
+        } else {
+            free(ogp->Sites);
+            free(ogp->Poison);
+        }
+    free(old);
+    free(oldnames);
+
+    /* Set up the lists of the other ones, and add them to overview. */
+    for (ngp = Groups, i = nGroups; --i >= 0; ngp++) {
+        if (ngp->Sites != NULL)
+            continue;
+        ngp->Sites = xmalloc(NGHcount * sizeof(int));
+        ngp->Poison = xmalloc(NGHcount * sizeof(int));
+        lo = (ARTNUM) atol(ngp->LastString + ngp->Lastwidth + 1);
+        if (innconf->enableoverview
+            && !OVgroupadd(ngp->Name, lo, ngp->Last, ngp->Rest)) {
+            syslog(L_FATAL, "%s cant add group %s to overview", LogName,
+                   ngp->Name);
+            exit(1);
+        }
+        if (KeepSites)
+            SITEsetgroup(ngp);
+    }
 
     /* Chase down any alias flags. */
     for (ngp = Groups, i = nGroups; --i >= 0; ngp++)
@@ -347,10 +390,6 @@ NGrenumber(NEWSGROUP *ngp)
         return true; /* can't do anything w/o overview */
 
     /* Get a valid offset into the active file. */
-    if (ICDneedsetup) {
-        syslog(L_ERROR, "%s unsynched must reload before renumber", LogName);
-        return false;
-    }
     start = ICDreadactive(&dummy) + ngp->Start;
 
     /* Check the file format. */

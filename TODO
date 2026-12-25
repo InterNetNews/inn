@@ -117,17 +117,6 @@ Would be nice to have in the next major version of INN:
 
 High Priority Projects
 
-* INN shouldn't flush all feeds (particularly all program feeds) on
-  newgroup or rmgroup.  Currently it reloads newsfeeds to reparse all of
-  the wildmat patterns and rebuild the peer lists associated with the
-  active file on group changes, and this forces a flush of all feeds.
-  The best fix is probably to stash the wildmat pattern (and flags) for
-  each peer when newsfeeds is read and then just using the stashed copy on
-  newgroup or rmgroup, since otherwise the newsfeeds loading code would
-  need significant modification.  But in general, innd is too
-  reload-happy; it should be better at making incremental changes without
-  reloading everything.
-
 * Add authenticated Path support, based on USEPRO (RFC 5537).
   [Andrew Gierth wrote a patch for part of this a while back, which
   is included in ticket #33.]

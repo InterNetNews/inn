@@ -71,6 +71,18 @@ to Roman Donchenko for the code simplification and cleaning.
 
 =item *
 
+After editing F<newsfeeds>, run C<ctlinnd reload newsfeeds 'reason'>
+to apply the changes, or C<ctlinnd begin> I<site> for a single site.
+If you change the subscription patterns in the C<ME> entry, reload
+F<newsfeeds> so that all existing groups use the new patterns.
+C<ctlinnd begin ME> alone leaves unchanged groups on the old patterns.
+
+Creating, changing or removing a newsgroup no longer reloads
+F<newsfeeds> or restarts feeds.  Sites stopped with C<ctlinnd drop>
+stay stopped until explicitly restarted.
+
+=item *
+
 Building INN now requires a compiler that supports C99 or later.  Remove
 any options that force C89 mode from I<CC> and I<CFLAGS> before running
 B<configure>.  INN also requires C99 versions of snprintf() and
@@ -661,6 +673,16 @@ could accept a number such as C<+5> that the overview writer would
 skip, leaving the article without an overview record.  A bad entry
 later in the field could also advance the high water marks of earlier
 groups even when B<innd> rejected the article.
+
+=item *
+
+B<innd> no longer flushes and restarts every feed when a newsgroup is
+created, changed or removed.  This could stall the server for several
+seconds on sites with many newsgroups and feeds.  B<innd> now matches
+only the new or changed group against the subscription patterns of the
+feeds in use.  To apply changes to F<newsfeeds> or restart a dropped
+site, use C<ctlinnd reload newsfeeds 'reason'> or C<ctlinnd begin>
+I<site>.
 
 =item *
 
