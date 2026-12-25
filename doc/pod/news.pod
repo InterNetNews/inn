@@ -481,6 +481,14 @@ it when none of them can take it.
 
 =item *
 
+B<innfeed> no longer writes past the end of its internal list of
+connections when many connections are closed and opened again while
+it has no other input or output, for instance when all peers stop
+answering and B<innd> offers no articles.  This could crash
+B<innfeed>.
+
+=item *
+
 Standalone B<nnrpd> now uses its own listening port to decide whether
 to run B<innbind>.  Previously, it checked the I<port> setting for
 B<innd> in F<inn.conf>.  This could cause B<nnrpd> to run B<innbind>
