@@ -75,6 +75,13 @@ typedef struct proc_q_elem {
     time_t whenToRequeue; /* Deadline in elapsed seconds */
 } *ProcQElem;
 
+/* Connections giving back an article, the latest first.  Offering that
+   article to another connection can make it give the article back too. */
+typedef struct giving_back_s {
+    Connection cxn;
+    struct giving_back_s *next;
+} *GivingBack;
+
 typedef struct host_param_s {
     char *peerName;
     char *ipName;
@@ -119,7 +126,7 @@ struct host_s {
     unsigned int activeCxns;     /* number of connections currently active */
     unsigned int sleepingCxns;   /* number of connections currently sleeping */
     Connection blockedCxn; /* the first connection to get the 400 banner*/
-    Connection notThisCxn; /* don't offer articles to this connection */
+    GivingBack givingBack; /* don't offer articles to these connections */
 
     HostParams params; /* Parameters from config file */
 
@@ -285,6 +292,7 @@ static void hostStartSpooling(Host host);
 static void hostLogStats(Host host, bool final);
 static void hostStatsTimeoutCbk(TimeoutId tid, void *data);
 static void hostDeferredArtCbk(TimeoutId tid, void *data);
+static bool isGivingBack(Host host, Connection cxn);
 static void backlogToTape(Host host);
 static void queuesToTape(Host host);
 static bool amClosing(Host host);
@@ -960,7 +968,7 @@ newHost(InnListener listener, HostParams p)
     nh->sleepingCxns = 0;
 
     nh->blockedCxn = NULL;
-    nh->notThisCxn = NULL;
+    nh->givingBack = NULL;
 
     nh->queued = NULL;
     nh->queuedTail = NULL;
@@ -1686,8 +1694,8 @@ hostSendArticle(Host host, Article article)
             unsigned int x_queue = host->params->maxChecks + 1;
 
             for (idx = 0; x_queue > 0 && idx < host->maxConnections; idx++)
-                if ((cxn = host->connections[idx]) != host->notThisCxn
-                    && cxn != NULL) {
+                if ((cxn = host->connections[idx]) != NULL
+                    && !isGivingBack(host, cxn)) {
                     if (!host->cxnActive[idx]) {
                         if (!host->cxnSleeping[idx]) {
                             if (cxnTakeArticle(cxn, extraRef)) {
@@ -1724,8 +1732,9 @@ hostSendArticle(Host host, Article article)
                idleness. */
             for (idx = 0; idx < host->maxConnections; idx++) {
                 if (host->cxnActive[idx]
-                    && (cxn = host->connections[idx]) != host->notThisCxn
-                    && cxn != NULL && cxnTakeArticle(cxn, extraRef)) {
+                    && (cxn = host->connections[idx]) != NULL
+                    && !isGivingBack(host, cxn)
+                    && cxnTakeArticle(cxn, extraRef)) {
                     unsigned int queue =
                         host->params->maxChecks - cxnQueueSpace(cxn) - 1;
                     if (queue == 0)
@@ -1740,8 +1749,8 @@ hostSendArticle(Host host, Article article)
              * connections. */
             for (idx = 0; idx < host->maxConnections; idx++)
                 if (!host->cxnActive[idx] && !host->cxnSleeping[idx]
-                    && (cxn = host->connections[idx]) != host->notThisCxn
-                    && cxn != NULL) {
+                    && (cxn = host->connections[idx]) != NULL
+                    && !isGivingBack(host, cxn)) {
                     if (cxnTakeArticle(cxn, extraRef)) {
                         unsigned int queue =
                             host->params->maxChecks - cxnQueueSpace(cxn) - 1;
@@ -2191,18 +2200,19 @@ hostArticleDeferred(Host host, Connection cxn, Article article)
  * want a new one in return.
  */
 void
-hostTakeBackArticle(Host host, Connection cxn UNUSED, Article article)
+hostTakeBackArticle(Host host, Connection cxn, Article article)
 {
     if (!amClosing(host)) {
         Article extraRef;
+        struct giving_back_s self = {cxn, host->givingBack};
 
         host->artsCxnDrop++;
         host->gArtsCxnDrop++;
         extraRef = artTakeRef(article);   /* hold a reference until requeued */
         articleGone(host, NULL, article); /* drop from the queue */
-        host->notThisCxn = cxn;
+        host->givingBack = &self;
         hostSendArticle(host, article); /* requeue it */
-        host->notThisCxn = NULL;
+        host->givingBack = self.next;
         delArticle(extraRef);
     } else
         delArticle(article); /*drop parameter reference if not sent to tape*/
@@ -3559,6 +3569,19 @@ hostDeferredArtCbk(TimeoutId tid UNUSED, void *data)
             prepareSleep(hostDeferredArtCbk, due > now ? due - now : 0, host);
     } else
         host->deferredId = 0;
+}
+
+
+/* true if the connection is in the middle of giving back an article. */
+static bool
+isGivingBack(Host host, Connection cxn)
+{
+    GivingBack elem;
+
+    for (elem = host->givingBack; elem != NULL; elem = elem->next)
+        if (elem->cxn == cxn)
+            return true;
+    return false;
 }
 
 
