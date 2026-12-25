@@ -47,7 +47,8 @@ The entry point writes `inn.conf`, `readers.conf`, `incoming.conf` and
 complete `/usr/local/news/etc` directory that contains that file. The entry
 point passes `innflags` from `inn.conf` to `innd` as whitespace-separated
 arguments. If you select a different history method, initialize its database
-before starting the container. The entry point does not run `ovdb_init`.
+before starting the container. When `db` is an empty bind mount, also create
+`active` and `newsgroups` there. The entry point does not run `ovdb_init`.
 
 If the container requires privileges to bind port 119, `innd` uses the
 set-user-ID helper `innbind`. With `--security-opt no-new-privileges` on

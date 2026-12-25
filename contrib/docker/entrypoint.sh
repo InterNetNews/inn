@@ -196,8 +196,10 @@ done
 
 "$@" &
 innd_pid=$!
-wait -n -p stopped "$innd_pid" "$overview_pid"
+status=0
+wait -n -p stopped "$innd_pid" "$overview_pid" || status=$?
 if [ "$stopped" = "$overview_pid" ]; then
     echo "ovsqlite-server exited while innd was running" >&2
     exit 1
 fi
+exit "$status"
