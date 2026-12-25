@@ -199,13 +199,58 @@ check_stats(void)
     message_handlers_notice(1, message_log_stderr);
 }
 
+/* Print the status of a host refused with the given text and return the
+   first line, the one with the refusal text. */
+static void
+print_status(Host host, bool html, char *line, size_t size)
+{
+    FILE *fp;
+
+    fp = tmpfile();
+    if (fp == NULL)
+        sysbail("cannot create temporary file");
+    genHtml = html;
+    hostPrintStatus(host, fp);
+    genHtml = false;
+    rewind(fp);
+    if (fgets(line, size, fp) == NULL)
+        line[0] = '\0';
+    fclose(fp);
+}
+
+/* Check that a peer's refusal text is escaped in the HTML status file. */
+static void
+check_status(void)
+{
+    struct host_param_s params = {0};
+    struct host_s host = {0};
+    char peer[] = "status";
+    char ipname[] = "status.example";
+    char reason[] = "<b>busy</b> & full";
+    char line[256];
+
+    params.peerName = peer;
+    params.ipName = ipname;
+    host.params = &params;
+    host.blockedReason = reason;
+
+    print_status(&host, false, line, sizeof(line));
+    is_string("status  (remote status: ``<b>busy</b> & full'')\n", line,
+              "text status file shows the refusal text unchanged");
+    print_status(&host, true, line, sizeof(line));
+    is_string("<strong id=\"status\">status</strong>  (remote status: "
+              "``&lt;b&gt;busy&lt;/b&gt; &amp; full'')\n",
+              line, "HTML status file escapes the refusal text");
+}
+
 #ifndef HAVE_INET6
 
 int
 main(void)
 {
-    plan(4);
+    plan(6);
     check_stats();
+    check_status();
     return 0;
 }
 
@@ -244,8 +289,9 @@ main(void)
     unsigned int savedBaseFrees;
     unsigned int savedInteriorFrees;
 
-    plan(22);
+    plan(24);
     check_stats();
+    check_status();
     message_handlers_warn(1, message_log_stderr);
 
     memset(&params, 0, sizeof(params));
