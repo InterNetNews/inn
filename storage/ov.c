@@ -137,6 +137,16 @@ OVgroupdel(char *group)
     return ((*ov.groupdel)(group));
 }
 
+/* Parse initial decimal digits as OVadd does, including strtoul's value
+   on overflow.  The overview writers must use the same article number. */
+ARTNUM
+OVxrefnumber(const char *number)
+{
+    if (!isdigit((unsigned char) *number))
+        return 0;
+    return strtoul(number, NULL, 10);
+}
+
 OVADDRESULT
 OVadd(TOKEN token, char *data, int len, time_t arrived, time_t expires)
 {
@@ -265,9 +275,7 @@ OVadd(TOKEN token, char *data, int len, time_t arrived, time_t expires)
         if ((next = memchr(group, ':', xreflen - (group - xrefdata))) == NULL)
             return OVADDFAILED;
         *next++ = '\0';
-        if (!isdigit((unsigned char) *next))
-            continue;
-        artnum = strtoul(next, NULL, 10);
+        artnum = OVxrefnumber(next);
         if (artnum == 0)
             continue;
 
