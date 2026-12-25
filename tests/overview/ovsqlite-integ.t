@@ -94,7 +94,7 @@ for prog in "$server" "$writer" "$reader"; do
     fi
 done
 
-echo 49
+echo 51
 
 # Set up temp directory with config files.  Use absolute paths because
 # the C test programs chdir to the test data directory before reading
@@ -216,7 +216,7 @@ startup_failed() {
 if start_server "$tmpdir" server.log 5 "$server" -d; then
     printcount "ok" "# server started"
 else
-    startup_failed "server startup" 49
+    startup_failed "server startup" 51
     rm -rf "$tmpdir"
     exit 1
 fi
@@ -478,11 +478,13 @@ else
     startup_failed "server restart" 26
 fi
 
-# Tests 27-40: the idle commit, a burst of writes, cutoff and rejections.
+# Tests 27-42: the idle commit, a burst of writes, cutoff and rejections.
 # Start a server once more and let the writer add a burst of articles to
 # one group, one article every 100 milliseconds, while an independent SQL
 # connection checks that nothing is committed during the burst and that the
 # commit follows once the writes stop, even with read requests arriving.
+# A record of the maximum size that does not compress is then read back
+# through the server and, once it is stopped, by the direct reader.
 # This is done last because the burst changes the database.
 if start_server "$tmpdir" server3.log 5 "$server" -d; then
     printcount "ok" "# server start for the burst"
@@ -503,13 +505,21 @@ if start_server "$tmpdir" server3.log 5 "$server" -d; then
     forward_result 9 "# fitting group missing on the server"
     forward_result 10 "# fitting record below the cutoff on the server"
     forward_result 11 "# fitting record stored on the server"
-    forward_result 12 "# burst writer close"
+    forward_result 12 "# full-size record read back through the server"
+    forward_result 13 "# burst writer close"
     check_stop "server stop after the burst"
+    burst_output=$($writer fullsize 2>&1)
+    burst_rc=$?
+    if [ $burst_rc -ne 0 ]; then
+        echo "# Direct read of the full-size record failed (rc=$burst_rc):"
+        echo "$burst_output" | sed 's/^/# /'
+    fi
+    forward_result 1 "# full-size record read back by the direct reader"
 else
-    startup_failed "server start for the burst" 40
+    startup_failed "server start for the burst" 42
 fi
 
-# Tests 41-49: the WAL probe.  A directory in place of the shared-memory
+# Tests 43-51: the WAL probe.  A directory in place of the shared-memory
 # file of the probe's scratch database, ovsqlite.db-probe-<pid>, makes WAL
 # mode unusable there, as on a filesystem where that file cannot be mapped.
 # The server must then warn, keep a new database in rollback mode, and still
@@ -620,7 +630,7 @@ if start_fallback_server server.log block; then
         printcount "not ok" "# server stopped in rollback mode"
     fi
 else
-    startup_failed "server start with an unusable WAL probe" 49
+    startup_failed "server start with an unusable WAL probe" 51
     rm -rf "$tmpdir" "$fbdir"
     exit 1
 fi
@@ -665,7 +675,7 @@ if start_fallback_server server2.log block; then
         printcount "not ok" "# scratch database removed after a failed probe"
     fi
 else
-    startup_failed "server restart in rollback mode" 48
+    startup_failed "server restart in rollback mode" 50
 fi
 
 # Once WAL mode works, a probe runs again on the database, which is still in
