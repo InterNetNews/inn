@@ -3305,6 +3305,25 @@ hostLogStatus(void)
 }
 
 /*
+ * Print text received from a peer, escaping the characters that are special
+ * in HTML when generating an HTML status file.
+ */
+static void
+printPeerText(FILE *fp, const char *text)
+{
+    for (; *text != '\0'; text++) {
+        if (genHtml && *text == '&')
+            fputs("&amp;", fp);
+        else if (genHtml && *text == '<')
+            fputs("&lt;", fp);
+        else if (genHtml && *text == '>')
+            fputs("&gt;", fp);
+        else
+            fputc(*text, fp);
+    }
+}
+
+/*
  * This prints status information for each host.  An example of the
  * format of the output is:
  *
@@ -3351,8 +3370,11 @@ hostPrintStatus(Host host, FILE *fp)
     else
         fprintf(fp, "%s", host->params->peerName);
 
-    if (host->blockedReason != NULL)
-        fprintf(fp, "  (remote status: ``%s'')", host->blockedReason);
+    if (host->blockedReason != NULL) {
+        fputs("  (remote status: ``", fp);
+        printPeerText(fp, host->blockedReason);
+        fputs("'')", fp);
+    }
 
     fputc('\n', fp);
 
