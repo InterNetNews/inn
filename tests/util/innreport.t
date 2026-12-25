@@ -648,11 +648,16 @@ else
     cat "$output"
 fi
 
-# The label of the size chart is the unit of its values and of the table.
-if grep '"Kb/sec"' "$scripts/innreport-display.conf" >/dev/null; then
-    printcount "not ok" "- unit of the size chart"
+# The label of the size graph is KB/sec, the unit of its values.  The table
+# has a column of the same name, but only the graph has a factor after it.
+if awk '
+    /^ *factor .*3600 \* 1024/ && name ~ /"KB\/sec";/ { found = 1 }
+    { name = $0 }
+    END { exit !found }
+' "$scripts/innreport-display.conf"; then
+    printcount "ok" "- unit of the size graph"
 else
-    printcount "ok" "- unit of the size chart"
+    printcount "not ok" "- unit of the size graph"
 fi
 
 if "$perl" -e 'exit(eval { require GD } ? 0 : 1)'; then
