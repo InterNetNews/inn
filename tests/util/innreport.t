@@ -65,14 +65,14 @@ run_innreport() {
     ' "$innreport" -f "$config" -notdaily "$1"
 }
 
-echo 1..29
+echo 1..55
 
 # Generate a session large enough to exercise the walker bitmap instead of
 # storing a thousand group lines in the fixture.
 # The client first fails to authenticate, so that adjust() removes it from
 # the readership statistics, which must not affect the walker section.
 log="innreport.log"
-{
+make_walker_log() {
     cat "$data/news.notice"
     awk 'BEGIN {
         host = "crawler.example.net"
@@ -84,7 +84,8 @@ log="innreport.log"
         printf prefix " exit articles 5 groups 1000\n", 57, 0
         printf prefix " times user 1.000 system 0.500 idle 0.000 elapsed 960.000\n", 57, 0
     }'
-} >"$log"
+}
+make_walker_log >"$log"
 
 # Run innreport and keep its output, then compare it with the expected one.
 output="innreport.output"
@@ -592,4 +593,697 @@ else
     cat "$output"
 fi
 
-rm -f "$output" "$log"
+# Write HTML reports in the modern style to a scratch directory.
+html="innreport-html"
+rm -rf "$html"
+mkdir "$html"
+modern="innreport-modern.conf"
+sed -e '/^};$/d' -e '/^ *html /d' -e '/^ *html_dir /d' -e '/^ *graph /d' \
+    -e '/^ *archive /d' "$config" >"$modern"
+make_walker_log >"$log"
+cat >>"$modern" <<EOF
+    html true;
+    graph true;
+    archive true;
+    html_dir "$html";
+    html_style "modern";
+};
+EOF
+"$perl" -e '
+    $INN::Config::version = "INN test suite";
+    $INN::Config::pathhttp = ".";
+    my $script = shift;
+    do $script;
+    die $@ if $@;
+ ' "$innreport" -f "$modern" -notdaily "$log" >"$output" 2>&1
+if [ $? = 0 ]; then
+    printcount "ok" "- modern HTML style runs"
+else
+    printcount "not ok" "- modern HTML style runs"
+fi
+
+# The text report does not depend on the HTML style.
+if diff "$data/news.notice.ok" "$output"; then
+    printcount "ok" "- text report unchanged with modern HTML"
+else
+    printcount "not ok" "- text report unchanged with modern HTML"
+fi
+
+# The report and index pages are well-formed HTML5 without scripts: every
+# element is closed in order, except the void elements.
+page=
+for file in "$html"/news-notice*.html; do
+    page="$file"
+done
+if [ -f "$page" ] && [ -f "$html/index.html" ] \
+    && "$perl" -e '
+        my %void = map { $_ => 1 } qw(br hr img input link meta);
+        foreach my $file (@ARGV) {
+            open(my $fh, "<", $file) or die "$file: $!\n";
+            local $/;
+            my $text = <$fh>;
+            close $fh;
+            die "$file: no doctype\n" unless $text =~ /^<!DOCTYPE html>/;
+            die "$file: script\n" if $text =~ /<script/i;
+            $text =~ s/<!--.*?-->//gs;
+            my @open;
+            while ($text =~ m{<(/?)([a-zA-Z][\w-]*)[^>]*?(/?)>}g) {
+                my ($end, $tag, $empty) = ($1, lc $2, $3);
+                next if $empty || $void{$tag};
+                if ($end) {
+                    my $last = pop @open;
+                    die "$file: </$tag> closes <$last>\n"
+                      unless defined $last && $last eq $tag;
+                } else {
+                    push @open, $tag;
+                }
+            }
+            die "$file: unclosed @open\n" if @open;
+        }
+    ' "$page" "$html/index.html"; then
+    printcount "ok" "- modern pages well-formed without scripts"
+else
+    printcount "not ok" "- modern pages well-formed without scripts"
+fi
+
+# The new sections are in the page, with their charts, short titles, share
+# bars, and the theme switch on its default choice.
+if grep 'id="nnrpd_tls"' "$page" >/dev/null \
+    && grep 'id="nnrpd_walker"' "$page" >/dev/null \
+    && grep '<svg' "$page" >/dev/null \
+    && grep '<summary>Readers<' "$page" >/dev/null \
+    && grep 'prefers-color-scheme:dark' "$page" >/dev/null \
+    && grep 'id="theme-auto" checked' "$page" >/dev/null \
+    && grep '^@media print{:root{color-scheme:light;' "$page" >/dev/null \
+    && [ "$(grep -o ' checked' "$page" | wc -l)" -eq 1 ] \
+    && grep '<span class="bar">' "$page" >/dev/null; then
+    printcount "ok" "- modern page has new sections and charts"
+else
+    printcount "not ok" "- modern page has new sections and charts"
+fi
+
+# The history file has a line for this report.
+if grep '^date=.* file=news-notice[^ ]*\.html in_offered=' \
+    "$html/innreport-history.db" >/dev/null; then
+    printcount "ok" "- history file written"
+else
+    printcount "not ok" "- history file written"
+fi
+
+# A report for the next day, with markup in a reader host name, compares
+# with the first one, the two reports link to each other, the server name
+# is shown escaped, and the group walker among the readers is marked.
+first="$page"
+sed 's/^Dec  6/Dec  7/' "$data/news.notice" >"$log"
+cat >>"$log" <<'EOF2'
+Dec  7 03:00:00 news nnrpd[120]: <i>evil&"host (192.0.2.70) connect - port 119
+Dec  7 03:00:01 news nnrpd[120]: <i>evil&"host exit articles 0 groups 0
+Dec  7 03:00:01 news nnrpd[120]: <i>evil&"host times user 0.010 system 0.010 idle 0.000 elapsed 1.000
+EOF2
+"$perl" -e '
+    $INN::Config::version = "INN test suite";
+    $INN::Config::pathhttp = ".";
+    $INN::Config::pathhost = "news<&>.example";
+    my $script = shift;
+    do $script;
+    die $@ if $@;
+ ' "$innreport" -f "$modern" -notdaily "$log" >"$output" 2>&1
+page=
+for file in "$html"/news-notice*.html; do
+    page="$file"
+done
+if [ "$(grep -c '^date=' "$html/innreport-history.db")" = 2 ] \
+    && grep 'vs Dec 6' "$page" >/dev/null \
+    && grep '&larr; Dec 6<' "$page" >/dev/null \
+    && grep "href=\"${page##*/}\">Dec 7 &rarr;<" "$first" >/dev/null \
+    && ! grep '&larr;' "$first" >/dev/null \
+    && ! grep 'Dec [0-9]* &rarr;' "$page" >/dev/null \
+    && grep 'news&lt;&amp;&gt;\.example' "$page" >/dev/null \
+    && grep 'reader1.example.com <span class="tag">group walker<' \
+        "$page" >/dev/null; then
+    printcount "ok" "- second report compares with the first"
+else
+    printcount "not ok" "- second report compares with the first"
+fi
+if grep '&lt;i&gt;evil&amp;&quot;host' "$page" >/dev/null \
+    && ! grep '<i>evil' "$page" >/dev/null; then
+    printcount "ok" "- log text escaped in modern pages"
+else
+    printcount "not ok" "- log text escaped in modern pages"
+fi
+
+# With -cycle 1, the history keeps only the latest report.
+sed 's/^Dec  6/Dec  8/' "$data/news.notice" >"$log"
+"$perl" -e '
+    $INN::Config::version = "INN test suite";
+    $INN::Config::pathhttp = ".";
+    my $script = shift;
+    do $script;
+    die $@ if $@;
+ ' "$innreport" -f "$modern" -notdaily -cycle 1 "$log" >"$output" 2>&1
+if [ "$(grep -c '^date=' "$html/innreport-history.db")" = 1 ] \
+    && grep '^date=....-12-08 ' "$html/innreport-history.db" >/dev/null; then
+    printcount "ok" "- history trimmed with cycle"
+else
+    printcount "not ok" "- history trimmed with cycle"
+fi
+
+# With html_theme "dark", the pages start with the dark colours.
+awk '{ print }
+    /^ *html_style "modern";$/ { print "    html_theme \"dark\";" }' \
+    "$modern" >"$modern.dark"
+"$perl" -e '
+    $INN::Config::version = "INN test suite";
+    $INN::Config::pathhttp = ".";
+    my $script = shift;
+    do $script;
+    die $@ if $@;
+ ' "$innreport" -f "$modern.dark" -notdaily "$log" >"$output" 2>&1
+page=
+for file in "$html"/news-notice*.html; do
+    page="$file"
+done
+if grep 'html_theme "dark"' "$modern.dark" >/dev/null \
+    && grep '^:root{color-scheme:dark;' "$page" >/dev/null \
+    && ! grep '^:root{color-scheme:light' "$page" >/dev/null \
+    && grep 'id="theme-dark" checked' "$page" >/dev/null; then
+    printcount "ok" "- dark theme"
+else
+    printcount "not ok" "- dark theme"
+fi
+
+# Run innreport with a modern-style configuration file (first argument) on
+# a log; the other arguments are given to innreport.
+run_modern() {
+    "$perl" -e '
+        $INN::Config::version = "INN test suite";
+        $INN::Config::pathhttp = $ENV{STATUS_HTTP} || ".";
+        $INN::Config::pathlog = $ENV{STATUS_LOG} || ".";
+        my $script = shift;
+        do $script;
+        die $@ if $@;
+    ' "$innreport" -f "$@" >"$output" 2>&1
+}
+
+# Write the sample log for the given day of December.
+day_log() {
+    sed "s/^Dec  6/Dec  $1/" "$data/news.notice"
+}
+
+# Empty the HTML directory.
+reset_html() {
+    rm -rf "$html"
+    mkdir "$html"
+}
+
+# The page of the given day of December.
+day_page() {
+    for file in "$html"/news-notice.*.12.0"$1"-*.html; do
+        echo "$file"
+    done
+}
+
+# Every link to a report in the pages leads to an existing file.
+links_exist() {
+    for file in "$html"/*.html; do
+        for target in $(sed 's/href="/\
+&/g' "$file" | sed -n 's/^href="\(news-notice[^"]*\)".*/\1/p'); do
+            if [ ! -f "$html/$target" ]; then
+                echo "$file links to missing $target"
+                return 1
+            fi
+        done
+    done
+}
+
+# Each hour of the articles per hour chart has a bar of its own height, and
+# the style of the small bars of the tables does not apply to the chart.
+reset_html
+day_log 6 >"$log"
+if run_modern "$modern" -notdaily "$log" \
+    && page=$(day_page 6) \
+    && grep '<span class="bar">' "$page" >/dev/null \
+    && grep '^span\.bar{' "$page" >/dev/null \
+    && ! grep '^\.bar' "$page" >/dev/null \
+    && "$perl" -e '
+        local $/;
+        my $text = <>;
+        my @h = $text =~ /<rect class="bar"[^>]* height="([\d.]+)"/g;
+        exit(@h >= 2 && $h[0] != $h[1] ? 0 : 1);
+    ' "$page"; then
+    printcount "ok" "- chart bars keep their size"
+else
+    printcount "not ok" "- chart bars keep their size"
+    cat "$output"
+fi
+
+# Reports written out of order, and written again, link to their neighbours.
+day_log 8 >"$log"
+run_modern "$modern" -notdaily "$log"
+day_log 7 >"$log"
+run_modern "$modern" -notdaily "$log"
+order=true
+for again in no yes; do
+    p6=$(day_page 6)
+    p7=$(day_page 7)
+    p8=$(day_page 8)
+    if ! grep "href=\"${p7##*/}\">Dec 7 &rarr;<" "$p6" >/dev/null \
+        || grep '&larr;' "$p6" >/dev/null \
+        || ! grep "href=\"${p6##*/}\">&larr; Dec 6<" "$p7" >/dev/null \
+        || ! grep "href=\"${p8##*/}\">Dec 8 &rarr;<" "$p7" >/dev/null \
+        || ! grep "href=\"${p7##*/}\">&larr; Dec 7<" "$p8" >/dev/null \
+        || grep 'Dec [0-9]* &rarr;' "$p8" >/dev/null; then
+        order=false
+    fi
+    [ "$again" = yes ] || run_modern "$modern" -notdaily "$log"
+done
+if $order && links_exist; then
+    printcount "ok" "- reports out of order link to each other"
+else
+    printcount "not ok" "- reports out of order link to each other"
+fi
+
+# With graphs, the cards and the index page have charts; without them, they
+# keep their numbers only.
+graphs=true
+grep '<svg class="spark"' "$(day_page 8)" >/dev/null || graphs=false
+grep '<svg' "$html/index.html" >/dev/null || graphs=false
+run_modern "$modern" -notdaily -nograph "$log"
+for file in "$(day_page 7)" "$html/index.html"; do
+    grep 'class="card"' "$file" >/dev/null || graphs=false
+    grep '<svg' "$file" >/dev/null && graphs=false
+done
+if $graphs; then
+    printcount "ok" "- no charts with -nograph"
+else
+    printcount "not ok" "- no charts with -nograph"
+fi
+
+# Reports deleted by -cycle are no longer linked from those that are left.
+day_log 9 >"$log"
+run_modern "$modern" -notdaily -cycle 2 "$log"
+p8=$(day_page 8)
+p9=$(day_page 9)
+if [ ! -f "$(day_page 7)" ] && [ -f "$p8" ] && [ -f "$p9" ] \
+    && ! grep '&larr;' "$p8" >/dev/null \
+    && grep "href=\"${p8##*/}\">&larr; Dec 8<" "$p9" >/dev/null \
+    && links_exist \
+    && run_modern "$modern" -notdaily -cycle 1 "$log" \
+    && [ ! -f "$p8" ] \
+    && ! grep '&larr;' "$p9" >/dev/null \
+    && grep 'vs Dec 8' "$p9" >/dev/null \
+    && links_exist; then
+    printcount "ok" "- no links to reports deleted by cycle"
+else
+    printcount "not ok" "- no links to reports deleted by cycle"
+fi
+
+# Damaged history lines neither count as reports nor stop innreport.
+reset_html
+day_log 6 >"$log"
+run_modern "$modern" -notdaily "$log"
+cat >>"$html/innreport-history.db" <<'EOF'
+date=2026-02-30 file=news-notice.bad.html in_offered=5
+date=2026-12-07
+EOF
+sed 's/in_offered=[0-9]*/in_offered=x/' "$html/innreport-history.db" \
+    >"$html/history.new"
+mv "$html/history.new" "$html/innreport-history.db"
+day_log 8 >"$log"
+if run_modern "$modern" -notdaily -cycle 2 "$log" \
+    && [ "$(grep -c '^date=' "$html/innreport-history.db")" = 2 ] \
+    && [ -f "$(day_page 6)" ] \
+    && grep 'file=news-notice\.[0-9]*\.12\.06-' "$html/innreport-history.db" \
+        >/dev/null \
+    && grep 'vs Dec 6' "$(day_page 8)" >/dev/null; then
+    printcount "ok" "- damaged history lines ignored"
+else
+    printcount "not ok" "- damaged history lines ignored"
+    cat "$output"
+fi
+
+# The TLS card shows the same ratio as the table, even above 100%.
+reset_html
+cat >"$log" <<'EOF'
+Dec  6 03:00:00 news innd: SERVER cancelled +id
+Dec  6 03:00:01 news nnrpd[120]: starttls: TLSv1.3 with cipher TLS_AES_128_GCM_SHA256 (128/128 bits) no authentication
+Dec  6 03:00:02 news nnrpd[120]: reader.example.org exit articles 3 groups 1
+Dec  6 03:00:03 news nnrpd[121]: reader.example.org (192.0.2.2) connect - port 119
+Dec  6 03:00:04 news nnrpd[121]: starttls: TLSv1.3 with cipher TLS_AES_128_GCM_SHA256 (128/128 bits) no authentication
+Dec  6 03:00:05 news nnrpd[121]: reader.example.org exit articles 3 groups 1
+EOF
+if run_modern "$modern" -notdaily "$log" \
+    && page=$(day_page 6) \
+    && grep 'TLS per connection</div><div class="v">200\.0%<' "$page" \
+        >/dev/null \
+    && grep '<td class="n">200\.0%<' "$page" >/dev/null; then
+    printcount "ok" "- TLS ratio above 100% as in the table"
+else
+    printcount "not ok" "- TLS ratio above 100% as in the table"
+    cat "$output"
+fi
+
+# Use a changed display configuration: one section with html true, one with
+# html false, a total and a group heading that depend on the key they are
+# evaluated with, and an index with its feeds in another order.
+lib="innreport.lib"
+rm -rf "$lib"
+mkdir "$lib"
+cp "$scripts/innreport_inn.pm" "$scripts/innreport_html5.pm" "$lib/"
+echo 'our %test_days = qw(Mon 1 Tue 2 Wed 3 Thu 4 Fri 5 Sat 6 Sun 7);
+our %test_labels = map { $_ => $_ } keys %test_days;
+1;' >>"$lib/innreport_inn.pm"
+"$perl" -pe '
+    $_ .= "    html true;\n" if /^section nnrpd_tls \{/;
+    $_ .= "    html false;\n" if /^section nnrpd_hourly \{/;
+    s/innd_(offered|accepted)\b/innfeed_$1/g if 1 .. /^section (?!index)/;
+' "$scripts/innreport-display.conf" >"$lib/innreport-display.conf"
+cat >>"$lib/innreport-display.conf" <<'EOF'
+section test_total {
+    title     "Test total:";
+    data      "%nnrpd_tls_sessions";
+    sort      "$a cmp $b";
+    top_html  1;
+    top_text  3;
+    column {
+        name          "Key";
+        format        "%s";
+        value         "$key";
+        format_total  "LAST %s";
+        total         "$key";
+    };
+};
+section test_heading {
+    title     "Test heading:";
+    data      "%innd_misc_stat";
+    double    true;
+    column {
+        primary       true;
+        name          "Event";
+        format        "HEADING %s";
+        value         "$key2";
+        format_total  "%s";
+        total         "$num";
+    };
+    column {
+        name          "Server";
+        format        "%s";
+        value         "$key2";
+        total         "$num";
+    };
+};
+section test_days {
+    title     "Test days:";
+    data      "%test_days";
+    column {
+        name          "Day";
+        format        "%s";
+        value         "$key";
+        format_total  "%s";
+        total         "$num";
+    };
+    graph {
+        title         "Test days";
+        type          histo;
+        data {
+            name        "Days";
+            value       "%test_labels";
+        };
+        data {
+            name        "Count";
+            factor      1;
+            value       "%test_days";
+        };
+    };
+};
+EOF
+custom="innreport-custom.conf"
+sed 's|^\( *libpath *\)"[^"]*";|\1"'"$lib"'";|' "$modern" >"$custom"
+sed 's/^    html true;$/    html false;/' "$custom" >"$custom.false"
+
+# Both styles show the same sections, whether those without their own html
+# setting are wanted or not.
+make_walker_log >"$log"
+sections=true
+for conf in "$custom" "$custom.false"; do
+    for style in classic modern; do
+        reset_html
+        run_modern "$conf" -notdaily -html -nograph -style "$style" "$log" \
+            || sections=false
+        page=$(day_page 6)
+        sed -e 's/<div id="/\
+&/g' -e 's/<details class="sec" id="/\
+&/g' "$page" | sed -n \
+            -e 's/^<div id="\([a-z_0-9]*\)" class="ir-section".*/\1/p' \
+            -e 's/^<details class="sec" id="\([a-z_0-9]*\)".*/\1/p' \
+            | grep -v '^unrecognize$' | sort >"$lib/$style"
+    done
+    diff "$lib/classic" "$lib/modern" || sections=false
+    grep '^nnrpd_tls$' "$lib/modern" >/dev/null || sections=false
+    grep '^nnrpd_hourly$' "$lib/modern" >/dev/null && sections=false
+    if [ "$conf" = "$custom" ]; then
+        [ "$(wc -l <"$lib/modern")" -gt 10 ] || sections=false
+    else
+        [ "$(wc -l <"$lib/modern")" -eq 1 ] || sections=false
+    fi
+done
+if $sections; then
+    printcount "ok" "- same sections in both styles"
+else
+    printcount "not ok" "- same sections in both styles"
+fi
+
+# Totals and group headings are the same as in the text report.
+cat >>"$log" <<'EOF'
+Dec  6 03:59:00 news innd: peer1.example.net:20 bad_messageid x
+EOF
+reset_html
+run_modern "$custom" -notdaily "$log"
+page=$(day_page 6)
+last=$(sed -n 's/^\(LAST .*[^ ]\) *$/\1/p' "$output")
+heading=$(sed -n 's/^\(HEADING peer.*[^ ]\) *$/\1/p' "$output" | sed 1q)
+if [ -n "$last" ] && [ -n "$heading" ] \
+    && grep ">$last<" "$page" >/dev/null \
+    && grep ">$heading<" "$page" >/dev/null; then
+    printcount "ok" "- totals and headings as in the text report"
+else
+    printcount "not ok" "- totals and headings as in the text report"
+    echo "last='$last' heading='$heading'"
+fi
+
+# A chart whose keys are not dates is sorted in alphabetical order.
+days=$(sed 's/<title>/\
+&/g' "$page" | sed -n 's/^<title>\([MTWFS][a-z][a-z]\): .*/\1/p' | tr '\n' ' ')
+if [ "$days" = "Fri Mon Sat Sun Thu Tue Wed " ]; then
+    printcount "ok" "- chart with keys that are not dates"
+else
+    printcount "not ok" "- chart with keys that are not dates"
+    echo "days: $days"
+fi
+
+# The history file is filled from innreport.db when the index has its
+# default columns, and starts empty when it does not.
+seed=true
+for conf in "$modern" "$custom"; do
+    reset_html
+    day_log 6 >"$log"
+    run_modern "$conf" -notdaily "$log"
+    rm -f "$html/innreport-history.db"
+    day_log 7 >"$log"
+    run_modern "$conf" -notdaily "$log"
+    records=$(grep -c '^date=' "$html/innreport-history.db")
+    if [ "$conf" = "$modern" ]; then
+        [ "$records" = 2 ] || seed=false
+        grep 'vs Dec 6' "$(day_page 7)" >/dev/null || seed=false
+    else
+        [ "$records" = 1 ] || seed=false
+        grep 'vs Dec 6' "$(day_page 7)" >/dev/null && seed=false
+    fi
+done
+if $seed; then
+    printcount "ok" "- history filled from a default index only"
+else
+    printcount "not ok" "- history filled from a default index only"
+fi
+rm -rf "$lib" "$custom" "$custom.false"
+
+# The status panel shows the newest of the two files innd can write.
+status="innreport-status"
+rm -rf "$status"
+mkdir "$status"
+printf 'Mode: paused old\n\n' >"$status/inn_status.html"
+printf 'Mode: running new\n\n' >"$status/inn.status"
+"$perl" -e 'my $t = time - 7200; utime($t, $t, shift) or die' \
+    "$status/inn_status.html"
+STATUS_HTTP="$status"
+STATUS_LOG="$status"
+export STATUS_HTTP STATUS_LOG
+run_modern "$modern" -notdaily "$log"
+newest=true
+grep 'innd running new<' "$(day_page 7)" >/dev/null || newest=false
+"$perl" -e 'my $t = time - 10800; utime($t, $t, shift) or die' \
+    "$status/inn.status"
+run_modern "$modern" -notdaily "$log"
+grep 'innd paused old<' "$(day_page 7)" >/dev/null || newest=false
+unset STATUS_HTTP STATUS_LOG
+if $newest; then
+    printcount "ok" "- status panel uses the newest file"
+else
+    printcount "not ok" "- status panel uses the newest file"
+fi
+rm -rf "$status"
+
+# With -noarchive, there is a single report without links to others.
+reset_html
+if run_modern "$modern" -notdaily -noarchive "$log" \
+    && [ -f "$html/news-notice.html" ] \
+    && ! grep '[lr]arr;</a>\|>&larr;' "$html/news-notice.html" >/dev/null; then
+    printcount "ok" "- single report without archive"
+else
+    printcount "not ok" "- single report without archive"
+    cat "$output"
+fi
+
+# Without archiving, the index links the only report with its own date, also
+# when a newer day was reported before it and when cycle drops its record.
+single=true
+for cycle in 0 1; do
+    reset_html
+    for day in 8 7; do
+        day_log $day >"$log"
+        run_modern "$modern" -notdaily -noarchive -cycle $cycle "$log" \
+            || single=false
+    done
+    index="$html/index.html"
+    grep 'href="news-notice\.html">Dec 7 report &rarr;<' "$index" \
+        >/dev/null || single=false
+    grep 'href="news-notice\.html">Dec 8' "$index" >/dev/null && single=false
+    grep '<td class="t">Dec 8 ' "$index" >/dev/null || single=false
+    if [ $cycle = 0 ]; then
+        grep '<td class="t"><a href="news-notice\.html">Dec 7 ' "$index" \
+            >/dev/null || single=false
+    fi
+done
+if $single; then
+    printcount "ok" "- single report linked with its own date"
+else
+    printcount "not ok" "- single report linked with its own date"
+    cat "$output"
+fi
+
+# Reports written in the classic style between modern ones are added to the
+# history, so that they are listed, compared with, and counted by cycle.
+mixed=true
+for cycle in 0 2; do
+    reset_html
+    day_log 6 >"$log"
+    run_modern "$modern" -notdaily -cycle $cycle "$log" || mixed=false
+    day_log 7 >"$log"
+    run_modern "$modern" -notdaily -cycle $cycle -style classic -nograph \
+        "$log" || mixed=false
+    day_log 8 >"$log"
+    run_modern "$modern" -notdaily -cycle $cycle "$log" || mixed=false
+    p6=$(day_page 6)
+    p7=$(day_page 7)
+    p8=$(day_page 8)
+    for file in "$p7" "$p8"; do
+        grep "<td class=\"t\"><a href=\"${file##*/}\">" "$html/index.html" \
+            >/dev/null || mixed=false
+    done
+    grep 'vs Dec 7' "$p8" >/dev/null || mixed=false
+    if [ $cycle = 0 ]; then
+        grep "<td class=\"t\"><a href=\"${p6##*/}\">" "$html/index.html" \
+            >/dev/null || mixed=false
+    else
+        [ ! -f "$p6" ] || mixed=false
+        grep '<td class="t">.*Dec 6 ' "$html/index.html" >/dev/null \
+            && mixed=false
+    fi
+    links_exist || mixed=false
+done
+if $mixed; then
+    printcount "ok" "- classic reports added to the modern index"
+else
+    printcount "not ok" "- classic reports added to the modern index"
+    cat "$output"
+fi
+
+# The cards of a report compare with one written later for the day before.
+reset_html
+for day in 6 8 7; do
+    day_log $day >"$log"
+    run_modern "$modern" -notdaily "$log"
+done
+p8=$(day_page 8)
+if grep 'vs Dec 7' "$p8" >/dev/null && ! grep 'vs Dec 6' "$p8" >/dev/null \
+    && [ "$(grep -c '<section class="cards"' "$p8")" = 1 ] \
+    && grep 'vs Dec 6' "$(day_page 7)" >/dev/null; then
+    printcount "ok" "- cards updated after a report out of order"
+else
+    printcount "not ok" "- cards updated after a report out of order"
+fi
+
+# The hours of the chart are in order when the report spans two months.
+reset_html
+cat >"$log" <<'EOF'
+Jan 31 22:30:00.000 + peer.example.net <1@example.net> 1000 inn.example.org
+Jan 31 23:10:00.000 + peer.example.net <2@example.net> 1000 inn.example.org
+Feb  1 00:10:00.000 + peer.example.net <3@example.net> 1000 inn.example.org
+Feb  1 01:50:00.000 + peer.example.net <4@example.net> 1000 inn.example.org
+EOF
+run_modern "$modern" -notdaily "$log"
+page=
+for file in "$html"/news-notice*.html; do
+    page="$file"
+done
+if "$perl" -e '
+    local $/;
+    my $text = <>;
+    my ($svg) = $text =~ m{(<svg viewBox.*?</svg>)}s;
+    my @hours = $svg =~ m{<title>(\d+): }g;
+    print "hours: @hours\n";
+    exit("@hours" eq "22 23 00 01" ? 0 : 1);
+' "$page"; then
+    printcount "ok" "- hours in order at the end of a month"
+else
+    printcount "not ok" "- hours in order at the end of a month"
+    cat "$output"
+fi
+
+# The labels of the chart axes are the exact values of the ticks.
+if "$perl" -e '
+    my $module = shift;
+    require $module;
+    my %charts = (
+        "0 62.5 125 187.5 250" =>
+          innreport_html5::svg_bars("t", "u", ["00"], [240]),
+        "0 1,250 2,500 3,750 5,000" =>
+          innreport_html5::svg_bars("t", "u", ["00"], [4000]),
+    );
+    my @lines = (
+        ["count", 10, "0 2.5 5 7.5 10"],
+        ["count", 2400, "0 625 1.25k 1.875k 2.5k"],
+        ["bytes", 2.4 * 1024**3, "0 640 MB 1.25 GB 1.875 GB 2.5 GB"],
+        ["pct", 240, "0% 62.5% 125% 187.5% 250%"],
+    );
+    foreach (@lines) {
+        my ($kind, $max, $want) = @$_;
+        my $chart = {
+            "title"  => "t",
+            "kind"   => $kind,
+            "series" => [{ "key" => "k", "class" => "s0" }],
+        };
+        my @records = map { { "date" => "2026-12-0$_", "k" => $max } } 1, 2;
+        $charts{$want} = innreport_html5::svg_lines($chart, \@records);
+    }
+    foreach my $want (keys %charts) {
+        my @ticks = $charts{$want} =~ m{text-anchor="end">([^<]*)<}g;
+        die "got @ticks instead of $want\n" if "@ticks" ne $want;
+    }
+' "$scripts/innreport_html5.pm"; then
+    printcount "ok" "- exact labels on chart axes"
+else
+    printcount "not ok" "- exact labels on chart axes"
+fi
+
+rm -rf "$output" "$modern" "$modern.dark" "$log" "$html"

@@ -159,8 +159,8 @@ install-control-data:
 	done
 
 install-scripts-data:
-	@set -e; for f in innreport-display.conf innreport_inn.pm innshellvars \
-	        innshellvars.pl innshellvars.tcl; do \
+	@set -e; for f in innreport-display.conf innreport_html5.pm innreport_inn.pm \
+	        innshellvars innshellvars.pl innshellvars.tcl; do \
 	    s=scripts/$$f; test -f "$$s" || s=$(srcdir)/$$s; \
 	    $(CP_RPUB) "$$s" "$D$(PATHLIB)/$$f"; \
 	done
