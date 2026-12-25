@@ -212,9 +212,9 @@ main(void)
     struct innconf config = {0};
     struct timeval timeout;
     TimeoutId next = 0;
-    size_t i;
+    size_t i, n;
 
-    plan(30);
+    plan(31);
     alarm(30);
     innconf = &config;
     setSigHandler(SIGHUP, SIG_IGN);
@@ -268,6 +268,26 @@ main(void)
     next = prepareSleep(stop_timer, 0, NULL);
     Run();
     ok(!removeTimeout(next), "profiling cannot hide an interrupted wait");
+
+    /* Connections closed and opened again from timers, with no descriptor
+       ready, leave one hole in the priority list each, which only the event
+       loop removes.  Reusing the same descriptor every time, the list must
+       still have room for every endpoint created. */
+    n = maxEndPoints + 1;
+    for (i = 0; i < n; i++) {
+        int fd = open("/dev/null", O_RDONLY);
+        EndPoint ep;
+
+        if (fd < 0)
+            sysbail("cannot open /dev/null");
+        ep = newEndPoint(fd);
+        if (ep == NULL)
+            bail("cannot create endpoint %zu", i);
+        if (priorityCount > maxEndPoints)
+            break;
+        delEndPoint(ep);
+    }
+    is_int(n, i, "priority list grows past its first size without the loop");
 
     innconf = NULL;
     return 0;
