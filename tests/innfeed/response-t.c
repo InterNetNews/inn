@@ -433,24 +433,54 @@ finish_write(Connection cxn, IoStatus status)
     done(NULL, status, makeBufferArray(newBuffer(0), NULL), cxn);
 }
 
+/* Append as much of the reply as fits, as one read from the peer would. */
+static size_t
+read_chunk(Connection cxn, const char *data, size_t length)
+{
+    Buffer buf = cxn->respBuffer;
+    size_t used = bufferDataSize(buf);
+    size_t count = MIN(length, bufferSize(buf) - used);
+
+    if (count == 0)
+        die("no room for the next read");
+    memcpy((char *) bufferBase(buf) + used, data, count);
+    bufferSetDataSize(buf, used + count);
+    responseIsRead(NULL, IoDone, makeBufferArray(bufferTakeRef(buf), NULL),
+                   cxn);
+    return count;
+}
+
 /* Drive a response or part of one through the connection's line reader. */
 static void
 read_response(Connection cxn, const char *response)
 {
     size_t length = strlen(response);
-    Buffer *bufs;
 
-    if (length > bufferSize(cxn->respBuffer))
+    if (read_chunk(cxn, response, length) != length)
         bail("response too long for test buffer");
-    memcpy(bufferBase(cxn->respBuffer), response, length);
-    bufferSetDataSize(cxn->respBuffer, length);
-    bufs = makeBufferArray(bufferTakeRef(cxn->respBuffer), NULL);
-    responseIsRead(NULL, IoDone, bufs, cxn);
 }
 
-/* Return a closing connection waiting for the reply to QUIT. */
+/* The documented 8 KiB limit includes the line ending. */
+static void
+read_limit(Connection cxn, bool complete)
+{
+    char line[8192];
+    size_t sent = 0;
+
+    memset(line, 'x', sizeof(line));
+    memcpy(line, "235 ", 4);
+    if (complete)
+        memcpy(line + sizeof(line) - 2, "\r\n", 2);
+    while (sent < sizeof(line)) {
+        if (cxnGoneCalls != 0 || cxn->state == cxnSleepingS)
+            die("connection closed before the reply reached 8 KiB");
+        sent += read_chunk(cxn, line + sent, sizeof(line) - sent);
+    }
+}
+
+/* An idle connection, reached by sending one article. */
 static Connection
-closing_connection(void)
+idle_connection(void)
 {
     Connection cxn = nonstreaming_connection();
 
@@ -458,6 +488,15 @@ closing_connection(void)
     finish_write(cxn, IoDone);
     read_response(cxn, "235 article accepted\r\n");
     ASSERT(cxn->state == cxnIdleS);
+    return cxn;
+}
+
+/* A connection that is closing and has sent QUIT. */
+static Connection
+closing_connection(void)
+{
+    Connection cxn = idle_connection();
+
     cxnTerminate(cxn);
     ASSERT(cxn->state == cxnClosingS && pendingWrite == quitWritten);
     finish_write(cxn, IoDone);
@@ -551,9 +590,9 @@ main(void)
     char response437[] = "437";
     static char storage[64];
     Buffer *bufs;
-    unsigned int savedWarnings;
+    unsigned int n, savedWarnings;
 
-    plan(50);
+    plan(54);
 
     /* d_printf looks up the local host name once; avoid DNS for that. */
     innconf = xcalloc(1, sizeof(*innconf));
@@ -872,6 +911,38 @@ main(void)
         cxn = closing_connection();
         failRead = true;
         read_response(cxn, "205");
+        exit(cxnDeadCalls == 1 && cxnGoneCalls == 1 ? 0 : 1);
+    }
+
+    if (in_child("short unfinished reply does not grow the buffer")) {
+        cxn = idle_connection();
+        for (n = 0; n < 100; n++)
+            read_response(cxn, "x");
+        exit(cxn->state == cxnIdleS
+                     && bufferSize(cxn->respBuffer) == BUFFER_SIZE
+                 ? 0
+                 : 1);
+    }
+
+    if (in_child("an 8 KiB reply including CRLF is accepted")) {
+        cxn = nonstreaming_connection();
+        pending_take(cxn);
+        finish_write(cxn, IoDone);
+        read_limit(cxn, true);
+        exit(cxn->state == cxnIdleS && accepted == 1 ? 0 : 1);
+    }
+
+    if (in_child("an unfinished 8 KiB reply puts the connection to sleep")) {
+        cxn = idle_connection();
+        read_limit(cxn, false);
+        exit(cxn->state == cxnSleepingS && bufferSize(cxn->respBuffer) <= 8192
+                 ? 0
+                 : 1);
+    }
+
+    if (in_child("an unfinished 8 KiB reply to QUIT ends the connection")) {
+        cxn = closing_connection();
+        read_limit(cxn, false);
         exit(cxnDeadCalls == 1 && cxnGoneCalls == 1 ? 0 : 1);
     }
 
