@@ -86,9 +86,6 @@ to disambiguate its use.)
 The flags to pass to B<innd> on startup.  See innd(8) for details on the
 possible flags.  The default value is unset.
 
-Note that these flags are only used when B<innd> is started from B<rc.news>
-or B<nntpsend>.
-
 =item I<mailcmd>
 
 The path to the program to be used for mailing reports and errors to the news

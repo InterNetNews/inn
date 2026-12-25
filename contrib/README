@@ -63,6 +63,11 @@ count_overview
 
     Counts the groups in a bunch of Xref records.
 
+docker
+
+    Files to build a Docker image of INN from this source tree.  See
+    docker/README.md.
+
 expirectl
 
     Automatically builds expire.ctl based on current available disk space
