@@ -306,7 +306,14 @@ do
                     ;;
                 esac
 
-                ctlinnd -s "${CMD}" "${ARG}" && STATE="${O}" && INND="${CMD}"
+                ##  "go" fails if news.daily has restarted innd already.
+                if ctlinnd -s "${CMD}" "${ARG}" \
+                    || { [ "${CMD}" = go ] \
+                        && ctlinnd -t 120 mode 2>/dev/null \
+                        | grep '^Server running' >/dev/null; }; then
+                    STATE="${O}"
+                    INND="${CMD}"
+                fi
                 break
 
             ##  Otherwise, if innd is not running, and reverse test succeeds,
