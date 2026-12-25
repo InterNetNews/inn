@@ -65,7 +65,7 @@ run_innreport() {
     ' "$innreport" -f "$config" -notdaily "$1"
 }
 
-echo 1..54
+echo 1..55
 
 # Generate a session large enough to exercise the walker bitmap instead of
 # storing a thousand group lines in the fixture.
@@ -950,6 +950,9 @@ lib="innreport.lib"
 rm -rf "$lib"
 mkdir "$lib"
 cp "$scripts/innreport_inn.pm" "$scripts/innreport_html5.pm" "$lib/"
+echo 'our %test_days = qw(Mon 1 Tue 2 Wed 3 Thu 4 Fri 5 Sat 6 Sun 7);
+our %test_labels = map { $_ => $_ } keys %test_days;
+1;' >>"$lib/innreport_inn.pm"
 "$perl" -pe '
     $_ .= "    html true;\n" if /^section nnrpd_tls \{/;
     $_ .= "    html false;\n" if /^section nnrpd_hourly \{/;
@@ -987,6 +990,30 @@ section test_heading {
         format        "%s";
         value         "$key2";
         total         "$num";
+    };
+};
+section test_days {
+    title     "Test days:";
+    data      "%test_days";
+    column {
+        name          "Day";
+        format        "%s";
+        value         "$key";
+        format_total  "%s";
+        total         "$num";
+    };
+    graph {
+        title         "Test days";
+        type          histo;
+        data {
+            name        "Days";
+            value       "%test_labels";
+        };
+        data {
+            name        "Count";
+            factor      1;
+            value       "%test_days";
+        };
     };
 };
 EOF
@@ -1042,6 +1069,16 @@ if [ -n "$last" ] && [ -n "$heading" ] \
 else
     printcount "not ok" "- totals and headings as in the text report"
     echo "last='$last' heading='$heading'"
+fi
+
+# A chart whose keys are not dates is sorted in alphabetical order.
+days=$(sed 's/<title>/\
+&/g' "$page" | sed -n 's/^<title>\([MTWFS][a-z][a-z]\): .*/\1/p' | tr '\n' ' ')
+if [ "$days" = "Fri Mon Sat Sun Thu Tue Wed " ]; then
+    printcount "ok" "- chart with keys that are not dates"
+else
+    printcount "not ok" "- chart with keys that are not dates"
+    echo "days: $days"
 fi
 
 # The history file is filled from innreport.db when the index has its
