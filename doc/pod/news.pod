@@ -490,6 +490,12 @@ assertion failure.
 
 =item *
 
+When a peer had an empty connection slot, B<innfeed> could leave a
+later connection to that peer open on a flush or shutdown.  The old
+B<innfeed> process then did not exit.
+
+=item *
+
 B<innfeed> now honors I<drop-deferred> when a peer sends a C<436>
 response after receiving the article body.  With this option enabled,
 B<innfeed> counts the article as rejected and does not offer it again.
