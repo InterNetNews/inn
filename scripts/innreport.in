@@ -259,9 +259,9 @@ $index = &GetValue($output{'default'}{'index'})
 $index = $ref{'i'} if defined $ref{'i'};
 $index = $ref{'index'} if defined $ref{'index'};
 
-$ARCHIVE = &GetValue($output{'default'}{'archive'})
+$ARCHIVE
+  = &GetValue($output{'default'}{'archive'}) =~ m/^(?:1|true)$/i ? 1 : 0
   if defined $output{'default'}{'archive'};
-$ARCHIVE = 1 if $ARCHIVE eq 'true';
 $ARCHIVE = 0 if defined $ref{'a'} || defined $ref{'archive'};
 $ARCHIVE = 1 if ($ref{'a'} || $ref{'archive'}) && $HTML;
 $ARCHIVE = 0 unless $HTML;
@@ -1275,6 +1275,12 @@ sub Make_Index($$$$) {
                   : $res[$value_out - 1];
                 $dates{$start_sec} = $end_sec;
             }
+            # Only archived reports have the year in their file name: without
+            # any, there is nothing to draw.
+            if (!%dates) {
+                $i++;
+                next;
+            }
             my ($xmax, $ymax) = (500, 170);
             &Chrono(
                 "$IMG_dir/$imgname", $title, $color_bg, $xmax, $ymax,
@@ -1712,7 +1718,7 @@ sub Histo($$$$$$$$) {
     # and to adjust the first and the last value...
     # This function should be rewritten.
     my (@a, @b);
-    foreach my $kk (sort keys(%$val1)) {
+    foreach my $kk (sort DateCompare keys(%$val1)) {
         if (defined $$val1{$kk}) {
             $nb++;
             # Arg... the following MUST be removed!!!!!!!!!
