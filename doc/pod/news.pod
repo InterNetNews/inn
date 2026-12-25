@@ -464,6 +464,14 @@ when its retry timer expired.
 
 =item *
 
+If I<close-period> expired while B<innfeed> was waiting for a peer's
+banner or a reply to C<AUTHINFO> or C<MODE STREAM>, an assertion failure
+stopped all feeds.  This could happen with a short I<close-period> or
+when I<response-timeout> was set to C<0> and the peer never replied.
+B<innfeed> now closes the connection and tries to reconnect.
+
+=item *
+
 Standalone B<nnrpd> now uses its own listening port to decide whether
 to run B<innbind>.  Previously, it checked the I<port> setting for
 B<innd> in F<inn.conf>.  This could cause B<nnrpd> to run B<innbind>
