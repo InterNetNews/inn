@@ -1,4 +1,5 @@
-/* Test deferred article retries, queue limits and closing a host. */
+/* Test deferred article retries, queue limits, closing a host and articles
+   given back by connections. */
 
 #define LIBTEST_NEW_FORMAT 1
 
@@ -46,8 +47,10 @@ record_sleep(EndpTCB callback, int seconds, void *data)
 
 #define inn_deadline_now() read_clock()
 #define prepareSleep       record_sleep
+#define cxnCheckstate      fake_cxn_checkstate
 #define cxnQueueArticle    fake_cxn_queue_article
 #define cxnQueueSpace      fake_cxn_queue_space
+#define cxnTakeArticle     fake_cxn_take_article
 #define cxnTerminate       fake_cxn_terminate
 #define delTape            fake_del_tape
 #define getArticle         fake_get_article
@@ -59,8 +62,10 @@ record_sleep(EndpTCB callback, int seconds, void *data)
 #undef getArticle
 #undef delTape
 #undef cxnTerminate
+#undef cxnTakeArticle
 #undef cxnQueueSpace
 #undef cxnQueueArticle
+#undef cxnCheckstate
 #undef prepareSleep
 #undef inn_deadline_now
 
@@ -99,6 +104,39 @@ fake_cxn_terminate(Connection cxn)
     }
     if (!more)
         closing_host->connections = stale_connections;
+}
+
+/* What the fakes below need to know about a connection. */
+struct connection_s {
+    Host host;
+    bool fails; /* fails to connect at once when offered an article */
+    unsigned int offers;
+    bool restored;
+};
+
+bool
+fake_cxn_checkstate(Connection cxn UNUSED)
+{
+    return true;
+}
+
+/* Like cxnTakeArticle, a connection that fails to connect at once gives the
+   article back before it returns, and refuses another one until then. */
+bool
+fake_cxn_take_article(Connection cxn, Article article)
+{
+    cxn->offers++;
+    if (!cxn->fails)
+        delArticle(article);
+    else if (cxn->offers > 1)
+        return false;
+    else {
+        GivingBack previous = cxn->host->givingBack;
+
+        hostTakeBackArticle(cxn->host, cxn, article);
+        cxn->restored = cxn->host->givingBack == previous;
+    }
+    return true;
 }
 
 Article
@@ -292,12 +330,69 @@ check_close_empty_slots(void)
     is_int(0, stale_calls, "close stops after the last connection");
 }
 
+/* The first connection was feeding and is torn down, so it gives its article
+   back.  The second one is waiting and fails to connect at once.  The third
+   one is waiting too and may be usable. */
+static void
+check_nested_take_back(bool min_queue, bool usable)
+{
+    struct host_s host = {0};
+    struct host_param_s params = {0};
+    struct connection_s cxns[3] = {{0}};
+    Connection connections[3];
+    bool active[3] = {true, false, false};
+    bool sleeping[3] = {false, false, false};
+    const char *mode = min_queue ? "shortest queue" : "first free";
+    unsigned int i;
+    Article article;
+
+    host.params = &params;
+    host.myTape = (Tape) &host;
+    params.peerName = (char *) "peer";
+    params.maxChecks = 1;
+    params.minQueueCxn = min_queue;
+    queue_space = 0;
+    for (i = 0; i < 3; i++) {
+        cxns[i].host = &host;
+        connections[i] = &cxns[i];
+    }
+    cxns[1].fails = true;
+    cxns[2].fails = !usable;
+    host.connections = connections;
+    host.cxnActive = active;
+    host.cxnSleeping = sleeping;
+    host.maxConnections = 3;
+    host.activeCxns = 1;
+    article = processed_article(&host, "<back@example.org>");
+
+    hostTakeBackArticle(&host, connections[0], article);
+    ok(host.givingBack == NULL && cxns[1].restored
+           && (usable || cxns[2].restored),
+       "%s: each return restores the excluded connections", mode);
+    ok(cxns[0].offers == 0 && cxns[1].offers == 1,
+       "%s: no offer to a connection giving the article back", mode);
+    is_int(1, cxns[2].offers, "%s: third connection tried once", mode);
+    if (usable)
+        ok(host.queued == NULL && host.backlog == 0 && host.processed != NULL
+               && host.processed->article == article,
+           "%s: third connection has the article", mode);
+    else
+        ok(host.processed == NULL && host.backlog == 1 && host.queued != NULL
+               && host.queued->article == article,
+           "%s: article waits in the host queue", mode);
+
+    while ((article = remHead(&host.processed, &host.processedTail)) != NULL)
+        delArticle(article);
+    while ((article = remHead(&host.queued, &host.queuedTail)) != NULL)
+        delArticle(article);
+}
+
 int
 main(void)
 {
     char *config;
 
-    plan(20);
+    plan(36);
     config = test_file_path("data/etc/inn.conf");
     if (config == NULL || !innconf_read(config))
         bail("cannot read test inn.conf");
@@ -309,6 +404,10 @@ main(void)
     check_full_queue(0);
     check_last_deferred_article();
     check_close_empty_slots();
+    check_nested_take_back(false, true);
+    check_nested_take_back(false, false);
+    check_nested_take_back(true, true);
+    check_nested_take_back(true, false);
     innconf_free(innconf);
     return 0;
 }
