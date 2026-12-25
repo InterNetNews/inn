@@ -487,6 +487,17 @@ its expiration or rebuild to finish.
 
 =item *
 
+If I<extraoverviewadvertised> or I<extraoverviewhidden> included header
+fields written by posters and B<overchan> wrote your overview data,
+rebuild overview from scratch after upgrading, using the article spool
+to repair any affected records.  This includes buffindexed sites that
+ran C<makehistory -O -F> and sites that loaded overview batches through
+B<overchan>, even with I<useoverchan> disabled.  Upgrading alone does
+not repair records previously added or replaced in unrelated groups.
+See makehistory(8) for rebuild instructions.
+
+=item *
+
 Before upgrading, check every I<max_rate> in F<readers.conf> and the
 files it includes.  Use a nonnegative decimal integer in bytes per
 second, or C<0> to disable the limit.  For example, earlier versions of
@@ -789,6 +800,21 @@ buffered, the input buffer could grow for the lifetime of the connection.
 B<innd> no longer tries to remember an oversized article in history when the
 article ends after the server has been paused or throttled.  History is closed
 by then, so the attempt logged a write error and counted an I/O error.
+
+=item *
+
+B<overchan> no longer reads the overview fields after Xref as more Xref
+entries.  When I<extraoverviewadvertised> or I<extraoverviewhidden>
+lists a header field written by the poster, such as Keywords, an article
+could add or replace overview records in groups it was not posted to.
+
+This affected sites with I<useoverchan> enabled.  It also affected
+C<makehistory -O -F> with buffindexed and overview batches loaded
+through B<overchan>, even when I<useoverchan> was disabled.  These batches
+include output from C<makehistory -O -S>, C<tdx-util -O>, and
+C<ovsqlite-util -O>.  Overview data written directly by B<innd> or
+B<makehistory> was not affected.  See L</Upgrading to 2.7.5> for repairing
+existing records.
 
 =item *
 

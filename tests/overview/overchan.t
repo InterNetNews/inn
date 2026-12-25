@@ -48,7 +48,7 @@ export INN_TESTSUITE
 mkdir -p ov-tmp
 
 # Print out the number of tests
-echo 2
+echo 3
 
 # We can use a common prefix; the way overchan works isn't going to corrupt
 # tokens and arrival times differently for different articles.
@@ -74,6 +74,18 @@ $tdxutil -O -n example.config -a 2 >>output
 $tdxutil -O -n example.test -a 3 >>output
 compare input output
 
+# Overview fields after Xref must not be read as more Xref entries.  Here, they
+# would replace example.config:1 and add example.config:5.
+tab=$(printf '\t')
+xref="example.test:4${tab}Keywords: example.config:1 example.config:5"
+sed -n "2s/example\.test:1$tab.*/$xref/p" input >fields
+$overchan fields
+sed -n -e 1p -e 3p input >expected
+cat fields >>expected
+$tdxutil -O -n example.config >output
+$tdxutil -O -n example.test -a 4 >>output
+compare expected output
+
 # All done.  Clean up.
-rm -f input output
+rm -f input output fields expected
 rm -rf ov-tmp
