@@ -359,10 +359,12 @@ SITEreadfile(const bool ReadOnly)
 
 
 /*
-**  Modify "subbed" according to the patterns in "patlist."
+**  Modify "subbed" and "poison", which have an element for each of the count
+**  newsgroups from first on, according to the patterns in "patlist."
 */
 static void
-SITEsetlist(char **patlist, char *subbed, char *poison, bool *poisonEntry)
+SITEsetlist(char **patlist, NEWSGROUP *first, int count, char *subbed,
+            char *poison, bool *poisonEntry)
 {
     char *pat;
     char *p;
@@ -384,24 +386,102 @@ SITEsetlist(char **patlist, char *subbed, char *poison, bool *poisonEntry)
 
         /* See if pattern is a simple newsgroup name.  If so, set the
          * right subbed element for that one group (if found); if not,
-         * pattern-match against all the groups. */
+         * pattern-match against all the groups asked for. */
         for (p = pat; *p; p++)
             if (*p == '?' || *p == '*' || *p == '[')
                 break;
         if (*p == '\0') {
             /* Simple string; look it up, set it. */
-            if ((ngp = NGfind(pat)) != NULL) {
-                subbed[ngp - Groups] = subvalue;
-                poison[ngp - Groups] = poisonvalue;
+            ngp = NGfind(pat);
+            if (ngp != NULL && ngp >= first && ngp < first + count) {
+                subbed[ngp - first] = subvalue;
+                poison[ngp - first] = poisonvalue;
             }
         } else
-            for (p = subbed, u = poison, ngp = Groups, i = nGroups; --i >= 0;
+            for (p = subbed, u = poison, ngp = first, i = count; --i >= 0;
                  ngp++, p++, u++)
                 if (uwildmat(ngp->Name, pat)) {
                     *p = subvalue;
                     *u = poisonvalue;
                 }
     }
+}
+
+/*
+**  Tell the count newsgroups from first on whether they feed this site,
+**  according to its patterns and flags.  Subbed and poison are scratch
+**  arrays with an element for each of these newsgroups.
+*/
+static void
+SITEsubscribe(SITE *sp, NEWSGROUP *first, int count, char *subbed,
+              char *poison)
+{
+    int i;
+    int j;
+    int isp;
+    NEWSGROUP *ngp;
+    char *p;
+    char *u;
+
+    /* Read the subscription patterns and set the bits. */
+    memset(subbed, SUB_DEFAULT, count);
+    memset(poison, SUB_DEFAULT, count);
+    if (sp->PrependME)
+        SITEsetlist(ME.Patterns, first, count, subbed, poison,
+                    &ME.PoisonEntry);
+    SITEsetlist(sp->Patterns, first, count, subbed, poison, &sp->PoisonEntry);
+
+    /* Modify the subscription list based on the flags. */
+    if (sp->JustModerated)
+        for (p = subbed, ngp = first, i = count; --i >= 0; ngp++, p++)
+            if (ngp->Rest[0] != NF_FLAG_MODERATED)
+                *p = false;
+    if (sp->JustUnmoderated)
+        for (p = subbed, ngp = first, i = count; --i >= 0; ngp++, p++)
+            if (ngp->Rest[0] == NF_FLAG_MODERATED)
+                *p = false;
+
+    /* Now tell the groups this site gets that they should feed this site. */
+    isp = sp - Sites;
+    for (p = subbed, u = poison, ngp = first, i = count; --i >= 0; ngp++) {
+        if (*p++) {
+            for (j = 0; j < ngp->nSites; j++)
+                if (ngp->Sites[j] == NOSITE) {
+                    ngp->Sites[j] = isp;
+                    break;
+                }
+            if (j == ngp->nSites)
+                ngp->Sites[ngp->nSites++] = isp;
+        }
+        if (*u++) {
+            for (j = 0; j < ngp->nPoison; j++)
+                if (ngp->Poison[j] == NOSITE) {
+                    ngp->Poison[j] = isp;
+                    break;
+                }
+            if (j == ngp->nPoison)
+                ngp->Poison[ngp->nPoison++] = isp;
+        }
+    }
+}
+
+/*
+**  Set the lists of sites of a newsgroup that was created or changed.  The
+**  other newsgroups, and the sites, are left alone.
+*/
+void
+SITEsetgroup(NEWSGROUP *ngp)
+{
+    int i;
+    SITE *sp;
+    char subbed;
+    char poison;
+
+    ngp->nSites = 0;
+    ngp->nPoison = 0;
+    for (i = nSites, sp = Sites; --i >= 0; sp++)
+        if (sp->Name != NULL)
+            SITEsubscribe(sp, ngp, 1, &subbed, &poison);
 }
 
 /*
@@ -452,8 +532,6 @@ const char *
 SITEparseone(char *Entry, SITE *sp, char *subbed, char *poison)
 {
     int i;
-    int j;
-    NEWSGROUP *ngp;
     char *p;
     char *u;
     char *f2;
@@ -466,9 +544,6 @@ SITEparseone(char *Entry, SITE *sp, char *subbed, char *poison)
     bool needpath = NeedPath;
     bool needstoredgroup = NeedStoredGroup;
     bool needreplicdata = NeedReplicdata;
-    bool JustModerated;
-    bool JustUnmoderated;
-    int isp;
     SITE *nsp;
     struct buffer b;
     HASHFEEDLIST *hf;
@@ -520,21 +595,13 @@ SITEparseone(char *Entry, SITE *sp, char *subbed, char *poison)
     if (f2)
         sp->Patterns = CommaSplit(f2);
 
-    if (subbed) {
-        /* Read the subscription patterns and set the bits. */
-        memset(subbed, SUB_DEFAULT, nGroups);
-        memset(poison, SUB_DEFAULT, nGroups);
-        if (!isme && ME.Patterns)
-            SITEsetlist(ME.Patterns, subbed, poison, &ME.PoisonEntry);
-        SITEsetlist(sp->Patterns, subbed, poison, &sp->PoisonEntry);
-    }
+    /* An entry listed before ME does not get the patterns of ME. */
+    sp->PrependME = !isme && ME.Patterns != NULL;
 
     /* Get the third field, the flags. */
     if ((f4 = strchr(f3, NF_FIELD_SEP)) == NULL)
         return "missing field 4";
     *f4++ = '\0';
-    JustModerated = false;
-    JustUnmoderated = false;
     sp->Type = FTfile;
     for (p = strtok_r(f3, ",", &last); p != NULL;
          p = strtok_r(NULL, ",", &last))
@@ -627,10 +694,10 @@ SITEparseone(char *Entry, SITE *sp, char *subbed, char *poison)
                 default:
                     return "unknown N param in field 3";
                 case 'm':
-                    JustModerated = true;
+                    sp->JustModerated = true;
                     break;
                 case 'u':
-                    JustUnmoderated = true;
+                    sp->JustUnmoderated = true;
                     break;
                 }
             break;
@@ -761,18 +828,6 @@ SITEparseone(char *Entry, SITE *sp, char *subbed, char *poison)
     if (sp->Flushpoint == 0 && sp->Type == FTfile)
         sp->Flushpoint = SITE_BUFFER_SIZE;
 
-    if (subbed) {
-        /* Modify the subscription list based on the flags. */
-        if (JustModerated)
-            for (p = subbed, ngp = Groups, i = nGroups; --i >= 0; ngp++, p++)
-                if (ngp->Rest[0] != NF_FLAG_MODERATED)
-                    *p = false;
-        if (JustUnmoderated)
-            for (p = subbed, ngp = Groups, i = nGroups; --i >= 0; ngp++, p++)
-                if (ngp->Rest[0] == NF_FLAG_MODERATED)
-                    *p = false;
-    }
-
     /* Get the fourth field, the param. */
     if (*f4 == '\0' && !isme) {
         if (sp->Type != FTfile && sp->Type != FTlogonly)
@@ -823,31 +878,13 @@ SITEparseone(char *Entry, SITE *sp, char *subbed, char *poison)
     NeedReplicdata = needreplicdata;
 
     /* ME supplies defaults but is never a feed or a duplicate site. */
-    if (isme)
+    if (isme) {
+        SITEsetlist(sp->Patterns, Groups, nGroups, subbed, poison,
+                    &sp->PoisonEntry);
         return NULL;
-
-    /* Now tell the groups this site gets that they should feed this site. */
-    isp = sp - Sites;
-    for (p = subbed, u = poison, ngp = Groups, i = nGroups; --i >= 0; ngp++) {
-        if (*p++) {
-            for (j = 0; j < ngp->nSites; j++)
-                if (ngp->Sites[j] == NOSITE) {
-                    ngp->Sites[j] = isp;
-                    break;
-                }
-            if (j == ngp->nSites)
-                ngp->Sites[ngp->nSites++] = isp;
-        }
-        if (*u++) {
-            for (j = 0; j < ngp->nPoison; j++)
-                if (ngp->Poison[j] == NOSITE) {
-                    ngp->Poison[j] = isp;
-                    break;
-                }
-            if (j == ngp->nPoison)
-                ngp->Poison[ngp->nPoison++] = isp;
-        }
     }
+
+    SITEsubscribe(sp, Groups, nGroups, subbed, poison);
 
     /* If this is a duplicate name, find the master. */
     nsp = SITEfind(sp->Name);

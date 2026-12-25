@@ -276,8 +276,7 @@ When creating a new group, this command works while the server is
 running, paused, or manually throttled; it is rejected only if the
 server is throttled because of an I/O error.  (When the newsgroup
 already exists, the C<changegroup>-equivalent restrictions apply
-instead: the server must be running.)  It will update its internal
-state when a C<go> command is sent.  This command updates the
+instead: the server must be running.)  This command updates the
 F<active.times> file as well.
 
 =item param I<letter> I<value>
@@ -449,10 +448,8 @@ Reject new incoming connections immediately.  Existing incoming
 connections are not closed right away; each one is only shut down the
 next time it tries to post or transfer an article.  Outgoing feeds are
 not affected.  Close the history database.  This should be used for
-long-term locks or for running a large number of C<newgroup> and
-C<rmgroup> commands without restarting all outgoing feeds between each
-one.  (Note that changing the status of existing newsgroups when the
-server is throttled cannot be done.)
+long-term locks.  (Note that changing the status of existing newsgroups
+when the server is throttled cannot be done.)
 
 If the server was not started with the B<-n y> flag, then this
 command also does the equivalent of a C<readers> command with C<no> as the
