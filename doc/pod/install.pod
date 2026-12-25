@@ -516,6 +516,25 @@ If the zlib library is found at configure time, INN will be built with
 compression support unless the B<--without-zlib> flag is explicitly
 passed to C<configure>.
 
+=item B<--with-libevent>=PATH
+
+Use libevent 2 for feed I/O in B<innd> and B<innfeed>.  This option
+is disabled by default.  Give the installation prefix for a nonstandard
+location, or set B<--with-libevent-include> and B<--with-libevent-lib>
+along with B<--with-libevent> for separate header and library paths.
+
+This option replaces select(2) for plaintext feeds as well as TLS
+feeds.  Both daemons need a libevent backend that supports files and
+sockets.  If none is available, the daemon exits when it first tries
+to use libevent.  During long waits, the daemons check for pending
+signals at intervals of about one second.
+
+With OpenSSL enabled, the libevent OpenSSL
+library is also required.  This combination supports implicit TLS for
+news feeds.  See I<feedtlsport> in inn.conf(5), I<require-tls> in
+incoming.conf(5) and I<tls> in innfeed.conf(5).  To use libevent
+without TLS, configure with B<--without-openssl>.
+
 =item B<--with-openssl>=PATH
 
 Enables support for TLS/SSL for news reading, which means it will be

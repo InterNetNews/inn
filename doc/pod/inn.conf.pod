@@ -326,6 +326,53 @@ If this parameter is set, you may also use the I<filtered> key of storage
 method entries in F<storage.conf> to store filtered articles in dedicated
 storage classes.
 
+=item I<feedtlsport>
+
+Listen for incoming feeds using implicit TLS on this additional TCP
+port.  The default is zero, which disables the listener.  Choose a
+different port from I<port>.  With systemd socket activation, provide
+a listening socket for that port in the socket unit as well.
+
+Port 563 is the registered port for NNTP with implicit TLS.  When B<innd>
+does not run as root, it binds a port below 1024 through innbind(8), which
+only allows ports 119, 433 and 563 and the port given to
+B<--with-innd-port> at configure time.  If B<nnrpd> already listens on
+port 563 for TLS readers, choose another port here, because both daemons
+cannot listen on the same address and port.
+
+This requires a build with libevent and OpenSSL.  Set I<tlscertfile>
+to a PEM file containing the server certificate followed by any
+intermediate certificates, and I<tlskeyfile> to its private key.
+Unlike B<nnrpd>, B<innd> does not take intermediate certificates from
+I<tlscafile>.  B<innd> reads the certificate and key files only at
+startup; C<ctlinnd reload> does not reread them.  After replacing either
+file, run C<ctlinnd xexec innd> or restart B<innd>, for example from a
+Certbot deploy hook.  If the new key file is not a regular file
+readable by B<innd>, or has any permissions set for other users, B<innd>
+exits rather than keep the old certificate.
+
+Peer selection and authentication still use incoming.conf(5).  This
+listener serves transit connections only.  It never hands a connection
+to B<nnrpd>.  To refuse unencrypted feeds from a peer, also set
+I<require-tls> for that peer in F<incoming.conf>.
+
+When the B<-H>, B<-T> and B<-X> flags of innd(8) limit the rate of
+incoming connections, B<innd> closes a connection to this port that
+exceeds those limits before the TLS handshake and without a reply, so
+that rejecting it stays cheap.  On I<port>, such a connection still gets
+a C<400> reply.
+
+Because B<-X> defaults to C<0>, no such limit is in force by default, and
+B<innd> runs each TLS handshake on its single main loop.  When this port
+is reachable by peers you do not control, consider setting B<-H>, B<-T>
+and B<-X> so that a burst of connections cannot crowd out that loop.
+
+Feed TLS has fixed settings: it requires TLS 1.2 or later, uses the
+default ciphers and key exchange groups of the TLS library, and disables
+compression.  The I<tlscapath>, I<tlsciphers>, I<tlsciphers13>,
+I<tlscompression>, I<tlseccurve>, I<tlspreferserverciphers> and
+I<tlsprotocols> parameters only apply to B<nnrpd>.
+
 =item I<hiscachesize>
 
 If set to a value other than C<0>, a hash of recently received Message-IDs
@@ -1433,6 +1480,9 @@ The default value is C<10000>.
 =head2 TLS/SSL Support for Reading and Posting
 
 Here are the parameters used by nnrpd(8) to provide TLS/SSL support.
+B<innd> also uses I<tlscertfile> and I<tlskeyfile> when I<feedtlsport> is
+set, and B<innfeed> also uses I<tlscafile> to verify the servers it feeds
+over TLS.
 
 The parameters related to certificates are:
 
@@ -1441,9 +1491,10 @@ The parameters related to certificates are:
 =item I<tlscafile>
 
 The path to a file containing certificate authority root certificates,
-used to present a trust chain to a TLS client.  This parameter is only
-used if B<nnrpd> is built with TLS/SSL support.  The default value is an
-empty string.
+used to present a trust chain to a TLS client.  B<innfeed> trusts these
+certificates in addition to the system ones when it verifies a server.
+This parameter is only used if INN is built with TLS/SSL support.  The
+default value is an empty string.
 
 =item I<tlscapath>
 
@@ -1457,14 +1508,17 @@ default value is I<pathetc>.
 =item I<tlscertfile>
 
 The path to a file containing the server certificate to present to
-TLS clients.  This parameter is only used if B<nnrpd> is built with TLS/SSL
+TLS clients.  This parameter is only used if INN is built with TLS/SSL
 support.  The default value is I<pathetc>/cert.pem.
 
 If you want to use a complete certificate chain, you can directly put
 it in I<tlscertfile> (like Apache's I<SSLCertificateFile> directive).
 Alternately, you can put a single certificate in I<tlscertfile> and use
 I<tlscafile> for additional certificates needed to complete the chain,
-like a separate authority root certificate.
+like a separate authority root certificate.  The alternate layout only
+works for B<nnrpd>.  If you set I<feedtlsport>, put the complete chain in
+I<tlscertfile>; otherwise, peers that verify the certificate may refuse
+it.
 
 More concretely, when using S<Let's Encrypt> certificates, Certbot's
 files can be installed as follows:
@@ -1473,7 +1527,7 @@ files can be installed as follows:
     tlscertfile:    /etc/letsencrypt/live/news.server.com/fullchain.pem
     tlskeyfile:     /etc/letsencrypt/live/news.server.com/privkey.pem
 
-or:
+or, if I<feedtlsport> is not set:
 
     tlscapath:      /etc/letsencrypt/live/news.server.com
     tlscafile:      /etc/letsencrypt/live/news.server.com/chain.pem
@@ -1497,11 +1551,12 @@ certificate named in I<tlscertfile>.  This may be the same as
 I<tlscertfile> if, when you created the certificate, you put the key in
 the same file (if, for example, you gave the same file name to both the
 B<-out> and B<-keyout> options to C<openssl req>).  This parameter is only
-used if B<nnrpd> is built with TLS/SSL support.  The default value is
+used if INN is built with TLS/SSL support.  The default value is
 I<pathetc>/key.pem.
 
-This file must only be readable by the news user or B<nnrpd> will refuse to
-use it.
+This file must be readable by the news user and must not have any
+permissions set for other users.  Otherwise, B<innd> and B<nnrpd> will
+refuse to use it.
 
 =back
 

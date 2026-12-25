@@ -47,12 +47,13 @@ record_connect(int fd, const struct sockaddr *addr, socklen_t len)
     return connect(fd, addr, len);
 }
 
-/* Return the requested port in place of a descriptor for direct binds.
+/* For direct binds return the requested port or success for all addresses.
    Leave pathbin unset so attempts to use innbind fail without running it. */
 #undef geteuid
-#define geteuid()                              euid
-#define network_bind_ipv4(type, address, port) (port)
-#define network_bind_ipv6(type, address, port) (port)
+#define geteuid()                                euid
+#define network_bind_ipv4(type, address, port)   (port)
+#define network_bind_ipv6(type, address, port)   (port)
+#define network_bind_all(type, port, fds, count) true
 #undef listen
 #undef connect
 #define listen        record_listen
@@ -62,6 +63,7 @@ record_connect(int fd, const struct sockaddr *addr, socklen_t len)
 #undef isvalidfd
 #undef connect
 #undef listen
+#undef network_bind_all
 #undef network_bind_ipv6
 #undef network_bind_ipv4
 #undef geteuid
@@ -75,6 +77,8 @@ main(void)
     int listener, reference, client, peer, rcv, snd;
     int recvsize = 8192, sendsize = 16384;
     int timeout;
+    socket_type *fds = NULL;
+    unsigned int count;
 
     alarm(10);
     innconf = &config;
@@ -89,7 +93,7 @@ main(void)
     if (!isvalidfd(reference))
         skip_all("not enough free descriptors in the select range");
 
-    plan(18);
+    plan(21);
     config.port = 119;
     is_int(2999, network_innbind_ipv4(SOCK_STREAM, "127.0.0.1", 2999),
            "bind directly when nnrpd uses a high port");
@@ -99,6 +103,10 @@ main(void)
 #else
     skip("IPv6 not available");
 #endif
+    ok(network_innbind_all(SOCK_STREAM, 1119, &fds, &count),
+       "bind directly on all addresses for an unprivileged feed port");
+    network_bind_all_free(fds);
+    fds = NULL;
     is_int(1024, network_innbind_ipv4(SOCK_STREAM, "127.0.0.1", 1024),
            "bind directly at the unprivileged port boundary");
     is_int(0, network_innbind_ipv4(SOCK_STREAM, "127.0.0.1", 0),
@@ -106,6 +114,15 @@ main(void)
     config.port = 2000;
     is_int(INVALID_SOCKET, network_innbind_ipv4(SOCK_STREAM, "127.0.0.1", 119),
            "use innbind for port 119 even when innd uses a high port");
+#if HAVE_INET6
+    is_int(INVALID_SOCKET, network_innbind_ipv6(SOCK_STREAM, "::1", 563),
+           "use innbind on IPv6 for a privileged feed port");
+#else
+    skip("IPv6 not available");
+#endif
+    ok(!network_innbind_all(SOCK_STREAM, 563, &fds, &count),
+       "use innbind on all addresses for a privileged feed port");
+    network_bind_all_free(fds);
     config.port = 119;
     euid = 0;
     is_int(119, network_innbind_ipv4(SOCK_STREAM, "127.0.0.1", 119),

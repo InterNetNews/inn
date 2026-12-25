@@ -15,6 +15,7 @@
 #include <sys/uio.h>
 #include <syslog.h>
 
+#include "../lib/tls-key.h"
 #include "inn/innconf.h"
 #include "nnrpd.h"
 #include "tls.h"
@@ -235,8 +236,6 @@ tls_dump(const char *s, int len)
 static int
 set_cert_stuff(SSL_CTX *ctx, char *cert_file, char *key_file)
 {
-    struct stat buf;
-
     if (cert_file != NULL) {
         if (SSL_CTX_use_certificate_chain_file(ctx, cert_file) <= 0) {
             syslog(L_ERROR, "unable to get certificates from '%s'", cert_file);
@@ -245,17 +244,7 @@ set_cert_stuff(SSL_CTX *ctx, char *cert_file, char *key_file)
         if (key_file == NULL)
             key_file = cert_file;
 
-        /* Check ownership and permissions of key file.
-         * Look at the real file (stat) and not a possible symlink (lstat). */
-        if (stat(key_file, &buf) == -1) {
-            syslog(L_ERROR, "unable to stat private key '%s'", key_file);
-            return (0);
-        }
-
-        /* Check that the key file is a real file, isn't world-readable, and
-         * that we can read it. */
-        if (!S_ISREG(buf.st_mode) || (buf.st_mode & 0007) != 0
-            || access(key_file, R_OK) < 0) {
+        if (!tls_key_readable(key_file)) {
             syslog(L_ERROR,
                    "bad ownership or permissions on private key"
                    " '%s': private key must be a regular file, readable by"

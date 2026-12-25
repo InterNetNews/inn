@@ -17,6 +17,7 @@
 #    include "portable/socket-unix.h"
 #endif
 
+#include "../lib/feed.h"
 #include "inn/fdflag.h"
 #include "inn/innconf.h"
 #include "inn/inndcomm.h"
@@ -125,7 +126,7 @@ static CCDISPATCH CCcommands[] = {
     {SC_XEXEC,       1, CCxexec    }
 };
 
-static void CCresetup(int s);
+static void CCresetupsig(int s);
 static void CCnameWriteInfo(struct buffer *buffer, CHANNEL *cp);
 
 
@@ -1404,7 +1405,9 @@ CCxexec(char *av[])
     for (i = SD_LISTEN_FDS_START; i < SD_LISTEN_FDS_START + count; i++)
         fdflag_close_exec(i, false);
 
-    /* Close all fds to protect possible fd leaking across successive innds. */
+    /* Close all fds to protect possible fd leaking across successive innds.
+       The event base may hold a descriptor above them. */
+    feed_release();
     for (i = SD_LISTEN_FDS_START + count; i < 30; i++)
         close(i);
 
@@ -2174,7 +2177,7 @@ CCsetup(void)
      *  needed (i.e. something has deleted our named socket.
      */
 #if defined(SIGUSR1)
-    xsignal(SIGUSR1, CCresetup);
+    xsignal(SIGUSR1, CCresetupsig);
 #endif /* defined(SIGUSR1) */
 
     CCsdnotify();
@@ -2212,14 +2215,28 @@ CCclose(void)
 #endif
 
 /*
-**  Reestablish the control channel.
+**  Signal handler for SIGUSR1.  Recreating the control channel runs
+**  CHANclose, which frees libevent and TLS state that must not be touched
+**  from a signal handler interrupting feed_wait.  Only queue the work here
+**  and let CHANreadloop run CCresetup from the main loop.
 */
 static void
-CCresetup(int s NO_SIGACTION_UNUSED)
+CCresetupsig(int s NO_SIGACTION_UNUSED)
 {
+    GotUsr1 = true;
 #ifndef HAVE_SIGACTION
-    xsignal(s, CCresetup);
+    xsignal(s, CCresetupsig);
 #endif
+}
+
+/*
+**  Reestablish the control channel and return its new descriptor so the
+**  main loop can discard any readiness left over from the previous wait.
+*/
+int
+CCresetup(void)
+{
     CCclose();
     CCsetup();
+    return CCchan->fd;
 }

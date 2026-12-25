@@ -6,6 +6,8 @@
 
 #include "portable/system.h"
 
+#include "../lib/feed.h"
+
 #include "innfeed.h"
 
 #include <assert.h>
@@ -315,6 +317,8 @@ openInputFile(void)
 
     mainFd = getMainEndPointFd();
     if (fd != mainFd) {
+        /* kqueue drops the old file's registration when dup2 closes it. */
+        feed_forget(mainFd);
         if (dup2(fd, mainFd) < 0)
             die("dup2 %d %d: %s\n", fd, mainFd, strerror(errno));
         close(fd);

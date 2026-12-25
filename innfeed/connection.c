@@ -68,6 +68,7 @@
 #    include <sys/ioctl.h>
 #endif
 
+#include "../lib/feed.h"
 #include "inn/fdflag.h"
 #include "inn/innconf.h"
 #include "inn/libinn.h"
@@ -141,6 +142,11 @@ struct connection_s {
 
     unsigned int maxCheck; /* the max number of CHECKs to send */
     unsigned short port;   /* the port number to use */
+    char *tlsName;         /* TLS name when the connect started, or NULL */
+
+    /* the address of the current attempt, for hostAddrFailed */
+    struct sockaddr_storage addr;
+    socklen_t addrLen;
 
     /*
      * Timeout values and their callback IDs
@@ -261,6 +267,10 @@ static void cxnWorkProc(EndPoint ep, void *data);
 
 
 static void cxnSleepOrDie(Connection cxn);
+static void attemptFailed(Connection cxn);
+#ifdef HAVE_FEED_TLS
+static bool tlsChanged(Connection cxn);
+#endif
 
 /* Response processing. */
 static void processResponse205(Connection cxn, char *response);
@@ -495,6 +505,10 @@ cxnConnect(Connection cxn)
     cxn->state = cxnConnectingS;
 
     cxnAddr = hostIpAddr(cxn->myHost);
+    free(cxn->tlsName);
+    cxn->tlsName = NULL;
+    if (hostTLSName(cxn->myHost) != NULL)
+        cxn->tlsName = xstrdup(hostTLSName(cxn->myHost));
 
     if (cxnAddr == NULL) {
         cxnSleepOrDie(cxn);
@@ -515,6 +529,8 @@ cxnConnect(Connection cxn)
     }
     if (src && strcmp(src, "none") == 0)
         src = NULL;
+    memcpy(&cxn->addr, cxnAddr, len);
+    cxn->addrLen = len;
 
     fd = network_client_create(cxnAddr->sa_family, SOCK_STREAM, src);
     if (fd < 0) {
@@ -1207,9 +1223,22 @@ connectionDone(EndPoint e, IoStatus i, Buffer *b, void *d)
            the SO_ERROR value out of the socket. */
         errno = optval;
         syswarn("%s:%u cxnsleep connect", peerName, cxn->ident);
-        hostIpFailed(cxn->myHost);
+        attemptFailed(cxn);
 
         cxnSleepOrDie(cxn);
+#ifdef HAVE_FEED_TLS
+    } else if (tlsChanged(cxn)) {
+        /* A reload changed tls or ip-name after the address of this
+           attempt was chosen.  Do not check the old destination against
+           the new name. */
+        warn("%s:%u cxnsleep tls changed while connecting", peerName,
+             cxn->ident);
+        cxnSleepOrDie(cxn);
+    } else if (cxn->tlsName != NULL
+               && !feed_tls_start(endPointFd(e), cxn->tlsName)) {
+        warn("%s:%u cxnsleep cannot start TLS", peerName, cxn->ident);
+        cxnSleepOrDie(cxn);
+#endif
     } else {
         readBuffers = makeBufferArray(bufferTakeRef(cxn->respBuffer), NULL);
 
@@ -1288,7 +1317,7 @@ getBanner(EndPoint e, IoStatus i, Buffer *b, void *d)
     if (i != IoDone) {
         errno = endPointErrno(cxn->myEp);
         syswarn("%s:%u cxnsleep can't read banner", peerName, cxn->ident);
-        hostIpFailed(cxn->myHost);
+        attemptFailed(cxn);
 
         cxnSleepOrDie(cxn);
     } else if (strchr(p, '\n')
@@ -1318,7 +1347,7 @@ getBanner(EndPoint e, IoStatus i, Buffer *b, void *d)
 
         case 400:
             cxnSleepOrDie(cxn);
-            hostIpFailed(cxn->myHost);
+            attemptFailed(cxn);
             hostCxnBlocked(cxn->myHost, cxn, rest);
             break;
 
@@ -1326,7 +1355,7 @@ getBanner(EndPoint e, IoStatus i, Buffer *b, void *d)
             warn("%s:%u cxnsleep no permission to talk: %s", peerName,
                  cxn->ident, p);
             cxnSleepOrDie(cxn);
-            hostIpFailed(cxn->myHost);
+            attemptFailed(cxn);
             hostCxnBlocked(cxn->myHost, cxn, rest);
             break;
 
@@ -1336,7 +1365,7 @@ getBanner(EndPoint e, IoStatus i, Buffer *b, void *d)
             d_printf(1, "%s:%u Unknown response code: %d: %s\n",
                      hostPeerName(cxn->myHost), cxn->ident, code, p);
             cxnSleepOrDie(cxn);
-            hostIpFailed(cxn->myHost);
+            attemptFailed(cxn);
             hostCxnBlocked(cxn->myHost, cxn, rest);
             break;
         }
@@ -2330,8 +2359,17 @@ responseTimeoutCbk(TimeoutId id, void *data)
     if (cxn->state == cxnClosingS) {
         abortConnection(cxn);
         delConnection(cxn);
-    } else
+    } else {
+        /* Over TLS, move on to the next address when the handshake or
+           the greeting after it times out, as getBanner does when the
+           handshake fails or the greeting refuses the feed.  The response
+           timeout may be shorter than the handshake deadline.  A plain
+           connection still retries the same address after a timeout. */
+        if (cxn->state == cxnConnectingS
+            && feed_encrypted(endPointFd(cxn->myEp)))
+            attemptFailed(cxn);
         cxnSleep(cxn); /* will notify the Host */
+    }
 }
 
 
@@ -2506,6 +2544,35 @@ cxnSleepOrDie(Connection cxn)
         cxnDead(cxn);
     else
         cxnSleep(cxn);
+}
+
+
+#ifdef HAVE_FEED_TLS
+/*
+ * Whether a reload changed tls or ip-name since this attempt started.  The
+ * port goes with the address of the attempt.
+ */
+static bool
+tlsChanged(Connection cxn)
+{
+    const char *name = hostTLSName(cxn->myHost);
+
+    if (cxn->tlsName == NULL || name == NULL)
+        return cxn->tlsName != name;
+    return strcmp(cxn->tlsName, name) != 0;
+}
+#endif
+
+
+/*
+ * The attempt to connect failed after cxnConnect returned.  Another
+ * connection may have failed on the same address and moved the host on
+ * already.
+ */
+static void
+attemptFailed(Connection cxn)
+{
+    hostAddrFailed(cxn->myHost, (struct sockaddr *) &cxn->addr, cxn->addrLen);
 }
 
 
@@ -4113,6 +4180,7 @@ delConnection(Connection cxn)
     cxn->timeConElapsed = 0;
 
     free(cxn->ipName);
+    free(cxn->tlsName);
 
     clearTimer(cxn->artReceiptTimerId);
     clearTimer(cxn->readBlockedTimerId);

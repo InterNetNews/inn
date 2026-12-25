@@ -15,6 +15,12 @@
 
 static struct timeval elapsed;
 #define inn_deadline_now() elapsed
+
+/* Let the test say whether a connection is over TLS. */
+#ifdef HAVE_FEED_TLS
+#    define feed_encrypted fake_feed_encrypted
+#endif
+
 #include "../../innfeed/connection.c"
 #undef inn_deadline_now
 
@@ -33,6 +39,22 @@ static unsigned int noCrWarnings;
 static int unexpectedResponse;
 static long checkpointSeconds;
 static EndpRWCB pendingWrite;
+
+/* The addresses of the peer and the one the Host hands out next.  As in
+   host.c, hostIpFailed moves on to the next address and hostAddrFailed
+   does so only while the failed address is the current one. */
+static struct sockaddr_in peerAddrs[2];
+static unsigned int currentAddr;
+
+#ifdef HAVE_FEED_TLS
+static bool fakeEncrypted;
+
+bool
+fake_feed_encrypted(int fd UNUSED)
+{
+    return fakeEncrypted;
+}
+#endif
 
 scope *topScope = NULL;
 time_t PrivateTime = 0;
@@ -143,6 +165,15 @@ hostIpAddr(Host h UNUSED)
 void
 hostIpFailed(Host h UNUSED)
 {
+    currentAddr = (currentAddr + 1) % 2;
+}
+
+void
+hostAddrFailed(Host h, const struct sockaddr *addr, size_t len)
+{
+    if (len == sizeof(peerAddrs[0])
+        && memcmp(&peerAddrs[currentAddr], addr, len) == 0)
+        hostIpFailed(h);
 }
 
 void
@@ -155,6 +186,12 @@ unsigned int
 hostMaxChecks(Host h UNUSED)
 {
     return 1;
+}
+
+const char *
+hostTLSName(Host h UNUSED)
+{
+    return NULL;
 }
 
 const char *
@@ -514,6 +551,25 @@ check_shutdown(void (*stop)(Connection), bool flushing, unsigned int code)
     exit(0);
 }
 
+#ifdef HAVE_FEED_TLS
+/* A TLS attempt on the first peer address whose response timeout fires. */
+static void
+time_out_attempt(unsigned int ident)
+{
+    Connection cxn;
+
+    cxn = newConnection((Host) &fakeHost, ident, "peer.invalid", 0, 119, 0,
+                        100, 50.0, 60.0, 20.0);
+    if (cxn == NULL)
+        sysbail("cannot create connection");
+    cxn->state = cxnConnectingS;
+    memcpy(&cxn->addr, &peerAddrs[0], sizeof(peerAddrs[0]));
+    cxn->addrLen = sizeof(peerAddrs[0]);
+    cxn->readBlockedTimerId = 1;
+    responseTimeoutCbk(cxn->readBlockedTimerId, cxn);
+}
+#endif
+
 int
 main(void)
 {
@@ -530,7 +586,7 @@ main(void)
     Buffer *bufs;
     unsigned int savedWarnings;
 
-    plan(46);
+    plan(47);
 
     /* d_printf looks up the local host name once; avoid DNS for that. */
     innconf = xcalloc(1, sizeof(*innconf));
@@ -873,6 +929,24 @@ main(void)
     cxnLogStats(cxn, false);
     is_int(5, checkpointSeconds,
            "connection checkpoint uses the elapsed clock");
+
+    /* Two TLS attempts on the same address time out: the peer moves on to
+       its next address once, not back to the one that failed. */
+#ifdef HAVE_FEED_TLS
+    peerAddrs[0].sin_family = AF_INET;
+    peerAddrs[0].sin_port = htons(119);
+    peerAddrs[0].sin_addr.s_addr = htonl(0xc0000201UL);
+    peerAddrs[1] = peerAddrs[0];
+    peerAddrs[1].sin_addr.s_addr = htonl(0xc0000202UL);
+    currentAddr = 0;
+    fakeEncrypted = true;
+    time_out_attempt(1);
+    time_out_attempt(2);
+    fakeEncrypted = false;
+    is_int(1, currentAddr, "two timeouts on one address move on once");
+#else
+    skip("feed TLS not supported");
+#endif
 
     return 0;
 }

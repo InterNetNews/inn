@@ -19,6 +19,7 @@
 #include "../../innfeed/configfile.h"
 #include "../../innfeed/host.h"
 #include "../../innfeed/innfeed.h"
+#include "../../lib/feed.h"
 
 static struct timeval elapsed;
 static bool interrupt_wait;
@@ -41,10 +42,14 @@ test_select(int nfds, fd_set *r, fd_set *w, fd_set *e, struct timeval *tv)
 #define TMRsummary(prefix, labels) ((void) (labels), errno = EIO)
 
 #define inn_deadline_now()         elapsed
+#ifdef HAVE_LIBEVENT
+#    define feed_wait test_select
+#endif
 #include "../../innfeed/endpoint.c"
 #undef inn_deadline_now
 #undef TMRsummary
 #undef TMRnow
+#undef feed_wait
 #undef select
 
 /* The event loop also services the feed configuration, logging and host

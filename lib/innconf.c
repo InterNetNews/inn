@@ -126,6 +126,7 @@ static const struct config config_table[] = {
     {K(datamovethreshold),          UNUMBER(16384)    },
     {K(docancels),                  STRING(NULL)      },
     {K(dontrejectfiltered),         BOOL(false)       },
+    {K(feedtlsport),                UNUMBER(0)        },
     {K(hiscachesize),               UNUMBER(256)      },
     {K(htmlstatus),                 BOOL(true)        },
     {K(icdsynccount),               UNUMBER(10)       },
@@ -735,6 +736,21 @@ innconf_check(const char *path)
         config_error_param(group, "clienttimeout",
                            "warning: NNTP RFC 3977 states inactivity"
                            " timeouts MUST be at least three minutes");
+    if (innconf->feedtlsport > 65535
+        || (innconf->feedtlsport != 0
+            && innconf->feedtlsport == innconf->port)) {
+        config_error_param(group, "feedtlsport",
+                           "feedtlsport must be a distinct TCP port");
+        okay = false;
+    }
+
+#ifndef HAVE_FEED_TLS
+    if (innconf->feedtlsport != 0) {
+        config_error_param(group, "feedtlsport",
+                           "feedtlsport requires libevent and OpenSSL");
+        okay = false;
+    }
+#endif
 
     /* All done.  Free the parse tree and return. */
     config_free(group);

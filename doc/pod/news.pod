@@ -97,6 +97,15 @@ Request Authenticators.
 
 =item *
 
+Run B<inncheck> and fix any duplicate key it reports in F<incoming.conf>.
+B<innd> now also rejects a key repeated at global scope or in the same
+group when a peer or group entry comes between the two.  Previously it
+used the later value for the peers that followed.  B<innd> stops reading
+the file at a duplicate key, so it does not load the peers listed after
+it.
+
+=item *
+
 Programs using B<OVadd> should check for B<OVADDREJECTED> and
 B<OVADDPARTIAL> as well as B<OVADDFAILED>.  Both new results mean that
 at least one overview record exceeded a size limit.  B<OVADDREJECTED>
@@ -262,6 +271,15 @@ The C<C> flag in F<newsfeeds> now also holds back articles with tens of
 thousands of newsgroups in their Followup-To header field, or, without one,
 in their Newsgroups header field.  The crosspost count used by this flag
 could previously overflow before it was compared with the configured limit.
+
+=item *
+
+B<innd> and B<innfeed> can now use implicit TLS for news feeds when
+built with B<--with-libevent> and OpenSSL.  Set I<feedtlsport> in
+F<inn.conf> for incoming feeds and I<tls> and I<port-number> in
+F<innfeed.conf> for outgoing feeds.  Both are disabled by default.
+B<--with-libevent> also switches plaintext feeds from select(2) to
+libevent.  The backend must support both files and sockets.
 
 =item *
 

@@ -53,6 +53,8 @@ configure(const char *file, int hold, int resume_limit)
         sysbail("read %s", sample);
     test_file_path_free(sample);
     fprintf(out,
+            "group encrypted {\n require-tls: true\n"
+            " peer secure {\n hostname: 192.0.2.6\n }\n}\n"
             "peer shared {\n hostname: \"192.0.2.1, 192.0.2.2\"\n"
             " max-connections: 2\n}\n"
             "peer handoff {\n hostname: 192.0.2.3\n max-connections: 1\n"
@@ -60,11 +62,57 @@ configure(const char *file, int hold, int resume_limit)
             "peer resume {\n hostname: 192.0.2.5\n max-connections: %d\n"
             " hold-time: 60\n}\n"
             "peer idle {\n hostname: 192.0.2.4\n max-connections: 1\n"
-            " hold-time: 1\n}\n",
+            " hold-time: 1\n}\n"
+            "group mixed {\n"
+            " peer settled {\n hostname: 192.0.2.7\n require-tls: true\n }\n"
+            " require-tls: false\n"
+            " peer later {\n hostname: 192.0.2.8\n }\n}\n",
             hold, resume_limit);
     if (fclose(out) != 0)
         sysbail("close %s", file);
     RCreadlist();
+}
+
+/* A duplicate stops parsing before the last peer.  RCnolimit returns true
+   for that peer (unlimited by default) and false for an unknown address. */
+static bool
+read_last_peer(const char *file, const char *settings)
+{
+    CHANNEL cp = {.Type = CTany};
+    struct sockaddr_in *sin = (struct sockaddr_in *) (void *) &cp.Address;
+    FILE *out = fopen(file, "w");
+
+    if (out == NULL)
+        sysbail("open %s", file);
+    fprintf(out, "%s\npeer last {\n hostname: 192.0.2.9\n}\n", settings);
+    if (fclose(out) != 0)
+        sysbail("close %s", file);
+    RCreadlist();
+    sin->sin_family = AF_INET;
+    if (inet_pton(AF_INET, "192.0.2.9", &sin->sin_addr) != 1)
+        bail("bad test address");
+    return RCnolimit(&cp);
+}
+
+static void
+test_key_scope(const char *file)
+{
+    ok(read_last_peer(file, "group inner {\n require-tls: true\n}\n"
+                            "require-tls: false"),
+       "a group key can be set afterwards at top level");
+    ok(read_last_peer(file, "group outer {\n"
+                            " group first {\n xbatch: true\n }\n"
+                            " group second {\n xbatch: false\n }\n"
+                            " xbatch: true\n}"),
+       "sibling groups and their parent track keys independently");
+    ok(!read_last_peer(file, "require-tls: true\n"
+                             "group inner {\n xbatch: false\n}\n"
+                             "require-tls: false"),
+       "a nested group does not hide a duplicate at top level");
+    ok(!read_last_peer(file, "group outer {\n require-tls: true\n"
+                             " peer inner {\n hostname: 192.0.2.10\n }\n"
+                             " require-tls: false\n}"),
+       "a peer does not hide a duplicate in its group");
 }
 
 static struct peer
@@ -260,6 +308,7 @@ int
 main(void)
 {
     enum {
+        PLAINTEXT,
         FIRST,
         ALIAS,
         REFUSED,
@@ -271,6 +320,7 @@ main(void)
         IDLE,
         EARLIER,
         LAST,
+        MIXED,
         COUNT
     };
     struct peer peer[COUNT];
@@ -281,7 +331,7 @@ main(void)
     struct timeval start, end;
     bool expired;
 
-    plan(30);
+    plan(36);
     message_handlers_notice(0);
     alarm(30);
     config = test_file_path("data/etc/inn.conf");
@@ -301,12 +351,14 @@ main(void)
     gettimeofday(&Now, NULL);
     NCsetup();
     TimeOut.tv_sec = 60;
+    test_key_scope(file);
     test_one_slot(file);
     test_lowered_limit(file);
     configure(file, 1, 1);
     test_sample();
     test_any_incoming();
 
+    peer[PLAINTEXT] = connect_peer("192.0.2.6");
     peer[FIRST] = connect_peer("192.0.2.1");
     peer[ALIAS] = connect_peer("192.0.2.2");
     peer[REFUSED] = connect_peer("192.0.2.2");
@@ -316,6 +368,7 @@ main(void)
     peer[WAITING] = connect_peer("192.0.2.5");
     peer[IDLE] = connect_peer("192.0.2.4");
     peer[EARLIER] = connect_peer("192.0.2.4");
+    peer[MIXED] = connect_peer("192.0.2.8");
     /* Defer dispatch until OLD and EARLIER are due. NEXT gets the longer
        hold from the reload. LAST starts its own one-second hold afterward. */
     configure(file, 60, 1);
@@ -339,6 +392,8 @@ main(void)
     }
     /* Only the child may hold the server ends while we observe EOF. */
     CHANshutdown();
+    ok(reply(peer[PLAINTEXT].client, "502 "),
+       "inherited require-tls refuses a plaintext connection");
     ok(reply(peer[FIRST].client, "200 "), "first connection admitted");
     ok(reply(peer[ALIAS].client, "200 "), "second address shares the peer");
     ok(reply(peer[REFUSED].client, "400 You are limited to 2 connections"),
@@ -351,6 +406,8 @@ main(void)
     ok(reply(peer[IDLE].client, "200 "), "idle peer admitted");
     ok(reply(peer[EARLIER].client, "200 "), "first idle waiter greeted");
     ok(reply(peer[LAST].client, "200 "), "highest descriptor gets a greeting");
+    ok(reply(peer[MIXED].client, "200 "),
+       "group require-tls after a peer that set it is not a duplicate");
 
     /* Leave all peers idle while waiting for the deadline. */
     ok(reply(peer[EARLIER].client, ""), "first idle waiter expires");

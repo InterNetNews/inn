@@ -587,6 +587,11 @@ lib/defdist.c                         Determine default distributions list
 lib/dispatch.c                        Dispatch a command to a function
 lib/fdflag.c                          Set or clear file descriptor flags
 lib/fdlimit.c                         File descriptor limits
+lib/feed-context.c                    TLS contexts and peer verification for feeds
+lib/feed-event.c                      Event dispatch for news feeds
+lib/feed-internal.h                   Internal declarations for feed I/O
+lib/feed-tls.c                        Buffered TLS for news feeds
+lib/feed.h                            Private feed transport interfaces
 lib/fseeko.c                          fseeko replacement
 lib/ftello.c                          ftello replacement
 lib/getaddrinfo.c                     getaddrinfo replacement
@@ -644,6 +649,7 @@ lib/strspn.c                          Skip bytes in a string (BSD)
 lib/strtok.c                          Split a string into tokens (BSD)
 lib/symlink.c                         Dummy symlink replacement
 lib/timer.c                           Generic profile timer
+lib/tls-key.h                         Shared TLS private key file checks
 lib/tst.c                             Ternary search trie implementation
 lib/uwildmat.c                        Pattern match routine
 lib/vector.c                          Manipulate vectors of strings
@@ -668,6 +674,7 @@ m4/large-fpos.m4                      Autoconf macro for large-file fpos_t
 m4/lib-depends.m4                     Autoconf macro to change library probes
 m4/lib-helper.m4                      Autoconf macros used by other library probes
 m4/lib-pathname.m4                    Autoconf macros to find the library path
+m4/libevent.m4                        Autoconf macros for the feed event library
 m4/libtool.m4                         Autoconf macros for libtool
 m4/ltoptions.m4                       Autoconf macros for libtool option handling
 m4/ltsugar.m4                         Autoconf macros for libtool m4 base layer
@@ -1024,6 +1031,53 @@ tests/data/upgrade/readers.conf.ok    Fixed readers.conf file
 tests/data/upgrade/sasl.conf          Obsolete sasl.conf config file
 tests/docs                            Test suite for documentation (Directory)
 tests/docs/pod.t.in                   Tests for POD formatting
+tests/e2e                             End-to-end protocol tests in Go (Directory)
+tests/e2e/README.md                   Documentation for the end-to-end tests
+tests/e2e/article_test.go             Article and reply helpers
+tests/e2e/auth_test.go                Tests of AUTHINFO with nnrpd and ckpasswd
+tests/e2e/client_test.go              Tests of innxmit, innfeed, getlist, pullnews
+tests/e2e/compress_test.go            Tests of COMPRESS DEFLATE with nnrpd
+tests/e2e/conformance_test.go         Protocol conformance of nnrpd and innd
+tests/e2e/ctlinnd_test.go             Tests of ctlinnd commands
+tests/e2e/feedtls_build_test.go       Helpers of the feed TLS tests: build, host
+tests/e2e/feedtls_client2_test.go     Tests of innfeed over TLS: stalls, closes
+tests/e2e/feedtls_client_test.go      Tests of innfeed over TLS: certificate checks
+tests/e2e/feedtls_closenotify_test.go Tests of innd's feedtlsport: peer close_notify
+tests/e2e/feedtls_config_test.go      Tests of innfeed.conf and builds without feed TLS
+tests/e2e/feedtls_control_test.go     Tests of innd's feedtlsport: control channel reset
+tests/e2e/feedtls_refused_test.go     Helpers of the feed TLS tests: refusals
+tests/e2e/feedtls_server2_test.go     Tests of innd's feedtlsport: aborted handshakes
+tests/e2e/feedtls_server3_test.go     Tests of innd's feedtlsport: rules, keys, renewal
+tests/e2e/feedtls_server4_test.go     Tests of innd's feedtlsport: large and cut feeds
+tests/e2e/feedtls_server_test.go      Tests of innd's feedtlsport: handshake, plaintext
+tests/e2e/feedtls_site_test.go        Helpers of the feed TLS tests
+tests/e2e/feedtls_syslog_test.go      Helpers of the feed TLS tests: syslog
+tests/e2e/filterbody_test.go          Tests of __BODY__ in the innd filters
+tests/e2e/filterhead_test.go          Tests of __HEAD__ in the innd filters
+tests/e2e/filternnrpd_test.go         Tests of the sample filter_nnrpd.pl
+tests/e2e/go.mod                      Go module definition
+tests/e2e/go.sum                      Go module checksums
+tests/e2e/history_test.go             Tests of the history file
+tests/e2e/inject_test.go              Tests of rnews and inews
+tests/e2e/inncheck_test.go            Tests of inncheck
+tests/e2e/innmail_test.go             Tests of innmail
+tests/e2e/logs_test.go                Tests of scanlogs and innreport
+tests/e2e/makehistory_test.go         Tests of makehistory and overchan
+tests/e2e/methods_test.go             Tests of every storage, overview and history method
+tests/e2e/news2mail_test.go           Tests of news2mail
+tests/e2e/newsdaily_test.go           Tests of news.daily
+tests/e2e/newsfeeds_test.go           Tests of newsfeeds entries
+tests/e2e/peer_test.go                Tests of innd as a feeding peer
+tests/e2e/procbatch_test.go           Tests of procbatch
+tests/e2e/reader_test.go              Tests of nnrpd through innd
+tests/e2e/signal_test.go              Tests of innd signal handling
+tests/e2e/site_test.go                Throwaway INN site for each test
+tests/e2e/sockbuf_test.go             Tests of innd's peer socket buffers
+tests/e2e/stats_test.go               Tests of innd's connection statistics
+tests/e2e/syslogfile_test.go          Syslog messages from a file instead of the journal
+tests/e2e/tdx_test.go                 Tests of the tradindexed overview and tdx-util
+tests/e2e/tdxutil_test.go             Tests of tdx-util
+tests/e2e/tls_test.go                 Tests of STARTTLS with nnrpd
 tests/expire                          Test suite for expire (Directory)
 tests/expire/delayrm-retry.t          Test expiry retry after removal-list errors
 tests/expire/delayrm-test.c           Inject removal-list errors in expireover
@@ -1064,6 +1118,7 @@ tests/innfeed/buffer-limits-t.c       Tests for size checks in innfeed Buffers
 tests/innfeed/buffer-t.c              Tests for the innfeed Buffer class
 tests/innfeed/defer-t.c               Tests for deferred innfeed articles
 tests/innfeed/endpoint-t.c            Tests for innfeed endpoint reads
+tests/innfeed/feed-t.c                Tests for feed readiness and TLS
 tests/innfeed/hostaddr-t.c            Tests for innfeed peer address list
 tests/innfeed/options.t               Tests for innfeed option checks
 tests/innfeed/response-t.c            Tests for innfeed peer response parsing

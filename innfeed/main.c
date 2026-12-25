@@ -590,13 +590,19 @@ sigint(int sig UNUSED)
 static void
 sighup(int sig UNUSED)
 {
+    int result;
+
     notice("ME reloading config file %s", configFile);
 
-    if (!readConfig(configFile, NULL, false, loggingLevel > 0)) {
+    /* Reopen the log also when keeping the previous configuration, as
+       SIGHUP is how log rotation asks for it. */
+    result = readConfig(configFile, NULL, false, loggingLevel > 0);
+    if (result == CONFIG_REJECTED)
+        warn("ME keeping previous configuration");
+    else if (!result)
         die("ME config aborting, error parsing config file");
-    }
-
-    configHosts(talkToSelf);
+    else
+        configHosts(talkToSelf);
 
     notice("ME reloading log file %s", logFile);
     openLogFile();

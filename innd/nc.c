@@ -5,6 +5,7 @@
 
 #include "portable/system.h"
 
+#include "../lib/feed.h"
 #include "inn/innconf.h"
 #include "inn/qio.h"
 #include "inn/version.h"
@@ -153,7 +154,8 @@ NCwritereply(CHANNEL *cp, const char *text)
     WCHANappend(cp, text, strlen(text));     /* Text in buffer. */
     WCHANappend(cp, NCterm, strlen(NCterm)); /* Add CR LF to text. */
 
-    if (i == 0) { /* If only new data, then try to write directly. */
+    /* TLS must drain through its bufferevent, including the greeting. */
+    if (i == 0 && !feed_encrypted(cp->fd)) {
         i = write(cp->fd, &bp->data[bp->used], bp->left);
         if (Tracing || cp->Tracing)
             syslog(L_TRACE, "%s NCwritereply %d=write(%d, \"%.15s\", %lu)",
@@ -612,7 +614,7 @@ NCcapabilities(CHANNEL *cp)
         WCHANappend(cp, NCterm, strlen(NCterm));
     }
 
-    if (cp->CanAuthenticate && !innconf->noreader
+    if (cp->CanAuthenticate && !innconf->noreader && !feed_encrypted(cp->fd)
         && (NNRPReason == NULL || innconf->readerswhenstopped)) {
         WCHANappend(cp, "MODE-READER", 11);
         WCHANappend(cp, NCterm, strlen(NCterm));
@@ -878,7 +880,7 @@ NClist(CHANNEL *cp)
     if (!cp->List) {
         /* Even authenticated, a peer that has list set to false will not
          * be able to use the LIST command. */
-        if (!cp->CanAuthenticate || innconf->noreader
+        if (!cp->CanAuthenticate || innconf->noreader || feed_encrypted(cp->fd)
             || (NNRPReason != NULL && !innconf->readerswhenstopped))
             xasprintf(&buff, "%d Permission denied", NNTP_ERR_ACCESS);
         else
@@ -966,6 +968,7 @@ NClist(CHANNEL *cp)
             free(buff);
         }
     } else if (cp->CanAuthenticate && !innconf->noreader
+               && !feed_encrypted(cp->fd)
                && (NNRPReason == NULL || innconf->readerswhenstopped)
                && (strcasecmp(cp->av[1], "COUNTS") == 0
                    || strcasecmp(cp->av[1], "DISTRIB.PATS") == 0
@@ -1045,7 +1048,8 @@ NCmode(CHANNEL *cp)
 
     cp->Start = cp->Next;
 
-    if (strcasecmp(cp->av[1], "READER") == 0 && !innconf->noreader) {
+    if (strcasecmp(cp->av[1], "READER") == 0 && !innconf->noreader
+        && !feed_encrypted(cp->fd)) {
         /* MODE READER. */
         syslog(L_NOTICE, "%s NCmode \"MODE READER\" received", CHANname(cp));
         if (!cp->CanAuthenticate) {
@@ -1127,7 +1131,7 @@ NC_reader(CHANNEL *cp)
 
     cp->Start = cp->Next;
 
-    if (!cp->CanAuthenticate || innconf->noreader
+    if (!cp->CanAuthenticate || innconf->noreader || feed_encrypted(cp->fd)
         || (NNRPReason != NULL && !innconf->readerswhenstopped))
         snprintf(buff, sizeof(buff), "%d Permission denied", NNTP_ERR_ACCESS);
     else

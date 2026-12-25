@@ -95,12 +95,15 @@ This option has no effect when systemd socket activation is used.
 
 =item B<-a>
 
-By default, if a host connects to B<innd> but is not listed in
-F<incoming.conf>, the connection is handed off to B<nnrpd> (or rejected if
-I<noreader> is set in F<inn.conf>).  If B<-a> is given, F<incoming.conf>
-is ignored and any host can connect and transfer articles.  This flag
-should never be used with an accessible server connected to Usenet; it
-would open the server up for all sorts of abuse.
+By default, if a host is not listed in F<incoming.conf>, B<innd> hands
+the connection to B<nnrpd> on the regular port (or rejects it if
+I<noreader> is set in F<inn.conf>).  On the implicit TLS feed port
+(I<feedtlsport>), B<innd> closes the connection before the TLS handshake.
+
+With B<-a>, B<innd> also accepts news feeds from hosts not listed in
+F<incoming.conf>.  The restrictions on listed peers still apply.  Never
+use this flag on an accessible server connected to Usenet since it
+would open the server up for abuse.
 
 =item B<-c> I<days>
 
@@ -346,8 +349,9 @@ extension.
 As INN is a mode-switching news server, B<innd> implements a limited
 subset of the protocol useful for transferring news.  The remaining
 commands are mostly only useful for readers and are implemented by nnrpd(8).
-Use of the MODE READER command will cause B<innd> to pass the connection
-to B<nnrpd>.
+When reader connections are allowed, MODE READER can pass the connection
+to B<nnrpd>.  B<innd> never hands off a connection on the implicit TLS
+feed port.
 
 =item 3.
 

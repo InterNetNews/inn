@@ -86,6 +86,9 @@ void hostDeleteIpv4Addr(Host host);
 /* mark the current IP address as failed and rotate to the next one */
 void hostIpFailed(Host host);
 
+/* the same, but only while ADDR of LEN bytes is still the current one */
+void hostAddrFailed(Host host, const struct sockaddr *addr, size_t len);
+
 /*
  * Functions used by the Connection to indicate Connection state.
  */
@@ -151,6 +154,7 @@ const char *hostBindAddr6(Host host);
 
 /* get the username and password for authentication */
 const char *hostUsername(Host host);
+const char *hostTLSName(Host host);
 const char *hostPassword(Host host);
 
 /* if VAL is true then each time the host logs its stats all its

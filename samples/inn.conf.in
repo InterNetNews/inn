@@ -42,6 +42,7 @@ artcutoff:                   10
 #bindaddress6:
 docancels:                   "require-auth"
 dontrejectfiltered:          false
+feedtlsport:                 0
 hiscachesize:                256
 ignorenewsgroups:            false
 immediatecancel:             false

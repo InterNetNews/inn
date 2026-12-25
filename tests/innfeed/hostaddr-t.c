@@ -240,11 +240,12 @@ main(void)
 {
     struct host_param_s params;
     struct sockaddr *addr;
+    struct sockaddr_storage tried;
     Host host;
     unsigned int savedBaseFrees;
     unsigned int savedInteriorFrees;
 
-    plan(22);
+    plan(23);
     check_stats();
     message_handlers_warn(1, message_log_stderr);
 
@@ -318,6 +319,21 @@ main(void)
     is_int(savedBaseFrees + 1, baseFrees,
            "refresh frees storage for an empty address list");
     ipv4Only = false;
+
+    /* Two connections that failed on the same address move on once, not
+       back to it. */
+    host->nextIpLookup = 0;
+    addr = hostIpAddr(host);
+    if (addr == NULL || addr->sa_family != AF_INET)
+        bail("lookup did not return IPv4 first");
+    memcpy(&tried, addr, sizeof(struct sockaddr_in));
+    hostAddrFailed(host, (struct sockaddr *) &tried,
+                   sizeof(struct sockaddr_in));
+    hostAddrFailed(host, (struct sockaddr *) &tried,
+                   sizeof(struct sockaddr_in));
+    addr = hostIpAddr(host);
+    ok(addr != NULL && addr->sa_family == AF_INET6,
+       "two failures on one address move on once");
 
     /* Disposal of the host after the list was compacted. */
     lookup_and_compact(host);
