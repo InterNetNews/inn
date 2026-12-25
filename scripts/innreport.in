@@ -259,9 +259,9 @@ $index = &GetValue($output{'default'}{'index'})
 $index = $ref{'i'} if defined $ref{'i'};
 $index = $ref{'index'} if defined $ref{'index'};
 
-$ARCHIVE = &GetValue($output{'default'}{'archive'})
+$ARCHIVE
+  = &GetValue($output{'default'}{'archive'}) =~ m/^(?:1|true)$/i ? 1 : 0
   if defined $output{'default'}{'archive'};
-$ARCHIVE = 1 if $ARCHIVE eq 'true';
 $ARCHIVE = 0 if defined $ref{'a'} || defined $ref{'archive'};
 $ARCHIVE = 1 if ($ref{'a'} || $ref{'archive'}) && $HTML;
 $ARCHIVE = 0 unless $HTML;
@@ -1189,10 +1189,18 @@ sub Make_Index($$$$) {
         $data{$1} = $2;
     }
     close DATA;
+
+    # The report written without archiving has no date in its file name.  It
+    # is listed, in addition to the archived ones, until archiving resumes.
+    my $undated = 'news-notice' . $HTML_EXTENSION;
+    delete $data{$undated} if $filename ne $undated;
+    my $max = $CYCLE;
+    $max++ if $CYCLE && defined $data{$undated};
+
     open(DATA, "> $rep/innreport.db") || die "can't open $rep/innreport.db\n";
     $i = 0;
     foreach (reverse sort { $a cmp $b } (keys %data)) {
-        print DATA "$_|$data{$_}\n" if $CYCLE == 0 || $i < $CYCLE;
+        print DATA "$_|$data{$_}\n" if $max == 0 || $i < $max;
         $i++;
     }
     close DATA;
@@ -1275,6 +1283,12 @@ sub Make_Index($$$$) {
                   : $res[$value_out - 1];
                 $dates{$start_sec} = $end_sec;
             }
+            # Only archived reports have the year in their file name: without
+            # any, there is nothing to draw.
+            if (!%dates) {
+                $i++;
+                next;
+            }
             my ($xmax, $ymax) = (500, 170);
             &Chrono(
                 "$IMG_dir/$imgname", $title, $color_bg, $xmax, $ymax,
@@ -1312,7 +1326,7 @@ sub Make_Index($$$$) {
 
     $i = 0;
     foreach (reverse sort { $a cmp $b } (keys %data)) {
-        if ($CYCLE == 0 || $i < $CYCLE) {
+        if ($max == 0 || $i < $max) {
             my @list = split /\|/, $data{$_};
             my $class = $i % 2 ? 'ir-oddRow' : 'ir-evenRow';
             my $str = "<tr class=\"$class\"><td style=\"text-align:left\">";
@@ -1712,7 +1726,13 @@ sub Histo($$$$$$$$) {
     # and to adjust the first and the last value...
     # This function should be rewritten.
     my (@a, @b);
-    foreach my $kk (sort keys(%$val1)) {
+    # Sort by date the values by hour, and in alphabetical order the values
+    # of other sections, whose keys are not dates.
+    my $hourly = !grep { !m/^[A-Z][a-z][a-z] [ \d]\d \d\d:/ } keys(%$val1);
+    foreach my $kk (
+        sort { ($hourly && DateCompare()) || $a cmp $b }
+        keys(%$val1)
+    ) {
         if (defined $$val1{$kk}) {
             $nb++;
             # Arg... the following MUST be removed!!!!!!!!!

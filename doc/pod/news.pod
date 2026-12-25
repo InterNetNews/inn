@@ -592,6 +592,15 @@ upgrading if you need the existing archives.
 
 =item *
 
+If you have HTML reports enabled and I<archive> set to C<false> in
+F<innreport.conf>, B<innreport> now honours that setting.  With the default
+HTML extension, each new report replaces F<news-notice.html>.  Existing dated
+files remain on disk, and B<innreport> stops rotating them while archiving is
+disabled.  If you want to keep receiving dated reports, set I<archive> to
+C<true> before upgrading.
+
+=item *
+
 Check named authentication methods inside the auth groups in
 F<readers.conf>.  Each such method must specify C<program:>.  Add the
 missing program or remove the unused method before upgrading, or

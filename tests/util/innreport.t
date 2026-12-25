@@ -65,7 +65,7 @@ run_innreport() {
     ' "$innreport" -f "$config" -notdaily "$1"
 }
 
-echo 1..29
+echo 1..35
 
 # Generate a session large enough to exercise the walker bitmap instead of
 # storing a thousand group lines in the fixture.
@@ -591,5 +591,218 @@ else
     printcount "not ok" "- fill-rate sample kept after a midnight reading"
     cat "$output"
 fi
+
+# Write HTML reports to an empty scratch directory, with the archive option
+# unset or set to the first argument, graphs wanted or not (second argument),
+# on the log.  The texts drawn with GD are kept in the file "drawn".
+html="innreport-html"
+html_conf="innreport-html.conf"
+run_html() {
+    rm -rf "$html"
+    mkdir "$html" "$html/pics"
+    add_html "$1" "$2"
+}
+
+# The same, keeping the reports already in the directory.  The other
+# arguments are given to innreport.
+add_html() {
+    archive_value="$1"
+    graph_value="$2"
+    shift 2
+    sed -e '/^};$/d' -e '/^ *html /d' -e '/^ *html_dir /d' \
+        -e '/^ *graph /d' -e '/^ *archive /d' "$config" >"$html_conf"
+    cat >>"$html_conf" <<EOF
+    html true;
+    html_dir "$html";
+    graph $graph_value;
+    ${archive_value:+archive $archive_value;}
+};
+EOF
+    "$perl" -e '
+        $INN::Config::version = "INN test suite";
+        $INN::Config::pathhttp = ".";
+        my $script = shift;
+        my $drawn = shift;
+        if (eval { require GD }) {
+            no warnings "redefine";
+            my $string = \&GD::Image::string;
+            *GD::Image::string = sub {
+                open(my $fh, ">>", $drawn) or die;
+                print $fh "$_[4]\n";
+                close $fh;
+                $string->(@_);
+            };
+        }
+        do $script;
+        die $@ if $@;
+    ' "$innreport" "$html/drawn" -f "$html_conf" -notdaily "$@" "$log" \
+        >"$output" 2>&1
+}
+
+# With archive false, only the latest report is kept, without a date in its
+# file name.  By default and with archive true, the file name has the date.
+cp "$data/news.notice" "$log"
+archive=true
+run_html false false || archive=false
+[ -f "$html/news-notice.html" ] || archive=false
+for value in '' true; do
+    run_html "$value" false || archive=false
+    [ -f "$html/news-notice.html" ] && archive=false
+    ls "$html"/news-notice.*.12.06-*.html >/dev/null 2>&1 || archive=false
+done
+if $archive; then
+    printcount "ok" "- archive option"
+else
+    printcount "not ok" "- archive option"
+    cat "$output"
+fi
+
+# A report written while archiving is off is listed in addition to the dated
+# ones that cycle keeps, and no longer once archiving resumes.  The index and
+# innreport.db have the same reports, which all exist.
+listed=true
+for cycle in 1 2; do
+    rm -rf "$html"
+    mkdir "$html"
+    for run in 6:true 7:false 8:true 9:true; do
+        day=${run%:*}
+        sed "s/^Dec  6/Dec  $day/" "$data/news.notice" >"$log"
+        add_html "${run#*:}" false -cycle $cycle || listed=false
+        case $cycle:$day in
+        ?:6) expected='06 ' ;;
+        ?:7) expected='undated 06 ' ;;
+        1:*) expected="0$day " ;;
+        2:8) expected='08 06 ' ;;
+        2:9) expected='09 08 ' ;;
+        esac
+        sed 's/|.*//' "$html/innreport.db" >"$html/files.db"
+        sed 's/href="/\
+&/g' "$html/index.html" | sed -n 's/^href="\(news-notice[^"]*\)".*/\1/p' \
+            >"$html/files.index"
+        diff "$html/files.db" "$html/files.index" || listed=false
+        found=$(sed -e 's/^news-notice\.html$/undated/' \
+            -e 's/^news-notice\..*\.12\.\([0-9]*\)-.*/\1/' \
+            "$html/files.db" | tr '\n' ' ')
+        if [ "$found" != "$expected" ]; then
+            echo "cycle $cycle, day $day: listed $found, not $expected"
+            listed=false
+        fi
+        while read -r file; do
+            [ -f "$html/$file" ] || listed=false
+        done <"$html/files.db"
+    done
+done
+if $listed; then
+    printcount "ok" "- reports listed when archiving stops and resumes"
+else
+    printcount "not ok" "- reports listed when archiving stops and resumes"
+fi
+
+# The label of the size graph is KB/sec, and its factor turns bytes per hour
+# into that unit.
+if awk '
+    $1 == "data" { name = factor = "" }
+    $1 == "name" { name = $2 }
+    $1 == "factor" { factor = $2 }
+    $1 == "value" && $2 == "\"%inn_flow_size\";" {
+        found = (name == "\"KB/sec\";" && factor == "3686400;")
+    }
+    END { exit !found }
+' "$scripts/innreport-display.conf"; then
+    printcount "ok" "- unit of the size graph"
+else
+    printcount "not ok" "- unit of the size graph"
+fi
+
+if "$perl" -e 'exit(eval { require GD } ? 0 : 1)'; then
+    # Without a dated report, there is no data for the graphs of the index.
+    if run_html false true && [ -f "$html/index.html" ] \
+        && ! grep '<img' "$html/index.html" >/dev/null \
+        && run_html true true \
+        && grep '<img' "$html/index.html" >/dev/null; then
+        printcount "ok" "- index without data for its graphs"
+    else
+        printcount "not ok" "- index without data for its graphs"
+        cat "$output"
+    fi
+
+    # The hours of the graphs are in order when the report spans two months.
+    cat >"$log" <<'EOF'
+Jan 31 22:30:00.000 + peer.example.net <1@example.net> 1000 inn.example.org
+Jan 31 23:10:00.000 + peer.example.net <2@example.net> 1000 inn.example.org
+Feb  1 00:10:00.000 + peer.example.net <3@example.net> 1000 inn.example.org
+Feb  1 01:50:00.000 + peer.example.net <4@example.net> 1000 inn.example.org
+EOF
+    if run_html true true; then
+        hours=$(grep '^[0-9][0-9]$' "$html/drawn" | sed 4q | tr '\n' ' ')
+    else
+        hours=
+    fi
+    if [ "$hours" = "22 23 00 01 " ]; then
+        printcount "ok" "- hours in order at the end of a month"
+    else
+        printcount "not ok" "- hours in order at the end of a month"
+        echo "hours: $hours"
+        cat "$output"
+    fi
+
+    # A graph whose keys are not dates is sorted in alphabetical order.
+    lib="innreport.lib"
+    rm -rf "$lib"
+    mkdir "$lib"
+    cp "$scripts/innreport_inn.pm" "$lib/"
+    echo 'our %test_days = qw(Mon 1 Tue 2 Wed 3 Thu 4 Fri 5 Sat 6 Sun 7);
+our %test_labels = map { $_ => $_ } keys %test_days;
+1;' >>"$lib/innreport_inn.pm"
+    cp "$scripts/innreport-display.conf" "$lib/"
+    cat >>"$lib/innreport-display.conf" <<'EOF'
+section test_days {
+    title     "Test days:";
+    data      "%test_days";
+    column {
+        name          "Day";
+        format        "%s";
+        value         "$key";
+        format_total  "%s";
+        total         "$num";
+    };
+    graph {
+        title         "Test days";
+        type          histo;
+        data {
+            name        "Days";
+            value       "%test_labels";
+        };
+        data {
+            name        "Count";
+            factor      1;
+            value       "%test_days";
+        };
+    };
+};
+EOF
+    sed 's|^\( *libpath *\)"[^"]*";|\1"'"$lib"'";|' "$config" >"$lib/conf"
+    saved="$config"
+    config="$lib/conf"
+    if run_html true true; then
+        days=$(grep '^[MTWFS][a-z][a-z]$' "$html/drawn" | tr '\n' ' ')
+    else
+        days=
+    fi
+    config="$saved"
+    if [ "$days" = "Fri Mon Sat Sun Thu Tue Wed " ]; then
+        printcount "ok" "- graph with keys that are not dates"
+    else
+        printcount "not ok" "- graph with keys that are not dates"
+        echo "days: $days"
+        cat "$output"
+    fi
+    rm -rf "$lib"
+else
+    printcount "ok" "# skip GD required for graphs"
+    printcount "ok" "# skip GD required for graphs"
+    printcount "ok" "# skip GD required for graphs"
+fi
+rm -rf "$html" "$html_conf"
 
 rm -f "$output" "$log"
