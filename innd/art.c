@@ -1682,6 +1682,29 @@ ARTassignnumbers(ARTDATA *data)
     return true;
 }
 
+/* Check every number before changing any high water marks.  Storage and
+   overview get the original Xref, including groups we don't carry. */
+static bool
+ARTvalidxref(const char *entry)
+{
+    const char *colon;
+    char *end;
+    ARTNUM number;
+
+    for (; *entry != '\0'; entry = skip_fws(end)) {
+        colon = entry + strcspn(entry, ": \t\r\n");
+        if (colon == entry || *colon != ':'
+            || !isdigit((unsigned char) colon[1]))
+            return false;
+        /* On overflow strtoul returns ULONG_MAX, above NNTP_MAXARTNUM. */
+        number = strtoul(colon + 1, &end, 10);
+        if (number == 0 || number > NNTP_MAXARTNUM
+            || (*end != '\0' && !ARTisfws(end)))
+            return false;
+    }
+    return true;
+}
+
 /*
 **  Parse the data from the Xref header field and assign the numbers.
 **  This involves replacing the GroupPointers entries.
@@ -1689,66 +1712,34 @@ ARTassignnumbers(ARTDATA *data)
 static bool
 ARTxrefslave(ARTDATA *data)
 {
-    char *p, *q, *name, *next, c = 0;
+    char *p, *colon, *next;
+    ARTNUM number;
     NEWSGROUP *ngp;
     int i;
-    bool nogroup = true;
     HDRCONTENT *hc = data->HdrContent;
 
     if (!HDR_FOUND(HDR__XREF))
         return false;
-    /* skip server name */
+    /* Skip the server name and any folding whitespace. */
     if ((p = strpbrk(HDR(HDR__XREF), " \t\r\n")) == NULL)
         return false;
-    if (p > HDR(HDR__XREF) + HDR_LEN(HDR__XREF))
-        return false;
-    /* in case Xref is folded */
-    while (*++p == ' ' || *p == '\t' || *p == '\r' || *p == '\n')
-        ;
-    if (*p == '\0')
+    p = (char *) skip_fws(p);
+    if (*p == '\0' || !ARTvalidxref(p))
         return false;
     data->Replic = p;
     data->ReplicLength = HDR_LEN(HDR__XREF) - (p - HDR(HDR__XREF));
-    for (i = 0; (*p != '\0') && (p < HDR(HDR__XREF) + HDR_LEN(HDR__XREF));
-         p = next) {
-        /* Mark end of this entry and where next one starts. */
-        name = p;
-        if ((q = next = strpbrk(p, " \t\r\n")) != NULL) {
-            c = *q;
-            *q = '\0';
-            while (*++next == ' ' || *next == '\t' || *next == '\r'
-                   || *next == '\n')
-                ;
-        } else {
-            q = NULL;
-            next = (char *) "";
-        }
-
-        /* Split into news.group:# */
-        if ((p = strchr(p, ':')) == NULL) {
-            syslog(L_ERROR, "%s bad_format %s", LogName, name);
-            if (q != NULL)
-                *q = c;
+    for (i = 0; *p != '\0'; p = (char *) skip_fws(next)) {
+        /* ARTvalidxref checked the colon and the complete number. */
+        colon = strchr(p, ':');
+        *colon = '\0';
+        ngp = NGfind(p);
+        if (ngp == NULL)
+            syslog(L_ERROR, "%s bad_newsgroup %s", LogName, p);
+        *colon = ':';
+        number = strtoul(colon + 1, &next, 10);
+        if (ngp == NULL)
             continue;
-        }
-        *p = '\0';
-        if ((ngp = NGfind(name)) == NULL) {
-            syslog(L_ERROR, "%s bad_newsgroup %s", LogName, name);
-            *p = ':';
-            if (q != NULL)
-                *q = c;
-            continue;
-        }
-        *p = ':';
-        ngp->Filenum = atol(p + 1);
-        if (ngp->Filenum > NNTP_MAXARTNUM) {
-            syslog(L_NOTICE, "%s full newsgroup %s (%lu articles)", LogName,
-                   ngp->Name, NNTP_MAXARTNUM);
-            return false;
-        }
-
-        if (q != NULL)
-            *q = c;
+        ngp->Filenum = number;
 
         /* Update active file if we got a new high water mark. */
         if (ngp->Last < ngp->Filenum) {
@@ -1763,12 +1754,9 @@ ARTxrefslave(ARTDATA *data)
         /* Mark that this group gets the article. */
         ngp->PostCount++;
         GroupPointers[i++] = ngp;
-        nogroup = false;
     }
     GroupPointers[i] = NULL;
-    if (nogroup)
-        return false;
-    return true;
+    return i > 0;
 }
 
 /*

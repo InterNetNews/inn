@@ -1,5 +1,5 @@
 /*
-**  Test suite for article storage, history and overview failures in innd.
+**  Test article storage, history, overview and Xref failures in innd.
 **
 **  Articles are sent through a socket pair to the real NNTP channel reader
 **  and posted with ARTpost.  A storage failure comes from the storage API
@@ -65,9 +65,9 @@ static char *histpath;
    channel closes. */
 static bool syslog_changes_errno = false;
 
-/* Supply the overview result to ARTpost, leaving storage and history
-   operations to the real methods.  Check the same token before and after
-   rejection so a failed store cannot look like a successful cancellation. */
+/* Supply the overview result to ARTpost except in the xrefslave tests,
+   which use tradindexed.  Check the same token before and after rejection
+   so a failed store cannot look like a successful cancellation. */
 static OVADDRESULT overview_result;
 static TOKEN overview_token;
 static bool was_stored;
@@ -89,11 +89,12 @@ in_spool(TOKEN token)
 OVADDRESULT test_OVadd(TOKEN, char *, int, time_t, time_t);
 
 OVADDRESULT
-test_OVadd(TOKEN token, char *data UNUSED, int len UNUSED,
-           time_t arrived UNUSED, time_t expires UNUSED)
+test_OVadd(TOKEN token, char *data, int len, time_t arrived, time_t expires)
 {
     overview_token = token;
     was_stored = in_spool(token);
+    if (innconf->xrefslave)
+        return OVadd(token, data, len, arrived, expires);
     return overview_result;
 }
 
@@ -284,10 +285,13 @@ log_position(void)
 
 /* Build a command for a test article followed by the article. */
 static char *
-make_group_article(const char *command, const char *msgid, const char *group)
+make_xref_article(const char *command, const char *msgid, const char *group,
+                  const char *xref)
 {
-    char *text;
+    char *text, *header = NULL;
 
+    if (xref != NULL)
+        header = concat("Xref: master ", xref, "\r\n", (char *) 0);
     xasprintf(&text,
               "%s %s\r\n"
               "Path: peer.example.invalid!not-for-mail\r\n"
@@ -296,11 +300,19 @@ make_group_article(const char *command, const char *msgid, const char *group)
               "Date: Mon, 01 Jan 2024 00:00:00 +0000\r\n"
               "Subject: test\r\n"
               "Message-ID: %s\r\n"
+              "%s"
               "\r\n"
               "body\r\n"
               ".\r\n",
-              command, msgid, group, msgid);
+              command, msgid, group, msgid, header == NULL ? "" : header);
+    free(header);
     return text;
+}
+
+static char *
+make_group_article(const char *command, const char *msgid, const char *group)
+{
+    return make_xref_article(command, msgid, group, NULL);
 }
 
 static char *
@@ -465,6 +477,102 @@ restore_history(int saved)
         bail("cannot reopen history %s", histpath);
 }
 
+/* Include a bad number after a valid one, and a group we don't carry.
+   Storage and overview receive the entire original Xref. */
+static const char *const invalid_xrefs[] = {
+    "cached:+5",
+    "cached:-5",
+    "cached:0",
+    "cached:000",
+    "cached:",
+    "cached:x5",
+    "cached:5x",
+    "cached:2147483648",
+    "cached:18446744073709551616",
+    "cached:50 example.test:+5",
+    "cached:51\r\n\texample.test:2147483648",
+    "missing:+5 cached:52",
+    "cached:53 missing",
+    ":5 cached:54",
+    "cached:55 missing:4294967297",
+};
+
+static void
+check_xrefslave(int n)
+{
+    NEWSGROUP *cached = NGfind("cached");
+    NEWSGROUP *other = NGfind("example.test");
+    CHANNEL *cp;
+    TOKEN token;
+    char *article, *msgid, *expected;
+    int fds[2];
+    size_t i;
+
+    innconf->xrefslave = true;
+    free(innconf->ovmethod);
+    innconf->ovmethod = xstrdup("tradindexed");
+    free(innconf->pathoverview);
+    innconf->pathoverview = xstrdup(tmpdir);
+    if (!OVopen(OV_READ | OV_WRITE)
+        || !OVgroupadd(cached->Name, 1, 0, (char *) "y")
+        || !OVgroupadd(other->Name, 1, 0, (char *) "y"))
+        bail("cannot initialize overview for xrefslave");
+
+    /* A malformed primary number must not become a retryable tradspool
+       failure.  Without remembertrash a corrected offer is still wanted. */
+    innconf->remembertrash = false;
+    cp = new_channel(fds);
+    article = make_xref_article("IHAVE", "<xref-ihave@example.invalid>",
+                                "spool", "spool:+5");
+    send_string(cp, fds[1], article);
+    free(article);
+    ok_string(n++,
+              "335 Send it\r\n437 Xref header field \"master spool:+5\""
+              " invalid in xrefslave mode\r\n",
+              read_replies(fds[1]));
+    check_wanted(n++, cp, fds[1], "<xref-ihave@example.invalid>");
+    end_channel(cp, fds[1]);
+
+    /* With remembertrash, remember only the rejected Message-ID. */
+    innconf->remembertrash = true;
+    cp = new_channel(fds);
+    for (i = 0; i < ARRAY_SIZE(invalid_xrefs); i++) {
+        ARTNUM cached_last = cached->Last, other_last = other->Last;
+
+        xasprintf(&msgid, "<xref-%lu@example.invalid>", (unsigned long) i);
+        article =
+            make_xref_article("TAKETHIS", msgid, "cached", invalid_xrefs[i]);
+        send_string(cp, fds[1], article);
+        xasprintf(&expected, "439 %s\r\n", msgid);
+        ok_string(n++, expected, read_replies(fds[1]));
+        ok(n++, !was_stored);
+        ok(n++, HIScheck(History, msgid)
+                    && !HISlookup(History, msgid, NULL, NULL, NULL, NULL));
+        ok(n++, cached->Last == cached_last && other->Last == other_last);
+        free(expected);
+        free(article);
+        free(msgid);
+    }
+
+    /* A folded crosspost with leading zeroes and the largest legal number
+       still reaches both groups through the real overview writer. */
+    article = make_xref_article("TAKETHIS", "<xref-ok@example.invalid>",
+                                "cached,example.test",
+                                "cached:00000000000000056 missing:2\r\n"
+                                "\texample.test:2147483647");
+    send_string(cp, fds[1], article);
+    free(article);
+    ok_string(n++, "239 <xref-ok@example.invalid>\r\n", read_replies(fds[1]));
+    ok(n++, was_stored && in_spool(overview_token));
+    ok(n++, cached->Last == 56 && other->Last == NNTP_MAXARTNUM);
+    ok(n++, OVgetartinfo(cached->Name, 56, &token)
+                && memcmp(&token, &overview_token, sizeof(token)) == 0);
+    ok(n++, OVgetartinfo(other->Name, NNTP_MAXARTNUM, &token)
+                && memcmp(&token, &overview_token, sizeof(token)) == 0);
+    end_channel(cp, fds[1]);
+    OVclose();
+}
+
 int
 main(void)
 {
@@ -478,7 +586,7 @@ main(void)
     int saved;
     CHANNEL *cp;
 
-    test_init(60);
+    test_init(60 + 2 + 4 * ARRAY_SIZE(invalid_xrefs) + 5);
     alarm(30);
 
     /* Before innconf_read, which points TMPDIR to pathtmp. */
@@ -717,6 +825,8 @@ main(void)
     ok(60, was_stored && !in_spool(overview_token));
     end_channel(cp, fds[1]);
     free(article);
+
+    check_xrefslave(61);
 
     free(text);
     ICDclose();
