@@ -537,6 +537,15 @@ B<innfeed> now closes the connection and tries to reconnect.
 
 =item *
 
+When a connection to a peer broke with articles still unanswered and
+another connection to the same peer failed to connect at once,
+B<innfeed> could offer an article back to the broken connection and
+crash, stopping feeds to all peers.  B<innfeed> now offers such an
+article only to the other connections to that peer, and queues or spools
+it when none of them can take it.
+
+=item *
+
 Standalone B<nnrpd> now uses its own listening port to decide whether
 to run B<innbind>.  Previously, it checked the I<port> setting for
 B<innd> in F<inn.conf>.  This could cause B<nnrpd> to run B<innbind>
