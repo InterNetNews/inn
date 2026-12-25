@@ -1052,6 +1052,7 @@ tests/innd/crosscount-t.c             Tests for newsfeeds crosspost limits
 tests/innd/discard-t.c                Tests for bounded article discarding
 tests/innd/fakeinnd.c                 Provide symbols defined by innd/innd.c
 tests/innd/feedline-t.c               Tests for innd output record boundaries
+tests/innd/groupchange-t.c            Tests for feeds when the newsgroups change
 tests/innd/hooks-t.c                  Tests for embedded innd hooks
 tests/innd/maxartsize-t.c             Tests for oversized articles in innd
 tests/innd/ncgrowth-t.c               Tests for innd channel input growth

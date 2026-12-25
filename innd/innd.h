@@ -527,6 +527,9 @@ typedef struct _SITE {
     bool FeedwithoutOriginator;
     bool DropFiltered;
     bool FeedTrash;
+    bool PrependME; /* Use the patterns of ME before its own */
+    bool JustModerated;
+    bool JustUnmoderated;
     int Hops;
     int Groupcount;
     int Followcount;
@@ -655,7 +658,6 @@ extern bool BufferedLogs;
 EXTERN bool AnyIncoming;
 extern bool Debug;
 extern bool laxmid;
-EXTERN bool ICDneedsetup;
 EXTERN bool NeedHeaders;
 EXTERN bool NeedOverview;
 EXTERN bool NeedPath;
@@ -816,7 +818,7 @@ extern int NGsplit(char *p, int size, LISTBUFFER *list);
 extern NEWSGROUP *NGfind(const char *Name);
 extern void NGclose(void);
 extern CHANNEL *NCcreate(int fd, bool MustAuthorize, bool IsLocal);
-extern void NGparsefile(void);
+extern void NGparsefile(bool KeepSites);
 extern bool NGrenumber(NEWSGROUP *ngp);
 extern bool NGlowmark(NEWSGROUP *ngp, long lomark);
 
@@ -873,6 +875,7 @@ extern void SITEinfo(struct buffer *bp, SITE *sp, bool Verbose);
 extern void SITEparsefile(bool StartSite);
 extern void SITEprocdied(SITE *sp, int process, PROCESS *pp);
 extern void SITEsend(SITE *sp, ARTDATA *Data);
+extern void SITEsetgroup(NEWSGROUP *ngp);
 extern void SITEwrite(SITE *sp, const char *text);
 
 extern void STATUSinit(void);

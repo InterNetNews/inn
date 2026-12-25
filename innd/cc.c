@@ -750,8 +750,6 @@ CCgo(char *av[])
     InndHisOpen();
     syslog(L_NOTICE, "%s running", LogName);
     CCsdnotify();
-    if (ICDneedsetup)
-        ICDsetup(true);
     SCHANwakeup(&Mode);
     return NULL;
 }
@@ -812,8 +810,6 @@ CClowmark(char *av[])
 
     if (Mode != OMrunning)
         return CCnotrunning;
-    if (ICDneedsetup)
-        return "1 Must first reload newsfeeds";
     if ((qp = QIOopen(av[0])) == NULL) {
         syslog(L_ERROR, "%s cant open %s %m", LogName, av[0]);
         return "1 Cannot read input file";
@@ -1572,8 +1568,6 @@ CCrenumber(char *av[])
 
     if (Mode != OMrunning)
         return CCnotrunning;
-    if (ICDneedsetup)
-        return "1 Must first reload newsfeeds";
     p = av[0];
     if (*p) {
         if ((ngp = NGfind(p)) == NULL)

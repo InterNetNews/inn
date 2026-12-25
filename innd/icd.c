@@ -71,17 +71,14 @@ ICDcloseactive(void)
 
 
 /*
-**  Set up the hash and in-core tables.
+**  Set up the hash and in-core tables.  If StartSites is false, only the
+**  active file changed:  newsfeeds is not read and the sites are left alone.
 */
 void
 ICDsetup(bool StartSites)
 {
-    if (ICDneedsetup == true) {
-        ICDneedsetup = false;
-    } else {
-        ICDcloseactive();
-        NGparsefile();
-    }
+    ICDcloseactive();
+    NGparsefile(!StartSites);
     if (NGfind("control") == NULL || NGfind("junk") == NULL) {
         syslog(L_FATAL, "%s internal no control and/or junk group", LogName);
         exit(1);
@@ -94,7 +91,8 @@ ICDsetup(bool StartSites)
         syslog(L_FATAL, "%s internal no to group", LogName);
         exit(1);
     }
-    SITEparsefile(StartSites);
+    if (StartSites)
+        SITEparsefile(true);
 }
 
 
@@ -273,16 +271,8 @@ bailout:
 
 #endif /* __CYGWIN__ */
 
-    /* Invalidate in-core pointers. */
-    ICDcloseactive();
-
     /* Restore in-core pointers. */
-    if (Mode != OMrunning) {
-        ICDneedsetup = true;
-        /* Force the active file into memory. */
-        NGparsefile();
-    } else
-        ICDsetup(true);
+    ICDsetup(false);
     return true;
 }
 
@@ -319,6 +309,9 @@ ICDchangegroup(NEWSGROUP *ngp, char *Rest)
     ICDiovrelease(&iov[2]);
 
     if (ret) {
+        /* Sites may want only moderated or only unmoderated newsgroups. */
+        if ((ngp = NGfind(Name)) != NULL)
+            SITEsetgroup(ngp);
         if (innconf->enableoverview && !OVgroupadd(Name, 0, Last, Rest)) {
             free(Name);
             return false;
