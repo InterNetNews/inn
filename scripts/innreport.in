@@ -1189,10 +1189,18 @@ sub Make_Index($$$$) {
         $data{$1} = $2;
     }
     close DATA;
+
+    # The report written without archiving has no date in its file name.  It
+    # is listed, in addition to the archived ones, until archiving resumes.
+    my $undated = 'news-notice' . $HTML_EXTENSION;
+    delete $data{$undated} if $filename ne $undated;
+    my $max = $CYCLE;
+    $max++ if $CYCLE && defined $data{$undated};
+
     open(DATA, "> $rep/innreport.db") || die "can't open $rep/innreport.db\n";
     $i = 0;
     foreach (reverse sort { $a cmp $b } (keys %data)) {
-        print DATA "$_|$data{$_}\n" if $CYCLE == 0 || $i < $CYCLE;
+        print DATA "$_|$data{$_}\n" if $max == 0 || $i < $max;
         $i++;
     }
     close DATA;
@@ -1318,7 +1326,7 @@ sub Make_Index($$$$) {
 
     $i = 0;
     foreach (reverse sort { $a cmp $b } (keys %data)) {
-        if ($CYCLE == 0 || $i < $CYCLE) {
+        if ($max == 0 || $i < $max) {
             my @list = split /\|/, $data{$_};
             my $class = $i % 2 ? 'ir-oddRow' : 'ir-evenRow';
             my $str = "<tr class=\"$class\"><td style=\"text-align:left\">";
@@ -1718,7 +1726,13 @@ sub Histo($$$$$$$$) {
     # and to adjust the first and the last value...
     # This function should be rewritten.
     my (@a, @b);
-    foreach my $kk (sort DateCompare keys(%$val1)) {
+    # Sort by date the values by hour, and in alphabetical order the values
+    # of other sections, whose keys are not dates.
+    my $hourly = !grep { !m/^[A-Z][a-z][a-z] [ \d]\d \d\d:/ } keys(%$val1);
+    foreach my $kk (
+        sort { ($hourly && DateCompare()) || $a cmp $b }
+        keys(%$val1)
+    ) {
         if (defined $$val1{$kk}) {
             $nb++;
             # Arg... the following MUST be removed!!!!!!!!!
