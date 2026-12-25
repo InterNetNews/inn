@@ -45,23 +45,41 @@ The entry point writes `inn.conf`, `readers.conf`, `incoming.conf` and
 `/usr/local/news/etc/.docker-generated`. To use your own configuration, mount a
 complete `/usr/local/news/etc` directory that contains that file. The container
 starts neither `ovsqlite-server` nor `ovdb_init`, so set `ovmethod` to
-`tradindexed` or `buffindexed`.
+`tradindexed` or `buffindexed`. The entry point passes `innflags` from
+`inn.conf` to `innd` as whitespace-separated arguments.
 
 `/usr/local/news/spool`, `/usr/local/news/db` and `/usr/local/news/log` are
 volumes. Give them names (`-v inn-spool:/usr/local/news/spool`) to keep the
 articles when you replace the container, and always keep the three together.
+
+The PID file in `/usr/local/news/run` does not survive container replacement.
+On the first start of each container, after an unclean stop, or after an
+overview rebuild, the entry point runs `innd -r` to check the article numbers
+in `active` against overview.
+
+If `active` is missing or empty, the entry point tries `active.tmp` and then
+`active.old`. If neither is available and the site already has data, restore
+`active` from a backup before restarting the container.
 
 ## Running it
 
 `docker logs` shows what INN writes to syslog. `docker stop` shuts `innd` down
 cleanly.
 
-The container runs no scheduler. Run `news.daily` once a day from the host to
-expire old articles and rotate the logs:
+Monitor free disk space on the host. The container does not run `innwatch`
+to throttle `innd` when space runs low.
+
+The container runs no scheduler. Run this command once a day from the host
+to expire old articles and rotate the logs.
 
 ```sh
 docker exec -u news inn news.daily expireover lowmark delayrm nomail
 ```
 
-At the end it prints `No data.  Abort.`, which is harmless: the syslog
-files that `innreport` reads are empty, because the messages go to `docker logs`.
+The `No data.  Abort.` message at the end of `news.daily` is harmless.
+The syslog files that `innreport` reads are empty because the messages go
+to `docker logs`.
+
+If the container stops during expiration, the entry point retries pending
+removals in `log/expire.rm` and `log/expire.rm.*` before starting `innd`.
+If a removal fails, startup continues and the list is kept for another try.
