@@ -24,6 +24,8 @@ if [ "$(id -u)" = 0 ]; then
         mkdir -p "$P/$d"
         chown news:news "$P/$d"
     done
+    # Files that root has restored from a backup must be writable by news.
+    find "$P/db" -maxdepth 1 -type f ! -user news -exec chown news:news {} +
 
     busybox syslogd -n -O - &
     logger=$!
@@ -98,8 +100,9 @@ if [ ! -s "$ACTIVE" ]; then
         renumber=-r
     else
         # Only seed a new site.  Never reset article numbers on a used spool.
-        existing=$(find "$PATHDB" "$SPOOL" "$OVERVIEWDIR" \
-            -mindepth 1 -print -quit)
+        # A new file system may contain lost+found.
+        existing=$(find "$PATHDB" "$SPOOL" "$OVERVIEWDIR" -mindepth 1 \
+            -name lost+found -prune -o -print -quit)
         if [ -n "$existing" ] || [ -e "$HISTORY.sqlite" ] \
             || [ -e "$HISTORY" ]; then
             echo "Cannot recover $ACTIVE. Restore it from backup." >&2
@@ -123,7 +126,8 @@ done
 # An empty bind mount hides the database created by make install.  Only
 # initialize an empty site.  Rebuilding from articles loses remembered IDs.
 if [ "$HISMETHOD" = hissqlite ] && [ ! -s "$HISTORY.sqlite" ]; then
-    existing=$(find "$SPOOL" "$OVERVIEWDIR" -mindepth 1 -print -quit)
+    existing=$(find "$SPOOL" "$OVERVIEWDIR" -mindepth 1 \
+        -name lost+found -prune -o -print -quit)
     if [ -n "$existing" ] || [ -s "$HISTORY" ]; then
         echo "Cannot recover $HISTORY.sqlite. Restore it from backup." >&2
         exit 1
