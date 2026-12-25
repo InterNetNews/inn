@@ -502,6 +502,14 @@ the group that handles removal.
 
 =item *
 
+B<innd> now sends any pending replies to a peer before processing
+further commands from that peer.  Previously, a peer that sent commands
+such as C<LIST> without reading the replies made B<innd> keep all of
+them in memory, without limit.  After C<QUIT>, B<innd> also stops
+reading from the peer while the closing reply is pending.
+
+=item *
+
 The B<-o> flag of B<innfeed>, which limits the amount of article data
 kept in memory, now works.  Previously, B<innfeed> always stopped at
 startup with an assertion failure when it was given.  Its value must

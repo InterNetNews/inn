@@ -143,10 +143,12 @@ NCwritereply(CHANNEL *cp, const char *text)
     struct buffer *bp;
     int i;
 
-    /* XXX could do RCHANremove(cp) here, as the old NCwritetext() used to
-     * do, but that would be wrong if the channel is streaming (because it
-     * would zap the channel's input buffer).  There's no harm in
-     * never calling RCHANremove here. */
+    /* Other replies keep the channel reading, as a streaming peer may have
+     * sent more input; NCproc stops running commands while replies are
+     * unsent.  After the last reply, we're not going to read anything
+     * more. */
+    if (cp->State == CSwritegoodbye)
+        RCHANremove(cp);
 
     bp = &cp->Out;
     i = bp->left;
@@ -1262,6 +1264,14 @@ NCproc(CHANNEL *cp)
 
         case CSgetcmd:
         case CScancel:
+            /* Run no more commands and stop reading until the replies are
+             * sent; NCwritten goes on. */
+            if (cp->Out.left > 0) {
+                RCHANremove(cp);
+                movedata = false;
+                readmore = true;
+                break;
+            }
             /* Did we get the whole command, terminated with "\r\n"? */
             for (i = cp->Next; (i < bp->used) && (bp->data[i] != '\n'); i++)
                 ;
@@ -1870,6 +1880,21 @@ NCclose(void)
 
 
 /*
+**  The main loop has sent all queued replies.  If NCproc stopped reading
+**  until then, run the commands still in the input buffer.
+*/
+static void
+NCwritten(CHANNEL *cp)
+{
+    bool paused = !CHANreading(cp);
+
+    NCwritedone(cp);
+    if (paused && cp->Type != CTfree && CHANreading(cp))
+        NCproc(cp);
+}
+
+
+/*
 **  Create an NNTP channel and print the greeting message.
 */
 CHANNEL *
@@ -1879,7 +1904,7 @@ NCcreate(int fd, bool MustAuthorize, bool IsLocal)
     int i;
 
     /* Create the channel. */
-    cp = CHANcreate(fd, CTnntp, CSgetcmd, NCreader, NCwritedone);
+    cp = CHANcreate(fd, CTnntp, CSgetcmd, NCreader, NCwritten);
 
     cp->IsAuthenticated = !MustAuthorize;
     cp->HasSentUsername = false;
