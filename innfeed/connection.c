@@ -1258,6 +1258,34 @@ connectionIfIpv6DeleteIpv4Addr(Connection cxn)
 
 
 /*
+ * Grow the buffer only when full.  If there is no room for the line
+ * ending, put the connection to sleep or end it if already closing.
+ */
+static void
+readMoreResponse(Connection cxn, EndpRWCB func)
+{
+    Buffer buf = cxn->respBuffer;
+    Buffer *buffers;
+    const char *peerName = hostPeerName(cxn->myHost);
+
+    if (bufferDataSize(buf) == bufferSize(buf)
+        && (bufferSize(buf) >= MAX_RESPONSE_SIZE
+            || !expandBuffer(buf, BUFFER_EXPAND_AMOUNT))) {
+        warn("%s:%u cxnsleep response too long", peerName, cxn->ident);
+        cxnSleepOrDie(cxn);
+        return;
+    }
+
+    buffers = makeBufferArray(bufferTakeRef(buf), NULL);
+    if (!prepareRead(cxn->myEp, buffers, func, cxn, 1)) {
+        warn("%s:%u cxnsleep prepare read failed", peerName, cxn->ident);
+        freeBufferArray(buffers);
+        cxnSleepOrDie(cxn);
+    }
+}
+
+
+/*
  * Called when the banner message has been read off the wire and is
  * in the buffer(s). When this function returns the state of the
  * Connection will still be cxnConnectingS unless something broken,
@@ -1266,7 +1294,6 @@ connectionIfIpv6DeleteIpv4Addr(Connection cxn)
 static void
 getBanner(EndPoint e, IoStatus i, Buffer *b, void *d)
 {
-    Buffer *readBuffers;
     Connection cxn = (Connection) d;
     char *p = bufferBase(b[0]);
     int code;
@@ -1291,16 +1318,8 @@ getBanner(EndPoint e, IoStatus i, Buffer *b, void *d)
         hostIpFailed(cxn->myHost);
 
         cxnSleepOrDie(cxn);
-    } else if (strchr(p, '\n')
-               == NULL) { /* partial read. expand buffer and retry */
-        expandBuffer(b[0], BUFFER_EXPAND_AMOUNT);
-        readBuffers = makeBufferArray(bufferTakeRef(b[0]), NULL);
-
-        if (!prepareRead(e, readBuffers, getBanner, cxn, 1)) {
-            warn("%s:%u cxnsleep prepare read failed", peerName, cxn->ident);
-
-            cxnSleepOrDie(cxn);
-        }
+    } else if (strchr(p, '\n') == NULL) {
+        readMoreResponse(cxn, getBanner);
     } else if (!getNntpResponse(p, &code, &rest)) {
         trim_ws(p);
 
@@ -1479,7 +1498,6 @@ getAuthUserResponse(EndPoint e, IoStatus i, Buffer *b, void *d)
     int code;
     char *p = bufferBase(b[0]);
     char *q;
-    Buffer *buffers;
     const char *peerName;
 
     ASSERT(e == cxn->myEp);
@@ -1516,14 +1534,7 @@ getAuthUserResponse(EndPoint e, IoStatus i, Buffer *b, void *d)
         cxnSleepOrDie(cxn);
     } else if (strchr(p, '\n') == NULL) {
         /* partial read */
-        expandBuffer(b[0], BUFFER_EXPAND_AMOUNT);
-
-        buffers = makeBufferArray(bufferTakeRef(b[0]), NULL);
-        if (!prepareRead(e, buffers, getAuthUserResponse, cxn, 1)) {
-            warn("%s:%u cxnsleep prepare read failed", peerName, cxn->ident);
-            freeBufferArray(buffers);
-            cxnSleepOrDie(cxn);
-        }
+        readMoreResponse(cxn, getAuthUserResponse);
     } else {
         clearTimer(cxn->readBlockedTimerId);
 
@@ -1562,7 +1573,6 @@ getAuthPassResponse(EndPoint e, IoStatus i, Buffer *b, void *d)
     int code;
     char *p = bufferBase(b[0]);
     char *q;
-    Buffer *buffers;
     const char *peerName;
 
     ASSERT(e == cxn->myEp);
@@ -1599,14 +1609,7 @@ getAuthPassResponse(EndPoint e, IoStatus i, Buffer *b, void *d)
         cxnSleepOrDie(cxn);
     } else if (strchr(p, '\n') == NULL) {
         /* partial read */
-        expandBuffer(b[0], BUFFER_EXPAND_AMOUNT);
-
-        buffers = makeBufferArray(bufferTakeRef(b[0]), NULL);
-        if (!prepareRead(e, buffers, getAuthPassResponse, cxn, 1)) {
-            warn("%s:%u cxnsleep prepare read failed", peerName, cxn->ident);
-            freeBufferArray(buffers);
-            cxnSleepOrDie(cxn);
-        }
+        readMoreResponse(cxn, getAuthPassResponse);
     } else {
         clearTimer(cxn->readBlockedTimerId);
 
@@ -1684,14 +1687,7 @@ getModeResponse(EndPoint e, IoStatus i, Buffer *b, void *d)
         }
         cxnSleepOrDie(cxn);
     } else if (strchr(p, '\n') == NULL) { /* partial read */
-        expandBuffer(b[0], BUFFER_EXPAND_AMOUNT);
-
-        buffers = makeBufferArray(bufferTakeRef(b[0]), NULL);
-        if (!prepareRead(e, buffers, getModeResponse, cxn, 1)) {
-            warn("%s:%u cxnsleep prepare read failed", peerName, cxn->ident);
-            freeBufferArray(buffers);
-            cxnSleepOrDie(cxn);
-        }
+        readMoreResponse(cxn, getModeResponse);
     } else {
         clearTimer(cxn->readBlockedTimerId);
 
@@ -1815,22 +1811,10 @@ responseIsRead(EndPoint e, IoStatus i, Buffer *b, void *d)
     buf = b[0];
     bufBase = bufferBase(buf);
 
-    /* check that we have (at least) a full line response. If not expand
-       the buffer and resubmit the read. */
+    /* Read again if we don't have a complete response yet. */
     if (strchr(bufBase, '\n') == 0) {
-        if (!expandBuffer(buf, BUFFER_EXPAND_AMOUNT)) {
-            warn("%s:%u cxnsleep can't expand input buffer", peerName,
-                 cxn->ident);
-            freeBufferArray(b);
-
-            cxnSleepOrDie(cxn);
-        } else if (!prepareRead(cxn->myEp, b, responseIsRead, cxn, 1)) {
-            warn("%s:%u cxnsleep prepare read failed", peerName, cxn->ident);
-            freeBufferArray(b);
-
-            cxnSleepOrDie(cxn);
-        }
-
+        freeBufferArray(b);
+        readMoreResponse(cxn, responseIsRead);
         if (cxn->state == cxnDeadS)
             delConnection(cxn);
         return;
