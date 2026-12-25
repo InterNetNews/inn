@@ -1137,7 +1137,9 @@ fill_search_buffer_direct(handle_t *rh)
 
             overview = sqlite3_column_blob(stmt, 4);
             size = sqlite3_column_bytes(stmt, 4);
-            if (!overview || size > MAX_OVDATA_SIZE)
+            /* Allow for the marker of a record that did not compress. */
+            if (!overview
+                || size > MAX_OVDATA_SIZE + (reader_use_compression ? 1 : 0))
                 continue;
             overview_len = size;
 

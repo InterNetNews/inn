@@ -686,6 +686,16 @@ expiry state, not history files).  Thanks to Kevin Bowling for this feature.
 
 =item *
 
+When the I<compress> parameter in F<ovsqlite.conf> was true, the ovsqlite
+overview method could store an overview record of the maximum size (100000
+bytes) that it then refused to read back.  B<expireover> no longer expired
+the newsgroup from that article on, and readers did not get the overview
+data of that article, nor of the following ones in the same request when
+reading through B<ovsqlite-server>.  Such records, including those already
+stored, are now read back normally.
+
+=item *
+
 B<hissqlite> and B<ovsqlite-server> now use a shorter scratch file
 name when testing WAL mode if the path to the scratch database or its
 journal would exceed the system limit.  With a long database path,
