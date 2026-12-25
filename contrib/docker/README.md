@@ -1,7 +1,8 @@
 # INN in a container
 
-`Dockerfile` builds INN from this source tree on Debian and runs `innd` in the
-foreground. Build it from the top of a clean checkout:
+`Dockerfile` builds INN from this source tree on Debian. The image uses
+`hissqlite` for history, `ovsqlite` for overview and `tradspool` for articles.
+Run these commands from the top of a clean checkout.
 
 ```sh
 docker build -f contrib/docker/Dockerfile -t inn .
@@ -14,8 +15,8 @@ A reader on the same machine can then connect to port 1119.
 
 ## Building the stable branch
 
-To build INN 2.7 instead, start from a clean checkout and copy these files from
-`main`:
+For INN 2.7, use a revision that includes the `hissqlite` backport. Start
+from a clean checkout and copy the Docker files from `main`.
 
 ```sh
 git checkout 2.7
@@ -43,14 +44,22 @@ address of the client.
 The entry point writes `inn.conf`, `readers.conf`, `incoming.conf` and
 `newsfeeds` on the first start of a container and then creates
 `/usr/local/news/etc/.docker-generated`. To use your own configuration, mount a
-complete `/usr/local/news/etc` directory that contains that file. The container
-starts neither `ovsqlite-server` nor `ovdb_init`, so set `ovmethod` to
-`tradindexed` or `buffindexed`. The entry point passes `innflags` from
-`inn.conf` to `innd` as whitespace-separated arguments.
+complete `/usr/local/news/etc` directory that contains that file. The entry
+point passes `innflags` from `inn.conf` to `innd` as whitespace-separated
+arguments. If you select a different history method, initialize its database
+before starting the container. The entry point does not run `ovdb_init`.
+
+If the container requires privileges to bind port 119, `innd` uses the
+set-user-ID helper `innbind`. With `--security-opt no-new-privileges` on
+such a system, set `port: 1119` in the mounted `inn.conf` and publish
+`-p 127.0.0.1:1119:1119`.
 
 `/usr/local/news/spool`, `/usr/local/news/db` and `/usr/local/news/log` are
 volumes. Give them names (`-v inn-spool:/usr/local/news/spool`) to keep the
 articles when you replace the container, and always keep the three together.
+Use local storage for the SQLite databases in `db/history.sqlite` and
+`spool/overview/ovsqlite.db`. On empty bind mounts, the entry point creates
+the history database and `ovsqlite-server` creates the overview database.
 
 The PID file in `/usr/local/news/run` does not survive container replacement.
 On the first start of each container, after an unclean stop, or after an
@@ -63,8 +72,14 @@ If `active` is missing or empty, the entry point tries `active.tmp` and then
 
 ## Running it
 
-`docker logs` shows what INN writes to syslog. `docker stop` shuts `innd` down
-cleanly.
+`docker logs` shows what INN writes to syslog and the output of
+`ovsqlite-server`. The entry point waits for `ovsqlite-server` to accept
+connections before starting `innd`. If either server exits, the container
+stops.
+
+Use `docker stop` for a clean shutdown. The entry point stops `innd` first
+so `ovsqlite-server` can commit pending changes before it exits. A forced
+kill can leave recent articles out of overview.
 
 Monitor free disk space on the host. The container does not run `innwatch`
 to throttle `innd` when space runs low.
