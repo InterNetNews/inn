@@ -1866,8 +1866,7 @@ responseIsRead(EndPoint e, IoStatus i, Buffer *b, void *d)
             warn("%s:%u cxnsleep response format: %s", peerName, cxn->ident,
                  response);
             cxnSleepOrDie(cxn);
-
-            return;
+            break;
         }
 
         d_printf(5, "%s:%u Response %d: %s\n", peerName, cxn->ident, code,
