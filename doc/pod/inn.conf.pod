@@ -946,14 +946,20 @@ default is true.
 
 =item I<xrefslave>
 
-Whether to act as the slave of another server.  If set, INN duplicates exactly
-the article numbering of the server feeding it by looking at the Xref header
-field body of incoming articles and assigning the same article numbers
-to articles as was noted in the Xref header field body from the upstream
-server.  If there is no Xref header field or it is unparsable, the article is
-rejected.  The result is that clients should be able to point at either server
-interchangeably (using some load balancing scheme, for example) and see the
-same internal article numbering.
+Whether to use the article numbers assigned by the upstream server.
+If set, B<innd> takes the numbers from the Xref header field of each
+incoming article so that readers see the same numbering on either
+server.
+
+B<innd> rejects the article if the Xref header field is missing,
+cannot be parsed, or lists no group carried by this server.  Each
+entry after the server name must have the form C<group:number>, even
+for groups this server does not carry.  The number must consist of
+decimal digits and have a value from 1 to 2,147,483,647.  Leading
+zeroes are allowed.  A bad number in any entry causes B<innd> to
+reject the entire article before updating any high water marks.
+The I<remembertrash> setting determines whether the rejected
+Message-ID is recorded in history.
 
 Servers with this parameter set should generally only have one upstream
 feed, and should always have I<nnrpdposthost> set to hand locally posted
