@@ -672,7 +672,9 @@ fillContents(Article article)
                 artUnmap(article);
                 warn("ME munged article %s", article->fname);
             } else {
-                if (p > buffer && p[-1] == '\r') {
+                /* The storage API always returns wire format, even when the
+                   first line feed is a bare one inside a header field. */
+                if (arthandle || (p > buffer && p[-1] == '\r')) {
                     article->inWireFormat = true;
                 } else {
                     /* we need to copy the contents into a buffer below */
