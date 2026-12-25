@@ -27,7 +27,7 @@ static int fakeArticle, nextArticle;
 static Article returnedArticle;
 static const char fakeMsgId[] = "<a@test.invalid>";
 static unsigned int accepted, deferred, rejected, takenBack, notWanted;
-static unsigned int cxnDeadCalls;
+static unsigned int cxnDeadCalls, cxnGoneCalls;
 static bool dropDeferred;
 static unsigned int noCrWarnings;
 static int unexpectedResponse;
@@ -101,10 +101,13 @@ hostCxnDead(Host h UNUSED, Connection c UNUSED)
     cxnDeadCalls++;
 }
 
+/* Only a closing connection may be deleted, and only once. */
 bool
-hostCxnGone(Host h UNUSED, Connection c UNUSED)
+hostCxnGone(Host h UNUSED, Connection c)
 {
-    die("unexpected connection deletion");
+    if (c->state != cxnDeadS || cxnGoneCalls++ != 0)
+        die("unexpected connection deletion");
+    return false;
 }
 
 void
@@ -355,7 +358,7 @@ in_child(const char *description)
         alarm(10);
         /* Count only the host callbacks made by this case. */
         accepted = deferred = rejected = notWanted = 0;
-        takenBack = cxnDeadCalls = 0;
+        takenBack = cxnDeadCalls = cxnGoneCalls = 0;
         returnedArticle = NULL;
         return true;
     }
@@ -530,7 +533,7 @@ main(void)
     Buffer *bufs;
     unsigned int savedWarnings;
 
-    plan(46);
+    plan(47);
 
     /* d_printf looks up the local host name once; avoid DNS for that. */
     innconf = xcalloc(1, sizeof(*innconf));
@@ -809,6 +812,21 @@ main(void)
     check_shutdown(cxnClose, true, 239);
     check_shutdown(cxnTerminate, true, 239);
     check_shutdown(cxnTerminate, false, 435);
+
+    /* A malformed reply to QUIT must not leave the dead connection behind,
+       or innfeed never exits after a flush or shutdown. */
+    if (in_child("malformed reply to QUIT deletes the closing connection")) {
+        cxn = nonstreaming_connection();
+        pending_take(cxn);
+        finish_write(cxn, IoDone);
+        read_response(cxn, "235 article accepted\r\n");
+        ASSERT(cxn->state == cxnIdleS);
+        cxnTerminate(cxn);
+        ASSERT(cxn->state == cxnClosingS && pendingWrite == quitWritten);
+        finish_write(cxn, IoDone);
+        read_response(cxn, "goodbye\r\n");
+        exit(cxnDeadCalls == 1 && cxnGoneCalls == 1 ? 0 : 1);
+    }
 
     /* A work callback scheduled for a missing article can still run. */
     if (in_child("a pending work callback leaves QUIT to the writer")) {

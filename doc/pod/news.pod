@@ -482,6 +482,14 @@ Previously, an early reply could stall the connection.
 
 =item *
 
+When a peer answered C<QUIT> with a line that is not a valid NNTP
+reply, B<innfeed> did not delete the closing connection.  After a flush
+or shutdown, the old B<innfeed> process then never exited.  After a
+reload that removed the peer, B<innfeed> later stopped with an
+assertion failure.
+
+=item *
+
 B<innfeed> now honors I<drop-deferred> when a peer sends a C<436>
 response after receiving the article body.  With this option enabled,
 B<innfeed> counts the article as rejected and does not offer it again.
