@@ -464,8 +464,8 @@ newConnection(Host host, unsigned int id, const char *ipname,
  * Pre-state                Reason cxnConnect called
  * ---------                ------------------------
  * cxnStartingS             Connection owner issued call.
- * cxnWaitingS              Side effect of cxnTakeArticle() call.
- * cxnConnecting            Side effect of cxnFlush() call.
+ * cxnWaitingS              Side effect of cxnTakeArticle() or cxnFlush()
+ *                          call.
  * cxnSleepingS             Side effect of reopenTimeoutCbk() call.
  */
 bool
@@ -488,7 +488,7 @@ cxnConnect(Connection cxn)
     }
 
     if (cxn->state == cxnWaitingS)
-        ASSERT(cxn->articleQTotal == 1);
+        ASSERT(cxn->articleQTotal <= 1);
     else
         ASSERT(cxn->articleQTotal == 0);
 
