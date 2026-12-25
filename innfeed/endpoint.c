@@ -182,11 +182,15 @@ newEndPoint(int fd)
         fd = newfd;
     }
 
-    if ((unsigned int) fd >= maxEndPoints) {
+    /* The priority list keeps holes until the next reorder, so it may need
+       more slots than the highest descriptor does. */
+    if ((unsigned int) fd >= maxEndPoints || priorityCount >= maxEndPoints) {
         unsigned int i = maxEndPoints;
+        unsigned int n = (unsigned int) fd;
 
-        maxEndPoints =
-            (((fd + 256) / 256) * 256); /* round up to nearest 256 */
+        if (priorityCount > n)
+            n = priorityCount;
+        maxEndPoints = (((n + 256) / 256) * 256); /* round up to nearest 256 */
         if (endPoints == NULL) {
             endPoints = xmalloc(sizeof(EndPoint) * maxEndPoints);
             priorityList = xmalloc(sizeof(EndPoint) * maxEndPoints);
