@@ -1842,7 +1842,9 @@ do_search_group(client_t *client)
 
             overview = sqlite3_column_blob(stmt, 4);
             size = sqlite3_column_bytes(stmt, 4);
-            if (!overview || size > MAX_OVDATA_SIZE)
+            /* Allow for the marker of a record that did not compress. */
+            if (!overview
+                || size > MAX_OVDATA_SIZE + (use_compression ? 1 : 0))
                 goto corrupted;
             overview_len = size;
 #    ifdef HAVE_ZLIB

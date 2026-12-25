@@ -236,6 +236,25 @@ write_burst(struct snapshot *snap, const char *group, long long before,
 }
 #endif
 
+/* Overview data of the given length that ends with xref.  The padding is
+   pseudo-random bytes, which compression cannot shorten, so that a record
+   of the maximum size is stored as it is. */
+static char *
+padded(const char *xref, int length)
+{
+    char *data;
+    unsigned long seed = 1;
+    int i;
+
+    data = xmalloc(length);
+    for (i = 0; i < length; i++) {
+        seed = (seed * 1103515245UL + 12345UL) & 0xffffffffUL;
+        data[i] = (char) (seed >> 24);
+    }
+    memcpy(data + length - strlen(xref), xref, strlen(xref));
+    return data;
+}
+
 /* Pad the overview data to exercise the protocol size limit. */
 static OVADDRESULT
 add_padded(const char *xref, int length)
@@ -243,12 +262,45 @@ add_padded(const char *xref, int length)
     char *data;
     OVADDRESULT result;
 
-    data = xmalloc(length);
-    memset(data, 'x', length);
-    memcpy(data + length - strlen(xref), xref, strlen(xref));
+    data = padded(xref, length);
     result = OVadd(faketoken, data, length, 1, 0);
     free(data);
     return result;
+}
+
+/* The Xref field of the record of the maximum size that check_cutoff
+   stores. */
+static const char fullsize_xref[] =
+    "\tXref: inn.example.com example.old:11 example.current:4";
+
+/* Search for example.current:4 and check that its overview data is the
+   whole record: "4", TAB, the padded data and CRLF. */
+static bool
+check_fullsize(void)
+{
+    char group[] = "example.current";
+    char *expected, *data;
+    void *search;
+    ARTNUM artnum;
+    TOKEN token;
+    time_t arrived;
+    int len;
+    bool found;
+
+    search = OVopensearch(group, 4, 4);
+    if (search == NULL)
+        return false;
+    expected = padded(fullsize_xref, CROSSPOST_SIZE);
+    found = OVsearch(search, &artnum, &data, &len, &token, &arrived);
+    if (!found)
+        diag("example.current:4 not returned");
+    else if (len != CROSSPOST_SIZE + 4)
+        diag("example.current:4 has %d bytes", len);
+    found = found && artnum == 4 && len == CROSSPOST_SIZE + 4
+            && memcmp(data + 2, expected, CROSSPOST_SIZE) == 0;
+    free(expected);
+    OVclosesearch(search);
+    return found;
 }
 
 static OVADDRESULT
@@ -353,11 +405,12 @@ check_cutoff(void)
                       " example.old:1",
                       CROSSPOST_SIZE)
                == OVADDREJECTED);
-    ok(11, add_padded("\tXref: inn.example.com example.old:11"
-                      " example.current:4",
-                      CROSSPOST_SIZE)
-                   == OVADDPARTIAL
+    ok(11, add_padded(fullsize_xref, CROSSPOST_SIZE) == OVADDPARTIAL
                && OVgetartinfo(current, 4, &token));
+
+    /* That record did not compress, so the server stored it after a marker
+       byte.  It must still be read back whole. */
+    ok(12, check_fullsize());
 }
 
 /* Burst mode, run by ovsqlite-integ.t on the finished database, which must
@@ -423,7 +476,7 @@ run_burst_tests(void)
 
     check_cutoff();
     OVclose();
-    ok(12, true);
+    ok(13, true);
 }
 #endif
 
@@ -446,13 +499,23 @@ main(int argc, char *argv[])
 
     if (argc > 1 && strcmp(argv[1], "burst") == 0) {
 #ifdef HAVE_SQLITE3
-        test_init(12);
+        test_init(13);
         alarm(30);
         run_burst_tests();
         return 0;
 #else
         skip_all("SQLite support not compiled");
 #endif
+    }
+
+    /* Read the record of the maximum size back with the direct reader, once
+       ovsqlite-integ.t has stopped the server after the burst tests. */
+    if (argc > 1 && strcmp(argv[1], "fullsize") == 0) {
+        test_init(1);
+        alarm(30);
+        ok(1, OVopen(OV_READ) && check_fullsize());
+        OVclose();
+        return 0;
     }
     test_init(8);
     /* The fresh server's configured 30-second transaction limit cannot
