@@ -2,12 +2,17 @@
    articles that are rejected while parsing, and every read ends inside the
    next article.  The consumed input must be reclaimed so that the buffer
    stays bounded.  Drives NCreader and NCproc through a socket pair, like
-   test_xbatch_size in chan-t.c. */
+   test_xbatch_size in chan-t.c.
+
+   Also tests channel output growth: a peer sends commands and does not read
+   the replies.  innd must wait for each queued reply to be written before
+   reading or running more commands. */
 
 #define LIBTEST_NEW_FORMAT 1
 
 #include "portable/system.h"
 
+#include <errno.h>
 #include <poll.h>
 #include <sys/socket.h>
 #ifdef HAVE_SYS_TIME_H
@@ -194,12 +199,161 @@ run(size_t split, const unsigned long *checkpoints, size_t ncheck)
     close(sockets[1]);
 }
 
+#define NHELP 50
+
+static unsigned long dots;
+static char last[4];
+
+/* Read what the channel sent and count the ends of multi-line replies. */
+static void
+read_replies(int fd)
+{
+    char buf[8192];
+    ssize_t n, k;
+
+    while ((n = read(fd, buf, sizeof(buf))) > 0)
+        for (k = 0; k < n; k++) {
+            memmove(last, last + 1, 3);
+            last[3] = buf[k];
+            if (memcmp(last, "\n.\r\n", 4) == 0)
+                dots++;
+        }
+}
+
+/* Fill the send buffer of the channel's socket, so that no reply can be
+   written until the peer reads. */
+static void
+fill_sendbuf(int fd)
+{
+    char junk[4096];
+    size_t size;
+
+    memset(junk, 'j', sizeof(junk));
+    for (size = sizeof(junk); size > 0; size /= 2)
+        while (write(fd, junk, size) > 0)
+            ;
+    if (errno == EWOULDBLOCK)
+        errno = EAGAIN;
+    if (errno != EAGAIN)
+        sysbail("cannot fill send buffer");
+}
+
+/* Call the reader while the main loop would: the channel is reading and
+   input is waiting. */
+static void
+pump(CHANNEL *cp)
+{
+    struct pollfd pfd;
+
+    pfd.fd = cp->fd;
+    pfd.events = POLLIN;
+    while (CHANreading(cp) && poll(&pfd, 1, 0) > 0 && (pfd.revents & POLLIN))
+        cp->Reader(cp);
+}
+
+/* Write the queued output as the main loop does when the socket is
+   writable. */
+static void
+flush(CHANNEL *cp)
+{
+    ssize_t n;
+
+    if (cp->Out.left == 0)
+        return;
+    n = write(cp->fd, cp->Out.data + cp->Out.used, cp->Out.left);
+    if (n <= 0)
+        return;
+    cp->Out.used += n;
+    cp->Out.left -= n;
+    if (cp->Out.left == 0) {
+        WCHANremove(cp);
+        (*cp->WriteDone)(cp);
+    }
+}
+
+static CHANNEL *
+unread_channel(int sockets[2])
+{
+    CHANNEL *cp;
+
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, sockets) < 0)
+        sysbail("cannot create socket pair");
+    if (!fdflag_nonblocking(sockets[1], true))
+        sysbail("cannot set socket nonblocking");
+    cp = NCcreate(sockets[0], false, true);
+    RCHANadd(cp); /* As after the greeting. */
+    fill_sendbuf(cp->fd);
+    return cp;
+}
+
+/* Even when innd reads several HELP commands at once, it should queue
+   only one reply at a time. */
+static void
+test_unread_replies(void)
+{
+    CHANNEL *cp;
+    int sockets[2], i;
+    char cmds[NHELP * 6];
+    size_t one, peak;
+
+    cp = unread_channel(sockets);
+    if (xwrite(sockets[1], "HELP\r\n", 6) < 0)
+        sysbail("cannot send HELP");
+    pump(cp);
+    one = cp->Out.left;
+    ok(one > 0, "HELP reply of %lu bytes is queued", (unsigned long) one);
+
+    for (i = 0; i < NHELP - 1; i++)
+        memcpy(cmds + 6 * i, "HELP\r\n", 6);
+    if (xwrite(sockets[1], cmds, 6 * (NHELP - 1)) < 0)
+        sysbail("cannot send HELP");
+    pump(cp);
+    diag("Out.left=%lu reading=%s", (unsigned long) cp->Out.left,
+         CHANreading(cp) ? "yes" : "no");
+    ok(cp->Out.left == one && !CHANreading(cp),
+       "no other HELP run and no input read while the reply is unsent");
+
+    dots = 0;
+    peak = cp->Out.left;
+    for (i = 0; i < 10000 && dots < NHELP; i++) {
+        read_replies(sockets[1]);
+        flush(cp);
+        pump(cp);
+        if (cp->Out.left > peak)
+            peak = cp->Out.left;
+    }
+    is_int(one, peak, "at most one HELP reply queued for buffered commands");
+    ok(dots == NHELP && cp->Out.left == 0 && CHANreading(cp),
+       "all %d HELP answered once the peer reads (%lu)", NHELP, dots);
+    CHANclose(cp, "unread");
+    close(sockets[1]);
+
+    /* After QUIT with the reply unsent, nothing more is read. */
+    cp = unread_channel(sockets);
+    if (xwrite(sockets[1], "QUIT\r\n", 6) < 0)
+        sysbail("cannot send QUIT");
+    pump(cp);
+    one = cp->In.used;
+    memset(cmds, 'x', sizeof(cmds));
+    for (i = 0; i < 100; i++)
+        if (write(sockets[1], cmds, sizeof(cmds)) <= 0)
+            break;
+    pump(cp);
+    ok(cp->State == CSwritegoodbye && !CHANreading(cp) && cp->In.used == one,
+       "no input read after QUIT (In.used %lu, was %lu)",
+       (unsigned long) cp->In.used, (unsigned long) one);
+    read_replies(sockets[1]);
+    flush(cp);
+    ok(cp->Type == CTfree, "channel closed once the goodbye is sent");
+    close(sockets[1]);
+}
+
 int
 main(void)
 {
     static const unsigned long counts[] = {200, 2000};
 
-    plan(2 * (3 * 2 + 1));
+    plan(2 * (3 * 2 + 1) + 6);
     initialize();
     message_handlers_notice(0);
     alarm(60);
@@ -214,6 +368,7 @@ main(void)
     /* Every read ends right after the next TAKETHIS line, so the retained
        partial article is empty. */
     run(CMD_SIZE, counts, 2);
+    test_unread_replies();
     CHANshutdown();
     return 0;
 }
