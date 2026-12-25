@@ -27,7 +27,7 @@ static int fakeArticle, nextArticle;
 static Article returnedArticle;
 static const char fakeMsgId[] = "<a@test.invalid>";
 static unsigned int accepted, deferred, rejected, takenBack, notWanted;
-static unsigned int cxnDeadCalls, cxnGoneCalls;
+static unsigned int cxnDeadCalls, cxnGoneCalls, hostIpAddrCalls;
 static bool dropDeferred;
 static unsigned int noCrWarnings;
 static int unexpectedResponse;
@@ -141,6 +141,7 @@ hostGimmeArticle(Host h UNUSED, Connection c UNUSED)
 struct sockaddr *
 hostIpAddr(Host h UNUSED)
 {
+    hostIpAddrCalls++;
     return NULL;
 }
 
@@ -361,7 +362,7 @@ in_child(const char *description)
         alarm(10);
         /* Count only the host callbacks made by this case. */
         accepted = deferred = rejected = notWanted = 0;
-        takenBack = cxnDeadCalls = cxnGoneCalls = 0;
+        takenBack = cxnDeadCalls = cxnGoneCalls = hostIpAddrCalls = 0;
         returnedArticle = NULL;
         return true;
     }
@@ -552,7 +553,7 @@ main(void)
     Buffer *bufs;
     unsigned int savedWarnings;
 
-    plan(49);
+    plan(50);
 
     /* d_printf looks up the local host name once; avoid DNS for that. */
     innconf = xcalloc(1, sizeof(*innconf));
@@ -787,6 +788,23 @@ main(void)
         ASSERT(cxn->state == cxnFlushingS && pendingWrite == quitWritten);
         ASSERT(cxn->quitWasIssued && cxn->readBlockedTimerId == 0);
         exit(0);
+    }
+
+    /* A periodic close during setup must try to reconnect even with an
+       empty queue.  Count the address lookup since the fake host returns
+       no address and the connection then goes to sleep. */
+    if (in_child("periodic flush during connection setup reconnects")) {
+        cxn = newConnection((Host) &fakeHost, 0, "peer.invalid", 0, 119, 0,
+                            100, 50.0, 60.0, 20.0);
+        if (cxn == NULL)
+            sysbail("cannot create connection");
+        cxn->state = cxnConnectingS;
+        cxn->flushTimerId = 1;
+        flushCxnCbk(cxn->flushTimerId, cxn);
+        exit(hostIpAddrCalls == 1 && cxn->state == cxnSleepingS
+                     && cxn->articleQTotal == 0
+                 ? 0
+                 : 1);
     }
 
     if (in_child("closing connection sends QUIT after an early 235")) {
