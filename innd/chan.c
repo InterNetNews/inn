@@ -1517,8 +1517,14 @@ CHANreadloop(void)
             GotUsr1 = false;
             ccfd = CCresetup();
             if (count > 0) {
-                FD_CLR(ccfd, &rdfds);
-                FD_CLR(ccfd, &wrfds);
+                if (FD_ISSET(ccfd, &rdfds)) {
+                    FD_CLR(ccfd, &rdfds);
+                    count--;
+                }
+                if (FD_ISSET(ccfd, &wrfds)) {
+                    FD_CLR(ccfd, &wrfds);
+                    count--;
+                }
             }
             errno = saved_errno;
         }
