@@ -23,7 +23,7 @@ jobs:
   inn2:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: cat "localhost.localdomain" > /etc/hostname
         run: |
           echo "localhost.localdomain" > hostname
@@ -36,10 +36,10 @@ jobs:
 #     - run: cat /etc/news/inn.conf  # Useful for debugging.
       - run: systemctl status inn2
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
-          python-version: 3.12  # nntplib was removed from the Standard Library
-                                # in Python 3.13.
+          # Python 3.12 is the last version with nntplib.
+          python-version: '3.12'
 
       - name: nntplib_demo
         shell: python
@@ -64,13 +64,14 @@ jobs:
               resp, count, first, last, name = nntp_server.group('local.test')
               print(f"{name} has {count} articles, range {first} to {last}.")
               # Post an article to the 'local.test' group.
-              msg = """From: GitHub Actions <actions@github.com>
-Newsgroups: local.test
-Subject: inews test
-Message-ID: <test.inews.1@inn2.packages.debian.org>
-
-This is a test message posted to the local.test newsgroup.
-"""
+              msg = (
+                  "From: GitHub Actions <actions@github.com>\n"
+                  "Newsgroups: local.test\n"
+                  "Subject: inews test\n"
+                  "Message-ID: <test.inews.1@inn2.packages.debian.org>\n"
+                  "\n"
+                  "This is a test message posted to the local.test newsgroup.\n"
+              )
               # print(f"{msg = }")
               response = nntp_server.post(msg.encode("utf-8"))
               print(f"{response = }")
