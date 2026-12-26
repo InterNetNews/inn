@@ -384,6 +384,7 @@ auth_external(struct client *client, const char *command,
     char *user;
     struct process *process;
     struct buffer *input;
+    void (*oldpipe)(int);
 
     /* Start the program. */
     process = start_process(client, command, directory);
@@ -398,7 +399,12 @@ auth_external(struct client *client, const char *command,
     if (password != NULL)
         buffer_append_sprintf(input, "ClientPassword: %s\r\n", password);
     buffer_append_sprintf(input, ".\r\n");
+
+    /* The program may exit without reading its input.  Do not let nnrpd's
+     * SIGPIPE handler take that for a lost client. */
+    oldpipe = xsignal(SIGPIPE, SIG_IGN);
     xwrite(process->write_fd, input->data, input->left);
+    xsignal(SIGPIPE, oldpipe);
     close(process->write_fd);
     buffer_free(input);
 
