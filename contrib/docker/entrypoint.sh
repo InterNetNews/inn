@@ -1,6 +1,6 @@
-#!/bin/sh
+#!/bin/bash
 ##  Entry point of the INN image: prepares a site in /usr/local/news on the
-##  first start (or on empty volumes) and runs innd in the foreground.
+##  first start (or on empty volumes) and runs ovsqlite-server and innd.
 ##
 ##  The host name of the container becomes pathhost, with ".invalid" appended
 ##  when it has no dot.
@@ -58,8 +58,6 @@ if [ ! -e "$ETC/.docker-generated" ]; then
     esac
     set_conf pathhost "$host"
     set_conf domain "${host#*.}"
-    set_conf ovmethod tradindexed
-    set_conf hismethod hisv6
 
     cat >"$ETC/readers.conf" <<EOT
 auth "all" {
@@ -105,7 +103,8 @@ if [ ! -s "$ACTIVE" ]; then
         # A new file system may contain lost+found.
         existing=$(find "$PATHDB" "$SPOOL" "$OVERVIEWDIR" -mindepth 1 \
             -name lost+found -prune -o -print -quit)
-        if [ -n "$existing" ] || [ -e "$HISTORY" ]; then
+        if [ -n "$existing" ] || [ -e "$HISTORY.sqlite" ] \
+            || [ -e "$HISTORY" ]; then
             echo "Cannot recover $ACTIVE. Restore it from backup." >&2
             exit 1
         fi
@@ -124,14 +123,16 @@ for g in $(printf '%s' "${INN_GROUPS:-}" | tr ',' ' '); do
     fi
 done
 
-# The first start may have stopped between creating history and finishing
-# its indexes.  Retry only for an empty hisv6 history.
-if [ "$HISMETHOD" = hisv6 ] && [ ! -s "$HISTORY" ]; then
-    if [ ! -s "$HISTORY.dir" ] || [ ! -f "$HISTORY.index" ] \
-        || [ ! -f "$HISTORY.hash" ]; then
-        touch "$HISTORY"
-        "$PATHBIN/makedbz" -i -o
+# An empty bind mount hides the database created by make install.  Only
+# initialize an empty site.  Rebuilding from articles loses remembered IDs.
+if [ "$HISMETHOD" = hissqlite ] && [ ! -s "$HISTORY.sqlite" ]; then
+    existing=$(find "$SPOOL" "$OVERVIEWDIR" -mindepth 1 \
+        -name lost+found -prune -o -print -quit)
+    if [ -n "$existing" ] || [ -s "$HISTORY" ]; then
+        echo "Cannot recover $HISTORY.sqlite. Restore it from backup." >&2
+        exit 1
     fi
+    "$PATHBIN/makehistory"
 fi
 
 # No previous processes survive a container restart, but their PIDs can
@@ -149,6 +150,64 @@ rm -f "$SERVERPID" "$PATHRUN/.rebuildoverview"
 touch "$PATHRUN/.docker-started"
 
 # Split innflags into arguments without expanding file names.
-set -f
-# shellcheck disable=SC2086
-exec "$INND" -f $renumber ${INNFLAGS:-}
+read -r -a flags <<<"$renumber ${INNFLAGS:-}"
+set -- "$INND" -f "${flags[@]}"
+if [ "$OVMETHOD" != ovsqlite ] || [ "$ENABLEOVERVIEW" != true ]; then
+    exec "$@"
+fi
+
+# Stop innd first so ovsqlite-server can commit the last overview writes.
+stop_servers() {
+    local status=$? pid
+    trap '' TERM INT HUP
+    for pid in "$innd_pid" "$overview_pid"; do
+        if [ -n "$pid" ] && kill "$pid" 2>/dev/null; then
+            wait "$pid" || status=$?
+        fi
+    done
+    # Retry the article number check if startup or either server failed.
+    if [ -z "$innd_pid" ] || [ "$status" -ne 0 ]; then
+        rm -f "$PATHRUN/.docker-started"
+    fi
+    exit "$status"
+}
+
+innd_pid=
+"$PATHBIN/ovsqlite-server" -d &
+overview_pid=$!
+trap stop_servers EXIT
+trap 'exit 0' TERM INT HUP
+
+# A stale socket can survive a restart.  Open a writer connection without
+# sending any articles to check that the server is accepting requests.
+deadline=$((SECONDS + 60))
+until timeout 1 "$PATHBIN/overchan" /dev/null >/dev/null 2>&1; do
+    if ! kill -0 "$overview_pid" 2>/dev/null; then
+        echo "Cannot start ovsqlite-server" >&2
+        exit 1
+    fi
+    if [ "$SECONDS" -ge "$deadline" ]; then
+        echo "Timed out waiting for ovsqlite-server" >&2
+        # Give the server time to close the database if it is still opening.
+        kill -TERM "$overview_pid" 2>/dev/null || exit 1
+        for ((i = 0; i < 5; i++)); do
+            sleep 1
+            kill -0 "$overview_pid" 2>/dev/null || exit 1
+        done
+        kill -KILL "$overview_pid" 2>/dev/null || :
+        wait "$overview_pid" 2>/dev/null || :
+        exit 1
+    fi
+    sleep 0.1
+done
+
+"$@" &
+innd_pid=$!
+failure=
+wait -n -p stopped "$innd_pid" "$overview_pid" || failure=$?
+if [ "${stopped:-}" = "$overview_pid" ]; then
+    echo "ovsqlite-server exited while innd was running" >&2
+    exit "${failure:-1}"
+elif [ -n "$failure" ]; then
+    exit "$failure"
+fi
