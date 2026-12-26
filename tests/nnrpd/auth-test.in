@@ -23,6 +23,9 @@ sub write_block {
     die "Short write to stdout" unless $n == length($data);
 }
 
+# Exit without reading the input.
+exit 1 if defined($ARGV[0]) && $ARGV[0] eq 'early-exit';
+
 # Save input.
 {
     open(my $fh, '>', 'input') or die "Cannot open 'input' file: $!";
