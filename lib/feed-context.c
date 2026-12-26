@@ -31,6 +31,16 @@ make_context(bool incoming)
     SSL_CTX_set_options(ctx, SSL_OP_NO_RENEGOTIATION);
 #    endif
     if (incoming) {
+        /* Transit feeds are long-lived; disabling session caching and
+           tickets avoids unbounded cache growth and a static ticket key
+           over innd's lifetime. */
+        SSL_CTX_set_session_cache_mode(ctx, SSL_SESS_CACHE_OFF);
+#    ifdef SSL_OP_NO_TICKET
+        SSL_CTX_set_options(ctx, SSL_OP_NO_TICKET);
+#    endif
+#    ifdef HAVE_SSL_CTX_SET_NUM_TICKETS
+        SSL_CTX_set_num_tickets(ctx, 0);
+#    endif
         if (!SSL_CTX_use_certificate_chain_file(ctx, innconf->tlscertfile)
             || !SSL_CTX_use_PrivateKey_file(ctx, innconf->tlskeyfile,
                                             SSL_FILETYPE_PEM)

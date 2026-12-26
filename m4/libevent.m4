@@ -38,7 +38,7 @@ AC_DEFUN([INN_LIB_LIBEVENT_OPTIONAL],
             LIBEVENT_LIBS="-levent_openssl -levent_core $OPENSSL_LIBS $CRYPTO_LIBS"
             LIBEVENT_LDFLAGS="$OPENSSL_LDFLAGS $LIBEVENT_LDFLAGS"
             AC_DEFINE([HAVE_FEED_TLS], [1], [Support implicit TLS for feeds.])
-            AC_CHECK_FUNCS([SSL_has_pending])
+            AC_CHECK_FUNCS([SSL_CTX_set_num_tickets SSL_has_pending])
         ], [AC_MSG_ERROR([need libevent OpenSSL support and modern TLS APIs])])
         INN_LIB_OPENSSL_RESTORE
     ])
