@@ -165,4 +165,5 @@ util/inncheck
 util/inndf
 util/innreport
 util/innupgrade
+util/innwatch
 util/news2mail
