@@ -430,7 +430,7 @@ main(void)
     Path.used += strlen("example.com!");
     ARTsetup();
 
-    plan(69);
+    plan(75);
 
     ok(sent(30, 1, 5), "count below the limit is sent");
     ok(!sent(30, 1, 6), "count above the limit is held back");
@@ -503,6 +503,21 @@ main(void)
     snprintf(control, sizeof(control), "rmgroup%248s", "");
     ok(control_counts_for_group(control, NULL, 4, 4, "one.invalid"),
        "blank-padded rmgroup has no target");
+    ok(control_counts_for_group("newgroup ,", NULL, 4, 4, "one.invalid"),
+       "newgroup with an empty target uses the Newsgroups header");
+    ok(control_counts_for_group("rmgroup ,", "poster", 4, 0, "one.invalid"),
+       "rmgroup with an empty target preserves Followup-To");
+    ok(control_counts_for_group("newgroup ,target.invalid", NULL, 4, 4,
+                                "one.invalid"),
+       "newgroup does not select a target after a leading comma");
+    ok(control_counts_for_group("rmgroup ,target.invalid", NULL, 4, 4,
+                                "one.invalid"),
+       "rmgroup does not select a target after a leading comma");
+    ok(control_counts_for_group("newgroup\r\n\t,target.invalid", "poster", 4,
+                                0, "one.invalid"),
+       "newgroup skips folding whitespace before an empty target");
+    ok(control_counts_for_group("rmgroup \r\n ,", NULL, 4, 4, "one.invalid"),
+       "rmgroup skips folding whitespace before an empty target");
     ok(folded_newsgroups(), "folding whitespace does not add a group");
     test_cancels();
 
