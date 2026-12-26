@@ -1573,10 +1573,8 @@ NCproc(CHANNEL *cp)
                 break;
             }
             if (cp->State == CSgetbody || cp->State == CSgetheader) {
-                if (cp->Next - cp->Start > innconf->datamovethreshold
-                    || (innconf->maxartsize != 0
-                        && cp->Size
-                               > (unsigned long long) innconf->maxartsize)) {
+                if (cp->Start > innconf->datamovethreshold
+                    || cp->Next - cp->Start > innconf->datamovethreshold) {
                     /* avoid buffer extension for ever */
                     movedata = true;
                 } else {

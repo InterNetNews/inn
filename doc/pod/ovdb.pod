@@ -133,9 +133,22 @@ transaction logs every 30 seconds.
 
 =item I<useshm>
 
-If I<useshm> is set to true, S<Berkeley DB> will use shared memory instead of
-mmap for its environment regions (cache, lock, etc).  With some platforms,
-this may improve performance.  Default is false.
+With C<useshm true>, S<Berkeley DB> uses system shared memory for
+its environment regions, including the cache and lock tables.  This
+may improve performance on some platforms.  The default is false.
+
+By default, the news user and group can read and write the shared
+memory segments (mode C<0660>).  If INN was built with
+B<--with-news-umask=022>, the group has read-only access (mode
+C<0640>).  The segments inherit the effective group of the process
+that creates them, so run B<ovdb_init> with the news group.
+
+New S<Berkeley DB> environment files and transaction logs use the
+same permissions, subject to the process umask.
+
+Existing segments keep their permissions until they are recreated.
+Stop all processes using ovdb before restarting INN so that
+B<ovdb_init> can recreate the segments during normal recovery.
 
 =item I<shmkey>
 

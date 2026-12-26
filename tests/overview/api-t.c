@@ -59,8 +59,8 @@ group_del(void *entry)
 }
 
 /* Build a stripped-down innconf struct that contains only those settings that
-   the overview backend cares about.  ovdb additionally needs runasuser, which
-   is set in overview_ovdb_tests. */
+   the overview backend cares about.  Buffindexed needs runasuser when
+   running as root.  overview_ovdb_tests sets it for ovdb. */
 static void
 fake_innconf(void)
 {
@@ -86,6 +86,8 @@ fake_innconf(void)
     innconf->pathetc = xstrdup("etc");
     innconf->pathoverview = xstrdup("ov-tmp");
     innconf->pathrun = xstrdup("ov-tmp");
+    if (geteuid() == 0)
+        innconf->runasuser = xstrdup("root");
 }
 
 /* Initialize an empty buffindexed buffer. */
@@ -558,6 +560,19 @@ overview_tests(int n)
     overview_close(overview);
     ok(n++, true);
 
+    /* Reopen the same Berkeley DB environment in each direction. */
+    if (strcmp(innconf->ovmethod, "ovdb") == 0) {
+        diag("ovdb reopening for reading and then writing");
+        overview = overview_open(OV_READ);
+        ok(n++, overview != NULL
+                    && overview_verify_data("overview/basic", overview));
+        overview_close(overview);
+        overview = overview_open(OV_READ | OV_WRITE);
+        ok(n++,
+           overview != NULL && overview_group_delete(overview, "news.groups"));
+        overview_close(overview);
+    }
+
     overview = overview_init();
     if (overview == NULL)
         die("Opening the overview database failed, cannot continue");
@@ -728,8 +743,8 @@ overview_ovdb_tests(int n)
     /* ovdb refuses to open the database unless it runs as runasuser. */
     pwd = getpwuid(geteuid());
     if (pwd == NULL) {
-        skip_block(n, 27, "cannot find the name of the current user");
-        return n + 27;
+        skip_block(n, 29, "cannot find the name of the current user");
+        return n + 29;
     }
     free(innconf->runasuser);
     innconf->runasuser = xstrdup(pwd->pw_name);
@@ -738,8 +753,8 @@ overview_ovdb_tests(int n)
     diag("ovdb");
     return overview_tests(n);
 #else
-    skip_block(n, 27, "ovdb not available (INN built without Berkeley DB)");
-    return n + 27;
+    skip_block(n, 29, "ovdb not available (INN built without Berkeley DB)");
+    return n + 29;
 #endif
 }
 
@@ -830,7 +845,7 @@ main(void)
     }
 
     /* Cancels can't be tested with mmap, so there are only 21 tests there. */
-    test_init(27 * 3 + 21 + 14);
+    test_init(27 * 2 + 29 + 21 + 14);
 
     fake_innconf();
     innconf->ovmethod = xstrdup("tradindexed");

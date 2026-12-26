@@ -262,6 +262,18 @@ static CONFTOKEN toks[] = {
 
 static int clientfd = -1;
 
+/* Leave room for the terminating null byte sent with a group name. */
+static bool
+client_group_length(const char *group, uint32_t *length)
+{
+    size_t size = strlen(group);
+
+    if (size >= OVDB_SERVER_MAX_GROUPLEN)
+        return false;
+    *length = (uint32_t) size + 1;
+    return true;
+}
+
 /* read client send and receive functions. */
 
 static int
@@ -327,6 +339,12 @@ client_connect(void)
 #    endif
     if (clientfd < 0) {
         syswarn("OVDB: socket");
+        return -1;
+    }
+    if (!isvalidfd(clientfd)) {
+        warn("OVDB: rc: file descriptor %d too high for select", clientfd);
+        close(clientfd);
+        clientfd = -1;
         return -1;
     }
 
@@ -405,7 +423,7 @@ client_connect(void)
 static void
 client_disconnect(void)
 {
-    struct rs_cmd rs;
+    struct rs_cmd rs = {0};
 
     if (clientfd != -1) {
         rs.what = CMD_QUIT;
@@ -1565,6 +1583,7 @@ int
 ovdb_open_berkeleydb(int mode, int flags)
 {
     int ret;
+    int env_mode = 0666;
     u_int32_t ai_flags =
         DB_INIT_LOCK | DB_INIT_LOG | DB_INIT_MPOOL | DB_INIT_TXN;
 
@@ -1575,10 +1594,10 @@ ovdb_open_berkeleydb(int mode, int flags)
         return 0; /* already opened */
 
     if (OVDBmode & OV_WRITE) {
-        _db_flags |= DB_CREATE;
+        _db_flags = DB_CREATE;
         ai_flags |= DB_CREATE;
     } else {
-        _db_flags |= DB_RDONLY;
+        _db_flags = DB_RDONLY;
     }
     if (flags & OVDB_RECOVER)
         ai_flags |= DB_RECOVER;
@@ -1593,8 +1612,12 @@ ovdb_open_berkeleydb(int mode, int flags)
         == (OVDB_UPGRADE | OVDB_RECOVER))
         ai_flags |= DB_PRIVATE;
     if (!(ai_flags & DB_PRIVATE)) {
-        if (ovdb_conf.useshm)
+        if (ovdb_conf.useshm) {
             ai_flags |= DB_SYSTEM_MEM;
+            /* Berkeley DB ignores the process umask for shared memory.
+             * Exclude other users and apply INN's configured umask. */
+            env_mode = 0660 & ~NEWSUMASK;
+        }
         OVDBenv->set_shm_key(OVDBenv, ovdb_conf.shmkey);
     }
 
@@ -1608,7 +1631,7 @@ ovdb_open_berkeleydb(int mode, int flags)
         OVDBenv->set_flags(OVDBenv, DB_TXN_NOSYNC, 1);
 
     if ((flags & (OVDB_UPGRADE | OVDB_RECOVER)) != OVDB_UPGRADE) {
-        ret = OVDBenv->open(OVDBenv, ovdb_conf.home, ai_flags, 0666);
+        ret = OVDBenv->open(OVDBenv, ovdb_conf.home, ai_flags, env_mode);
         if (ret != 0) {
             OVDBenv->close(OVDBenv, 0);
             OVDBenv = NULL;
@@ -1719,11 +1742,12 @@ ovdb_groupstats(const char *group, int *lo, int *hi, int *count, int *flag)
     struct groupinfo gi;
 
     if (clientmode) {
-        struct rs_cmd rs;
+        struct rs_cmd rs = {0};
         struct rs_groupstats repl;
 
+        if (!client_group_length(group, &rs.grouplen))
+            return false;
         rs.what = CMD_GROUPSTATS;
-        rs.grouplen = strlen(group) + 1;
 
         if (csend(&rs, sizeof(rs)) < 0)
             return false;
@@ -2275,11 +2299,12 @@ ovdb_opensearch(const char *group, int low, int high)
     int ret;
 
     if (clientmode) {
-        struct rs_cmd rs;
+        struct rs_cmd rs = {0};
         struct rs_opensrch repl;
 
+        if (!client_group_length(group, &rs.grouplen))
+            return NULL;
         rs.what = CMD_OPENSRCH;
-        rs.grouplen = strlen(group) + 1;
         rs.artlo = low;
         rs.arthi = high;
 
@@ -2483,7 +2508,7 @@ ovdb_search(void *handle, ARTNUM *artnum, char **data, int *len, TOKEN *token,
     char *dp, *rp;
 
     if (clientmode) {
-        struct rs_cmd rs;
+        struct rs_cmd rs = {0};
         struct rs_srch repl;
         static char *databuf;
         static size_t buflen = 0;
@@ -2636,7 +2661,7 @@ ovdb_closesearch(void *handle)
 {
     int i;
     if (clientmode) {
-        struct rs_cmd rs;
+        struct rs_cmd rs = {0};
 
         rs.what = CMD_CLOSESRCH;
         rs.handle = handle;
@@ -2680,11 +2705,12 @@ ovdb_getartinfo(const char *group, ARTNUM artnum, TOKEN *token)
     int pass = 0;
 
     if (clientmode) {
-        struct rs_cmd rs;
+        struct rs_cmd rs = {0};
         struct rs_artinfo repl;
 
+        if (!client_group_length(group, &rs.grouplen))
+            return false;
         rs.what = CMD_ARTINFO;
-        rs.grouplen = strlen(group) + 1;
         rs.artlo = artnum;
 
         if (csend(&rs, sizeof(rs)) < 0)
@@ -3095,6 +3121,11 @@ ovdb_expiregroup(const char *group, int *lo,
             TXN_RETRY(t_expgroup_loop, tid);
         }
 
+        if (!OVEXPflush()) {
+            TXN_ABORT(t_expgroup_loop, tid);
+            return false;
+        }
+
         if (lowest != 0 && lowest != (u_int32_t) -1)
             gi.low = lowest;
 
@@ -3250,6 +3281,7 @@ ovdb_close(void)
 
     if (clientmode) {
         client_disconnect();
+        clientmode = 0;
         return;
     }
 

@@ -5,8 +5,8 @@ compiled_tests = tests/authprogs/ident.t tests/authprogs/ident-response.t \
     tests/expire/tombstone-hisexpire.t \
     tests/innd/artparse.t tests/innd/chan.t tests/innd/chanlimit.t \
     tests/innd/crosscount.t \
-    tests/innd/discard.t tests/innd/feedline.t tests/innd/maxartsize.t \
-    tests/innd/hooks.t \
+    tests/innd/discard.t tests/innd/feedline.t tests/innd/hooks.t \
+    tests/innd/maxartsize.t tests/innd/ncgrowth.t \
     tests/innd/peer-limit.t tests/innd/program-feed.t tests/innd/rcident.t \
     tests/innd/retry-accept.t tests/innd/sockbuf.t \
     tests/innd/takethis-fail.t \
@@ -34,21 +34,25 @@ compiled_tests = tests/authprogs/ident.t tests/authprogs/ident-response.t \
     tests/lib/strlcpy.t tests/lib/tst.t tests/lib/uwildmat.t \
     tests/lib/vector.t tests/lib/wire.t tests/lib/xwrite.t \
     tests/nnrpd/accept.t \
-    tests/nnrpd/auth-ext.t tests/nnrpd/path-host.t tests/nnrpd/rate.t \
+    tests/nnrpd/auth-ext.t tests/nnrpd/path-host.t \
+    tests/nnrpd/post-header.t tests/nnrpd/rate.t \
     tests/nnrpd/tlscompress.t \
     tests/nnrpd/trackpost.t tests/overview/api.t \
     tests/overview/buffindexed.t tests/overview/expire-hdr.t \
+    tests/overview/ovadd.t tests/overview/ovadd-pat.t \
     tests/overview/ovdb-retry.t \
     tests/overview/ovdb.t tests/overview/ovdb-compress.t \
     tests/overview/ovsqlite-retry.t \
-    tests/overview/ovsqlite.t tests/overview/tdx-group.t \
+    tests/overview/ovsqlite.t tests/overview/shmem.t \
+    tests/overview/tdx-group.t \
     tests/overview/tdx-cache.t \
     tests/overview/tradindexed.t tests/overview/xref.t \
     tests/storage/archive-path.t tests/storage/caf.t \
     tests/storage/cancel-tombstone.t tests/storage/cnfs-refresh.t \
-    tests/storage/token.t \
+    tests/storage/delayrm.t tests/storage/token.t tests/storage/tradspool.t \
     tests/util/innbind.t tests/runtests \
     tests/authprogs/ident-test tests/clients/getlist-active \
+    tests/expire/delayrm-test \
     tests/lib/xmalloc tests/overview/ovsqlite-damage.t \
     tests/overview/ovsqlite-read.t tests/overview/ovsqlite-write.t
 check_PROGRAMS += $(compiled_tests)
@@ -120,6 +124,9 @@ tests_authprogs_radius_t_SOURCES = tests/authprogs/radius-t.c \
     authprogs/libinnauth.c
 tests_authprogs_radius_t_LDADD = $(test_libs)
 
+tests_expire_delayrm_test_SOURCES = tests/expire/delayrm-test.c
+tests_expire_delayrm_test_LDADD = $(inn_libraries)
+
 tests_expire_tombstone_t_SOURCES = tests/expire/tombstone-t.c
 tests_expire_tombstone_t_LDADD = $(test_storage_libs)
 
@@ -171,6 +178,11 @@ tests_innd_maxartsize_t_SOURCES = tests/innd/maxartsize-t.c tests/innd/fakeinnd.
 tests_innd_maxartsize_t_LDFLAGS = $(innd_ldflags)
 tests_innd_maxartsize_t_LDADD = $(innd_objects) \
     tests/tap/libtap.a $(innd_libs)
+
+tests_innd_ncgrowth_t_SOURCES = tests/innd/ncgrowth-t.c tests/innd/fakeinnd.c
+tests_innd_ncgrowth_t_LDFLAGS = $(innd_ldflags)
+tests_innd_ncgrowth_t_LDADD = $(innd_objects) tests/tap/libtap.a \
+    $(innd_libs)
 
 tests_innd_peer_limit_t_SOURCES = tests/innd/peer-limit-t.c \
     tests/innd/fakeinnd.c
@@ -440,6 +452,9 @@ tests_nnrpd_path_host_t_SOURCES = tests/nnrpd/path-host-t.c
 tests_nnrpd_path_host_t_CPPFLAGS = $(AM_CPPFLAGS) $(nnrpd_cppflags)
 tests_nnrpd_path_host_t_LDADD = nnrpd/virtual-path.o $(test_libs)
 
+tests_nnrpd_post_header_t_SOURCES = tests/nnrpd/post-header-t.c
+tests_nnrpd_post_header_t_LDADD = nnrpd/post-header.o $(test_libs)
+
 nnrpd_rate_sources = $(nnrpd_sources:nnrpd/article.c=)
 tests_nnrpd_rate_t_SOURCES = tests/nnrpd/rate-t.c nnrpd/nnrpd.c
 tests_nnrpd_rate_t_CPPFLAGS = $(AM_CPPFLAGS) $(nnrpd_cppflags) -Dmain=nnrpd_main
@@ -467,6 +482,13 @@ tests_overview_buffindexed_t_LDADD = $(test_storage_libs)
 tests_overview_expire_hdr_t_SOURCES = tests/overview/expire-hdr-t.c
 tests_overview_expire_hdr_t_LDADD = $(test_storage_libs)
 
+tests_overview_ovadd_t_SOURCES = tests/overview/ovadd-t.c
+tests_overview_ovadd_t_LDADD = $(test_storage_libs)
+
+tests_overview_ovadd_pat_t_SOURCES = tests/overview/ovadd-t.c
+tests_overview_ovadd_pat_t_CPPFLAGS = $(AM_CPPFLAGS) -DOVGROUPPAT
+tests_overview_ovadd_pat_t_LDADD = $(test_storage_libs)
+
 tests_overview_ovdb_retry_t_SOURCES = tests/overview/ovdb-retry-t.c
 tests_overview_ovdb_retry_t_LDADD = $(test_storage_libs)
 
@@ -486,6 +508,9 @@ tests/overview/ovsqlite-retry-t.o: $(header_order) $(sql_ovsqlite:.sql=.h)
 
 tests_overview_ovsqlite_t_SOURCES = tests/overview/ovsqlite-t.c
 tests_overview_ovsqlite_t_LDADD = $(test_storage_libs)
+
+tests_overview_shmem_t_SOURCES = tests/overview/shmem-t.c
+tests_overview_shmem_t_LDADD = $(test_storage_libs)
 
 tests_overview_tdx_cache_t_SOURCES = tests/overview/tdx-cache-t.c
 tests_overview_tdx_cache_t_LDADD = $(test_storage_libs)
@@ -513,8 +538,14 @@ tests_storage_cancel_tombstone_t_LDADD = $(test_storage_libs)
 tests_storage_cnfs_refresh_t_SOURCES = tests/storage/cnfs-refresh-t.c
 tests_storage_cnfs_refresh_t_LDADD = $(test_storage_libs)
 
+tests_storage_delayrm_t_SOURCES = tests/storage/delayrm-t.c
+tests_storage_delayrm_t_LDADD = $(test_storage_libs)
+
 tests_storage_token_t_SOURCES = tests/storage/token-t.c
 tests_storage_token_t_LDADD = $(test_storage_libs)
+
+tests_storage_tradspool_t_SOURCES = tests/storage/tradspool-t.c
+tests_storage_tradspool_t_LDADD = $(test_storage_libs)
 
 tests_util_innbind_t_SOURCES = tests/util/innbind-t.c
 tests_util_innbind_t_LDADD = $(test_libs)

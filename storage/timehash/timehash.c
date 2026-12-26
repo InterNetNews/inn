@@ -628,7 +628,7 @@ timehash_flushcacheddata(FLUSHTYPE type UNUSED)
     return true;
 }
 
-void
+bool
 timehash_printfiles(FILE *file, TOKEN token, char **xref UNUSED,
                     int ngroups UNUSED)
 {
@@ -638,7 +638,7 @@ timehash_printfiles(FILE *file, TOKEN token, char **xref UNUSED,
 
     BreakToken(token, &now, &seqnum);
     path = MakePath(now, seqnum, token.class);
-    fprintf(file, "%s\n", path);
+    return fprintf(file, "%s\n", path) >= 0;
 }
 
 void

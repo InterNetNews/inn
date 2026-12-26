@@ -29,6 +29,21 @@ by B<expirerm> after B<fastrm> succeeds.  The next B<expire> run consumes
 this log to skip per-article storage existence checks.  See inn.conf(5) under
 I<expiretombstone>.
 
+With B<-z>, B<expireover> checks the removal list for write errors,
+including errors reported only when flushing or closing it.  On failure
+it exits with status 1 and discards the pending tombstone log.  The
+partial removal list can still be processed, but it cannot enable
+B<expire> to skip storage checks for articles missing from that list.
+
+Removal paths are flushed before each batch of overview deletions is
+committed.  If writing or flushing the list fails, B<expireover> stops
+expiry and retains the affected batch and the remaining groups in
+overview.  After correcting the output problem, process the partial list
+with expirerm(8) and run B<expireover> again to schedule the remaining
+articles.  An error reported only when closing the list still causes a
+failure exit, but does not restore overview for batches already flushed
+and committed.
+
 When I<groupbaseexpiry> is set, the default behavior of B<expireover> is
 to remove the article from the spool once it expires out of all of the
 newsgroups to which it was crossposted.  The article is, however, removed

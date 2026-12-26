@@ -13,11 +13,15 @@ control/pgpverify-syslog
 control/pgpverify-tempfile
 control/sendme
 docs/pod
+expire/delayrm
+expire/delayrm-retry
 expire/expireover
 expire/fastrm-short
+expire/fastrm-unlink
 expire/tombstone
 expire/tombstone-e2e
 expire/tombstone-hisexpire
+frontends/decode-bounds
 innd/artparse
 innd/chan
 innd/chanlimit
@@ -26,6 +30,7 @@ innd/discard
 innd/feedline
 innd/hooks
 innd/maxartsize
+innd/ncgrowth
 innd/peer-limit
 innd/program-feed
 innd/rcident
@@ -106,6 +111,7 @@ nnrpd/accept
 nnrpd/auth-ext
 nnrpd/auth-program
 nnrpd/path-host
+nnrpd/post-header
 nnrpd/protocol
 nnrpd/rate
 nnrpd/tls
@@ -115,6 +121,8 @@ nnrpd/virtual-path
 overview/api
 overview/buffindexed
 overview/expire-hdr
+overview/ovadd
+overview/ovadd-pat
 overview/ovdb-retry
 overview/ovdb
 overview/ovdb-compress
@@ -124,6 +132,7 @@ overview/ovsqlite-retry
 overview/ovsqlite
 overview/ovsqlite-corrupt
 overview/ovsqlite-integ
+overview/shmem
 overview/tdx-cache
 overview/tdx-group
 overview/tradindexed
@@ -134,11 +143,14 @@ storage/archive-path
 storage/caf
 storage/cancel-tombstone
 storage/cnfs-refresh
+storage/delayrm
 storage/makedbz
 storage/makehistory
 storage/sm
 storage/token
+storage/tradspool
 storage/tradspool-artnum
+storage/tradspool-primary
 storage/tradspool-xpost
 util/convdate
 util/innbind

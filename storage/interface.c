@@ -944,19 +944,19 @@ SMflushcacheddata(FLUSHTYPE type)
     return true;
 }
 
-void
+bool
 SMprintfiles(FILE *file, TOKEN token, char **xref, int ngroups)
 {
     if (method_data[typetoindex[token.type]].initialized == INIT_FAIL)
-        return;
+        return false;
     if (method_data[typetoindex[token.type]].initialized == INIT_NO
         && !InitMethod(typetoindex[token.type])) {
         SMseterror(SMERR_UNINIT, NULL);
         warn("SM: can't print files for article with uninitialized method");
-        return;
+        return false;
     }
-    storage_methods[typetoindex[token.type]].printfiles(file, token, xref,
-                                                        ngroups);
+    return storage_methods[typetoindex[token.type]].printfiles(file, token,
+                                                               xref, ngroups);
 }
 
 /*

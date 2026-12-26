@@ -102,11 +102,14 @@ static int ARTfieldsize;
 static bool ReadOverviewfmt = false;
 
 static char *ACTIVE;
+/* Group names and flags point into this buffer until expiry cleanup. */
+static char *ActiveData;
 
 /* FIXME: The following variables are shared between this file and ov.c.
    This should be cleaned up with a better internal interface. */
 time_t OVnow;
 FILE *EXPunlinkfile;
+bool EXPunlinkfailed;
 FILE *OVtombstonefile;
 bool OVignoreselfexpire;
 bool OVusepost;
@@ -524,6 +527,26 @@ EXPkeepit(char *Entry, time_t when, time_t expires)
 }
 
 /*
+**  Confirm delayed-removal output before a backend commits overview
+**  deletions.  A failed batch must remain available for a later expiry run.
+*/
+bool
+OVEXPflush(void)
+{
+    if (EXPunlinkfailed)
+        return false;
+    if (EXPunlinkfile == NULL)
+        return true;
+    if (!ferror(EXPunlinkfile) && fflush(EXPunlinkfile) != EOF)
+        return true;
+    syswarn("can't write to -z file; stopping expiry");
+    EXPunlinkfailed = true;
+    fclose(EXPunlinkfile);
+    EXPunlinkfile = NULL;
+    return false;
+}
+
+/*
 **  An article can be removed.  Either print a note, or actually remove it.
 **  Takes in the Xref information so that it can pass this to the storage
 **  API callback used to generate the list of files to remove.
@@ -531,36 +554,42 @@ EXPkeepit(char *Entry, time_t when, time_t expires)
 void
 OVEXPremove(TOKEN token, bool deletedgroups, char **xref, int ngroups)
 {
+    bool scheduled;
+
+    if (EXPunlinkfailed)
+        return;
     EXPunlinked++;
     if (deletedgroups) {
         EXPprocessed++;
         EXPoverindexdrop++;
     }
     if (EXPunlinkfile && xref != NULL) {
-        SMprintfiles(EXPunlinkfile, token, xref, ngroups);
+        scheduled = SMprintfiles(EXPunlinkfile, token, xref, ngroups);
         if (!ferror(EXPunlinkfile)) {
             /* Deferred-removal path: actual SMcancel happens later via
-             * expirerm/fastrm.  Record the token in the tombstone log
-             * now so the eventual expire run can consume it.  The
-             * .NEW -> final rename is performed by expirerm after
+             * expirerm/fastrm.  Record the token only when the complete
+             * removal was scheduled; a skipped path may still exist.
+             * The .NEW -> final rename is performed by expirerm after
              * fastrm succeeds (see expirerm.in); if expirerm fails or
              * is skipped, the .NEW file is wiped by the next
              * expireover and never consumed, so a partial rmfile
              * never lets expire drop history for live articles. */
-            if (OVtombstonefile != NULL) {
+            if (scheduled && OVtombstonefile != NULL
+                && !ferror(OVtombstonefile)) {
                 fprintf(OVtombstonefile, "%s\n", TokenToText(token));
                 if (ferror(OVtombstonefile)) {
                     syswarn("can't write tombstone log; ignoring it"
                             " for rest of run");
-                    fclose(OVtombstonefile);
-                    OVtombstonefile = NULL;
+                    /* Keep the stream and its lock until expireover
+                       invalidates the pending log during finalization. */
                 }
             }
             return;
         }
-        syswarn("can't write to -z file; ignoring it for rest of run");
-        fclose(EXPunlinkfile);
-        EXPunlinkfile = NULL;
+        /* Record the failure without falling back to cancellation through
+           the read-only storage API.  The backend retains this batch. */
+        OVEXPflush();
+        return;
     }
     /* Inline-cancel path.  Tombstone is written only on a successful
      * SMcancel (or NOENT, where the article is already gone): the log
@@ -573,13 +602,12 @@ OVEXPremove(TOKEN token, bool deletedgroups, char **xref, int ngroups)
      * missing article, which is recoverable by a periodic non-tombstone
      * reconciliation run. */
     if (SMcancel(token) || SMerrno == SMERR_NOENT) {
-        if (OVtombstonefile != NULL) {
+        if (OVtombstonefile != NULL && !ferror(OVtombstonefile)) {
             fprintf(OVtombstonefile, "%s\n", TokenToText(token));
             if (ferror(OVtombstonefile)) {
                 syswarn("can't write tombstone log; ignoring it for"
                         " rest of run");
-                fclose(OVtombstonefile);
-                OVtombstonefile = NULL;
+                /* The owner must still finalize and invalidate the log. */
             }
         }
     } else if (SMerrno != SMERR_UNINIT) {
@@ -696,7 +724,6 @@ static void
 OVfindheaderindex(void)
 {
     FILE *F;
-    char *active;
     char *path;
     int i;
 
@@ -704,11 +731,11 @@ OVfindheaderindex(void)
         return;
     if (innconf->groupbaseexpiry) {
         ACTIVE = concatpath(innconf->pathdb, INN_PATH_ACTIVE);
-        if ((active = ReadInFile(ACTIVE, (struct stat *) NULL)) == NULL) {
+        if ((ActiveData = ReadInFile(ACTIVE, (struct stat *) NULL)) == NULL) {
             fprintf(stderr, "Can't read %s, %s\n", ACTIVE, strerror(errno));
             exit(1);
         }
-        BuildGroups(active);
+        BuildGroups(ActiveData);
         arts = xmalloc(nGroups * sizeof(char *));
         krps = xmalloc(nGroups * sizeof(enum KRP));
         path = concatpath(innconf->pathetc, INN_PATH_EXPIRECTL);
@@ -761,6 +788,8 @@ OVgroupbasedexpire(TOKEN token, const char *group, const char *data, int len,
     bool purge;
     char *Xref;
 
+    if (EXPunlinkfailed)
+        return false;
     if (SMprobe(SELFEXPIRE, &token, NULL)) {
         if (!OVignoreselfexpire)
             /* this article should be kept */
@@ -928,4 +957,6 @@ OVEXPcleanup(void)
             htp->Groups = NULL;
         }
     }
+    free(ActiveData);
+    ActiveData = NULL;
 }

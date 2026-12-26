@@ -659,18 +659,10 @@ ovbuffinit_disks(void)
             }
         }
 
-        /* get shared memory buffer */
-        smc = smcGetShmemBuffer(ovbuff->path, ovbuff->base);
-        if (!smc) {
-            /* No shared memory exists, create one. */
-            smc = smcCreateShmemBuffer(ovbuff->path, ovbuff->base);
-            if (!smc) {
-                syswarn("buffindexed: ovinitdisks: cant create shmem for %s "
-                        "len %lu",
-                        ovbuff->path, (unsigned long) ovbuff->base);
-                return false;
-            }
-        }
+        /* Open the buffer, creating only the missing IPC objects. */
+        smc = smcCreateShmemBuffer(ovbuff->path, ovbuff->base);
+        if (smc == NULL)
+            return false;
 
         ovbuff->smc = smc;
         ovbuff->bitfield = smc->addr;
@@ -2632,6 +2624,11 @@ buffindexed_expiregroup(const char *group, int *lo,
                     OVgroupbasedexpire(token, ".", data, len, arrived,
                                        expires);
             }
+            if (!OVEXPflush()) {
+                ovgroupunmap();
+                GROUPlock(gloc, INN_LOCK_UNLOCK);
+                return false;
+            }
 #ifdef OV_DEBUG
             freegroupblock(ge);
 #else
@@ -2689,28 +2686,14 @@ buffindexed_expiregroup(const char *group, int *lo,
 #else
         if (!ovaddrec(&newge, artnum, token, data, len, arrived, expires)) {
 #endif /* OV_DEBUG */
-            /* Old group cannot be freed. */
-            ovclosesearch(handle, false);
-            ge->expired = time(NULL);
-            GROUPlock(gloc, INN_LOCK_UNLOCK);
             warn("buffindexed: not enough room to expire overview for group "
                  "'%s'",
                  group);
-            /* Clean just reserved overview entries. */
-            if (!ovgroupmmap(&newge, newge.low, newge.high, true)) {
-                warn("buffindexed: cannot prepare free operation");
-                return false;
-            }
-#ifdef OV_DEBUG
-            freegroupblock(ge);
-#else
-            freegroupblock();
-#endif /* OV_DEBUG */
-            ovgroupunmap();
-
-            return false;
+            goto fail;
         }
     }
+    if (!OVEXPflush())
+        goto fail;
     if (newge.low == 0) {
         /* No article for the group. */
         newge.low = newge.high;
@@ -2731,6 +2714,23 @@ buffindexed_expiregroup(const char *group, int *lo,
     ge->expired = time(NULL);
     GROUPlock(gloc, INN_LOCK_UNLOCK);
     return true;
+
+fail:
+    /* Keep the old group and release the replacement's allocated blocks. */
+    ovclosesearch(handle, false);
+    ge->expired = time(NULL);
+    GROUPlock(gloc, INN_LOCK_UNLOCK);
+    if (!ovgroupmmap(&newge, newge.low, newge.high, true)) {
+        warn("buffindexed: cannot prepare free operation");
+        return false;
+    }
+#ifdef OV_DEBUG
+    freegroupblock(ge);
+#else
+    freegroupblock();
+#endif
+    ovgroupunmap();
+    return false;
 }
 
 bool
@@ -2894,10 +2894,11 @@ buffindexed_close(void)
             ovflushhead(ovbuff);
         }
         ovbuffnext = ovbuff->next;
-        if (ovbuff->smc != NULL)
-            smcClose(ovbuff->smc);
+        /* Leave a descriptor for the lock file even after EMFILE. */
         if (ovbuff->fd >= 0)
             close(ovbuff->fd);
+        if (ovbuff->smc != NULL)
+            smcClose(ovbuff->smc);
         free(ovbuff);
     }
     ovbufftab = NULL;

@@ -18,7 +18,92 @@
 
 typedef struct iovec IOVEC;
 
-#define ARTIOVCNT  16
+#define ARTIOVCNT                 16
+
+/* Indexed by the HDR__ constants in innd.h. */
+#define ARTHEADERINIT(name, type) {name, type, sizeof(name) - 1}
+const ARTHEADER ARTheaders[MAX_ARTHEADER] = {
+    [HDR__APPROVED] = ARTHEADERINIT("Approved", HTstd),
+    [HDR__CONTROL] = ARTHEADERINIT("Control", HTstd),
+    [HDR__DATE] = ARTHEADERINIT("Date", HTreq),
+    [HDR__DISTRIBUTION] = ARTHEADERINIT("Distribution", HTstd),
+    [HDR__EXPIRES] = ARTHEADERINIT("Expires", HTstd),
+    [HDR__FROM] = ARTHEADERINIT("From", HTreq),
+    [HDR__LINES] = ARTHEADERINIT("Lines", HTobs),
+    [HDR__MESSAGE_ID] = ARTHEADERINIT("Message-ID", HTreq),
+    [HDR__NEWSGROUPS] = ARTHEADERINIT("Newsgroups", HTreq),
+    [HDR__PATH] = ARTHEADERINIT("Path", HTreq),
+    [HDR__REPLY_TO] = ARTHEADERINIT("Reply-To", HTstd),
+    [HDR__SENDER] = ARTHEADERINIT("Sender", HTstd),
+    [HDR__SUBJECT] = ARTHEADERINIT("Subject", HTreq),
+    [HDR__SUPERSEDES] = ARTHEADERINIT("Supersedes", HTstd),
+    [HDR__BYTES] = ARTHEADERINIT("Bytes", HTobs),
+    [HDR__ALSOCONTROL] = ARTHEADERINIT("Also-Control", HTobs),
+    [HDR__REFERENCES] = ARTHEADERINIT("References", HTstd),
+    [HDR__XREF] = ARTHEADERINIT("Xref", HTsav),
+    [HDR__KEYWORDS] = ARTHEADERINIT("Keywords", HTstd),
+    [HDR__XTRACE] = ARTHEADERINIT("X-Trace", HTobs),
+    [HDR__DATERECEIVED] = ARTHEADERINIT("Date-Received", HTobs),
+    [HDR__POSTED] = ARTHEADERINIT("Posted", HTobs),
+    [HDR__POSTINGVERSION] = ARTHEADERINIT("Posting-Version", HTobs),
+    [HDR__RECEIVED] = ARTHEADERINIT("Received", HTobs),
+    [HDR__RELAYVERSION] = ARTHEADERINIT("Relay-Version", HTobs),
+    [HDR__NNTPPOSTINGHOST] = ARTHEADERINIT("NNTP-Posting-Host", HTobs),
+    [HDR__FOLLOWUPTO] = ARTHEADERINIT("Followup-To", HTstd),
+    [HDR__ORGANIZATION] = ARTHEADERINIT("Organization", HTstd),
+    [HDR__CONTENTTYPE] = ARTHEADERINIT("Content-Type", HTstd),
+    [HDR__CONTENTBASE] = ARTHEADERINIT("Content-Base", HTstd),
+    [HDR__CONTENTDISPOSITION] = ARTHEADERINIT("Content-Disposition", HTstd),
+    [HDR__XNEWSREADER] = ARTHEADERINIT("X-Newsreader", HTstd),
+    [HDR__XMAILER] = ARTHEADERINIT("X-Mailer", HTstd),
+    [HDR__XNEWSPOSTER] = ARTHEADERINIT("X-Newsposter", HTstd),
+    [HDR__XCANCELLEDBY] = ARTHEADERINIT("X-Cancelled-By", HTstd),
+    [HDR__XCANCELEDBY] = ARTHEADERINIT("X-Canceled-By", HTstd),
+    [HDR__CANCEL_KEY] = ARTHEADERINIT("Cancel-Key", HTstd),
+    [HDR__USER_AGENT] = ARTHEADERINIT("User-Agent", HTstd),
+    [HDR__X_ORIGINAL_MESSAGE_ID] =
+        ARTHEADERINIT("X-Original-Message-ID", HTstd),
+    [HDR__CANCEL_LOCK] = ARTHEADERINIT("Cancel-Lock", HTstd),
+    [HDR__CONTENT_TRANSFER_ENCODING] =
+        ARTHEADERINIT("Content-Transfer-Encoding", HTstd),
+    [HDR__FACE] = ARTHEADERINIT("Face", HTstd),
+    [HDR__INJECTION_INFO] = ARTHEADERINIT("Injection-Info", HTstd),
+    [HDR__LIST_ID] = ARTHEADERINIT("List-ID", HTstd),
+    [HDR__MIME_VERSION] = ARTHEADERINIT("MIME-Version", HTstd),
+    [HDR__ORIGINATOR] = ARTHEADERINIT("Originator", HTstd),
+    [HDR__X_AUTH] = ARTHEADERINIT("X-Auth", HTstd),
+    [HDR__X_COMPLAINTS_TO] = ARTHEADERINIT("X-Complaints-To", HTobs),
+    [HDR__X_FACE] = ARTHEADERINIT("X-Face", HTstd),
+    [HDR__X_HTTP_USERAGENT] = ARTHEADERINIT("X-HTTP-UserAgent", HTstd),
+    [HDR__X_HTTP_VIA] = ARTHEADERINIT("X-HTTP-Via", HTstd),
+    [HDR__X_MODBOT] = ARTHEADERINIT("X-Modbot", HTstd),
+    [HDR__X_MODTRACE] = ARTHEADERINIT("X-Modtrace", HTstd),
+    [HDR__X_NO_ARCHIVE] = ARTHEADERINIT("X-No-Archive", HTobs),
+    [HDR__X_ORIGINAL_TRACE] = ARTHEADERINIT("X-Original-Trace", HTstd),
+    [HDR__X_ORIGINATING_IP] = ARTHEADERINIT("X-Originating-IP", HTstd),
+    [HDR__X_PGP_KEY] = ARTHEADERINIT("X-PGP-Key", HTstd),
+    [HDR__X_PGP_SIG] = ARTHEADERINIT("X-PGP-Sig", HTstd),
+    [HDR__X_POSTER_TRACE] = ARTHEADERINIT("X-Poster-Trace", HTstd),
+    [HDR__X_POSTFILTER] = ARTHEADERINIT("X-Postfilter", HTstd),
+    [HDR__X_PROXY_USER] = ARTHEADERINIT("X-Proxy-User", HTstd),
+    [HDR__X_SUBMISSIONS_TO] = ARTHEADERINIT("X-Submissions-To", HTstd),
+    [HDR__X_USENET_PROVIDER] = ARTHEADERINIT("X-Usenet-Provider", HTstd),
+    [HDR__IN_REPLY_TO] = ARTHEADERINIT("In-Reply-To", HTstd),
+    [HDR__INJECTION_DATE] = ARTHEADERINIT("Injection-Date", HTstd),
+    [HDR__NNTP_POSTING_DATE] = ARTHEADERINIT("NNTP-Posting-Date", HTobs),
+    [HDR__X_USER_ID] = ARTHEADERINIT("X-User-ID", HTstd),
+    [HDR__X_AUTH_SENDER] = ARTHEADERINIT("X-Auth-Sender", HTstd),
+    [HDR__X_ORIGINAL_NNTP_POSTING_HOST] =
+        ARTHEADERINIT("X-Original-NNTP-Posting-Host", HTstd),
+    [HDR__ORIGINAL_SENDER] = ARTHEADERINIT("Original-Sender", HTstd),
+    [HDR__NNTP_POSTING_PATH] = ARTHEADERINIT("NNTP-Posting-Path", HTobs),
+    [HDR__ARCHIVE] = ARTHEADERINIT("Archive", HTstd),
+    [HDR__ARCHIVED_AT] = ARTHEADERINIT("Archived-At", HTstd),
+    [HDR__SUMMARY] = ARTHEADERINIT("Summary", HTstd),
+    [HDR__COMMENTS] = ARTHEADERINIT("Comments", HTstd),
+    [HDR__JABBER_ID] = ARTHEADERINIT("Jabber-ID", HTstd),
+};
+#undef ARTHEADERINIT
 
 /* Characters used in log messages indicating the disposition of messages. */
 #define ART_ACCEPT '+'
@@ -333,18 +418,22 @@ ARTlog(const ARTDATA *data, char code, const char *text)
 **  Parse a Path line, splitting it up into NULL-terminated array of strings.
 */
 static int
-ARTparsepath(const char *p, int size, LISTBUFFER *list)
+ARTparsepath(const char *p, int size, LISTBUFFER *list, size_t *firsthoplen)
 {
+    const char *start = p;
     int i;
     char *q, **hp;
+
+    if (firsthoplen != NULL)
+        *firsthoplen = 0;
 
     /* setup buffer */
     SetupListBuffer(size, list);
 
     /* loop over text and copy */
-    for (i = 0, q = list->Data, hp = list->List; *p; p++, *q++ = '\0') {
+    for (i = 0, q = list->Data, hp = list->List; *p; *q++ = '\0') {
         /* skip leading separators. */
-        for (; *p && !ARThostchar(*p) && ISWHITE(*p); p++)
+        for (; *p && !ARThostchar(*p) && ARTisfws(p); p++)
             continue;
         if (*p == '\0')
             break;
@@ -356,8 +445,16 @@ ARTparsepath(const char *p, int size, LISTBUFFER *list)
             hp = &list->List[i];
         }
         /* mark the start of the host, move to the end of it while copying */
-        for (*hp++ = q, i++; *p && ARThostchar(*p) && !ISWHITE(*p);)
+        for (*hp++ = q, i++; *p && ARThostchar(*p) && !ARTisfws(p);)
             *q++ = *p++;
+        /* A Path delimiter may follow folding whitespace.  Keep a host
+         * separated only by whitespace for the next iteration. */
+        while (ARTisfws(p))
+            p++;
+        if (*p != '\0' && !ARThostchar(*p))
+            p++;
+        if (i == 1 && firsthoplen != NULL)
+            *firsthoplen = p - start;
         if (*p == '\0')
             break;
     }
@@ -396,8 +493,8 @@ ARTpreparelogreject(CHANNEL *cp)
         if (HDR_FOUND(HDR__PATH)) {
             HDR_LASTCHAR_SAVE(HDR__PATH);
             HDR_PARSE_START(HDR__PATH);
-            hopcount =
-                ARTparsepath(HDR(HDR__PATH), HDR_LEN(HDR__PATH), &data->Path);
+            hopcount = ARTparsepath(HDR(HDR__PATH), HDR_LEN(HDR__PATH),
+                                    &data->Path, NULL);
             HDR_PARSE_END(HDR__PATH);
             hops = data->Path.List;
             if (hopcount > 0 && hops != NULL && hops[0] != NULL) {
@@ -533,7 +630,7 @@ ARTstore(CHANNEL *cp, bool filtered)
                 /* next to write */
                 p = HDR(HDR__PATH);
                 if (data->Hassamecluster)
-                    p += Pathcluster.used;
+                    p += data->PathFirstHopLength;
             }
             break;
         case HDR__XREF:
@@ -1361,25 +1458,28 @@ ARTcancel(const ARTDATA *data, const char *MessageID, const bool Trusted)
     TMRstop(TMR_ARTCNCL);
 }
 
-/*
-**  Process a control message.  Cancels are handled here, but any others
-**  are passed out to an external program in a specific directory that
-**  has the same name as the first word of the control message.
-*/
+/* Handle cancels locally.  Other control messages go to controlchan. */
 static void
-ARTcontrol(ARTDATA *data, char *Control, CHANNEL *cp UNUSED)
+ARTcontrol(ARTDATA *data, const char *control, CHANNEL *cp UNUSED)
 {
-    char *p, c;
+    const char *p = skip_fws(control);
+    char messageid[NNTP_MAXLEN_MSGID + 1];
+    size_t length;
 
-    /* See if it's a cancel message. */
-    c = *Control;
-    if ((c == 'c' || c == 'C') && strncasecmp(Control, "cancel", 6) == 0) {
-        for (p = &Control[6]; ISWHITE(*p); p++)
-            continue;
-        if (*p && IsValidMessageID(p, true, laxmid))
-            ARTcancel(data, p, false);
+    if (strncasecmp(p, "cancel", 6) != 0 || !ARTisfws(p + 6))
         return;
-    }
+
+    /* Only folding whitespace may follow the Message-ID.  Keep it out of
+     * the history key without changing the article sent to peers. */
+    p = skip_fws(p + 6);
+    length = strcspn(p, " \t\r\n");
+    if (length == 0 || length > NNTP_MAXLEN_MSGID
+        || *skip_fws(p + length) != '\0')
+        return;
+    memcpy(messageid, p, length);
+    messageid[length] = '\0';
+    if (IsValidMessageID(messageid, false, laxmid))
+        ARTcancel(data, messageid, false);
 }
 
 /*
@@ -1398,7 +1498,7 @@ ARTparsedist(const char *p, int size, LISTBUFFER *list)
     /* loop over text and copy */
     for (i = 0, q = list->Data, dp = list->List; *p; p++, *q++ = '\0') {
         /* skip leading separators. */
-        for (; *p && ((*p == ',') || ISWHITE(*p)); p++)
+        for (; *p && ((*p == ',') || ARTisfws(p)); p++)
             continue;
         if (*p == '\0')
             break;
@@ -1410,7 +1510,7 @@ ARTparsedist(const char *p, int size, LISTBUFFER *list)
             dp = &list->List[i];
         }
         /* mark the start of the host, move to the end of it while copying */
-        for (*dp++ = q, i++; *p && (*p != ',') && !ISWHITE(*p);)
+        for (*dp++ = q, i++; *p && (*p != ',') && !ARTisfws(p);)
             *q++ = *p++;
         if (*p == '\0')
             break;
@@ -2052,7 +2152,8 @@ ARTmakeoverview(CHANNEL *cp)
 bool
 ARTpost(CHANNEL *cp)
 {
-    char *p, **groups, ControlWord[SMBUF], **hops, *controlgroup;
+    char *p, **groups, **hops, *controlgroup;
+    char *ControlWord = NULL;
     int i, j, *isp, hopcount, oerrno, canpost;
     float f;
     size_t n;
@@ -2113,7 +2214,8 @@ ARTpost(CHANNEL *cp)
         ARTreject(REJECT_OTHER, cp);
         return false;
     }
-    hopcount = ARTparsepath(HDR(HDR__PATH), HDR_LEN(HDR__PATH), &data->Path);
+    hopcount = ARTparsepath(HDR(HDR__PATH), HDR_LEN(HDR__PATH), &data->Path,
+                            &data->PathFirstHopLength);
     if (hopcount == 0) {
         snprintf(cp->Error, sizeof(cp->Error), "%d Illegal path element",
                  ihave ? NNTP_FAIL_IHAVE_REJECT : NNTP_FAIL_TAKETHIS_REJECT);
@@ -2162,6 +2264,8 @@ ARTpost(CHANNEL *cp)
     else
         data->Hassamepath = false;
     if (Pathcluster.data != NULL && n == Pathcluster.used - 1
+        && data->PathFirstHopLength > 0
+        && HDR(HDR__PATH)[data->PathFirstHopLength - 1] == '!'
         && strncasecmp(Pathcluster.data, hops[0], Pathcluster.used - 1) == 0)
         data->Hassamecluster = true;
     else
@@ -2320,8 +2424,6 @@ ARTpost(CHANNEL *cp)
                 data->Followcount = 0;
             }
         }
-    } else {
-        data->Followcount = data->Groupcount;
     }
 
     groups = data->Newsgroups.List;
@@ -2330,37 +2432,29 @@ ARTpost(CHANNEL *cp)
     if (HDR_FOUND(HDR__CONTROL)) {
         IsControl = true;
 
-        /* Nip off the first word into lowercase. */
-        strlcpy(ControlWord, HDR(HDR__CONTROL), sizeof(ControlWord));
-        for (p = ControlWord; *p && !ISWHITE(*p); p++)
+        /* Keep a writable copy of the whole field.  Folding whitespace can
+         * put even a short target far from the start of the command. */
+        ControlWord = xstrdup(skip_fws(HDR(HDR__CONTROL)));
+        for (p = ControlWord; *p && !ARTisfws(p); p++)
             if (isupper((unsigned char) *p))
                 *p = tolower((unsigned char) *p);
-        *p = '\0';
+        if (*p != '\0')
+            *p++ = '\0';
         LikeNewgroup = (strcasecmp(ControlWord, "newgroup") == 0
                         || strcasecmp(ControlWord, "rmgroup") == 0);
 
         if (innconf->ignorenewsgroups && LikeNewgroup) {
-            for (p++; *p && ISWHITE(*p); p++)
-                ;
-            groupbuff[0] = p;
-            for (p++; *p; p++) {
-                if (NG_ISSEP(*p)) {
-                    *p = '\0';
-                    break;
-                }
+            p = (char *) skip_fws(p);
+            /* A bare command has no target; use its Newsgroups field. */
+            if (*p != '\0') {
+                groupbuff[0] = p;
+                while (*p && !NG_ISSEP(*p) && !ARTisfws(p))
+                    p++;
+                *p = '\0';
+                groupbuff[1] = NULL;
+                groups = groupbuff;
+                data->Groupcount = 1;
             }
-            p = groupbuff[0];
-            for (p++; *p; p++) {
-                if (ISWHITE(*p)) {
-                    *p = '\0';
-                    break;
-                }
-            }
-            groupbuff[1] = NULL;
-            groups = groupbuff;
-            data->Groupcount = 2;
-            if (data->Followcount == 0)
-                data->Followcount = data->Groupcount;
         }
 
         LikeNewgroup =
@@ -2374,6 +2468,10 @@ ARTpost(CHANNEL *cp)
                 && p[2] == 't' && p[3] == 'l')
                 *p = '\0';
     }
+
+    /* Default to the group count after any control article override. */
+    if (!HDR_FOUND(HDR__FOLLOWUPTO))
+        data->Followcount = data->Groupcount;
 
     /* Loop over the newsgroups, see which ones we want, and get the
      * total space needed for the Xref line.  At the end of this section
@@ -2422,6 +2520,7 @@ ARTpost(CHANNEL *cp)
                         syslog(L_ERROR, "%s cant write history %s %m", LogName,
                                HDR(HDR__MESSAGE_ID));
                     ARTreject(REJECT_GROUP, cp);
+                    free(ControlWord);
                     return false;
                 }
             }
@@ -2464,6 +2563,7 @@ ARTpost(CHANNEL *cp)
                 syslog(L_ERROR, "%s cant write history %s %m", LogName,
                        HDR(HDR__MESSAGE_ID));
             ARTreject(REJECT_UNAPP, cp);
+            free(ControlWord);
             return false;
         }
 
@@ -2489,6 +2589,7 @@ ARTpost(CHANNEL *cp)
                      MaxLength(p, p));
             ARTlog(data, ART_REJECT, cp->Error);
             ARTreject(REJECT_GROUP, cp);
+            free(ControlWord);
             return false;
         }
 
@@ -2535,6 +2636,8 @@ ARTpost(CHANNEL *cp)
             }
         }
     }
+
+    free(ControlWord);
 
     /* If !Accepted, then none of the article's newgroups exist in our
      * active file.  Proper action is to drop the article on the floor.

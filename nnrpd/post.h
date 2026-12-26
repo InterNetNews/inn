@@ -22,6 +22,8 @@ extern HEADER Table[];
 extern HEADER *EndOfTable;
 extern char **OtherHeaders;
 extern size_t OtherCount;
+extern size_t OtherSize;
+extern void OtherHeaderEnsureCapacity(size_t count);
 
 #define HDR(_x) (Table[(_x)].Body)
 #define HDR_SET(_x, _y)                   \

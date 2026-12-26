@@ -331,6 +331,7 @@ tests/authprogs/radius.t
 tests/clients/getlist-active
 tests/clients/server-list
 tests/docs/pod.t
+tests/expire/delayrm-test
 tests/expire/tombstone-hisexpire.t
 tests/expire/tombstone.t
 tests/innd/artparse.t
@@ -341,6 +342,7 @@ tests/innd/discard.t
 tests/innd/feedline.t
 tests/innd/hooks.t
 tests/innd/maxartsize.t
+tests/innd/ncgrowth.t
 tests/innd/peer-limit.t
 tests/innd/program-feed.t
 tests/innd/rcident.t
@@ -421,6 +423,7 @@ tests/nnrpd/auth-ext.t
 tests/nnrpd/auth-program.t
 tests/nnrpd/auth-test
 tests/nnrpd/path-host.t
+tests/nnrpd/post-header.t
 tests/nnrpd/protocol.t
 tests/nnrpd/rate.t
 tests/nnrpd/tls.t
@@ -430,6 +433,8 @@ tests/nnrpd/virtual-path.t
 tests/overview/api.t
 tests/overview/buffindexed.t
 tests/overview/expire-hdr.t
+tests/overview/ovadd.t
+tests/overview/ovadd-pat.t
 tests/overview/ovdb-retry.t
 tests/overview/ovdb.t
 tests/overview/ovdb-compress.t
@@ -438,6 +443,7 @@ tests/overview/ovsqlite.t
 tests/overview/ovsqlite-damage.t
 tests/overview/ovsqlite-read.t
 tests/overview/ovsqlite-write.t
+tests/overview/shmem.t
 tests/overview/tdx-cache.t
 tests/overview/tdx-group.t
 tests/overview/tradindexed.t
@@ -447,5 +453,7 @@ tests/storage/archive-path.t
 tests/storage/caf.t
 tests/storage/cancel-tombstone.t
 tests/storage/cnfs-refresh.t
+tests/storage/delayrm.t
 tests/storage/token.t
+tests/storage/tradspool.t
 tests/util/innbind.t

@@ -62,10 +62,14 @@ bool OVgroupbasedexpire(TOKEN token, const char *group, const char *data,
 bool OVarticleexists(const struct overview_lookup *, TOKEN token,
                      const char *data, int len);
 void OVEXPremove(TOKEN token, bool deletedgroups, char **xref, int ngroups);
+/* Before committing overview deletions, flush their delayed-removal paths.
+   On failure, retain the current batch and stop expiry. */
+bool OVEXPflush(void);
 void OVEXPcleanup(void);
 
 extern time_t OVnow;
 extern FILE *EXPunlinkfile;
+extern bool EXPunlinkfailed;
 
 /* Tombstone log: when set, OVEXPremove appends the textual form of each
  * successfully cancelled token to this stream.  A subsequent expire run

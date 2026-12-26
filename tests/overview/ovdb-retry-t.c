@@ -16,6 +16,10 @@
 
 #ifdef HAVE_BDB
 
+/* Berkeley DB 18 declares DB_STREAM members named read and write.  Parse its
+   API before interposing those system calls below. */
+#    include <db.h>
+
 static unsigned long tick;
 static pid_t notified;
 static int failure;
@@ -24,6 +28,8 @@ static bool attempted;
 static int readers_after_wait = -1;
 static int accepted_fd = -1;
 static int closed_fd = -1;
+static ssize_t io_result;
+static int io_error;
 
 static void update_readers(int);
 
@@ -51,6 +57,13 @@ record_close(int fd)
     return 0;
 }
 
+static ssize_t
+fail_io(int fd UNUSED, void *buffer UNUSED, size_t length UNUSED)
+{
+    errno = io_error;
+    return io_result;
+}
+
 static int
 interrupt_wait(int nfds UNUSED, fd_set *reads UNUSED, fd_set *writes UNUSED,
                fd_set *except UNUSED, struct timeval *tv)
@@ -71,7 +84,9 @@ int server_main(int, char **);
 #    undef kill
 #    define accept   fail_accept
 #    define close    record_close
+#    define read     fail_io
 #    define select   interrupt_wait
+#    define write    fail_io
 #    define kill     notify_child
 #    define TMRnow() tick
 #    define main     server_main
@@ -80,6 +95,8 @@ int server_main(int, char **);
 #    undef TMRnow
 #    undef kill
 #    undef select
+#    undef write
+#    undef read
 #    undef close
 #    undef accept
 
@@ -146,12 +163,83 @@ check_retry(bool worker)
     check_wait(worker, true, SELECT_TIMEOUT * 1000, "resumes at the deadline");
 }
 
+static void
+check_group_length(uint32_t command, const char *name)
+{
+    struct reader reader;
+    struct rs_cmd *cmd;
+    int result;
+
+    memset(&reader, 0, sizeof(reader));
+    reader.fd = 7;
+    reader.mode = MODE_READ;
+    reader.state = STATE_READCMD;
+    reader.buflen = sizeof(*cmd);
+    reader.bufpos = reader.buflen;
+    reader.buf = xcalloc(1, reader.buflen);
+    cmd = reader.buf;
+    cmd->what = command;
+    cmd->grouplen = NNTP_MAXLEN_COMMAND + 1;
+    closed_fd = -1;
+    result = process_cmd(&reader);
+    ok(result == 0 && reader.mode == MODE_CLOSED && reader.buf == NULL
+           && closed_fd == reader.fd,
+       "%s rejects an oversized group name", name);
+
+    memset(&reader, 0, sizeof(reader));
+    reader.fd = 7;
+    reader.mode = MODE_READ;
+    reader.state = STATE_READCMD;
+    reader.buflen = sizeof(*cmd);
+    reader.bufpos = reader.buflen;
+    reader.buf = xcalloc(1, reader.buflen);
+    cmd = reader.buf;
+    cmd->what = command;
+    cmd->grouplen = NNTP_MAXLEN_COMMAND;
+    result = process_cmd(&reader);
+    ok(result == 1 && reader.mode == MODE_READ
+           && reader.state == STATE_READGROUP
+           && reader.buflen == (int) sizeof(*cmd) + NNTP_MAXLEN_COMMAND,
+       "%s accepts the maximum group name length", name);
+    free(reader.buf);
+}
+
+static void
+check_failed_io(void)
+{
+    struct reader reader;
+
+    memset(&reader, 0, sizeof(reader));
+    reader.fd = 8;
+    reader.mode = MODE_READ;
+    io_result = -1;
+    io_error = EIO;
+    closed_fd = -1;
+    handle_read(&reader);
+    ok(reader.mode == MODE_CLOSED && reader.buf == NULL && reader.bufpos == 0
+           && closed_fd == reader.fd,
+       "read error stops processing the closed connection");
+
+    memset(&reader, 0, sizeof(reader));
+    reader.fd = 9;
+    reader.mode = MODE_WRITE;
+    reader.buf = xmalloc(1);
+    reader.buflen = 1;
+    io_result = -1;
+    io_error = EIO;
+    closed_fd = -1;
+    handle_write(&reader);
+    ok(reader.mode == MODE_CLOSED && reader.buf == NULL && reader.bufpos == 0
+           && closed_fd == reader.fd,
+       "write error stops processing the closed connection");
+}
+
 int
 main(void)
 {
     static struct child table[3];
 
-    plan(24);
+    plan(32);
     message_handlers_warn(0);
     children = table;
     children[0].pid = 123;
@@ -206,6 +294,11 @@ main(void)
     ok(wholistens == 1 && notified == children[1].pid,
        "idle worker gets the next connection");
     accepted_fd = -1;
+
+    check_group_length(CMD_GROUPSTATS, "GROUPSTATS");
+    check_group_length(CMD_OPENSRCH, "OPENSRCH");
+    check_group_length(CMD_ARTINFO, "ARTINFO");
+    check_failed_io();
 
     check_retry(false);
     check_retry(true);

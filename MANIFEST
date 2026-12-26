@@ -683,6 +683,7 @@ nnrpd/nnrpd.c                         Main and some utility routines
 nnrpd/nnrpd.h                         Header file for nnrpd
 nnrpd/perl.c                          Perl routines for nnrpd
 nnrpd/perm.c                          Reading readers.conf
+nnrpd/post-header.c                   Storage for extra article headers
 nnrpd/post.c                          Article processing and posting
 nnrpd/post.h                          Article data types
 nnrpd/python.c                        Python routines for nnrpd
@@ -1001,11 +1002,17 @@ tests/data/upgrade/sasl.conf          Obsolete sasl.conf config file
 tests/docs                            Test suite for documentation (Directory)
 tests/docs/pod.t.in                   Tests for POD formatting
 tests/expire                          Test suite for expire (Directory)
+tests/expire/delayrm-retry.t          Test expiry retry after removal-list errors
+tests/expire/delayrm-test.c           Inject removal-list errors in expireover
+tests/expire/delayrm.t                Test removal-list output failure handling
 tests/expire/expireover.t             Test overview expiry without history
 tests/expire/fastrm-short.t           Test fastrm at the QIO buffer boundary
+tests/expire/fastrm-unlink.t          Test failed path removal and batch retry
 tests/expire/tombstone-e2e.t          End-to-end tests for tombstone log
 tests/expire/tombstone-hisexpire-t.c  HISexpire integration test for tombstone
 tests/expire/tombstone-t.c            Tests for tombstone library
+tests/frontends                       Test suite for frontends (Directory)
+tests/frontends/decode-bounds.t       Bounds tests for the legacy decoder
 tests/innd                            Test suite for innd (Directory)
 tests/innd/artparse-t.c               Tests for ARTparse in innd
 tests/innd/chan-t.c                   Tests for CHAN functions in innd
@@ -1016,6 +1023,7 @@ tests/innd/fakeinnd.c                 Provide symbols defined by innd/innd.c
 tests/innd/feedline-t.c               Tests for innd output record boundaries
 tests/innd/hooks-t.c                  Tests for embedded innd hooks
 tests/innd/maxartsize-t.c             Tests for oversized articles in innd
+tests/innd/ncgrowth-t.c               Tests for innd channel input growth
 tests/innd/peer-limit-t.c             Tests for incoming peer connection limits
 tests/innd/program-feed-t.c           Tests for program feed commands in innd
 tests/innd/rcident-t.c                Tests for identd checks of peers in innd
@@ -1107,6 +1115,7 @@ tests/nnrpd/auth-ext-t.c              Tests for auth_external in nnrpd
 tests/nnrpd/auth-program.t.in         Reader authentication and process-title tests
 tests/nnrpd/auth-test.in              Helper program for external auth tests
 tests/nnrpd/path-host-t.c             Test bounded virtual-host Path matching
+tests/nnrpd/post-header-t.c           Tests for extra article header storage
 tests/nnrpd/protocol.t.in             Reader protocol regression tests
 tests/nnrpd/rate-t.c                  Tests for reader output rate limits
 tests/nnrpd/tls.t.in                  Reader TLS connection tests
@@ -1116,6 +1125,7 @@ tests/nnrpd/virtual-path.t.in         Virtual-host Path header tests
 tests/overview                        Test suite for overview (Directory)
 tests/overview/api-t.c                Basic tests for overview API
 tests/overview/expire-hdr-t.c         Tests for bounded overview fields in expire
+tests/overview/ovadd-t.c              Tests for OVadd with long Xref data
 tests/overview/ovdb-compress-t.c      Tests for compressed ovdb records
 tests/overview/ovdb-retry-t.c         Tests for ovdb listener retries
 tests/overview/ovdb-t.c               Regression test for ovdb search locking
@@ -1129,6 +1139,7 @@ tests/overview/ovsqlite-read-t.c      Direct reader verification for integration
 tests/overview/ovsqlite-retry-t.c     Listener and transaction deadlines
 tests/overview/ovsqlite-t.c           Unit tests for ovsqlite direct reader
 tests/overview/ovsqlite-write-t.c     Writer helper for ovsqlite integration test
+tests/overview/shmem-t.c              Tests for buffindexed IPC objects
 tests/overview/tdx-cache-t.c          Tests for tradindexed cache eviction
 tests/overview/tdx-group-t.c          Tests for tradindexed group index sizes
 tests/overview/xref-t.c               Test storing overview data by Xref
@@ -1141,11 +1152,14 @@ tests/storage/archive.t               Tests for backends/archive
 tests/storage/caf-t.c                 Tests for CAF file validation and cleaning
 tests/storage/cancel-tombstone-t.c    Tests for SMcanceltombstone
 tests/storage/cnfs-refresh-t.c        Tests for CNFS reader refresh timing
+tests/storage/delayrm-t.c             Test delayed-removal tombstone accounting
 tests/storage/makedbz.t               Tests for expire/makedbz
 tests/storage/makehistory.t           Tests for expire/makehistory
 tests/storage/sm.t                    Tests for frontends/sm
 tests/storage/token-t.c               Tests for storage token conversion
 tests/storage/tradspool-artnum.t      Tests for tradspool article number range
+tests/storage/tradspool-primary.t    Test malformed primary Xref removal
+tests/storage/tradspool-t.c           Tests for tradspool storage method
 tests/storage/tradspool-xpost.t       Tests for tradspool crosspost rollback
 tests/tap                             Helper scripts for TAP (Directory)
 tests/tap/basic.c                     Helper C library for writing tests

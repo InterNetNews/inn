@@ -74,6 +74,15 @@ for B<nnrpd>.
 
 =item *
 
+Sites using tradspool, particularly with I<xrefslave> enabled, may need
+to clean up links created by earlier versions from malformed secondary
+Xref entries (those after the first entry).  These entries are now
+skipped when creating or cancelling crosspost links, as well as during
+delayed removal.  Cancellation still removes the primary file using its
+storage token.
+
+=item *
+
 INN can now be built with GNU B<make>, B<bmake>, or OpenBSD B<make>.
 On FreeBSD, NetBSD, and OpenBSD, B<configure> selects the system
 B<make> by default.  To use GNU make there, run C<MAKE=gmake ./configure>
@@ -85,6 +94,27 @@ include the generated build files.
 
 Upgrade to S<Perl 5.8.0> or later before building this release.  Earlier
 versions are no longer accepted at configure time.
+
+=item *
+
+Buffindexed now refuses System V shared memory segments and semaphore
+sets with an unexpected owner, creator or size.  If INN cannot open a
+buffer after upgrading, check the news log.  Before removing a stale
+object, stop all processes using the buffer and verify that the object
+belongs to it.  See buffindexed.conf(5).
+
+=item *
+
+If you use C<useshm true> in F<ovdb.conf>, stop INN before upgrading.
+Make sure all processes using ovdb have exited, including B<nnrpd>.
+On startup, B<rc.news> runs B<ovdb_init>.  When the database is idle,
+normal recovery recreates the shared memory segments with the new
+permissions.  If the database is still in use, the existing segments
+keep their old permissions.
+
+If your backup account is outside the news group, check that it can
+read new S<Berkeley DB> environment files and transaction logs.
+These files are no longer world-readable.
 
 =item *
 
@@ -174,6 +204,12 @@ before upgrading.
 
 =item *
 
+B<nnrpd> now grows its array of nonstandard headers when a Perl posting
+filter adds headers or requests header rewriting.  These operations
+could previously write beyond the allocated array.
+
+=item *
+
 B<innd> now counts failed B<buffindexed> data and index writes toward
 the I/O error limit at which it throttles the server (50 by default).
 Oversized overview records rejected by B<ovsqlite> no longer count
@@ -260,6 +296,42 @@ The C<C> flag in F<newsfeeds> now also holds back articles with tens of
 thousands of newsgroups in their Followup-To header field, or, without one,
 in their Newsgroups header field.  The crosspost count used by this flag
 could previously overflow before it was compared with the configured limit.
+
+=item *
+
+With I<ignorenewsgroups> enabled, B<innd> now applies F<newsfeeds> group
+limits to B<newgroup> and B<rmgroup> control articles as though they were
+posted only to their control target.  An explicit Followup-To header
+field still determines the followup count.  B<innd> now recognizes
+extra spaces and folding whitespace around the command and target in
+the Control header field.  It also reads the full target when the
+field body exceeds 255 bytes.  Malformed B<newgroup> and B<rmgroup>
+control messages could previously cause an out-of-bounds memory access
+and crash B<innd>.  Bare commands now use their Newsgroups header field.
+
+=item *
+
+B<innd> now recognizes cancel messages with extra whitespace before
+the command or folding whitespace around the Message-ID.  Previously,
+B<innd> could propagate such messages without processing the cancel
+locally.  A whitespace separator is now required between B<cancel> and
+the Message-ID.  The I<docancels> setting still governs local processing.
+
+=item *
+
+B<innd> now ignores folding whitespace when splitting a Newsgroups header
+field.  A folded field no longer gains a phantom group that can trip
+F<newsfeeds> crosspost limits or cause rejection with I<verifygroups>.
+
+=item *
+
+B<innd> now also ignores folding whitespace when splitting Path and
+Distribution header fields.  Folded Path fields no longer count empty
+hops against the C<H> limit in F<newsfeeds>.  Folded Distribution fields
+no longer gain a spurious value that can bypass feed exclusions.  When
+I<pathcluster> is set, leading whitespace and folds around the first
+Path delimiter no longer cause the stored Path or the C<WP> feed item
+to lose part of a host name.
 
 =item *
 
@@ -464,9 +536,30 @@ beyond the configured article-size limit.
 
 =item *
 
+B<innd> now reclaims consumed input while receiving a stream of small
+rejected articles.  Previously, if each read left a partial article
+buffered, the input buffer could grow for the lifetime of the connection.
+
+=item *
+
 B<innd> no longer tries to remember an oversized article in history when the
 article ends after the server has been paused or throttled.  History is closed
 by then, so the attempt logged a write error and counted an I/O error.
+
+=item *
+
+Buffindexed now creates shared memory segments with mode C<0640>
+and semaphore sets with mode C<0660> (C<0640> if INN was built with
+B<--with-news-umask=022>).  It checks the creator, owner and size of
+existing objects before restricting their permissions.  See
+L</Upgrading to 2.7.5>.
+
+=item *
+
+Opening a buffindexed buffer while another process was closing it
+could fail or leave the opener with a semaphore set that no longer
+existed.  Buffindexed now uses F<buffindexed.lock> in I<pathrun> to
+coordinate opening and closing buffers.
 
 =item *
 
@@ -479,6 +572,14 @@ overview buffers could previously exhaust the system's semaphore limit.
 CAF headers written by the timecaf storage method no longer contain
 uninitialized structure padding.  The padding could previously store small
 fragments of stale process memory in spool files.
+
+=item *
+
+With C<useshm true> in F<ovdb.conf>, ovdb now creates shared memory
+segments with mode C<0660> by default, or C<0640> if INN was built
+with B<--with-news-umask=022>.  Previously, S<Berkeley DB> created
+them with mode C<0666> regardless of the process umask.  See
+L</Upgrading to 2.7.5>.
 
 =item *
 
@@ -496,6 +597,17 @@ Existing readers can still send requests during that time.
 The ovdb overview method now clears the padding in new overview record
 headers.  The padding could previously contain bytes from earlier heap
 allocations.
+
+=item *
+
+Fixed a buffer overflow when constructing long overview records with
+large article numbers on 64-bit systems.  This could be triggered by an
+Xref header field from a feeding peer when I<xrefslave> is enabled.
+
+=item *
+
+Fixed a one-byte buffer overflow in overview generation when the group
+list in an Xref header field was exactly 8192 bytes long.
 
 =item *
 
@@ -600,6 +712,70 @@ resolver or default identity.
 Fixed a memory leak in B<archive> when B<-c> processed a crossposted article
 for more than one matching newsgroup.  It leaked one path for each matching
 newsgroup except the last.
+
+=item *
+
+B<archive> now warns about and skips malformed Xref entries that could
+write articles outside the archive directory.  Such entries can remain
+in articles received from a feeding peer when I<xrefslave> is enabled.
+Valid entries in the same article are still archived.
+
+=item *
+
+B<fastrm> now exits with an error if an article file cannot be unlinked.
+B<expirerm> retains the removal list and pending tombstones on that
+failure.  When B<news.daily> runs delayed removal, a failed list remains
+at I<pathlog>/expire.rm.I<pid>.  After correcting the cause, run
+B<expirerm> with the path to that file as the news user to retry the
+batch manually.  Files that are already absent are still ignored.
+
+B<expirerm> also now handles relative removal-list paths from the
+caller's working directory.  Previously, it could report success and
+promote tombstones without removing any files.
+
+=item *
+
+Delayed removal of tradspool articles now validates Xref entries before
+passing file names to B<fastrm>, preventing removal outside the article
+spool.  Malformed secondary entries are skipped with a warning.
+Article numbers with leading zeros are converted to the names used
+during storage so that the files are removed correctly.  This affects
+sites using I<delayrm>, particularly with I<xrefslave> enabled.
+
+When creating or cancelling crosspost links, tradspool applies the same
+validation to entries after the first (primary) Xref entry.  This
+prevents malformed or out-of-range numbers from creating links that
+delayed removal skips.  See L</Upgrading to 2.7.5> for existing links.
+
+If the primary Xref entry is malformed, delayed removal now schedules
+cancellation by storage token.  This finds the existing primary file
+through the tradspool map and removes its valid crosspost links, instead
+of leaving the primary file behind.  Article acceptance and storage
+token mappings are unchanged.  This also handles existing articles
+that still have overview records from which to expire them.
+
+Cancellation also retains the primary article if a crosspost link cannot
+be removed, so a retry can find and remove the remaining links.
+
+=item *
+
+With I<expiretombstone> enabled, delayed removal no longer records an
+article as removed when its removal list was empty or incomplete.
+This prevents malformed Xref entries or storage initialization errors
+from causing history entries to be dropped while article files remain.
+
+B<expireover> also now checks the final flush and close of a delayed
+removal list.  Any write or close failure makes it exit with an error
+and discard the pending tombstone log, even if a prefix of the list
+was written successfully.  Processing that partial list can no longer
+promote tombstones for articles whose removal paths were lost.
+
+Removal paths are now flushed before committing each batch of overview
+deletions.  A write or flush failure stops expiry and preserves overview
+for the affected batch and later groups, so the remaining articles can
+be expired on a later run.  Previously the fallback tried to cancel
+articles through read-only storage, then dropped their overview even
+though their files remained.  See expireover(8) for retry instructions.
 
 =item *
 
@@ -804,6 +980,13 @@ B<c7unbatch> decodes) processes the last partial group of its input, bounds
 checks when processing B<ctlinnd> commands and an off-by-one check of channel
 descriptors in B<innd>, and various leaks in the external authentication
 helper of B<nnrpd>.
+
+=item *
+
+B<decode> now rejects malformed terminator counts that exceed the final
+block, which could otherwise include unrelated memory in its output.  It
+also handles an odd number of encoded characters without reading an
+uninitialized byte.
 
 =item *
 

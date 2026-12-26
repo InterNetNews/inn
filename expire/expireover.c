@@ -29,10 +29,7 @@
 #include "inn/storage.h"
 #include "inn/tombstone.h"
 
-/* OVtombstonefile is an internal of the storage library (declared in
- * storage/ovinterface.h), but expireover owns its lifecycle, so we
- * declare it here rather than exporting it via the public ov.h header. */
-extern FILE *OVtombstonefile;
+#include "../storage/ovinterface.h"
 
 struct history_lookup {
     struct history *history;
@@ -549,13 +546,15 @@ main(int argc, char *argv[])
             warn("can't expire %s", line);
         else if (lowmark != NULL && low != 0)
             fprintf(lowmark, "%s %d\n", line, low);
+        if (EXPunlinkfailed)
+            break;
         line = QIOread(qp);
     }
     if (signalled)
         warn("received signal, exiting");
 
     /* If desired, purge all deleted newsgroups. */
-    if (!signalled && purge_deleted)
+    if (!signalled && !EXPunlinkfailed && purge_deleted)
         if (!OVexpiregroup(NULL, NULL, &lookup, check_history))
             warn("can't expire deleted newsgroups");
 
@@ -564,6 +563,18 @@ main(int argc, char *argv[])
         bloom_free(lookup.bloom);
     QIOclose(qp);
     OVclose();
+    /* A successful fprintf may only have buffered a removal path.  Check
+       the final flush and close before retaining any pending tombstones.
+       Earlier write errors also count, even after the stream was closed. */
+    if (EXPunlinkfile != NULL) {
+        if (fclose(EXPunlinkfile) == EOF) {
+            syswarn("can't finalize removal list %s", ovge.filename);
+            EXPunlinkfailed = true;
+        }
+        EXPunlinkfile = NULL;
+    }
+    if (EXPunlinkfailed)
+        tombstone_clean = false;
     SMshutdown();
     if (lookup.history != NULL)
         HISclose(lookup.history);
@@ -582,10 +593,13 @@ main(int argc, char *argv[])
        No fsync: the log is advisory; if a crash loses the buffered
        tail, expire just runs the slow path. */
     if (OVtombstonefile != NULL) {
+        if (ferror(OVtombstonefile))
+            tombstone_clean = false;
         if (fclose(OVtombstonefile) == EOF) {
             syswarn("can't finalize tombstone log %s", tombstone_path_new);
             tombstone_clean = false;
         }
+        OVtombstonefile = NULL;
         if (signalled)
             tombstone_clean = false;
         if (ovge.delayrm) {
@@ -611,5 +625,5 @@ main(int argc, char *argv[])
         free(tombstone_path_new);
     }
 
-    return 0;
+    return EXPunlinkfailed ? 1 : 0;
 }

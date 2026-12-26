@@ -38,6 +38,35 @@ B<inndf>.
 The overview data of received articles are flushed to disk every
 I<ovflushcount> articles, as set in F<inn.conf>.
 
+Buffindexed keeps the header and the map of used blocks for each
+buffer in a System V shared memory segment.  Two semaphores control
+access to the buffer.  The segment and semaphore set share a key
+derived from the buffer path with ftok(3).  Buffindexed normally
+removes both objects when the last process closes the buffer.
+
+Buffindexed locks F<buffindexed.lock> in I<pathrun> while opening or
+closing the pair so that another process cannot reuse a semaphore set
+about to be removed.  Buffindexed creates the file with mode C<0600>.
+If a program such as B<inndf> creates it as root, the configured news
+user owns it.  All processes using the buffers must share the same
+lock file.  Leave it in place while any process is using buffindexed.
+
+New segments have mode C<0640>.  New semaphore sets have mode
+C<0660>, or C<0640> if INN was built with B<--with-news-umask=022>.
+Run the programs that access the buffers as the news user with the
+news group.  Even a reader needs to update the semaphore set.
+
+Before reusing either object, buffindexed checks that its size is
+correct and that its creator and current owner are each the news
+user, root, or the effective user of the process.  It removes any
+permissions beyond those granted to new objects and preserves more
+restrictive permissions.
+
+If buffindexed cannot open a buffer, check the news log and use
+C<ipcs -m -s> to inspect the objects.  Keys can collide.  Before
+using ipcrm(1) to remove a stale object, verify that it belongs to
+the buffer and stop all processes using that buffer.
+
 In the F<buffindexed.conf> file, blank lines and lines beginning with a
 number sign (C<#>) are ignored.  All other lines must be of the format:
 

@@ -29,8 +29,8 @@
 **  search, or the group moved to a new ID before each of three lookups for
 **  one batch, which this test does not do.
 **
-**  Berkeley DB only; skips when INN was built without it.  The last check
-**  uses a local socket to simulate a full read server.
+**  Berkeley DB only; skips when INN was built without it.  Also check
+**  read-server clients, fallback and shared memory permissions.
 */
 
 #define LIBTEST_NEW_FORMAT 1
@@ -40,11 +40,20 @@
 #ifdef HAVE_UNIX_DOMAIN_SOCKETS
 #    include "portable/socket-unix.h"
 #    include "portable/socket.h"
+#    if HAVE_GETRLIMIT && HAVE_SETRLIMIT
+#        include <sys/resource.h>
+#    endif
+#    ifdef HAVE_SYS_SELECT_H
+#        include <sys/select.h>
+#    endif
 #    include <sys/wait.h>
 #endif
+#include <errno.h>
 #include <fcntl.h>
 #include <pwd.h>
 #include <signal.h>
+#include <sys/ipc.h>
+#include <sys/shm.h>
 #include <sys/stat.h>
 #include <time.h>
 
@@ -55,6 +64,7 @@
 #include "inn/storage.h"
 #include "tap/basic.h"
 
+#include "../storage/ovdb/ovdb-private.h"
 #include "../storage/ovdb/ovdb.h"
 
 #ifdef HAVE_BDB
@@ -161,6 +171,88 @@ same_meta(ARTNUM artnum, const TOKEN *token, time_t arrived)
 }
 
 #    ifdef HAVE_UNIX_DOMAIN_SOCKETS
+static bool
+read_exact(int fd, void *buffer, size_t length)
+{
+    size_t used = 0;
+    ssize_t count;
+
+    while (used < length) {
+        count = read(fd, (char *) buffer + used, length - used);
+        if (count <= 0)
+            return false;
+        used += count;
+    }
+    return true;
+}
+
+static bool
+serve_groupstats(int fd)
+{
+    struct rs_cmd command;
+    struct rs_groupstats reply = {0};
+    char group[sizeof(ovgroup)];
+
+    if (!read_exact(fd, &command, sizeof(command))
+        || command.what != CMD_GROUPSTATS || command.grouplen != sizeof(group)
+        || !read_exact(fd, group, sizeof(group))
+        || memcmp(group, ovgroup, sizeof(group)) != 0)
+        return false;
+
+    reply.status = CMD_GROUPSTATS;
+    reply.count = 1;
+    return xwrite(fd, &reply, sizeof(reply)) == (ssize_t) sizeof(reply);
+}
+
+/* Rejected names send no request and leave the connection usable. */
+static void
+check_long_group_client(const char *program)
+{
+    struct sockaddr_un sa;
+    struct rs_cmd command;
+    int fd, client, status;
+    pid_t pid;
+    bool served;
+    void (*old_sigpipe)(int);
+
+    signal(SIGALRM, SIG_DFL);
+    old_sigpipe = signal(SIGPIPE, SIG_IGN);
+    alarm(10);
+    fd = socket(AF_UNIX, SOCK_STREAM, 0);
+    memset(&sa, 0, sizeof(sa));
+    sa.sun_family = AF_UNIX;
+    strlcpy(sa.sun_path, "ov-tmp/ovdb.server", sizeof(sa.sun_path));
+    if (fd < 0 || bind(fd, (struct sockaddr *) &sa, SUN_LEN(&sa)) < 0
+        || listen(fd, 1) < 0)
+        sysbail("cannot listen for ovdb client test");
+    pid = fork();
+    if (pid < 0)
+        sysbail("fork");
+    if (pid == 0) {
+        close(fd);
+        execlp(program, program, "--long-group-client", (char *) NULL);
+        _exit(1);
+    }
+    client = accept(fd, NULL, NULL);
+    if (client < 0)
+        sysbail("cannot accept ovdb client test");
+    served = xwrite(client, OVDB_SERVER_BANNER, sizeof(OVDB_SERVER_BANNER))
+                 == (ssize_t) sizeof(OVDB_SERVER_BANNER)
+             && serve_groupstats(client) && serve_groupstats(client)
+             && read_exact(client, &command, sizeof(command))
+             && command.what == CMD_QUIT;
+    close(client);
+    close(fd);
+    if (waitpid(pid, &status, 0) < 0)
+        sysbail("waitpid");
+    ok(served && WIFEXITED(status) && WEXITSTATUS(status) == 0,
+       "read-server client handles oversized names and reopens directly");
+    if (unlink(sa.sun_path) < 0)
+        sysbail("cannot remove ovdb client test socket");
+    alarm(0);
+    signal(SIGPIPE, old_sigpipe);
+}
+
 /* A full read server accepts the connection and closes it without a
    banner.  Verify the reader can still query the database directly. */
 static bool fallback;
@@ -207,7 +299,171 @@ check_fallback(const char *program)
        "EOF before the banner falls back to direct database access");
     alarm(0);
 }
+
+/* A reader socket at FD_SETSIZE cannot be passed to select. */
+static bool high_fd_warned;
+
+static void
+record_warning(size_t len UNUSED, const char *format, va_list args UNUSED,
+               int error UNUSED)
+{
+    if (strstr(format, "too high for select") != NULL)
+        high_fd_warned = true;
+}
+
+/* Leave room for Berkeley DB to open its files above FD_SETSIZE.
+   Only change the soft limit in this child. */
+static int
+high_fd_reader(void)
+{
+    int count, fd;
+    bool found;
+#        if HAVE_GETRLIMIT && HAVE_SETRLIMIT && defined(RLIMIT_NOFILE)
+    const rlim_t needed = (rlim_t) FD_SETSIZE + 64;
+    struct rlimit limit;
+
+    if (getrlimit(RLIMIT_NOFILE, &limit) < 0)
+        return 1;
+    if (limit.rlim_cur != RLIM_INFINITY && limit.rlim_cur < needed) {
+        if (limit.rlim_max != RLIM_INFINITY && limit.rlim_max < needed)
+            return 77;
+        limit.rlim_cur = needed;
+        if (setrlimit(RLIMIT_NOFILE, &limit) < 0)
+            return 77;
+    }
+#        else
+    if (getfdlimit() < FD_SETSIZE + 64)
+        return 77;
+#        endif
+
+    /* Make FD_SETSIZE the first free descriptor. */
+    do
+        fd = dup(STDOUT_FILENO);
+    while (fd >= 0 && fd < FD_SETSIZE);
+    if (fd != FD_SETSIZE || close(fd) < 0)
+        return 1;
+
+    message_handlers_warn(1, record_warning);
+    if (!OVopen(OV_READ))
+        return 1;
+    found = OVgroupstats((char *) ovgroup, NULL, NULL, &count, NULL);
+    OVclose();
+    if (fcntl(fd, F_GETFD) != -1 || errno != EBADF)
+        return 1;
+    return (high_fd_warned && found && count == NARTS + 1) ? 0 : 1;
+}
+
+/* Run without a listener.  A failed connect also falls back to direct
+   access, so require the specific warning from the descriptor check. */
+static void
+check_high_fd(const char *program)
+{
+    int status;
+    pid_t pid;
+
+    signal(SIGALRM, SIG_DFL);
+    alarm(20);
+    pid = fork();
+    if (pid < 0)
+        sysbail("fork");
+    if (pid == 0) {
+        execlp(program, program, "--high-fd-reader", (char *) NULL);
+        _exit(1);
+    }
+    if (waitpid(pid, &status, 0) != pid)
+        sysbail("waitpid");
+    alarm(0);
+    if (WIFEXITED(status) && WEXITSTATUS(status) == 77)
+        skip("cannot raise the descriptor limit above FD_SETSIZE");
+    else
+        ok(WIFEXITED(status) && WEXITSTATUS(status) == 0,
+           "reader closes socket at FD_SETSIZE and reads database directly");
+}
 #    endif
+
+/* Use a separate environment so the other tests still cover mmap. */
+static void
+check_shm_permissions(void)
+{
+    static char home[] = "ov-tmp/shm";
+    const int nkeys = 16;
+    const unsigned int expected = (NEWSUMASK == 022) ? 0640 : 0660;
+    struct shmid_ds info;
+    key_t key;
+    int id, i, status, saved_errno;
+    bool found = false, valid = true;
+
+    if (mkdir(home, 0700) < 0)
+        sysbail("cannot create %s", home);
+    key = ftok(home, 'O');
+    if (key == (key_t) -1)
+        sysbail("cannot get an IPC key for %s", home);
+
+    /* Leave room for the cache and the other Berkeley DB regions.  The
+       number of consecutive keys depends on the Berkeley DB version. */
+    if (key <= 0 || key > INT_MAX - nkeys) {
+        skip("no usable shared memory key");
+        return;
+    }
+    for (i = 0; i < nkeys; i++) {
+        if (shmget(key + i, 1, 0) >= 0 || errno != ENOENT) {
+            skip("shared memory keys unavailable");
+            return;
+        }
+    }
+
+    /* The earlier tests have already read and cached ovdb.conf. */
+    ovdb_conf.home = home;
+    ovdb_conf.useshm = 1;
+    ovdb_conf.shmkey = (int) key;
+    /* Keep the regions small for systems with low shared memory limits. */
+    ovdb_conf.cachesize = 512 * 1024;
+    ovdb_conf.maxlocks = 128;
+    errno = 0;
+    status = ovdb_open_berkeleydb(OV_WRITE, 0);
+    saved_errno = errno;
+    ovdb_close_berkeleydb();
+
+    /* After a partial open, DB_ENV->remove can succeed without removing
+       any regions.  Check every key and remove only regions we created. */
+    for (i = 0; i < nkeys; i++) {
+        id = shmget(key + i, 1, 0);
+        if (id < 0 && errno == ENOENT)
+            continue;
+        if (id < 0 || shmctl(id, IPC_STAT, &info) < 0
+            || info.shm_cpid != getpid() || info.shm_perm.cuid != geteuid()) {
+            diag("cannot verify the creator of ovdb region %d", i);
+            valid = false;
+            continue;
+        }
+        found = true;
+        if ((info.shm_perm.mode & 0777) != expected) {
+            diag("ovdb region %d has mode %04o", i,
+                 (unsigned int) info.shm_perm.mode & 0777);
+            valid = false;
+        }
+        if (shmctl(id, IPC_RMID, NULL) < 0) {
+            sysdiag("cannot remove ovdb region %d", i);
+            valid = false;
+        }
+    }
+
+    /* Berkeley DB may report DB_RUNRECOVERY after running out of shared
+       memory partway through an open. */
+    if (status == DB_RUNRECOVERY && found
+        && (saved_errno == ENOMEM || saved_errno == ENOSPC))
+        status = saved_errno;
+    if (status == 0 || !valid)
+        ok(found && valid, "ovdb creates shared memory regions with mode %04o",
+           expected);
+    else if (status == ENOSYS || status == ENOMEM || status == ENOSPC
+             || status == EACCES || status == EPERM)
+        skip("cannot allocate System V shared memory: %s",
+             db_strerror(status));
+    else
+        ok(false, "cannot open shared memory environment: %s",
+           db_strerror(status));
+}
 
 int
 main(int argc UNUSED, char **argv UNUSED)
@@ -224,6 +480,37 @@ main(int argc UNUSED, char **argv UNUSED)
 
     fake_innconf();
 #    ifdef HAVE_UNIX_DOMAIN_SOCKETS
+    if (argc == 2 && strcmp(argv[1], "--long-group-client") == 0) {
+        char longgroup[OVDB_SERVER_MAX_GROUPLEN + 1];
+        int count;
+
+        alarm(10);
+        memset(longgroup, 'x', sizeof(longgroup) - 1);
+        longgroup[sizeof(longgroup) - 1] = '\0';
+        if (!OVopen(OV_READ))
+            return 1;
+        if (!OVgroupstats((char *) ovgroup, NULL, NULL, &count, NULL)
+            || count != 1 || OVgroupstats(longgroup, NULL, NULL, NULL, NULL)
+            || ovdb_opensearch(longgroup, 1, 1) != NULL
+            || ovdb_getartinfo(longgroup, 1, NULL)
+            || !OVgroupstats((char *) ovgroup, NULL, NULL, &count, NULL)
+            || count != 1)
+            return 1;
+        OVclose();
+
+        /* Closing a read-server client must allow a direct open. */
+        if (!OVopen(OV_READ | OV_WRITE))
+            return 1;
+        if (!OVgroupstats((char *) ovgroup, NULL, NULL, &count, NULL)
+            || count != NARTS + 1)
+            return 1;
+        OVclose();
+        return 0;
+    }
+    if (argc == 2 && strcmp(argv[1], "--high-fd-reader") == 0) {
+        alarm(10);
+        return high_fd_reader();
+    }
     if (argc == 2 && strcmp(argv[1], "--reader") == 0) {
         int count;
         bool found;
@@ -269,7 +556,7 @@ main(int argc UNUSED, char **argv UNUSED)
     if (!OVopen(OV_READ | OV_WRITE))
         bail("OVopen failed");
 
-    plan(9);
+    plan(12);
 
     if (!OVgroupadd((char *) ovgroup, 1, 0, (char *) "y"))
         bail("OVgroupadd failed");
@@ -448,10 +735,15 @@ main(int argc UNUSED, char **argv UNUSED)
 
     OVclose();
 #    ifdef HAVE_UNIX_DOMAIN_SOCKETS
+    check_long_group_client(argv[0]);
+    check_high_fd(argv[0]);
     check_fallback(argv[0]);
 #    else
     skip("no Unix domain sockets");
+    skip("no Unix domain sockets");
+    skip("no Unix domain sockets");
 #    endif
+    check_shm_permissions();
     if (system("/bin/rm -rf ov-tmp") != 0)
         bail("cannot remove ov-tmp");
     return 0;

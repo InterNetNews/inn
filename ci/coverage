@@ -37,7 +37,7 @@ for component in authprogs backends contrib control expire frontends \
     storage)
         set -- "$@" tests/overview tests/storage
         ;;
-    innd | lib | nnrpd)
+    expire | innd | lib | nnrpd)
         # Some tests compile their own copies of these sources.
         set -- "$@" "tests/$component"
         ;;

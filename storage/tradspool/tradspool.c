@@ -552,6 +552,32 @@ ParseArticleNumber(const char *text, unsigned long *artnum)
 }
 
 /*
+**  Check whether an Xref entry is of the form "ng:artnum", where the
+**  newsgroup name is not empty, does not contain a slash, does not begin or
+**  end with a dot, and does not have two consecutive dots, and where the
+**  article number fits in a tradspool token.  Return the length of the group
+**  name and the parsed article number.
+*/
+static bool
+ParseXrefEntry(const char *entry, size_t *group_len, unsigned long *artnum)
+{
+    const char *p;
+
+    if (*entry == ':' || *entry == '.')
+        return false;
+    for (p = entry; *p != ':'; p++) {
+        if (*p == '\0' || *p == '/')
+            return false;
+        if (*p == '.' && (p[1] == '.' || p[1] == ':'))
+            return false;
+    }
+    if (!ParseArticleNumber(p + 1, artnum))
+        return false;
+    *group_len = p - entry;
+    return true;
+}
+
+/*
 **  Convert a token back to a pathname.
 */
 static char *
@@ -646,7 +672,7 @@ tradspool_store(const ARTHANDLE article, const STORAGECLASS class)
     size_t used;
     char *nonwfarticle; /* copy of article converted to non-wire format */
     unsigned int i, j;
-    size_t length, nonwflen;
+    size_t length, nonwflen, group_len;
 
     memset(&token, 0, sizeof(token));
     xrefhdr = article.groups;
@@ -758,12 +784,11 @@ tradspool_store(const ARTHANDLE article, const STORAGECLASS class)
     if (numxrefs > 1) {
         created_links = xcalloc(numxrefs, sizeof(char *));
         for (i = 1; i < numxrefs; ++i) {
-            if ((p = strchr(xrefs[i], ':')) == NULL)
+            if (!ParseXrefEntry(xrefs[i], &group_len, &artnum))
                 continue;
-            *p++ = '\0';
             ng = xrefs[i];
+            ng[group_len] = '\0';
             DeDotify(ng);
-            artnum = atol(p);
 
             length = strlen(innconf->patharticles) + strlen(ng) + 32;
             linkpath = xmalloc(length);
@@ -857,7 +882,7 @@ OpenArticle(const char *path, RETRTYPE amount)
     /* Keep the historical per-article policy limit even though artlen is a
        size_t.  Larger corrupt spool files must not reach fatal xmalloc. */
     if (sb.st_size < 0 || (uintmax_t) sb.st_size > UINT_MAX) {
-        SMseterror(SMERR_UNDEFINED, "article is too large");
+        SMseterror(SMERR_INTERNAL, "article is too large");
         free(art);
         close(fd);
         return NULL;
@@ -887,8 +912,8 @@ OpenArticle(const char *path, RETRTYPE amount)
         /* consider coexisting both wireformatted and nonwireformatted */
         p = memchr(private->artbase, '\n', private->artlen);
         if (p == NULL || p == private->artbase) {
-            SMseterror(SMERR_UNDEFINED, NULL);
-            syswarn("tradspool: apparently corrupt article %s", path);
+            SMseterror(SMERR_INTERNAL, "corrupt article");
+            warn("tradspool: apparently corrupt article %s", path);
             munmap(private->artbase, private->artlen);
             free(art->private);
             free(art);
@@ -928,8 +953,8 @@ OpenArticle(const char *path, RETRTYPE amount)
         }
         p = memchr(private->artbase, '\n', private->artlen);
         if (p == NULL || p == private->artbase) {
-            SMseterror(SMERR_UNDEFINED, NULL);
-            syswarn("tradspool: apparently corrupt article %s", path);
+            SMseterror(SMERR_INTERNAL, "corrupt article");
+            warn("tradspool: apparently corrupt article %s", path);
             free(private->artbase);
             free(art->private);
             free(art);
@@ -1051,20 +1076,21 @@ tradspool_freearticle(ARTHANDLE *article)
 bool
 tradspool_cancel(TOKEN token)
 {
-    char **xrefs;
+    char **xrefs = NULL;
     char *xrefhdr;
     ARTHANDLE *article;
-    unsigned int numxrefs;
-    char *ng, *p;
+    unsigned int numxrefs = 0;
+    char *ng;
     char *path, *linkpath;
     unsigned int i;
-    bool result = true;
+    int error = 0;
     unsigned long artnum;
-    size_t length;
+    size_t length, group_len;
 
     if ((path = TokenToPath(token)) == NULL) {
-        SMseterror(SMERR_UNDEFINED, NULL);
-        free(path);
+        /* A missing mapping doesn't mean the article is gone. */
+        SMseterror(SMERR_BADTOKEN,
+                   "newsgroup number not in " _PATH_TRADSPOOLNGDB);
         return false;
     }
     /* Ooooh, this is gross.  To find the symlinks pointing to this article,
@@ -1073,58 +1099,56 @@ tradspool_cancel(TOKEN token)
      * going to do good things for performance of fastrm...  -- rmtodd */
     if ((article = OpenArticle(path, RETR_HEAD)) == NULL) {
         free(path);
-        SMseterror(SMERR_UNDEFINED, NULL);
         return false;
     }
 
+    /* INN 1.4 and 1.5 only added Xref to crossposted articles. */
     xrefhdr = wire_findheader(article->data, article->len, "Xref", true);
-    if (xrefhdr == NULL) {
-        /* for backward compatibility; there is no Xref unless crossposted
-           for 1.4 and 1.5 */
-        if (unlink(path) < 0)
-            result = false;
-        free(path);
-        tradspool_freearticle(article);
-        return result;
-    }
-
-    if ((xrefs = CrackXref(xrefhdr, &numxrefs)) == NULL || numxrefs == 0) {
+    if (xrefhdr != NULL
+        && ((xrefs = CrackXref(xrefhdr, &numxrefs)) == NULL
+            || numxrefs == 0)) {
         if (xrefs != NULL)
             free(xrefs);
         free(path);
         tradspool_freearticle(article);
-        SMseterror(SMERR_UNDEFINED, NULL);
+        SMseterror(SMERR_INTERNAL, "bogus Xref header field body");
         return false;
     }
 
     tradspool_freearticle(article);
-    for (i = 1; i < numxrefs; ++i) {
-        if ((p = strchr(xrefs[i], ':')) == NULL)
+    /* Unlike article.groups in tradspool_store, this includes the server
+       name.  Skip it and the primary entry, which is removed last. */
+    for (i = 2; i < numxrefs; ++i) {
+        if (!ParseXrefEntry(xrefs[i], &group_len, &artnum))
             continue;
-        *p++ = '\0';
         ng = xrefs[i];
+        ng[group_len] = '\0';
         DeDotify(ng);
-        artnum = atol(p);
 
         length = strlen(innconf->patharticles) + strlen(ng) + 32;
         linkpath = xmalloc(length);
         snprintf(linkpath, length, "%s/%s/%lu", innconf->patharticles, ng,
                  artnum);
-        /* repeated unlinkings of a crossposted article may fail on account
-           of the file no longer existing without it truly being an error */
-        if (unlink(linkpath) < 0)
-            if (errno != ENOENT || i == 1)
-                result = false;
+        /* A previous cancellation attempt may have removed any of the
+           crosspost links before failing on another one. */
+        if (unlink(linkpath) < 0 && errno != ENOENT)
+            error = errno;
         free(linkpath);
     }
-    if (unlink(path) < 0)
-        if (errno != ENOENT || numxrefs == 1)
-            result = false;
+    /* Keep the primary on failure so a retry can read its Xref header
+       and find the remaining crosspost links. */
+    if (error == 0 && unlink(path) < 0 && (errno != ENOENT || numxrefs <= 1))
+        error = errno;
     free(path);
     for (i = 0; i < numxrefs; ++i)
         free(xrefs[i]);
     free(xrefs);
-    return result;
+    if (error != 0) {
+        errno = error;
+        SMseterror(SMERR_UNDEFINED, NULL);
+        return false;
+    }
+    return true;
 }
 
 
@@ -1436,20 +1460,51 @@ tradspool_flushcacheddata(FLUSHTYPE type UNUSED)
     return true;
 }
 
-void
-tradspool_printfiles(FILE *file, TOKEN token UNUSED, char **xref, int ngroups)
+/*
+**  Print the names of the files of an article, relative to the spool, for
+**  their delayed removal by fastrm.  The Xref entries come from the overview
+**  data and are not always generated by this server (see xrefslave in
+**  inn.conf), so only the well-formed ones are printed.  Otherwise, an entry
+**  could give the name of a file which is not in the spool; fastrm notably
+**  takes a line beginning with a slash as an absolute path.
+**  Return false for an empty or partial list, since it cannot confirm
+**  removal of the entire article.  A malformed primary entry instead
+**  schedules token cancellation, which finds the primary through its map.
+*/
+bool
+tradspool_printfiles(FILE *file, TOKEN token, char **xref, int ngroups)
 {
     int i;
     char *path, *p;
+    size_t group_len;
+    unsigned long artnum;
+    bool complete = ngroups > 0;
 
+    if (ngroups > 0 && !ParseXrefEntry(xref[0], &group_len, &artnum)) {
+        warn("tradspool: cancelling %s by token for bogus primary Xref %s",
+             TokenToText(token), xref[0]);
+        /* Storage accepts malformed primary group names.  Cancel by
+           token to resolve their existing paths without trusting the Xref.
+           Emit no filenames: cancellation must read the primary article
+           before removing it and its crosspost links. */
+        return fprintf(file, "%s\n", TokenToText(token)) >= 0;
+    }
     for (i = 0; i < ngroups; i++) {
-        path = xstrdup(xref[i]);
+        if (!ParseXrefEntry(xref[i], &group_len, &artnum)) {
+            warn("tradspool: skipping bogus Xref entry %s of %s", xref[i],
+                 TokenToText(token));
+            complete = false;
+            continue;
+        }
+        path = xstrndup(xref[i], group_len);
         for (p = path; *p != '\0'; p++)
-            if (*p == '.' || *p == ':')
+            if (*p == '.')
                 *p = '/';
-        fprintf(file, "%s\n", path);
+        if (fprintf(file, "%s/%lu\n", path, artnum) < 0)
+            complete = false;
         free(path);
     }
+    return complete && !ferror(file);
 }
 
 void
