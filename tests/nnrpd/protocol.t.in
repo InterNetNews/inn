@@ -23,7 +23,7 @@ close($header) or die "close config.h: $!";
 my $cwd = getcwd();
 my $dir = tempdir(CLEANUP => 1);
 chdir $dir or die "chdir $dir: $!";
-mkpath([qw(db log ov-tmp sasl spool/example/test)]);
+mkpath([qw(db log ov-tmp sasl spool/example/test spool/incoming)]);
 symlink "$root/tests/data/etc", 'etc' or die "symlink etc: $!";
 $ENV{INNCONF} = "$dir/inn.conf";
 $ENV{INN_TESTSUITE} = 1;
@@ -191,7 +191,7 @@ sub expect_wire {
 }
 
 sub start_post_server {
-    my ($message_id, $extra_count) = @_;
+    my ($message_id, $extra_count, $close_early) = @_;
     my $listener = IO::Socket::INET->new(
         LocalAddr => '127.0.0.1', Listen => 1, Proto => 'tcp',
     ) or die "listen for posts: $!";
@@ -211,6 +211,16 @@ sub start_post_server {
             $line eq "IHAVE $message_id\r\n"
               or die "expected IHAVE $message_id, received $line";
             print {$server} "335 send article\r\n";
+
+            if ($close_early) {
+                while (defined($line = <$server>)) {
+                    last if $line eq "\r\n";
+                }
+                defined $line or die "headers ended at EOF\n";
+                close $server or die "close posting connection: $!";
+                alarm 0;
+                return;
+            }
             my $saw_message_id = 0;
             my %extra;
 
@@ -248,13 +258,34 @@ sub start_post_server {
     return ($pid, $port);
 }
 
+sub wait_post_server {
+    my ($pid) = @_;
+    my $status;
+    my $error = '';
+    eval {
+        local $SIG{ALRM} = sub { die "timed out waiting for post server\n" };
+        alarm 5;
+        waitpid($pid, 0) == $pid or die "waitpid post server: $!";
+        $status = $?;
+    };
+    $error .= $@;
+    alarm 0;
+    if (!defined $status) {
+        kill 'KILL', $pid;
+        waitpid($pid, 0);
+    } elsif ($status != 0) {
+        $error .= "post server wait status $status\n";
+    }
+    return $error;
+}
+
 my @short_fields = (
     ['X', 'alpha beta'], ['P', 'gamma delta'],
 );
 my @long_commands = ('HDR References', 'XHDR References', 'XPAT References');
 my @xref_commands = qw(HEAD ARTICLE HDR);
 print '1..',
-  scalar(@short_fields) + @long_commands + @xref_cases * @xref_commands + 21,
+  scalar(@short_fields) + @long_commands + @xref_cases * @xref_commands + 23,
   "\n";
 
 check_reader(
@@ -430,8 +461,68 @@ check_config(
     },
 );
 
+# Drop the posting connection after the headers.  The body exceeds the
+# socket buffers, so the write must fail before its final line.
+my $spooled_body = (("x" x 990) . "\n") x 4300;
+$spooled_body .= "Last line.\n";
+my $retry_id = '<spool-retry@example.com>';
+my ($retry_pid, $retry_port) = start_post_server($retry_id, undef, 1);
+my $retry_readers = sprintf($readers, 'false');
+$retry_readers =~ s/post: "\*"/post: "*"
+    localmaxartsize: 0
+    nnrpdposthost: 127.0.0.1
+    nnrpdpostport: $retry_port/;
+my $retry_error = reader_session(
+    $root, $retry_readers, 0,
+    sub {
+        my ($client) = @_;
+        expect_reply($client, qr/^20[01] /);
+        print {$client} "POST\r\n";
+        expect_reply($client, qr/^340 /);
+        print {$client} join(
+            "\r\n", 'From: reader@example.com',
+            'Newsgroups: example.test', 'Subject: spooled post',
+            "Message-ID: $retry_id", '', '',
+        );
+        (my $wire_body = $spooled_body) =~ s/\n/\r\n/g;
+        print {$client} $wire_body, ".\r\n";
+        expect_reply($client, qr/^240 /);
+        print {$client} "DATE\r\n";
+        expect_reply($client, qr/^111 /);
+        print {$client} "QUIT\r\n";
+        expect_reply($client, qr/^205 /);
+    },
+);
+$retry_error .= wait_post_server($retry_pid);
+$number++;
+print($retry_error ? 'not ok' : 'ok',
+    " $number - session survives a failed posting connection\n",
+);
+print "# $_\n" for split(/\n/, $retry_error);
+my @spooled = glob('spool/incoming/*');
+my $spool_error = '';
+if (@spooled != 1) {
+    $spool_error = "expected one spooled article, found " . scalar(@spooled);
+} else {
+    open(my $input, '<', $spooled[0]) or die "open spooled article: $!";
+    my $content = do { local $/; <$input> };
+    close($input) or die "close spooled article: $!";
+    $content =~ s/\A.*?\n\n//s;
+    $spool_error
+      = "spooled body has "
+      . length($content)
+      . " bytes, expected "
+      . length($spooled_body)
+      if $content ne $spooled_body;
+}
+$number++;
+print($spool_error ? 'not ok' : 'ok',
+    " $number - failed posting connection preserves the spooled body\n",
+);
+print "# $spool_error\n" if $spool_error;
+
 my $tracked_id = '<tracked/x@example.com>';
-my ($post_pid, $post_port) = start_post_server($tracked_id, undef);
+my ($post_pid, $post_port) = start_post_server($tracked_id, undef, 0);
 my $post_readers = <<"END_READERS";
 auth local {
     hosts: 127.0.0.1
@@ -520,7 +611,8 @@ sub filter_post {
 1;
 END_FILTER
     my $filtered_id = '<filtered@example.com>';
-    my ($filtered_pid, $filtered_port) = start_post_server($filtered_id, 30);
+    my ($filtered_pid, $filtered_port)
+      = start_post_server($filtered_id, 30, 0);
     my $filtered_readers = $post_readers;
     $filtered_readers =~ s/nnrpdpostport: \d+/nnrpdpostport: $filtered_port/;
     $filtered_readers =~ s/perlfilter: false/perlfilter: true/;

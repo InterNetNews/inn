@@ -12,21 +12,21 @@ int
 NNTPsendarticle(char *p, FILE *F, bool Terminate)
 {
     char *next;
+    bool failed;
 
-    for (; p && *p; next[-1] = '\n', p = next) {
-        /* Get pointer to next line.  Truncate long lines. */
+    for (; p && *p; p = next) {
+        /* Temporarily terminate the current line. */
         if ((next = strchr(p, '\n')) != NULL)
             *next++ = '\0';
 
-        /* Write line. */
-        if (*p == '.' && putc('.', F) == EOF)
+        /* Restore the newline even if the write fails, so the caller can
+         * still spool or retry the complete article. */
+        failed = (*p == '.' && putc('.', F) == EOF)
+                 || fprintf(F, "%s\r\n", p) == EOF;
+        if (next != NULL)
+            next[-1] = '\n';
+        if (failed)
             return -1;
-        if (fprintf(F, "%s\r\n", p) == EOF)
-            return -1;
-
-        /* Done? */
-        if (next == NULL)
-            break;
     }
 
     if (Terminate && fprintf(F, ".\r\n") == EOF)
