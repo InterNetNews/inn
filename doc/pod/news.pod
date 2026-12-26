@@ -1414,6 +1414,10 @@ exceeds I<innwatchpauseload>, the default rules pause or throttle
 B<innd> again on the next pass.  Previously, B<innwatch> could leave
 the server running under high load and stop checking free disk space.
 
+When retrying a failed C<go> command, B<innwatch> also keeps its
+original reason so that it does not undo an operator's pause or
+throttle.
+
 =item *
 
 Fixed B<news.daily> when B<innwatch> has paused the server.  Since INN

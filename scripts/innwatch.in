@@ -53,6 +53,18 @@ matches_state() (
     return 1
 )
 
+##  Keep the reason on failure.  Retrying with an empty reason would
+##  also undo a pause or throttle imposed by someone else.
+resume_server() {
+    if ctlinnd -s go "${REASON}"; then
+        STATE=''
+        REASON=''
+        INND=''
+        ##  Recheck promptly for other conditions that should stop innd.
+        NEXTSLEEP=1
+    fi
+}
+
 ##  Parse JCL.
 while [ $# -gt 0 ]; do
     case X"$1" in
@@ -202,7 +214,7 @@ do
     ##  same state the old one was in.
     nPID=$(cat ${SERVERPID} 2>/dev/null)
     if [ -n "${nPID}" ] && [ "${PID}" != "${nPID}" ]; then
-        test -n "${INND}" -a "${INND}" != go && ctlinnd -s "${INND}" "${REASON}"
+        test -n "${INND}" && ctlinnd -s "${INND}" "${REASON}"
         PID="${nPID}"
     elif [ "${PID}" = "${nPID}" ] && [ -n "${STATE}" ]; then
         ##  news.daily may have resumed the same server.  Check all
@@ -304,9 +316,8 @@ do
                     ARG="${REASON}"
                     ;;
                 go)
-                    ARG="${REASON}"
-                    NEXTSLEEP=1
-                    REASON=''
+                    resume_server
+                    break
                     ;;
                 exit)
                     exit 0
@@ -324,14 +335,7 @@ do
             elif [ "${STATE}" = "${LAB}" ] \
                 && { [ "${CMD}" = throttle ] || [ "${CMD}" = pause ]; } \
                 && [ "$result" -eq 1 ]; then
-                ctlinnd -s go "${REASON}"
-                STATE=''
-                REASON=''
-                INND=''
-
-                ##  If we have started innd, run all tests again quickly in
-                ##  case there is some other condition that should stop it.
-                NEXTSLEEP=1
+                resume_server
                 break
             fi
         fi
