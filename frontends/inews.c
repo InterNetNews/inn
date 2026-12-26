@@ -9,6 +9,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <pwd.h>
+#include <signal.h>
 #include <sys/stat.h>
 
 #ifdef HAVE_SYS_TIME_H
@@ -805,6 +806,9 @@ main(int ac, char *av[])
     /* First thing, set up logging and our identity. */
     message_program_name = "inews";
 
+    /* Let the write checks report a lost server, including during QUIT. */
+    xsignal(SIGPIPE, SIG_IGN);
+
     /* Find out who we are. */
     uid = geteuid();
     if (uid == (uid_t) -1)
@@ -942,8 +946,6 @@ main(int ac, char *av[])
         i = atoi(buff);
 
         /* Tell the server we're posting. */
-        setbuf(FromServer, xmalloc(BUFSIZ));
-        setbuf(ToServer, xmalloc(BUFSIZ));
         fprintf(ToServer, "mode reader\r\n");
         SafeFlush(ToServer);
         if (fgets(buff, MED_BUFFER, FromServer) == NULL)
