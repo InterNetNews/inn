@@ -1,6 +1,6 @@
 # INN built from this source tree.  See contrib/docker/README.md.
 #
-# Build from the top of a clean checkout:
+# Build from the top of a freshly unpacked release or a clean Git checkout.
 #
 #     docker build -f contrib/docker/Dockerfile -t inn .
 
