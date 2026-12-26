@@ -12,10 +12,12 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <signal.h>
 #ifdef HAVE_SYS_SELECT_H
 #    include <sys/select.h>
 #endif
 
+#include "inn/libinn.h"
 #include "inn/messages.h"
 #include "tap/basic.h"
 #include "tap/messages.h"
@@ -34,6 +36,9 @@ static int log_calls = 0;
    the helper exit. */
 static int exit_pipe[2] = {-1, -1};
 static bool exit_seen = false;
+
+/* Whether the caller received SIGPIPE. */
+static volatile sig_atomic_t got_pipe = 0;
 
 /* The basic information that we always send to the program. */
 static const char info[] = "\
@@ -293,6 +298,53 @@ test_timeout(struct client *client)
     test_file_path_free(auth_test_path);
 }
 
+/* Stands for the handler with which nnrpd notices a lost client. */
+static void
+catch_pipe(int sig UNUSED)
+{
+    got_pipe = 1;
+}
+
+/* Run the test authenticator in the mode where it exits without reading its
+   input.  The password does not fit into a pipe, so auth_external is always
+   still writing when the helper exits.  The caller's SIGPIPE handler must not
+   run, and must be in place again afterwards. */
+static void
+test_early_exit(struct client *client)
+{
+    char *auth_test_path, *result, *command, *password;
+    size_t size = 4 * 1024 * 1024;
+
+    diag("mode early-exit");
+
+    auth_test_path = test_file_path("nnrpd/auth-test");
+    if (auth_test_path == NULL)
+        bail("cannot find nnrpd/auth-test helper");
+    basprintf(&command, "%s early-exit", auth_test_path);
+    password = xmalloc(size + 1);
+    memset(password, 'x', size);
+    password[size] = '\0';
+
+    xsignal(SIGPIPE, catch_pipe);
+    errors_capture();
+    alarm(10);
+    result = auth_external(client, command, ".", "tester", password);
+    alarm(0);
+    errors_uncapture();
+    is_string(NULL, result, "no user from a helper that ignores its input");
+    free(result);
+    is_string("example.com auth: program exited with status 1\n", errors,
+              "exit status of that helper is reported");
+    free(errors);
+    errors = NULL;
+    ok(!got_pipe, "SIGPIPE from the helper is not a lost client");
+    ok(xsignal(SIGPIPE, SIG_DFL) == catch_pipe, "SIGPIPE handler is restored");
+
+    free(password);
+    free(command);
+    test_file_path_free(auth_test_path);
+}
+
 /* Leave four slots below FD_SETSIZE for the first two pipes.  Only
    the pipe carrying the helper's errors should be out of range. */
 static void
@@ -352,7 +404,7 @@ main(void)
     char *result;
     char long_user[1017 + 1];
 
-    plan(14 * 6 + 4 + 2 * 3 + 4 + 3 + 1);
+    plan(14 * 6 + 4 + 2 * 3 + 4 + 3 + 4 + 1);
 
     client = client_new();
 
@@ -403,6 +455,7 @@ main(void)
     test_fd_reuse(client, "signal");
 
     test_too_long(client);
+    test_early_exit(client);
     test_high_pipe(client);
 
     free(client);
