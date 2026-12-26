@@ -1136,6 +1136,14 @@ again, as was already the case for IHAVE.
 
 =item *
 
+The hissqlite history method now refuses to open the history for writing
+if F<history.sqlite>, F<history.sqlite-wal> or F<history.sqlite-shm> is
+write-protected.  Previously, B<innd> could start and store articles
+whose history entries could not be written.  Read-only history access
+remains supported.
+
+=item *
+
 You can now build a Docker image of INN from the source distribution
 using F<contrib/docker/Dockerfile>.  The image uses C<hissqlite> for
 history, C<ovsqlite> for overview and C<tradspool> for articles.
