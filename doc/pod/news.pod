@@ -1201,6 +1201,15 @@ again, as was already the case for IHAVE.
 
 =item *
 
+You can now build a Docker image of INN from the source distribution
+using F<contrib/docker/Dockerfile>.  The image uses C<hissqlite> for
+history, C<ovsqlite> for overview and C<tradspool> for articles.
+F<contrib/docker/README.md> explains how to configure the server, keep
+its data when replacing the container and schedule B<news.daily> from
+the host.  Thanks to go-while for this contribution.
+
+=item *
+
 Update the bundled GNU Libtool from 2.5.4 to 2.6.2.
 
 =item *
