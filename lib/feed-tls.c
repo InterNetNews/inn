@@ -267,8 +267,10 @@ feed_tls_writev(int fd, const struct iovec *iov, int count)
             chunk = iov[i].iov_len;
             if (chunk > 16384 - s->pending)
                 chunk = 16384 - s->pending;
-            if (bufferevent_write(s->bev, iov[i].iov_base, chunk) < 0) {
-                finish(s, FEED_FAILED);
+            if (bufferevent_write(s->bev, iov[i].iov_base, chunk) < 0
+                || finished(s)) {
+                if (!finished(s))
+                    finish(s, FEED_FAILED);
                 errno = EPIPE;
                 return -1;
             }
