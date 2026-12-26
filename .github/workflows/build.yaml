@@ -470,7 +470,7 @@ jobs:
         include:
           - name: FreeBSD
             os: freebsd
-            version: '15.1'
+            version: '15.2'
           - name: NetBSD
             os: netbsd
             version: '11.1'
@@ -483,7 +483,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Start VM
-        uses: cross-platform-actions/action@30cde56b87a128507bebea9531205087890ee360 # v1.8.0
+        uses: cross-platform-actions/action@db61eca8a6cb4d8310b1822dc596b86eac820d4e # v1.9.0
         with:
           operating_system: ${{ matrix.os }}
           version: ${{ matrix.version }}
