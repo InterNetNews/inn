@@ -1216,4 +1216,5 @@ tests/util/inncheck.t                 Tests for scripts/inncheck
 tests/util/inndf.t                    Tests for backends/inndf
 tests/util/innreport.t                Tests for scripts/innreport
 tests/util/innupgrade.t               Tests for scripts/innupgrade
+tests/util/innwatch.t                 Tests for innwatch and news.daily
 tests/util/news2mail.t                Tests for backends/news2mail
