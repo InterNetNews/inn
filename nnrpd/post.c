@@ -1189,6 +1189,7 @@ ARTpost(char *article, char *idbuff, bool *permanent)
     char buff[NNTP_MAXLEN_COMMAND + 2], frombuf[SMBUF];
     char *modgroup = NULL;
     const char *error;
+    void (*oldpipe)(int);
     char *TrackID;
     char *DirTrackID;
     FILE *ftd;
@@ -1376,6 +1377,10 @@ ARTpost(char *article, char *idbuff, bool *permanent)
         return Spoolit(article, Error);
     }
 
+    /* A broken posting connection is separate from the reader's socket.
+     * Keep SIGPIPE ignored until the server streams have been closed. */
+    oldpipe = xsignal(SIGPIPE, SIG_IGN);
+
     if (Tracing)
         syslog(L_TRACE, "%s post_connect %s", Client.host,
                PERMaccessconf->nnrpdposthost ? PERMaccessconf->nnrpdposthost
@@ -1396,7 +1401,9 @@ ARTpost(char *article, char *idbuff, bool *permanent)
                      PERMaccessconf->nnrpdposthost
                          ? PERMaccessconf->nnrpdposthost
                          : "innd");
-            return Spoolit(article, Error);
+            fclose(FromServer);
+            fclose(ToServer);
+            goto spool;
         }
         i = OfferArticle(buff, (int) sizeof buff, FromServer, ToServer);
     }
@@ -1409,8 +1416,8 @@ ARTpost(char *article, char *idbuff, bool *permanent)
         /* As the syntax of the IHAVE command sent by nnrpd is valid,
          * the only valid case of response is a refusal. */
         if (i != NNTP_FAIL_IHAVE_REFUSE)
-            return Spoolit(article, Error);
-        return Error;
+            goto spool;
+        goto refuse;
     }
     if (Tracing)
         syslog(L_TRACE, "%s post starting", Client.host);
@@ -1461,7 +1468,7 @@ ARTpost(char *article, char *idbuff, bool *permanent)
                  strerror(errno));
         fclose(FromServer);
         fclose(ToServer);
-        return Spoolit(article, Error);
+        goto spool;
     }
 
     /* Send the article, get the server's reply. */
@@ -1471,7 +1478,7 @@ ARTpost(char *article, char *idbuff, bool *permanent)
                  strerror(errno));
         fclose(FromServer);
         fclose(ToServer);
-        return Spoolit(article, Error);
+        goto spool;
     }
 
     /* Did the server want the article? */
@@ -1481,15 +1488,17 @@ ARTpost(char *article, char *idbuff, bool *permanent)
         syslog(L_TRACE, "%s server rejects %s from %s", Client.host,
                HDR(HDR__MESSAGEID), HDR(HDR__PATH));
         if (i != NNTP_FAIL_IHAVE_REJECT && i != NNTP_FAIL_IHAVE_REFUSE)
-            return Spoolit(article, Error);
+            goto spool;
         if (i == NNTP_FAIL_IHAVE_REJECT || i == NNTP_FAIL_IHAVE_DEFER) {
             *permanent = false;
         }
-        return Error;
+        goto refuse;
     }
 
     /* Send a quit and close down. */
     SendQuit(FromServer, ToServer);
+
+    xsignal(SIGPIPE, oldpipe);
 
     /* Tracking. */
     if (PERMaccessconf->readertrack) {
@@ -1558,4 +1567,12 @@ ARTpost(char *article, char *idbuff, bool *permanent)
     }
 
     return NULL;
+
+spool:
+    xsignal(SIGPIPE, oldpipe);
+    return Spoolit(article, Error);
+
+refuse:
+    xsignal(SIGPIPE, oldpipe);
+    return Error;
 }

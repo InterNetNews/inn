@@ -1103,6 +1103,13 @@ syslog.
 
 =item *
 
+A failure while forwarding a post to B<innd> or I<nnrpdposthost> no
+longer closes the reader's session.  B<nnrpd> can spool the article
+and report the result to the reader.  A failed write also no longer
+truncates the body of an article spooled for later delivery.
+
+=item *
+
 An external resolver or authenticator that exits before reading its
 input no longer causes B<nnrpd> to close the client connection.  For
 example, if authentication fails, the client now receives a C<481>
