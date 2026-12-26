@@ -4,6 +4,8 @@
 
 #include "portable/system.h"
 
+#include <signal.h>
+
 #include "inn/innconf.h"
 #include "inn/ov.h"
 #include "nnrpd.h"
@@ -788,7 +790,8 @@ CheckIncludedText(const char *p, int lines)
 static const char *
 MailArticle(char *group, char *article)
 {
-    static char CANTSEND[] = "Can't send text to mailer";
+    const char *error = "Can't send text to mailer";
+    void (*oldpipe)(int);
     FILE *F;
     HEADER *hp;
     size_t i;
@@ -820,6 +823,10 @@ MailArticle(char *group, char *article)
 #endif
     if ((F = popen(buff, "w")) == NULL)
         return "Can't start mailer";
+
+    /* A broken mailer pipe does not mean the client disconnected.
+     * Keep SIGPIPE ignored through the final flush in pclose. */
+    oldpipe = xsignal(SIGPIPE, SIG_IGN);
     fprintf(F, "To: %s\n", address);
     /* Do not add an Auto-Submitted header field when forwarding a message to
      * a moderator.  It was manually posted by the poster of the message, and
@@ -827,10 +834,8 @@ MailArticle(char *group, char *article)
      * This header field might also be surprising to moderators.  Their mail
      * client may rightfully downgrade or refile the message, considering it
      * of low importance. */
-    if (FLUSH_ERROR(F)) {
-        pclose(F);
-        return CANTSEND;
-    }
+    if (FLUSH_ERROR(F))
+        goto done;
 
     /* Write the headers, a blank line, then the article. */
     for (hp = Table; hp < ARRAY_END(Table); hp++)
@@ -839,27 +844,26 @@ MailArticle(char *group, char *article)
                 fprintf(F, "%s:%s\n", hp->Name, hp->Value);
             else
                 fprintf(F, "%s: %s\n", hp->Name, hp->Value);
-            if (FLUSH_ERROR(F)) {
-                pclose(F);
-                return CANTSEND;
-            }
+            if (FLUSH_ERROR(F))
+                goto done;
         }
     for (i = 0; i < OtherCount; i++) {
         fprintf(F, "%s\n", OtherHeaders[i]);
-        if (FLUSH_ERROR(F)) {
-            pclose(F);
-            return CANTSEND;
-        }
+        if (FLUSH_ERROR(F))
+            goto done;
     }
     fprintf(F, "\n");
     i = strlen(article);
-    if (fwrite(article, 1, i, F) != (size_t) i)
-        return "Can't send article";
-    if (FLUSH_ERROR(F)) {
-        pclose(F);
-        return CANTSEND;
-    }
+    if (fwrite(article, 1, i, F) != i)
+        error = "Can't send article";
+    else if (!FLUSH_ERROR(F))
+        error = NULL;
+
+done:
     status = pclose(F);
+    xsignal(SIGPIPE, oldpipe);
+    if (error != NULL)
+        return error;
     if (status != 0) {
         snprintf(Error, sizeof(Error), "Mailer exited with status %d -- %s",
                  status, "Article might not have been mailed");
