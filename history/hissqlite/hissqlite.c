@@ -29,6 +29,8 @@
 #    include "hissqlite-private.h"
 #    include "inn/innconf.h"
 
+#    include <errno.h>
+
 /*
 **  Record a SQLite error against the history handle.
 */
@@ -253,6 +255,40 @@ hissqlite_wal_probe(struct hissqlite *h)
 }
 
 /*
+**  sqlite3_db_readonly covers only the database itself.  A test with
+**  BEGIN IMMEDIATE also missed write-protected WAL and shared-memory
+**  files on macOS.  Check them beside SQLite's resolved database name.
+**  Opening and closing them ourselves could release SQLite's file locks.
+*/
+static bool
+hissqlite_writable(struct hissqlite *h)
+{
+    static const char *const suffixes[] = {"-wal", "-shm", NULL};
+    const char *dbname, *const *suffix;
+    char *path;
+
+    dbname = sqlite3_db_filename(h->db, "main");
+    if (sqlite3_db_readonly(h->db, "main") != 0 || dbname == NULL
+        || dbname[0] == '\0') {
+        his_seterror(h->history, concat("hissqlite: cannot write ", h->path,
+                                        (char *) NULL));
+        return false;
+    }
+    for (suffix = suffixes; *suffix != NULL; suffix++) {
+        path = concat(dbname, *suffix, (char *) NULL);
+        if (access(path, W_OK) < 0 && errno != ENOENT) {
+            his_seterror(h->history,
+                         concat("hissqlite: cannot write ", path, ": ",
+                                strerror(errno), (char *) NULL));
+            free(path);
+            return false;
+        }
+        free(path);
+    }
+    return true;
+}
+
+/*
 **  Estimate the entry count from allocated database bytes.  The prepared
 **  query reads all three table-valued PRAGMAs in one statement, so they share
 **  one WAL snapshot even while another connection is writing.
@@ -366,6 +402,8 @@ hissqlite_doopen(struct hissqlite *h)
         hissqlite_seterror(h, "open read/write");
         goto fail;
     }
+    if (!hissqlite_writable(h))
+        goto fail;
     sqlite3_extended_result_codes(h->db, 1);
 
     if ((h->flags & HIS_CREAT) && !hissqlite_initialized(h)) {
