@@ -2,27 +2,22 @@
 
 `Dockerfile` builds INN from this source tree on Debian. The image uses
 `hissqlite` for history, `ovsqlite` for overview and `tradspool` for articles.
-Run these commands from the top of a clean checkout.
+
+The INN source distribution includes these files starting with version
+2.7.5. Run these commands from the top of a freshly unpacked release or a
+clean Git checkout.
 
 ```sh
 docker build -f contrib/docker/Dockerfile -t inn .
 docker run -d --name inn --hostname news.example.com \
+    -v inn-spool:/usr/local/news/spool \
+    -v inn-db:/usr/local/news/db \
+    -v inn-log:/usr/local/news/log \
     -p 127.0.0.1:1119:119 -e INN_GROUPS="local.test,local.misc" \
     -e INN_READERS="*" inn
 ```
 
 A reader on the same machine can then connect to port 1119.
-
-## Building the stable branch
-
-For INN 2.7, use a revision that includes the `hissqlite` backport. Start
-from a clean checkout and copy the Docker files from `main`.
-
-```sh
-git checkout 2.7
-git checkout origin/main -- contrib/docker
-docker build -f contrib/docker/Dockerfile -t inn .
-```
 
 ## Configuration
 
@@ -32,9 +27,9 @@ docker build -f contrib/docker/Dockerfile -t inn .
 | `INN_PEERS` | Hosts that may feed articles, separated by commas or spaces. Default: none |
 | `INN_GROUPS` | Newsgroups to create, separated by commas or spaces. Existing ones are kept |
 
-The host name of the container (`--hostname`) becomes `pathhost` in `inn.conf`.
-Set it for any server you keep, because the default changes with each new
-container.
+Set `--hostname` to the fully qualified name of your server. The entry point
+uses it for `pathhost` in `inn.conf` and appends `.invalid` if the name has
+no dot.
 
 `INN_READERS="*"` lets anybody who can reach the port read and post. Publish the
 port on 127.0.0.1 only, as above, or list the hosts. Connections that go through
@@ -44,24 +39,57 @@ address of the client.
 The entry point writes `inn.conf`, `readers.conf`, `incoming.conf` and
 `newsfeeds` on the first start of a container and then creates
 `/usr/local/news/etc/.docker-generated`. To use your own configuration, mount a
-complete `/usr/local/news/etc` directory that contains that file. The entry
-point passes `innflags` from `inn.conf` to `innd` as whitespace-separated
-arguments. If you select a different history method, initialize its database
-before starting the container. When `db` is an empty bind mount, also create
-`active`, `active.times` and `newsgroups` there. The entry point does not run
-`ovdb_init`.
+complete `/usr/local/news/etc` directory that contains that file. Make sure
+the container's `news` user can read the configuration files. The entry
+point leaves their ownership and permissions unchanged.
+
+The entry point passes `innflags` from `inn.conf` to `innd` as
+whitespace-separated arguments. It does not run `ovdb_init`.
 
 If the container requires privileges to bind port 119, `innd` uses the
 set-user-ID helper `innbind`. With `--security-opt no-new-privileges` on
 such a system, set `port: 1119` in the mounted `inn.conf` and publish
 `-p 127.0.0.1:1119:1119`.
 
-`/usr/local/news/spool`, `/usr/local/news/db` and `/usr/local/news/log` are
-volumes. Give them names (`-v inn-spool:/usr/local/news/spool`) to keep the
-articles when you replace the container, and always keep the three together.
+### Starting a new site with hisv6
+
+For `hismethod: hisv6`, initialize the history before starting the server.
+This example assumes the default `pathhistory` of `/usr/local/news/db`.
+On the host, put your complete configuration in `etc` as described above
+and start with an empty `db` directory.
+
+Once a history exists, the entry point will not create a new `active`
+file. Copy `samples/active.minimal` to `db/active` and
+`samples/newsgroups.minimal` to `db/newsgroups`, and create an empty
+`db/active.times`. Then run the initialization step from `INSTALL` once
+inside the image.
+
+```sh
+docker run --rm --entrypoint /bin/sh -w /usr/local/news/db \
+    -v "$PWD/etc:/usr/local/news/etc:ro" -v "$PWD/db:/usr/local/news/db" \
+    inn -c 'test ! -e history && touch history &&
+            chown news:news . history && makedbz -i -o'
+```
+
+The command exits if `db/history` already exists. Otherwise it gives the
+container's `news` user ownership of `db` and `db/history` on the host.
+Mount the same `etc` and `db` directories when starting INN.
+
+## Keeping your data
+
+When replacing the container, reuse the same host name and all three named
+volumes. In the example, `inn-spool` holds articles and overview, `inn-db`
+holds the group files and history, and `inn-log` holds logs and lists of
+articles awaiting removal.
+
 Use local storage for the SQLite databases in `db/history.sqlite` and
 `spool/overview/ovsqlite.db`. On empty bind mounts, the entry point creates
 the history database and `ovsqlite-server` creates the overview database.
+
+Use dedicated directories for bind mounts. At startup the entry point
+changes ownership of the mounted data directories to `news:news`. It also
+changes ownership of regular files directly under `/usr/local/news/db`
+unless `news` already owns them. These changes affect the host files too.
 
 The PID file in `/usr/local/news/run` does not survive container replacement.
 On the first start of each container, after an unclean stop, or after an
