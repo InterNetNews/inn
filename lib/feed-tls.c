@@ -15,6 +15,11 @@
 #    include <openssl/ssl.h>
 #    include <openssl/x509.h>
 
+/* LibreSSL only reports the decrypted data. */
+#    ifndef HAVE_SSL_HAS_PENDING
+#        define SSL_has_pending(ssl) (SSL_pending(ssl) > 0)
+#    endif
+
 enum session_state {
     FEED_HANDSHAKE,
     FEED_CONNECTED,
@@ -202,12 +207,12 @@ feed_tls_ready(int fd, short interest)
 
     /* Resume reading once the caller has consumed input below the limit
        at which arrived stopped it.  Enabling only waits for the socket, so
-       activate the read event if OpenSSL still holds decrypted data:
-       libevent then reads it as on a readable socket. */
+       activate the read event if OpenSSL still holds decrypted or buffered
+       data: libevent then reads it as on a readable socket. */
     input = evbuffer_get_length(bufferevent_get_input(s->bev));
     if (input < INPUT_LIMIT && !(bufferevent_get_enabled(s->bev) & EV_READ)) {
         bufferevent_enable(s->bev, EV_READ);
-        if (SSL_pending(s->ssl) > 0)
+        if (SSL_has_pending(s->ssl))
             event_active(&s->bev->ev_read, EV_READ, 1);
     }
     if (input > 0)

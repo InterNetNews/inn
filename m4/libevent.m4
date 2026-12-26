@@ -20,19 +20,25 @@ AC_DEFUN([INN_LIB_LIBEVENT_OPTIONAL],
         AC_LINK_IFELSE([AC_LANG_PROGRAM([[
 #include <event2/bufferevent.h>
 #include <event2/bufferevent_ssl.h>
+#include <event2/bufferevent_struct.h>
+#include <event2/event.h>
 #include <openssl/ssl.h>
 #include <openssl/x509v3.h>
         ]], [[
             SSL_CTX *ctx = SSL_CTX_new(TLS_client_method());
+            SSL *ssl = SSL_new(ctx);
+            struct bufferevent *bev;
             SSL_CTX_set_min_proto_version(ctx, TLS1_2_VERSION);
             X509_VERIFY_PARAM_set_hostflags(SSL_CTX_get0_param(ctx),
                                            X509_CHECK_FLAG_NEVER_CHECK_SUBJECT);
-            bufferevent_openssl_socket_new(NULL, -1, NULL,
-                                           BUFFEREVENT_SSL_CONNECTING, 0);
+            bev = bufferevent_openssl_socket_new(NULL, -1, ssl,
+                                                 BUFFEREVENT_SSL_CONNECTING, 0);
+            event_active(&bev->ev_read, EV_READ, 1);
         ]])], [
             LIBEVENT_LIBS="-levent_openssl -levent_core $OPENSSL_LIBS $CRYPTO_LIBS"
             LIBEVENT_LDFLAGS="$OPENSSL_LDFLAGS $LIBEVENT_LDFLAGS"
             AC_DEFINE([HAVE_FEED_TLS], [1], [Support implicit TLS for feeds.])
+            AC_CHECK_FUNCS([SSL_has_pending])
         ], [AC_MSG_ERROR([need libevent OpenSSL support and modern TLS APIs])])
         INN_LIB_OPENSSL_RESTORE
     ])
