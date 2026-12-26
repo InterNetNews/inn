@@ -597,6 +597,12 @@ written by older versions are unchanged.
 
 =item *
 
+B<inews> now reports an error and exits with status 1 when a write
+to the server fails, instead of being killed by SIGPIPE.  This also
+covers sending QUIT after a posting error.
+
+=item *
+
 When a write to the mailer fails while forwarding a post to a
 moderator, B<nnrpd> now reports the posting error and keeps the
 client connection open.  It also closes the pipe and waits for the
