@@ -28,6 +28,8 @@ main(void)
 
 #else
 
+#    include <errno.h>
+#    include <fcntl.h>
 #    include <sqlite3.h>
 #    include <sys/stat.h>
 
@@ -305,6 +307,74 @@ check_long_path(const char *tmpdir, const char *sub, size_t full, int first,
     free(lpath);
 }
 
+/*
+**  Write a new entry, close the writer and check that a fresh reader
+**  can see the entry.
+*/
+static bool
+write_and_reopen(struct history *h, const char *path, const char *msgid)
+{
+    TOKEN token;
+    bool written;
+
+    if (h == NULL)
+        return false;
+    memset(&token, 0, sizeof(token));
+    token.type = 1;
+    written = HISwrite(h, msgid, BASE, BASE, 0, &token) && HISsync(h);
+    if (!HISclose(h) || !written)
+        return false;
+    h = HISopen(path, "hissqlite", HIS_RDONLY);
+    if (h == NULL)
+        return false;
+    written = HIScheck(h, msgid);
+    return HISclose(h) && written;
+}
+
+/*
+**  Keep the WAL files after close, without leaving a connection open
+**  whose shared memory the next writer could reuse.  Use a separate
+**  history for each file since SQLite may remove both on close.
+*/
+static void
+check_wal_file(const char *tmpdir, const char *suffix, int first)
+{
+    char path[160], dbfile[176], side[184];
+    struct history *h;
+    sqlite3 *raw = NULL;
+    int persist = 1;
+
+    snprintf(path, sizeof(path), "%s/readonly-%s", tmpdir, suffix);
+    snprintf(dbfile, sizeof(dbfile), "%s.sqlite", path);
+    snprintf(side, sizeof(side), "%s-%s", dbfile, suffix);
+    h = HISopen(path, "hissqlite", HIS_CREAT | HIS_RDWR);
+    if (!write_and_reopen(h, path, "<original@test>"))
+        bail("can't populate %s", path);
+    if (sqlite3_open_v2(dbfile, &raw, SQLITE_OPEN_READWRITE, NULL) != SQLITE_OK
+        || sqlite3_file_control(raw, "main", SQLITE_FCNTL_PERSIST_WAL,
+                                &persist)
+               != SQLITE_OK
+        || sqlite3_exec(raw, "select count(*) from sqlite_master;", NULL, NULL,
+                        NULL)
+               != SQLITE_OK
+        || sqlite3_close(raw) != SQLITE_OK)
+        bail("can't keep the WAL files of %s", dbfile);
+
+    /* SQLite may still be able to write.  Any writer returned must
+       actually store the entry while the file is protected. */
+    if (chmod(side, 0444) < 0)
+        sysbail("can't protect %s", side);
+    h = HISopen(path, "hissqlite", HIS_RDWR);
+    if (h != NULL)
+        diag("writer opened with protected -%s, checking persistence", suffix);
+    ok(first, h == NULL || write_and_reopen(h, path, "<protected@test>"));
+
+    if (chmod(side, 0644) < 0 && errno != ENOENT)
+        sysbail("can't restore write access to %s", side);
+    h = HISopen(path, "hissqlite", HIS_RDWR);
+    ok(first + 1, write_and_reopen(h, path, "<restored@test>"));
+}
+
 int
 main(void)
 {
@@ -315,7 +385,7 @@ main(void)
     struct walkcount wc;
     bool has_token;
 
-    test_init(58);
+    test_init(67);
 
     strlcpy(tmpdir, "hissqlite-XXXXXX", sizeof(tmpdir));
     if (mkdtemp(tmpdir) == NULL)
@@ -936,6 +1006,54 @@ main(void)
                 check_short_name(npath, 56);
         }
     }
+
+    /* Writer opens must reject SQLite's fallback to a read-only connection
+       and work once write permission is restored.  Readers must still open
+       the protected database. */
+    {
+        char rpath[160], dbfile[176];
+        struct history *ph;
+        int fd;
+
+        snprintf(rpath, sizeof(rpath), "%s/readonly", tmpdir);
+        snprintf(dbfile, sizeof(dbfile), "%s.sqlite", rpath);
+        ph = HISopen(rpath, "hissqlite", HIS_CREAT | HIS_RDWR);
+        if (!write_and_reopen(ph, rpath, "<readonly@test>"))
+            bail("can't populate %s", rpath);
+        if (chmod(dbfile, 0444) < 0)
+            sysbail("can't protect %s", dbfile);
+
+        fd = open(dbfile, O_RDWR);
+        if (fd >= 0) {
+            close(fd);
+            skip_block(59, 2, "file permissions do not prevent writing");
+        } else {
+            if (errno != EACCES && errno != EPERM)
+                sysbail("can't check write access to %s", dbfile);
+            ph = HISopen(rpath, "hissqlite", HIS_RDWR);
+            ok(59, ph == NULL);
+            if (ph != NULL)
+                HISclose(ph);
+            ph = HISopen(rpath, "hissqlite", HIS_CREAT | HIS_RDWR);
+            ok(60, ph == NULL);
+            if (ph != NULL)
+                HISclose(ph);
+        }
+        if (chmod(dbfile, 0644) < 0)
+            sysbail("can't restore write access to %s", dbfile);
+        ph = HISopen(rpath, "hissqlite", HIS_RDWR);
+        ok(61, write_and_reopen(ph, rpath, "<writable@test>"));
+        if (chmod(dbfile, 0444) < 0)
+            sysbail("can't protect %s", dbfile);
+        ph = HISopen(rpath, "hissqlite", HIS_RDONLY);
+        ok(62, ph != NULL && HIScheck(ph, "<readonly@test>"));
+        ok(63, ph != NULL && HIScheck(ph, "<writable@test>"));
+        if (ph != NULL)
+            HISclose(ph);
+    }
+
+    check_wal_file(tmpdir, "wal", 64);
+    check_wal_file(tmpdir, "shm", 66);
 
     {
         char cmd[160];
