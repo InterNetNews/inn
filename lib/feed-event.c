@@ -85,6 +85,15 @@ feed_forget(int fd)
 void
 feed_release(void)
 {
+    int fd;
+
+    for (fd = 0; fd < FD_SETSIZE; fd++)
+        feed_forget(fd);
+    if (timer != NULL) {
+        event_free(timer);
+        timer = NULL;
+    }
+    highest = 0;
     if (base != NULL)
         event_base_free(base);
     base = NULL;
@@ -160,9 +169,9 @@ feed_wait(int n, fd_set *reads, fd_set *writes, fd_set *except,
     for (fd = 0; fd < n; fd++) {
         short flags = 0;
 
-        if (FD_ISSET(fd, reads))
+        if (reads != NULL && FD_ISSET(fd, reads))
             flags |= EV_READ;
-        if (FD_ISSET(fd, writes))
+        if (writes != NULL && FD_ISSET(fd, writes))
             flags |= EV_WRITE;
 #    ifdef HAVE_FEED_TLS
         if (feed_encrypted(fd)) {
@@ -204,14 +213,18 @@ feed_wait(int n, fd_set *reads, fd_set *writes, fd_set *except,
     evtimer_del(timer);
 
     for (fd = 0; fd < n; fd++) {
-        if (slots[fd].ready & EV_READ)
-            count++;
-        else
-            FD_CLR(fd, reads);
-        if (slots[fd].ready & EV_WRITE)
-            count++;
-        else
-            FD_CLR(fd, writes);
+        if (reads != NULL) {
+            if (slots[fd].ready & EV_READ)
+                count++;
+            else
+                FD_CLR(fd, reads);
+        }
+        if (writes != NULL) {
+            if (slots[fd].ready & EV_WRITE)
+                count++;
+            else
+                FD_CLR(fd, writes);
+        }
     }
     if (count == 0 && (!elapsed || limited)) {
         errno = EINTR;

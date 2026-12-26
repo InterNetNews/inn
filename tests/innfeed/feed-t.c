@@ -31,6 +31,11 @@ test_readiness(void)
            "read and write ready together");
     ok(FD_ISSET(fd[0], &reads) && FD_ISSET(fd[1], &writes),
        "both descriptors returned");
+    ok(feed_wait(fd[0] + 1, &reads, NULL, NULL, &timeout) == 1
+           && FD_ISSET(fd[0], &reads)
+           && feed_wait(fd[1] + 1, NULL, &writes, NULL, &timeout) == 1
+           && FD_ISSET(fd[1], &writes),
+       "NULL read or write set accepted");
     if (read(fd[0], &byte, 1) != 1)
         sysbail("cannot drain pipe");
     FD_ZERO(&writes);
@@ -456,7 +461,7 @@ int
 main(void)
 {
     alarm(60);
-    plan(29);
+    plan(31);
     test_readiness();
 #ifdef HAVE_LIBEVENT
     {
@@ -523,6 +528,7 @@ main(void)
 #else
     skip_block(20, "feed TLS or Unix sockets unavailable");
 #endif
+    feed_release();
     test_readiness();
     return 0;
 }
