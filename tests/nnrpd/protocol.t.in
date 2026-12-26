@@ -30,7 +30,8 @@ $ENV{INN_TESTSUITE} = 1;
 $ENV{SASL_CONF_PATH} = "$dir/sasl";
 write_file('inn.conf', <<"END_CONFIG");
 domain:         news.example.com
-mta:            "/usr/sbin/sendmail -oi -oem %s"
+mta:            "exec sh ./mailer %s"
+moderatormailer: "%s\@example.invalid"
 hismethod:      hisv6
 enableoverview: true
 ovmethod:       tradindexed
@@ -95,6 +96,10 @@ system("$root/storage/tradindexed/tdx-util", '-c', '-n', 'example.test') == 0
   or die "cannot create test overview";
 system("$root/expire/makehistory", '-s', '10') == 0
   or die "cannot index test articles";
+system(
+    "$root/storage/tradindexed/tdx-util", '-c', '-n', 'example.moderated',
+    '-f', 'm',
+) == 0 or die "cannot create moderated group";
 alarm 0;
 
 # makehistory has recorded the tokens for these Message-IDs.  Replace their
@@ -283,7 +288,7 @@ my @short_fields = (
 my @long_commands = ('HDR References', 'XHDR References', 'XPAT References');
 my @xref_commands = qw(HEAD ARTICLE HDR);
 print '1..',
-  scalar(@short_fields) + @long_commands + @xref_cases * @xref_commands + 21,
+  scalar(@short_fields) + @long_commands + @xref_cases * @xref_commands + 22,
   "\n";
 
 check_reader(
@@ -419,6 +424,46 @@ for my $attempt (1 .. 3) {
         },
     );
 }
+
+# Let the mailer read the headers, then close its input while nnrpd is
+# writing a body larger than the pipe.  A subsequent post must still work.
+write_file('mailer', <<'END_MAILER');
+while IFS= read -r line && test -n "$line"; do :; done
+exit 1
+END_MAILER
+my $moderated = sprintf($readers, 'false');
+$moderated =~ s/post: "\*"/post: "*"\n    localmaxartsize: 0/;
+check_config(
+    'POST keeps the session when the moderator mailer exits early',
+    $moderated,
+    sub {
+        my ($client) = @_;
+        expect_reply($client, qr/^20[01] /);
+        my $line = ('x' x 990) . "\r\n";
+        for my $attempt (1, 2) {
+            print {$client} "POST\r\n";
+            expect_reply($client, qr/^340 /);
+            print {$client} join(
+                "\r\n", 'From: reader@example.com',
+                'Newsgroups: example.moderated', 'Subject: test', '', '',
+            );
+            if ($attempt == 1) {
+                print {$client} $line x 4300, ".\r\n";
+                expect_reply(
+                    $client,
+                    qr/^441 Can't send (?:article|text to mailer)/,
+                );
+                write_file('mailer', "grep -Fx 'Second post.' >/dev/null\n");
+            } else {
+                print {$client} "Second post.\r\n.\r\n";
+                expect_reply($client, qr/^240 /);
+            }
+        }
+        print {$client} "QUIT\r\n";
+        expect_reply($client, qr/^205 /);
+    },
+);
+
 my $tracked_id = '<tracked/x@example.com>';
 my ($post_pid, $post_port) = start_post_server($tracked_id, undef, undef);
 my $post_readers = <<"END_READERS";
