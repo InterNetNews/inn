@@ -597,6 +597,13 @@ written by older versions are unchanged.
 
 =item *
 
+When a write to the mailer fails while forwarding a post to a
+moderator, B<nnrpd> now reports the posting error and keeps the
+client connection open.  It also closes the pipe and waits for the
+mailer if writing the article body fails.
+
+=item *
+
 B<nnrpd> now grows its array of nonstandard headers when a Perl posting
 filter adds headers or requests header rewriting.  These operations
 could previously write beyond the allocated array.
