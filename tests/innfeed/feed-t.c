@@ -177,6 +177,58 @@ test_shutdown(bool drain)
     close(fd[1]);
 }
 
+/* Distinguish an orderly TLS close_notify (EOF) from an abrupt close
+   without it (EIO). */
+static void
+test_read_status(void)
+{
+    int fd[2];
+    fd_set reads, writes;
+    struct timeval timeout = {1, 0};
+    char buf[64];
+    ssize_t count;
+
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, fd) < 0)
+        sysbail("socketpair failed");
+    if (!feed_tls_start(fd[0], NULL) || !feed_tls_start(fd[1], "localhost")
+        || !transfer(fd[0], fd[1], "200 ready\r\n"))
+        bail("cannot set up TLS");
+    feed_forget(fd[0]);
+    close(fd[0]);
+    FD_ZERO(&reads);
+    FD_ZERO(&writes);
+    FD_SET(fd[1], &reads);
+    if (feed_wait(fd[1] + 1, &reads, &writes, NULL, &timeout) != 1)
+        bail("clean TLS EOF not reported");
+    is_int(0, feed_tls_read(fd[1], buf, sizeof(buf)),
+           "clean TLS close_notify returns EOF");
+    feed_forget(fd[1]);
+    close(fd[1]);
+
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, fd) < 0)
+        sysbail("socketpair failed");
+    if (!feed_tls_start(fd[0], NULL) || !feed_tls_start(fd[1], "localhost")
+        || !transfer(fd[0], fd[1], "200 ready\r\n"))
+        bail("cannot set up TLS");
+    if (shutdown(fd[0], SHUT_WR) < 0)
+        sysbail("shutdown failed");
+    FD_ZERO(&reads);
+    FD_ZERO(&writes);
+    FD_SET(fd[1], &reads);
+    timeout.tv_sec = 1;
+    timeout.tv_usec = 0;
+    if (feed_wait(fd[1] + 1, &reads, &writes, NULL, &timeout) != 1)
+        bail("abrupt TLS close not reported");
+    errno = 0;
+    count = feed_tls_read(fd[1], buf, sizeof(buf));
+    ok(count < 0 && errno == EIO,
+       "abrupt TLS close returns EIO instead of EOF");
+    feed_forget(fd[0]);
+    feed_forget(fd[1]);
+    close(fd[0]);
+    close(fd[1]);
+}
+
 /* Send a short record of the given size and then three times the 64 KiB
    input limit of the receiver.  Read in small steps only once the sender
    is blocked or done, so the limit stops reading in the middle of the
@@ -404,7 +456,7 @@ int
 main(void)
 {
     alarm(60);
-    plan(27);
+    plan(29);
     test_readiness();
 #ifdef HAVE_LIBEVENT
     {
@@ -450,7 +502,7 @@ main(void)
             sysbail("cannot create certificate directory");
         inside = true;
         if (!make_certificate()) {
-            skip_block(18, "openssl command unavailable");
+            skip_block(20, "openssl command unavailable");
         } else {
             innconf = &config;
             config.tlscertfile = config.tlscafile = (char *) "cert.pem";
@@ -462,13 +514,14 @@ main(void)
             test_tls("127.0.0.2", X509_V_ERR_IP_ADDRESS_MISMATCH);
             test_shutdown(false);
             test_shutdown(true);
+            test_read_status();
             test_burst();
             test_held();
         }
         cleanup(1, 1);
     }
 #else
-    skip_block(18, "feed TLS or Unix sockets unavailable");
+    skip_block(20, "feed TLS or Unix sockets unavailable");
 #endif
     test_readiness();
     return 0;

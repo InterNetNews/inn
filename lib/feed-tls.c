@@ -228,8 +228,14 @@ feed_tls_read(int fd, void *buf, size_t size)
     struct session *s = sessions[fd];
     size_t n = bufferevent_read(s->bev, buf, size);
 
-    if (n > 0 || finished(s))
+    if (n > 0)
         return n;
+    if (s->state == FEED_EOF)
+        return 0;
+    if (s->state == FEED_FAILED) {
+        errno = EIO;
+        return -1;
+    }
     errno = EAGAIN;
     return -1;
 }

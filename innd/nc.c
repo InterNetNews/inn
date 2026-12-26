@@ -1830,7 +1830,8 @@ NCreader(CHANNEL *cp)
         if (i == -2) {
             return;
         }
-        if (i == 0 || cp->BadReads++ >= innconf->badiocount) {
+        if (i == 0 || feed_encrypted(cp->fd)
+            || cp->BadReads++ >= innconf->badiocount) {
             if (NCcount > 0)
                 NCcount--;
             CHANclose(cp, CHANname(cp));
