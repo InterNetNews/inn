@@ -24,6 +24,11 @@
 #include "inn/nntp.h"
 #include "inn/paths.h"
 
+#if defined(TESTING)
+extern struct passwd *inews_test_getpwuid(uid_t);
+#    define getpwuid inews_test_getpwuid
+#endif
+
 /* Signature handling.  The separator will be appended before the signature,
    and at most SIG_MAXLINES will be appended. */
 #define SIG_MAXLINES   4
@@ -50,7 +55,10 @@ typedef struct _HEADER {
 
 static bool Dump;
 static bool Revoked;
-static bool Spooling;
+static bool Connected;
+static char *DeadFile;
+static char *OriginalArticle;
+static char *PreparedArticle;
 static char **OtherHeaders;
 static char SIGSEP[] = SIG_SEPARATOR;
 static FILE *FromServer;
@@ -60,6 +68,7 @@ static int OtherSize;
 static const char *Exclusions = "";
 static const char *const BadDistribs[] = {BAD_DISTRIBS};
 
+static void SaveArticle(void);
 static void Usage(void) __attribute__((__noreturn__));
 
 enum {
@@ -135,21 +144,26 @@ QuitServer(int x)
     char buff[MED_BUFFER];
     char *p;
 
-    if (Spooling)
+    if (!Connected)
         exit(x);
     if (x)
         warn("article not posted");
     fprintf(ToServer, "quit\r\n");
-    if (FLUSH_ERROR(ToServer))
-        sysdie("cannot send quit to server");
-    if (fgets(buff, sizeof buff, FromServer) == NULL)
-        sysdie("warning: server did not reply to quit");
+    if (FLUSH_ERROR(ToServer)) {
+        syswarn("cannot send quit to server");
+        goto done;
+    }
+    if (fgets(buff, sizeof buff, FromServer) == NULL) {
+        warn("server did not reply to quit");
+        goto done;
+    }
     if ((p = strchr(buff, '\r')) != NULL)
         *p = '\0';
     if ((p = strchr(buff, '\n')) != NULL)
         *p = '\0';
     if (atoi(buff) != NNTP_OK_QUIT)
-        die("server did not reply to quit properly: %s", buff);
+        warn("server did not reply to quit properly: %s", buff);
+done:
     fclose(FromServer);
     fclose(ToServer);
     exit(x);
@@ -166,7 +180,8 @@ fatal_cleanup(void)
     /* Don't recurse. */
     message_fatal_cleanup = NULL;
 
-    /* QuitServer does all the work. */
+    if (DeadFile != NULL)
+        SaveArticle();
     QuitServer(1);
     /* NOTREACHED */
     return 1;
@@ -730,39 +745,50 @@ OfferArticle(char *buff, bool Authorized)
 
 
 /*
-**  Spool article to temp file.
+**  Append a failed post to dead.article.  This is called from fatal_cleanup,
+**  so report copy errors without invoking fatal cleanup again.
 */
 static void
-Spoolit(char *article, size_t Length, char *deadfile)
+SaveArticle(void)
 {
     HEADER *hp;
     FILE *F;
+    const char *article;
+    size_t length;
+    int error = 0;
     int i;
 
-    /* Try to write to the deadfile. */
-    if (deadfile == NULL)
+    article = OriginalArticle != NULL ? OriginalArticle : PreparedArticle;
+    if (article == NULL)
         return;
-    F = xfopena(deadfile);
-    if (F == NULL)
-        sysdie("cannot create spool file");
+    F = xfopena(DeadFile);
+    if (F == NULL) {
+        syswarn("cannot save article in %s", DeadFile);
+        return;
+    }
 
-    /* Write the headers and a blank line. */
-    for (hp = Table; hp < ARRAY_END(Table); hp++)
-        if (hp->Value)
-            fprintf(F, "%s: %s\n", hp->Name, hp->Value);
-    for (i = 0; i < OtherCount; i++)
-        fprintf(F, "%s\n", OtherHeaders[i]);
-    fprintf(F, "\n");
-    if (FLUSH_ERROR(F))
-        sysdie("cannot write headers");
+    /* Once headers are prepared, retain them for a retry, including the
+     * Message-ID.  Before that, save the unmodified input. */
+    if (OriginalArticle == NULL) {
+        for (hp = Table; hp < ARRAY_END(Table); hp++)
+            if (hp->Value)
+                fprintf(F, "%s: %s\n", hp->Name, hp->Value);
+        for (i = 0; i < OtherCount; i++)
+            fprintf(F, "%s\n", OtherHeaders[i]);
+        fprintf(F, "\n");
+    }
 
-    /* Write the article and exit. */
-    if (fwrite(article, 1, Length, F) != Length)
-        sysdie("cannot write article");
-    if (FLUSH_ERROR(F))
-        sysdie("cannot write article");
-    if (fclose(F) == EOF)
-        sysdie("cannot close spool file");
+    length = strlen(article);
+    if (fwrite(article, 1, length, F) != length || FLUSH_ERROR(F))
+        error = errno != 0 ? errno : EIO;
+    if (fclose(F) == EOF && error == 0)
+        error = errno != 0 ? errno : EIO;
+    if (error != 0) {
+        errno = error;
+        syswarn("cannot save article in %s", DeadFile);
+    } else {
+        warn("article saved in %s", DeadFile);
+    }
 }
 
 
@@ -784,7 +810,6 @@ Usage(void)
 int
 main(int ac, char *av[])
 {
-    static char NOCONNECT[] = "cannot connect to server";
     int i;
     char *p;
     HEADER *hp;
@@ -793,9 +818,8 @@ main(int ac, char *av[])
     int Mode;
     struct passwd *pwp;
     char *article;
-    char *deadfile;
     char buff[MED_BUFFER];
-    char SpoolMessage[MED_BUFFER];
+    char ConnectError[MED_BUFFER];
     bool DoSignature;
     bool AddOrg, AddSender;
     bool DiscardEmpty;
@@ -925,22 +949,28 @@ main(int ac, char *av[])
         break;
     }
 
+    message_fatal_cleanup = fatal_cleanup;
+    if (!Dump) {
+        DeadFile = concatpath(pwp->pw_dir, "dead.article");
+        OriginalArticle = xstrdup(article);
+    }
+
     if (port == 0)
         port = NNTP_PORT;
 
     /* Try to open a connection to the server. */
     if (NNTPremoteopen(port, &FromServer, &ToServer, buff, sizeof(buff)) < 0) {
-        Spooling = true;
         if ((p = strchr(buff, '\n')) != NULL)
             *p = '\0';
         if ((p = strchr(buff, '\r')) != NULL)
             *p = '\0';
-        strlcpy(SpoolMessage, buff[0] ? buff : NOCONNECT,
-                sizeof(SpoolMessage));
-        deadfile = concatpath(pwp->pw_dir, "dead.article");
+        if (buff[0])
+            strlcpy(ConnectError, buff, sizeof(ConnectError));
+        else
+            snprintf(ConnectError, sizeof(ConnectError),
+                     "cannot connect to server: %s", strerror(errno));
     } else {
-        /* We now have an open server connection, so close it on failure. */
-        message_fatal_cleanup = fatal_cleanup;
+        Connected = true;
 
         /* See if we can post. */
         i = atoi(buff);
@@ -959,7 +989,6 @@ main(int ac, char *av[])
             if (NNTPsendpassword((char *) NULL, FromServer, ToServer) < 0)
                 die("you do not have permission to post");
         }
-        deadfile = NULL;
     }
 
     /* Basic processing. */
@@ -974,6 +1003,9 @@ main(int ac, char *av[])
     if (DoSignature)
         article = AppendSignature(Mode == 'h', article, pwp->pw_dir);
     ProcessHeaders(AddOrg, AddSender, pwp);
+    PreparedArticle = article;
+    free(OriginalArticle);
+    OriginalArticle = NULL;
     Length = strlen(article);
     if ((innconf->localmaxartsize != 0) && (Length > innconf->localmaxartsize))
         die("article is larger than local limit of %lu bytes",
@@ -1005,12 +1037,8 @@ main(int ac, char *av[])
         QuitServer(0);
     }
 
-    if (Spooling) {
-        warn("warning: %s", SpoolMessage);
-        warn("article will be spooled");
-        Spoolit(article, Length, deadfile);
-        exit(0);
-    }
+    if (!Connected)
+        die("%s", ConnectError);
 
     /* Article is prepared, offer it to the server. */
     i = OfferArticle(buff, false);
@@ -1043,7 +1071,8 @@ main(int ac, char *av[])
     if (atoi(buff) != NNTP_OK_POST)
         die("cannot send article to server: %s", buff);
 
-    /* Close up. */
+    /* A 240 confirms delivery.  QUIT errors cannot make the post fail. */
+    message_fatal_cleanup = NULL;
     QuitServer(0);
     /* NOTREACHED */
     return 1;
