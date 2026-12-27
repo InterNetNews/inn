@@ -90,7 +90,7 @@ sub access_config {
       . "access local {\n users: \"*\"\n read: \"*\"\n}\n";
 }
 
-print "1..20\n";
+print "1..21\n";
 
 # The auth group excludes loopback. A valid method reaches the host check,
 # while a missing program is a syntax error when parsing the group.
@@ -152,7 +152,8 @@ END_HOOK
         $hook_access,
         qq(auth local {\n hosts: "127.0.0.1, ::1, localhost"\n)
           . qq( perl_auth: "$dir/etc/reader-auth.pl"\n)
-          . qq( perl_access: "$dir/access-only.pl"\n}\n),
+          . qq( perl_access: "$dir/access-only.pl"\n}\n)
+          . qq(access local {\n users: "*"\n read: "*"\n}\n),
         0,
         sub {
             my ($client) = @_;
@@ -384,6 +385,48 @@ for my $method (
             },
         );
     }
+}
+
+for my $case (
+    ['read-only', '{"read": "*"}', qr/^211 /],
+) {
+    my ($name, $result, $group_reply) = @{$case};
+    my $label = "Python access handles $name dictionaries";
+    if (!$built{DO_PYTHON}) {
+        skip_test($label, 'built without embedded Python');
+        next;
+    }
+    write_file(
+        'reader_access.py',
+        <<"END_HOOK",
+import nnrpd
+
+class Access:
+    def access(self, attributes):
+        return $result
+
+nnrpd.set_auth_hook(Access())
+END_HOOK
+    );
+    check_reader(
+        $label,
+        access_config(
+            "python_auth: reader_auth\n python_access: reader_access",
+        ),
+        0,
+        sub {
+            my ($client) = @_;
+            expect_reply($client, qr/^20[01] /);
+            send_password($client, 'test-password');
+            expect_reply($client, qr/^281 /);
+            print {$client} "GROUP example.test\r\n";
+            expect_reply($client, $group_reply);
+            print {$client} "POST\r\n";
+            expect_reply($client, qr/^440 /);
+            print {$client} "QUIT\r\n";
+            expect_reply($client, qr/^205 /);
+        },
+    );
 }
 
 my $import = 'Python hook import failure ends the session';
