@@ -1305,6 +1305,17 @@ again, as was already the case for IHAVE.
 
 =item *
 
+B<expire> no longer loses the entries which follow a line longer than 32 KB
+in a damaged hisv6 F<history> file, for instance after a system crash.  When
+such a line came after a valid one, the entries following it were missing
+from the new history file, after the first such line with B<-n> and after
+the second one otherwise.  B<hissqlite-convert> also left them out, after
+the first such line.  These lines are now reported and skipped like other
+malformed lines.  A malformed first line no longer causes B<expire> and
+B<hissqlite-convert> to fail.
+
+=item *
+
 The hissqlite history method now refuses to open the history for writing
 if F<history.sqlite>, F<history.sqlite-wal> or F<history.sqlite-shm> is
 write-protected.  Previously, B<innd> could start and store articles

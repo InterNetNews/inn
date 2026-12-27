@@ -22,6 +22,7 @@ compiled_tests = tests/authprogs/ident.t tests/authprogs/ident-response.t \
     tests/lib/getaddrinfo.t tests/lib/getentropy.t tests/lib/getnameinfo.t \
     tests/lib/hash.t tests/lib/hashtab.t tests/lib/headers.t tests/lib/hex.t \
     tests/lib/hissqlite.t tests/lib/hissqlite-convert.t \
+    tests/lib/hisv6-walk.t \
     tests/lib/inet_aton.t tests/lib/inet_ntoa.t tests/lib/inet_ntop.t \
     tests/lib/innconf.t tests/lib/inndcomm-pipe.t tests/lib/inndcomm.t \
     tests/lib/list.t tests/lib/md5.t tests/lib/messageid.t \
@@ -354,6 +355,9 @@ tests_lib_hissqlite_t_LDADD = $(test_history_libs)
 
 tests_lib_hissqlite_convert_t_SOURCES = tests/lib/hissqlite-convert-t.c
 tests_lib_hissqlite_convert_t_LDADD = $(test_history_libs)
+
+tests_lib_hisv6_walk_t_SOURCES = tests/lib/hisv6-walk-t.c
+tests_lib_hisv6_walk_t_LDADD = $(test_history_libs)
 
 tests_lib_inet_aton_t_SOURCES = tests/lib/inet_aton-t.c
 tests_lib_inet_aton_t_LDADD = $(test_portable_libs)
