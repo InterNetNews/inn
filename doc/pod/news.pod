@@ -734,6 +734,15 @@ spools and archive imports with duplicate Xref fields.
 
 =item *
 
+B<innd> now handles a single empty Xref or Bytes header field like one
+with content.  It removes an empty Bytes header field and, without
+I<xrefslave>, replaces an empty Xref header field in place.  Previously,
+the empty field remained in the stored article, and B<innd> added its
+own Xref header field after the last header field.  With I<xrefslave>,
+an article with an empty Xref header field is still rejected.
+
+=item *
+
 B<inews> now exits with status 1 when it cannot post an article,
 including when it cannot connect to the server.  Previously, a
 connection failure saved a copy in F<dead.article> but exited with

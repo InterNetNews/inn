@@ -239,6 +239,75 @@ check_cluster_path(const char *path, const char *stored, const char *feed,
     innconf->xrefslave = saved_xrefslave;
 }
 
+/* Store an article containing the given header fields after Newsgroups,
+   with a locally generated Xref.  Check the stored header fields after
+   Path, which ARTstore rewrites separately: expected replaces the given
+   fields and trailer follows the last received header field. */
+static void
+check_stored_fields(const char *fields, const char *expected,
+                    const char *trailer, const char *description)
+{
+    static unsigned int sequence;
+    CHANNEL *cp = xcalloc(1, sizeof(*cp));
+    char *article, *wanted, *actual;
+    const char *start;
+    size_t length, end;
+
+    xasprintf(&article,
+              "Path: peer.example.invalid!not-for-mail\r\n"
+              "From: test@example.invalid\r\n"
+              "Newsgroups: missing.invalid\r\n"
+              "%s"
+              "Subject: test\r\n"
+              "Message-ID: <stored-%u@example.invalid>\r\n"
+              "Date: Mon, 01 Jan 2024 00:00:00 +0000\r\n"
+              "\r\nbody\r\n.\r\n",
+              fields, ++sequence);
+    cp->Type = CTnntp;
+    cp->State = CSgetheader;
+    length = strlen(article);
+    buffer_resize(&cp->In, length);
+    memcpy(cp->In.data, article, length);
+    cp->In.used = length;
+    free(article);
+    ARTprepare(cp);
+    ARTparse(cp);
+    if (cp->State != CSgotarticle || ARTpost(cp)
+        || strstr(cp->Error, "Nonexistent newsgroup") == NULL)
+        bail("%s did not reach group validation: %s", description, cp->Error);
+
+    /* ARTassignnumbers would build this for an existing group. */
+    free(cp->Data.Xref);
+    cp->Data.Xref = xstrdup("node missing.invalid:1\r\n");
+    cp->Data.XrefLength = strlen(cp->Data.Xref);
+    buffer_set(&stored_article, NULL, 0);
+    capture_article = true;
+    ARTstore(cp, false);
+    capture_article = false;
+
+    for (end = 0; end + 4 <= stored_article.left; end++)
+        if (memcmp(stored_article.data + end, "\r\n\r\n", 4) == 0)
+            break;
+    if (end + 4 > stored_article.left)
+        bail("%s: stored article has no header end", description);
+    actual = xstrndup(stored_article.data, end + 2);
+    start = strstr(actual, "\r\nFrom: ");
+    xasprintf(&wanted,
+              "From: test@example.invalid\r\n"
+              "Newsgroups: missing.invalid\r\n"
+              "%s"
+              "Subject: test\r\n"
+              "Message-ID: <stored-%u@example.invalid>\r\n"
+              "Date: Mon, 01 Jan 2024 00:00:00 +0000\r\n"
+              "%s",
+              expected, sequence, trailer);
+    is_string(wanted, start == NULL ? actual : start + 2,
+              "stored header fields for %s", description);
+    free(wanted);
+    free(actual);
+    free_channel(cp);
+}
+
 /* Check the group selected by ignorenewsgroups and the feed-limit counts.
    The selected group is intentionally absent, so verifygroups tells us
    which group ARTpost used without requiring storage setup. */
@@ -430,7 +499,7 @@ main(void)
     Path.used += strlen("example.com!");
     ARTsetup();
 
-    plan(75);
+    plan(79);
 
     ok(sent(30, 1, 5), "count below the limit is sent");
     ok(!sent(30, 1, 6), "count above the limit is held back");
@@ -540,6 +609,20 @@ main(void)
     test_cluster_path("other!edge!tail", "edge!node!other!edge!tail",
                       "edge!node!other!edge!tail");
     test_cluster_path("edge!!src", "edge!node!!src", "edge!node!!src");
+
+    /* Without xrefslave, an empty received Xref is replaced in place and an
+       empty Bytes field is dropped, like fields with content. */
+    check_stored_fields("Xref: \r\n", "Xref: node missing.invalid:1\r\n", "",
+                        "an empty Xref field");
+    check_stored_fields("Bytes: \r\n", "", "Xref: node missing.invalid:1\r\n",
+                        "an empty Bytes field");
+    check_stored_fields("Bytes: \r\nXref: \r\n",
+                        "Xref: node missing.invalid:1\r\n", "",
+                        "empty Bytes and Xref fields");
+    check_stored_fields("Xref: other.example.invalid example.test:7\r\n"
+                        "Bytes: 42\r\n",
+                        "Xref: node missing.invalid:1\r\n", "",
+                        "Xref and Bytes fields with content");
 
     ARTclose();
     remove_history();
