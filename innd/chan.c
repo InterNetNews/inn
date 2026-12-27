@@ -1481,6 +1481,7 @@ CHANreadloop(void)
         STATUSmainloophook();
         if (channels.tick > last_sync + TimeOut.tv_sec) {
             HISsync(History);
+            SMflushcacheddata(SM_ALL);
             if (ICDactivedirty != 0) {
                 ICDwriteactive();
                 ICDactivedirty = 0;

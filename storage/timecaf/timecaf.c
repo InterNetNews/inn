@@ -996,6 +996,10 @@ timecaf_ctl(PROBETYPE type, TOKEN *token UNUSED, void *value)
 bool
 timecaf_flushcacheddata(FLUSHTYPE type)
 {
+    /* Stored articles are complete, so the cached file can be closed at any
+       time.  This releases its lock, which expiration may be waiting for. */
+    if (type == SM_ALL)
+        CloseOpenFile(&WritingFile);
     if (type == SM_ALL || type == SM_CANCELLEDART)
         return DoCancels();
     return true;

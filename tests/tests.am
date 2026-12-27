@@ -98,10 +98,12 @@ tests_lib_libportable_test_a_SOURCES = lib/asprintf.c lib/daemon.c \
 tests_lib_libportable_test_a_DEPENDENCIES = Makefile
 tests_lib_libportable_test_a_CPPFLAGS = $(AM_CPPFLAGS) -DTESTING
 
-# Control the channel clock and buffer relocation, and inject XBATCH errors.
+# Control the channel clock and buffer relocation, catch storage flushes, and
+# inject XBATCH errors.
 tests_innd_libchan_test_a_SOURCES = innd/chan.c
 tests_innd_libchan_test_a_CPPFLAGS = $(AM_CPPFLAGS) $(SYSTEMD_CFLAGS) \
-    -Dx_realloc=chan_test_realloc -Dinn_deadline_now=chan_test_now
+    -Dx_realloc=chan_test_realloc -Dinn_deadline_now=chan_test_now \
+    -DSMflushcacheddata=chan_test_flush
 $(tests_innd_libchan_test_a_OBJECTS): Makefile
 tests_innd_libxbatch_test_a_SOURCES = innd/nc.c
 tests_innd_libxbatch_test_a_CPPFLAGS = $(AM_CPPFLAGS) $(SYSTEMD_CFLAGS) \
