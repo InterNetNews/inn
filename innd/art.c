@@ -587,17 +587,25 @@ ARTstore(CHANNEL *cp, bool filtered)
     struct buffer *headers = &data->Headers;
     struct iovec iov[ARTIOVCNT];
     HEADERP hp[HPCOUNT];
+    bool hasxref, hasbytes;
+
+    /* An empty Xref or Bytes header field body still records a received
+       occurrence, so replace or drop it like a header field with content.
+       Its value points at the trailing "\r\n", which the code below skips
+       for any length.  ARTclean has rejected duplicate occurrences. */
+    hasxref = HDR(HDR__XREF) != NULL;
+    hasbytes = HDR(HDR__BYTES) != NULL;
 
     /* find Path, Bytes and Xref to be prepended/dropped/replaced */
     arth.len = i = 0;
     /* assumes Path header field is required header field */
     hp[i].p = HDR(HDR__PATH);
     hp[i++].index = HDR__PATH;
-    if (HDR_FOUND(HDR__XREF)) {
+    if (hasxref) {
         hp[i].p = HDR(HDR__XREF);
         hp[i++].index = HDR__XREF;
     }
-    if (HDR_FOUND(HDR__BYTES)) {
+    if (hasbytes) {
         hp[i].p = HDR(HDR__BYTES);
         hp[i++].index = HDR__BYTES;
     }
@@ -666,7 +674,7 @@ ARTstore(CHANNEL *cp, bool filtered)
         }
     }
     /* In case no Xref header field is included in original article. */
-    if (!HDR_FOUND(HDR__XREF)) {
+    if (!hasxref) {
         /* Write heading data. */
         iov[iovcnt].iov_base = (char *) p;
         iov[iovcnt++].iov_len = Article->data + (data->Body - 2) - p;
