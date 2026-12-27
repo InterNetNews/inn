@@ -1103,6 +1103,15 @@ causing B<rc.news> to request renumbering after an incomplete rebuild.
 
 =item *
 
+B<innd> and B<makehistory> now exclude all dots added by dot-stuffing
+from the C<:bytes> metadata item.  B<innd> counted an extra byte if
+the first header field name began with a dot and another if the body
+began with a dot.  B<makehistory> counted an extra byte for every
+header field name beginning with a dot.  Thanks to Jesse Rehmer for
+the bug report.
+
+=item *
+
 Buffindexed now creates shared memory segments with mode C<0640>
 and semaphore sets with mode C<0660> (C<0640> if INN was built with
 B<--with-news-umask=022>).  It checks the creator, owner and size of
