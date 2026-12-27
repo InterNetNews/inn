@@ -28,8 +28,11 @@ noinst_LTLIBRARIES = $(inn_library) $(storage_library) $(history_library)
 # A version change alone must relink the libraries.
 $(noinst_LTLIBRARIES): $(srcdir)/Makefile.libs
 
-lib_libinn_la_LDFLAGS = -rpath $(libdir) -version-info $(libinn_version)
-lib_libinn_la_LIBADD = $(LTLIBOBJS)
+lib_libinn_la_LDFLAGS = -rpath $(libdir) -version-info $(libinn_version) \
+    $(SQLITE3_LDFLAGS) $(ZLIB_LDFLAGS)
+# sqlite-helper.c uses SQLite. Record that dependency in libinn so Libtool
+# supplies it when linking programs that use the library.
+lib_libinn_la_LIBADD = $(LTLIBOBJS) $(SQLITE3_LIBS) $(ZLIB_LIBS)
 lib_libinn_la_SOURCES = $(libinn_sources)
 
 storage_libinnstorage_la_SOURCES = storage/expire.c storage/interface.c \
@@ -78,7 +81,7 @@ distributed_sources = $(storage_tables) $(history_tables) $(parser_sources) \
 generated_sources = $(public_headers) $(distributed_sources)
 # bmake must publish build outputs locally even when a release ships copies.
 .NOPATH: $(generated_sources)
-CLEANFILES = $(public_headers) $(public_headers:%=%.tmp) storage/ovsqlite/sqlite-helper-gen \
+CLEANFILES = $(public_headers) $(public_headers:%=%.tmp) lib/sqlite-helper-gen \
     $(EXTRA_PROGRAMS) $(EXTRA_LIBRARIES)
 MAINTAINERCLEANFILES = $(distributed_sources)
 DISTCLEANFILES = LIST.manifest LIST.real
@@ -111,14 +114,14 @@ $(storage_tables): .inn-gen/storage/tables.stamp
 	touch "$@"
 $(history_tables): .inn-gen/history/tables.stamp
 
-storage/ovsqlite/sqlite-helper-gen: $(srcdir)/storage/ovsqlite/sqlite-helper-gen.in support/fixscript
-	$(MKDIR_P) storage/ovsqlite
-	$(SHELL) support/fixscript -i "$(srcdir)/storage/ovsqlite/sqlite-helper-gen.in" "$@"
+lib/sqlite-helper-gen: $(srcdir)/lib/sqlite-helper-gen.in support/fixscript
+	$(MKDIR_P) lib
+	$(SHELL) support/fixscript -i "$(srcdir)/lib/sqlite-helper-gen.in" "$@"
 
 sql_stamps = $(sql_inputs:%.sql=.inn-gen/%.stamp)
-$(sql_stamps): storage/ovsqlite/sqlite-helper-gen $(srcdir)/Makefile.am
+$(sql_stamps): lib/sqlite-helper-gen $(srcdir)/Makefile.am
 	$(MKDIR_P) "$(@D)"
-	(cd "$(srcdir)" && $(PERL) "$(abs_builddir)/storage/ovsqlite/sqlite-helper-gen" \
+	(cd "$(srcdir)" && $(PERL) "$(abs_builddir)/lib/sqlite-helper-gen" \
 	    --output-dir "$(abs_builddir)/$(@D)" "$(@:.inn-gen/%.stamp=%.sql)")
 	touch "$@"
 

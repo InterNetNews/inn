@@ -30,7 +30,7 @@ history-all: history-library history-programs
 include-all: $(public_headers)
 innd-all: innd/innd innd/tinyleaf
 innfeed-all: innfeed/innfeed $(innfeed_scripts)
-lib-all: $(inn_library) lib/canlock.o lib/perl.o
+lib-all: $(inn_library) lib/canlock.o lib/perl.o lib/sqlite-helper-gen
 nnrpd-all: nnrpd/nnrpd
 storage-library: $(storage_library)
 storage-programs: $(storage_method_programs) $(storage_method_scripts)

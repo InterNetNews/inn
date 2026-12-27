@@ -38,7 +38,7 @@
 
 #    include "../ovinterface.h"
 
-#    include "sqlite-helper.h"
+#    include "inn/sqlite-helper.h"
 #    include "storage/ovsqlite/sql-read.h"
 #    include <sqlite3.h>
 

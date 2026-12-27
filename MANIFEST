@@ -467,6 +467,7 @@ include/inn/paths.h.in                Header file for paths
 include/inn/qio.h                     Header file for quick I/O package
 include/inn/secrets.h                 Header file for the secrets struct
 include/inn/sequence.h                Header file for sequence space arithmetic
+include/inn/sqlite-helper.h           SQLite code package interface
 include/inn/storage.h                 Header file for storage API
 include/inn/timer.h                   Header file for generic timers
 include/inn/tombstone.h               Header file for cancel tombstone log
@@ -611,6 +612,8 @@ lib/setenv.c                          setenv replacement
 lib/seteuid.c                         seteuid replacement
 lib/setproctitle.c                    setproctitle replacement
 lib/snprintf.c                        snprintf and vsnprintf replacement
+lib/sqlite-helper-gen.in              Package SQLite code for convenient use
+lib/sqlite-helper.c                   SQLite code package implementation
 lib/strcasecmp.c                      Case-insensitive string comparison (BSD)
 lib/strlcat.c                         strlcat replacement
 lib/strlcpy.c                         strlcpy replacement
@@ -821,9 +824,6 @@ storage/ovsqlite/sql-main.sql         SQLite code for daily operation
 storage/ovsqlite/sql-read.c           Generated read-only query implementation
 storage/ovsqlite/sql-read.h           Generated read-only query interface
 storage/ovsqlite/sql-read.sql         SQLite code for direct reader queries
-storage/ovsqlite/sqlite-helper-gen.in Package SQLite code for convenient use
-storage/ovsqlite/sqlite-helper.c      SQLite code package implementation
-storage/ovsqlite/sqlite-helper.h      SQLite code package interface
 storage/timecaf                       timecaf storage method (Directory)
 storage/timecaf/README.CAF            README the CAF file format
 storage/timecaf/caf.c                 CAF file implementation

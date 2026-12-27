@@ -39,9 +39,9 @@
 #    include "inn/fdflag.h"
 #    include "inn/innconf.h"
 #    include "inn/libinn.h"
+#    include "inn/sqlite-helper.h"
 #    include "inn/storage.h"
 #    include "inn/xmalloc.h"
-#    include "sqlite-helper.h"
 
 #    include "storage/ovsqlite/sql-init.h"
 #    include "storage/ovsqlite/sql-main.h"

@@ -74,7 +74,7 @@ profile_link_flags = $(extra_ldflags_$(link_area))
 ##  may also contain a different version of another library's headers.
 object_cppflags = $(cppflags_$(@D)) $(cppflags_$@)
 cppflags_storage/ovdb = $(BDB_CPPFLAGS) $(ZLIB_CPPFLAGS)
-cppflags_storage/ovsqlite = -I$(builddir)/storage/ovsqlite -I$(srcdir)/storage/ovsqlite $(SQLITE3_CPPFLAGS) $(ZLIB_CPPFLAGS)
+cppflags_storage/ovsqlite = -I$(builddir)/storage/ovsqlite $(SQLITE3_CPPFLAGS) $(ZLIB_CPPFLAGS)
 cppflags_innfeed = -I$(srcdir)/innfeed -I$(builddir)/innfeed
 cppflags_innd = $(SYSTEMD_CFLAGS)
 cppflags_nnrpd = $(nnrpd_cppflags)
@@ -95,6 +95,9 @@ cppflags_frontends/profile_frontends_ovdb_server-ovdb_server.$(OBJEXT) = $(BDB_C
 cppflags_frontends/profile_frontends_ovdb_stat-ovdb_stat.$(OBJEXT) = $(BDB_CPPFLAGS)
 cppflags_lib/canlock.$(OBJEXT) = $(CANLOCK_CPPFLAGS)
 cppflags_lib/libinnextra_p_a-canlock.$(OBJEXT) = $(CANLOCK_CPPFLAGS)
+cppflags_lib/sqlite-helper.lo = $(SQLITE3_CPPFLAGS)
+cppflags_lib/sqlite-helper.$(OBJEXT) = $(SQLITE3_CPPFLAGS)
+cppflags_lib/libinn_p_a-sqlite-helper.$(OBJEXT) = $(SQLITE3_CPPFLAGS)
 
 cppflags_tests/overview/ovdb-retry-t.$(OBJEXT) = $(BDB_CPPFLAGS)
 cppflags_tests/overview/ovsqlite-damage-t.$(OBJEXT) = $(SQLITE3_CPPFLAGS)

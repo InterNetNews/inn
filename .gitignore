@@ -176,6 +176,7 @@
 /innfeed/procbatch
 /innfeed/tst
 /lib/profiled
+/lib/sqlite-helper-gen
 /nnrpd/nnrpd
 /nnrpd/nnrpdp
 /perl/INN/Config.pm
@@ -221,7 +222,6 @@
 /storage/ovsqlite/sql-main.h
 /storage/ovsqlite/sql-read.c
 /storage/ovsqlite/sql-read.h
-/storage/ovsqlite/sqlite-helper-gen
 /storage/tradindexed/tdx-util
 /support/compile
 /support/depcomp

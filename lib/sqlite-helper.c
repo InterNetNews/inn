@@ -1,4 +1,13 @@
-#include "sqlite-helper.h"
+/* SQL helper program.
+**
+**  Original implementation written by Bo Lindbergh (2020-12-17).
+**  <2bfjdsla52kztwejndzdstsxl9athp@gmail.com>
+**
+**  Various bug fixes, code and documentation improvements since then
+**  in 2021, 2026.
+*/
+
+#include "inn/sqlite-helper.h"
 
 #ifdef HAVE_SQLITE3
 
@@ -12,20 +21,9 @@
 
 #    define PROBE_BUSY_TIMEOUT_MS 10000
 
-/* sqlite3_prepare_v3() is defined in SQLite 3.20.0 and above. */
-#    if SQLITE_VERSION_NUMBER >= 3020000
-#        define UNUSED_BEFORE_SQLITE_3_20
-#    else
-#        define UNUSED_BEFORE_SQLITE_3_20 UNUSED
-#        define sqlite3_prepare_v3(db, zSql, nByte, prepFlags, ppStmt, \
-                                   pzTail)                             \
-            sqlite3_prepare_v2(db, zSql, nByte, ppStmt, pzTail)
-#    endif
-
 int
 sqlite_helper_init(sqlite_helper_t const *helper, sqlite3_stmt **stmts,
-                   sqlite3 *connection,
-                   unsigned int prepare_flags UNUSED_BEFORE_SQLITE_3_20,
+                   sqlite3 *connection, unsigned int prepare_flags,
                    char **errmsg)
 {
     int result;

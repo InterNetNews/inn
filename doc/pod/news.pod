@@ -6,6 +6,11 @@
 
 =item *
 
+The minimum supported SQLite version is now 3.24.0, released in June 2018.
+Older versions are no longer accepted at configure time.
+
+=item *
+
 B<expireover> now stops if it needs the history database and cannot
 open it.  It needs history only if checking the spool is expensive for
 a storage method configured in F<storage.conf>, such as tradspool or
