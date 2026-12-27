@@ -11,6 +11,7 @@ clients/pullnews
 clients/rnews
 control/controlchan-pgpverify
 control/controlchan
+control/group-description
 control/pgpverify-header
 control/pgpverify-syslog
 control/pgpverify-tempfile
