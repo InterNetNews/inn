@@ -234,6 +234,7 @@ struct innconf {
     /* Append these fields to preserve existing offsets on 2.7. */
     unsigned long nntprecvbuf; /* NNTP receive buffer size in bytes */
     unsigned long nntpsendbuf; /* NNTP send buffer size in bytes */
+    char *pathhistory;         /* History database files */
 };
 
 /* The global innconf variable used in programs. */

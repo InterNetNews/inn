@@ -173,7 +173,7 @@ static void ExitWithStats(int) __attribute__((__noreturn__));
 
 
 /*
-**  Return true if the history file has the article expired.
+**  Return true if the history database has the article expired.
 */
 static bool
 Expired(char *MessageID)
@@ -1380,7 +1380,7 @@ main(int ac, char *av[])
         alarm(TotalTimeout);
     }
 
-    path = concatpath(innconf->pathdb, INN_PATH_HISTORY);
+    path = concatpath(innconf->pathhistory, INN_PATH_HISTORY);
     History = HISopen(path, innconf->hismethod, HIS_RDONLY);
     free(path);
 

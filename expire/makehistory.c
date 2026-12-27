@@ -51,7 +51,7 @@ Usage: makehistory [-abFIOSx] [-f file] [-l count] [-L load] [-s size] [-T tmpdi
     -a          open output history file in append mode\n\
     -b          delete bad articles from spool\n\
     -F          fork when writing overview\n\
-    -f file     write history entries to file (default $pathdb/history)\n\
+    -f file     write history entries to file (default $pathhistory/history)\n\
     -I          do not create overview for articles numbered below lowmark\n\
     -l count    size of overview updates (default 10000)\n\
     -L load     pause when load average exceeds threshold\n\
@@ -982,7 +982,7 @@ main(int argc, char **argv)
     }
 
     if (!NoHistory) {
-        const char *dir = innconf->pathdb;
+        const char *dir = innconf->pathhistory;
         char *slash;
 
         if (history_file == NULL) {

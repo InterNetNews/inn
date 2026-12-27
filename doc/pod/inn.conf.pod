@@ -1564,9 +1564,9 @@ default F<innwatch.ctl>.  The default value is C<4000>.
 
 =item I<innwatchlibspace>
 
-Free space in I<pathdb>, in inndf(8) output units (normally kilobytes), at
-which innd(8) will be throttled by innwatch(8), assuming a default
-F<innwatch.ctl>.  The default value is C<25000>.
+Free space in I<pathdb> and I<pathhistory>, in inndf(8) output units
+(normally kilobytes), at which innd(8) will be throttled by innwatch(8),
+assuming a default F<innwatch.ctl>.  The default value is C<25000>.
 
 =item I<innwatchloload>
 
@@ -1947,8 +1947,9 @@ I<pathbin>/control.
 =item I<pathdb>
 
 The path to the database files used and updated by the server (currently,
-F<active>, F<active.times>, F<history> and its indices, and
-F<newsgroups>).  The default value is I<pathnews>/db.
+F<active>, F<active.times>, F<newsgroups>, and, unless I<pathhistory> is
+set elsewhere, the F<history> database).  The default value is
+I<pathnews>/db.
 
 =item I<pathetc>
 
@@ -1959,6 +1960,11 @@ I<pathnews>/etc.
 
 The path to the Perl and Python filters.  The default value is
 I<pathbin>/filter.
+
+=item I<pathhistory>
+
+The path to the history database files.  This defaults to I<pathdb>.
+The directory must exist and be writable by the news user.
 
 =item I<pathhttp>
 

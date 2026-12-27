@@ -268,7 +268,7 @@ main(int argc, char **argv)
         Usage();
     }
 
-    HISTORY = concatpath(innconf->pathdb, INN_PATH_HISTORY);
+    HISTORY = concatpath(innconf->pathhistory, INN_PATH_HISTORY);
     if (TextFile == NULL)
         TextFile = HISTORY;
     /* An explicit bare -f history rebuilds in place. Compare before
@@ -277,7 +277,7 @@ main(int argc, char **argv)
     if (*TextFile == '\0' || TextFile[strlen(TextFile) - 1] == '/')
         die("history path '%s' has no filename", TextFile);
     if (strchr(TextFile, '/') == NULL) {
-        qualified = concatpath(innconf->pathdb, TextFile);
+        qualified = concatpath(innconf->pathhistory, TextFile);
         TextFile = qualified;
     }
 

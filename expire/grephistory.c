@@ -120,7 +120,7 @@ main(int ac, char *av[])
     av += optind;
 
     if (History == NULL) {
-        default_history = concatpath(innconf->pathdb, INN_PATH_HISTORY);
+        default_history = concatpath(innconf->pathhistory, INN_PATH_HISTORY);
         History = default_history;
     }
     history = HISopen(History, innconf->hismethod, HIS_RDONLY);

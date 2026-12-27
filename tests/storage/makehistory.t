@@ -91,13 +91,11 @@ data=$(pwd)
 work=$(mktemp -d makehistory.XXXXXXXX) || exit 1
 trap 'rm -rf "$work"' 0
 mkdir "$work/other" || exit 1
-# The active file and the history share pathdb on 2.7.
-cp db/active "$work/active" || exit 1
 sed -e '/^pathnews:/d' -e '/^patharticles:/d' etc/inn.conf >"$work/inn.conf"
 cat >>"$work/inn.conf" <<EOF
 pathnews: "$data"
 patharticles: "$data/spool"
-pathdb: "$data/$work"
+pathhistory: "$data/$work"
 EOF
 # A directory in place of the database makes opening it fail even as root.
 mkdir "$work/history" || exit 1

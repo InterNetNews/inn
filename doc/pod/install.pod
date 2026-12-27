@@ -314,11 +314,22 @@ B<--with-tmp-dir> below).
 
 Sets the prefix for INN database files.  The default is F<PREFIX/db>,
 where PREFIX is F</usr/local/news> unless overridden with the option above.
-The F<history> and F<active> files will be stored in this directory, and
-writes to those files are an appreciable percentage of INN's disk activity.
-The F<history> file can also be quite large (requiring up to S<2 GB> or more
-during nightly B<expire>), so this is a common portion of INN to move to a
-different file system.
+The history database and the F<active> file will be stored in this directory,
+and writes to those files are an appreciable percentage of INN's disk
+activity.  The history database can also be quite large (requiring up to
+S<2 GB> or more), and is rewritten to a new one during nightly B<expire> for
+the C<hisv6> history storage method, so this is a common portion of INN to
+move to a different file system.  To move only the history database, without
+the other database files, see the I<pathhistory> parameter in inn.conf(5).
+You can also set a dedicated path for the history database with the
+B<--with-history-dir> option given to C<configure>.
+
+=item B<--with-history-dir>=PATH
+
+Sets the prefix for INN history database files.  The default is the path
+set with B<--with-db-dir>, that is to say F<PREFIX/db> unless overridden.
+This path is used as the default value of the I<pathhistory> parameter in
+F<inn.conf>.
 
 =item B<--with-spool-dir>=PATH
 
@@ -1571,7 +1582,7 @@ exist as a newsgroup if you have I<mergetogroups> set in F<inn.conf>.
 
 Next, you need to create an empty F<history> database.  To do this, type:
 
-    cd <pathdb in inn.conf>
+    cd <pathhistory in inn.conf>
     touch history
     makedbz -i -o
 

@@ -54,9 +54,9 @@ stages_index() {
 
 ok "default rebuild stages history.n" stages_index db/history
 ok "staging leaves the live index alone" test ! -e db/history.dir
-ok "bare -f history rebuilds in pathdb" \
+ok "bare -f history rebuilds in pathhistory" \
     rebuild_and_lookup db -s 10 -f history
-ok "relative -f uses the old index sizing from pathdb" \
+ok "relative -f uses the old index sizing from pathhistory" \
     rebuild_and_lookup relative -f relative/history
 ok "absolute -f rebuilds beside the named text" \
     rebuild_and_lookup absolute -s 10 -f "$work/absolute/history"
@@ -112,6 +112,6 @@ longdir="$work/$component/$component"
 mkdir -p "$longdir" && cp db/history "$longdir/history" \
     || bail "cannot prepare long history path"
 cp inn.conf long.conf || bail "cannot create long-path configuration"
-echo "pathdb: \"$longdir\"" >>long.conf
+echo "pathhistory: \"$longdir\"" >>long.conf
 INNCONF="$work/long.conf"
 ok "long history path stages the complete name" stages_index "$longdir/history"
