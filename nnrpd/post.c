@@ -1100,8 +1100,10 @@ SpoolitTo(char *article, char *err, char *SpoolDir)
     if (fclose(F))
         goto fail;
 
-    /* Rename the spool file to something rnews will pick up. */
-    spoolfile = concatpath(SpoolDir, "XXXXXX");
+    /* Rename the spool file to something rnews will pick up.  rnews -U skips
+     * hidden files, and mkstemp may use a dot, so the name needs a prefix.
+     * rnews logs it as the host that offered the article. */
+    spoolfile = concatpath(SpoolDir, "nnrpdXXXXXX");
     fd = mkstemp(spoolfile);
     if (fd < 0) {
         syslog(L_FATAL, "can't create spool file %s %m", spoolfile);
