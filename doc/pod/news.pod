@@ -9,19 +9,6 @@ intervention may be needed:
 
 =item *
 
-Building INN now requires a compiler that supports C99 or later.  Remove
-any options that force C89 mode from I<CC> and I<CFLAGS> before running
-B<configure>.  INN also requires C99 versions of snprintf() and
-vsnprintf() in the system C library.  INN no longer supplies replacements
-for these functions.
-
-=item *
-
-The minimum supported SQLite version is now 3.24.0, released in June 2018.
-Older versions are no longer accepted at configure time.
-
-=item *
-
 SQLite's Write-Ahead Logging journal mode is now enabled by default for the
 ovsqlite overview method.  This setting notably improves read performance
 when multiple B<nnrpd> processes access the overview database simultaneously.
@@ -31,22 +18,86 @@ shared that way, for instance with B<nnrpd> and B<innd> running on different
 hosts, you need to manually set the I<walmode> parameter in F<ovsqlite.conf>
 to false.
 
+=back
+
+If you are upgrading from S<INN 2.7.4> or earlier, see also
+L</Upgrading to 2.7.5>.  For versions prior to S<INN 2.7>, see
+L</Upgrading from 2.6 to 2.7> as well.
+
+=head1 Changes in 2.8.0 (not yet released)
+
+=over 2
+
 =item *
 
-If you wish to take advantage of the new I<pathhistory> parameter in
-F<inn.conf>, which permits configuring a dedicated directory for the history
-database (previously necessarily in I<pathdb> along with various other
-files), set it and manually move the history files to that directory while
-INN is not running.  Separating history is especially useful with the new
-hissqlite history storage method on ZFS, where the dataset I<recordsize>
-should match the SQLite page size; see hissqlite(5) for more details.
+The I<walmode> parameter in F<ovsqlite.conf> is now enabled by default for the
+ovsqlite overview method.
 
 =item *
 
-You may also take advantage of the new hissqlite history storage method
-based on SQLite.  See hissqlite(5) and hissqlite-convert(8) for more
-information, notably on how to migrate from an existing hisv6 history
-database.
+The use of the I<domain> parameter is now disambiguated:
+
+=over 2
+
+=item *
+
+The newsmaster's e-mail address mentioned in the help message returned
+by B<nnrpd> now uses I<fromhost> (set in F<inn.conf> or overridden in
+F<readers.conf>) as the default domain name instead of I<domain>.  The
+I<newsmaster> parameter in F<readers.conf> is also now used even when
+I<virtualhost> is not set.
+
+=back
+
+=item *
+
+The LIST OVERVIEW.FMT command now advertises the byte count and line count
+metadata in their preferred format (C<:bytes> and C<:lines>) to news clients
+which have previously sent a CAPABILITIES command.  Other news clients still
+get the legacy C<Bytes:> and C<Lines:> format, as some of them do not support
+the new one.
+
+=item *
+
+Support for old insecure OpenSSL and LibreSSL versions has been dropped.
+You will have to use at least S<OpenSSL 1.1.1> or S<LibreSSL 2.8.0>.  Thanks
+to Roman Donchenko for the code simplification and cleaning.
+
+=back
+
+=head1 Upgrading to 2.7.5
+
+=over 2
+
+=item *
+
+Building INN now requires a compiler that supports C99 or later.  Remove
+any options that force C89 mode from I<CC> and I<CFLAGS> before running
+B<configure>.  INN also requires C99 versions of snprintf() and
+vsnprintf() in the system C library.  INN no longer supplies replacements
+for these functions.
+
+=item *
+
+Building INN with SQLite support now requires S<SQLite 3.24.0> or
+later, even if you use only the C<ovsqlite> overview method.  With an
+older version, B<configure> disables SQLite support unless you pass
+B<--with-sqlite3>, in which case it stops with an error.  If you use
+C<ovsqlite>, check your SQLite version before rebuilding INN.  The
+I<walmode> setting in F<ovsqlite.conf> still defaults to false.
+
+=item *
+
+Existing C<hisv6> installations can continue to use their history
+database in I<pathdb>.  To move history to a separate directory, stop
+INN, move the history files and set I<pathhistory> in F<inn.conf>.
+
+To switch to the optional C<hissqlite> history method, stop INN and
+use B<hissqlite-convert> to preserve remembered Message-IDs as well as
+stored articles' history entries.  Set I<hismethod> to C<hissqlite>
+before restarting INN.  This method requires SQLite WAL mode.  Keep
+the history database on local storage accessible to all the INN
+processes on the same host.  See hissqlite(5) and hissqlite-convert(8).
 
 =item *
 
@@ -105,6 +156,12 @@ group in the crosspost stored the record.
 
 =item *
 
+B<SMprintfiles> now returns a boolean instead of C<void>.  Check the
+return value before recording a delayed removal.  A false return can
+mean that only some paths were written.  See libinnstorage(3).
+
+=item *
+
 Programs using B<OVexpiregroup> or B<overview_expire> must replace the
 history handle with a callback and its argument, or pass NULL to check
 the spool directly.  See libinnstorage(3) for an example.  The
@@ -117,384 +174,6 @@ article.  The C<OVSTATALL> control now affects only B<OVexpiregroup>.
 
 Programs that relied on F<inn/ov.h> to include F<inn/history.h> must
 now include F<inn/history.h> explicitly.
-
-=back
-
-If you are upgrading from S<INN 2.7.4> or earlier, see also
-L</Upgrading to 2.7.5>.  For versions prior to S<INN 2.7>, see
-L</Upgrading from 2.6 to 2.7> as well.
-
-=head1 Changes in 2.8.0 (not yet released)
-
-=over 2
-
-=item *
-
-B<overchan> now parses Xref article numbers the same way as B<innd>
-and B<makehistory> when they write overview directly.  It skips zero
-and numbers that do not start with a decimal digit, including a
-leading plus sign.  Previously, it accepted a plus sign but rejected
-trailing text and overflow.  It now uses the initial decimal digits
-and caps overflow at the maximum value of an unsigned long.
-
-Overview cancellation uses the same numbers, while continuing to
-accept a leading plus sign for records written by older versions.
-
-=item *
-
-B<innd> now counts failed B<buffindexed> data and index writes toward
-the I/O error limit at which it throttles the server (50 by default).
-Oversized overview records rejected by B<ovsqlite> no longer count
-toward that limit.  B<buffindexed> now also reports oversized records
-as rejected.
-
-If one group rejects an oversized record, B<innd> and B<overchan> still
-try the other groups in the crosspost.  When B<innd> writes overview
-itself (I<useoverchan> is false), it logs the rejection at notice level
-with the article's storage token and skips feeds with the C<Ao> flag
-in F<newsfeeds>, even if other groups stored the record.
-
-If no group stored the record after such a rejection, B<expireover>
-cannot find the article.  When writing overview itself, B<innd> now
-rejects the article and requests its removal from the spool if
-I<groupbaseexpiry> is true and the storage method does not expire
-articles itself.  If another group reports a storage error, B<innd>
-logs that error instead of the size rejection and may still accept
-the article.
-
-If every group still keeping a crosspost rejected the record because
-of its size, B<expireover> could drop the last overview record and
-leave the article in the spool indefinitely.  With any overview
-method, the same could happen when B<innd> or B<makehistory> wrote
-overview directly and skipped those groups because of invalid article
-numbers in Xref.  With the default group-based expiry rules,
-B<expireover> now keeps the remaining records visible until it can
-remove the article.  With B<-e>, it skips those entries when choosing
-the group that handles removal.
-
-=item *
-
-The B<-o> flag of B<innfeed>, which limits the amount of article data
-kept in memory, now works.  Previously, B<innfeed> always stopped at
-startup with an assertion failure when it was given.  Its value must
-be a positive integer.
-
-=item *
-
-An out-of-sequence reply from one peer could terminate B<innfeed> and
-stop feeds to all peers.  This could happen with a C<235> or C<437>
-reply to the initial C<IHAVE> command, a C<335> before the command
-write finished, a C<436> with no article awaiting a reply, or a C<205>
-with an article outstanding during a flush or close.  B<innfeed> now
-returns any outstanding article to the host and puts the connection to
-sleep, or marks it dead if it was already closing.
-
-If the peer replies while B<innfeed> is still sending the article, the
-next C<IHAVE> or C<QUIT> is sent as soon as the write completes.
-Previously, an early reply could stall the connection.
-
-=item *
-
-B<innfeed> now honors I<drop-deferred> when a peer sends a C<436>
-response after receiving the article body.  With this option enabled,
-B<innfeed> counts the article as rejected and does not offer it again.
-
-=item *
-
-When a peer defers the last outstanding article in batch mode
-(B<innfeed -x>), B<innfeed> now saves it to the backlog for a later
-attempt.  Previously, B<innfeed> could lose the article and crash
-when its retry timer expired.
-
-=item *
-
-Standalone B<nnrpd> now uses its own listening port to decide whether
-to run B<innbind>.  Previously, it checked the I<port> setting for
-B<innd> in F<inn.conf>.  This could cause B<nnrpd> to run B<innbind>
-unnecessarily for an unprivileged port or skip it for a privileged port.
-
-=item *
-
-By default, B<innd> and B<innxbatch> now let the operating system size
-the send and receive buffers for incoming peer connections and outgoing
-batch transfers.  Previously, both programs requested S<24 KiB> for each
-buffer.  This could disable automatic buffer tuning and limit throughput
-on connections with long round-trip times.  On FreeBSD systems with a
-loopback MTU of 65535, shrinking the receive buffer after accepting a
-connection could also stall large article transfers from a feeder on the
-same host.
-
-Two new F<inn.conf> parameters, I<nntprecvbuf> and I<nntpsendbuf>, let
-sites request fixed receive and send buffer sizes for NNTP connections.
-They apply to sockets opened by B<innd>, standalone B<nnrpd>, B<innfeed>
-and NNTP clients using INN's C library.  Each defaults to C<0>, which
-leaves that buffer under operating system control.
-
-=item *
-
-On systems with accept filters, such as FreeBSD and NetBSD, B<nnrpd> can
-now wait for client data before assigning a reader process to an implicit
-TLS connection.  When starting B<nnrpd> with B<-D> and B<-S>, use
-B<-A auto> to try C<tlsready> and then C<dataready>, or specify either
-filter by name.  By default, B<nnrpd> continues to accept connections
-without a filter.
-
-=item *
-
-B<expireover> now stops if it needs the history database and cannot
-open it.  Previously, it could remove overview entries for articles
-still in the spool when using a storage method such as tradspool or
-timehash.  B<expireover> now opens history only if such a method is
-configured.  At sites using only CNFS, timecaf or trash, it no longer
-reads the whole history database to build its Bloom filter.  With
-B<-s>, B<expireover> checks the spool directly and no longer opens the
-history database.
-
-=item *
-
-B<nntpget> now stops at the first failed transfer and exits with a
-non-zero status.  It still skips articles the source no longer has
-(C<430>) and articles the destination declines (C<435>) or permanently
-rejects (C<437>).  Only B<-o> writes the remaining Message-IDs to standard
-output for retry.  They are no longer mixed with article data.
-
-With B<-u>, B<nntpget> leaves the checkpoint unchanged on failure.  On
-success, it saves the server time obtained with C<DATE> before C<NEWNEWS>.
-This lets the next run retrieve articles that arrived during the transfer.
-If the server does not support C<DATE>, B<nntpget> uses the local time
-just before C<NEWNEWS> and may miss articles if the local clock is ahead
-of the server's.  See nntpget(1).
-
-=item *
-
-With I<overcachesize> set to C<0>, B<tradindexed> now closes group
-files after each operation or when a search ends.  Previously, writers
-could run out of file descriptors when caching was disabled.
-
-=item *
-
-The C<tradindexed> overview cache now tracks the order in which groups
-are used, even when several groups are accessed in the same second.
-When the cache is full, this can reduce how often B<innd> and
-B<overchan> reopen overview files for busy groups.
-
-=item *
-
-The C<C> flag in F<newsfeeds> now also holds back articles with tens of
-thousands of newsgroups in their Followup-To header field, or, without one,
-in their Newsgroups header field.  The crosspost count used by this flag
-could previously overflow before it was compared with the configured limit.
-
-=item *
-
-With I<ignorenewsgroups> enabled, B<innd> now applies F<newsfeeds> group
-limits to B<newgroup> and B<rmgroup> control articles as though they were
-posted only to their control target.  An explicit Followup-To header
-field still determines the followup count.  B<innd> now recognizes
-extra spaces and folding whitespace around the command and target in
-the Control header field.  It also reads the full target when the
-field body exceeds 255 bytes.  Malformed B<newgroup> and B<rmgroup>
-control messages could previously cause an out-of-bounds memory access
-and crash B<innd>.  Bare commands now use their Newsgroups header field.
-
-=item *
-
-B<innd> now recognizes cancel messages with extra whitespace before
-the command or folding whitespace around the Message-ID.  Previously,
-B<innd> could propagate such messages without processing the cancel
-locally.  A whitespace separator is now required between B<cancel> and
-the Message-ID.  The I<docancels> setting still governs local processing.
-
-=item *
-
-With I<xrefslave> enabled, B<innd> now rejects the entire article
-if any Xref entry lacks a group name or a valid article number,
-even for a group the server does not carry.  Previously, B<innd>
-could accept a number such as C<+5> that the overview writer would
-skip, leaving the article without an overview record.  A bad entry
-later in the field could also advance the high water marks of earlier
-groups even when B<innd> rejected the article.
-
-=item *
-
-B<innd> now ignores folding whitespace when splitting a Newsgroups header
-field.  A folded field no longer gains a phantom group that can trip
-F<newsfeeds> crosspost limits or cause rejection with I<verifygroups>.
-
-=item *
-
-B<innd> now also ignores folding whitespace when splitting Path and
-Distribution header fields.  Folded Path fields no longer count empty
-hops against the C<H> limit in F<newsfeeds>.  Folded Distribution fields
-no longer gain a spurious value that can bypass feed exclusions.  When
-I<pathcluster> is set, leading whitespace and folds around the first
-Path delimiter no longer cause the stored Path or the C<WP> feed item
-to lose part of a host name.
-
-=item *
-
-B<innd> now unfolds header fields when writing single-line items to feeds
-configured in F<newsfeeds>.  Folded Newsgroups, Distribution, Path and Xref
-header fields could previously split a feed record across multiple lines.
-B<innd> also prevents bare CR and LF characters from creating extra feed
-records or extra lines in the news log.  Article parsing, acceptance and
-storage are unchanged.
-
-=item *
-
-B<innd> now allocates the last channel table entry when the process file
-descriptor limit is C<FD_SETSIZE> or higher.  Previously, the highest
-descriptor supported by select(2) could address one entry beyond the
-table.  B<innd> preserves higher inherited limits for ordinary files and
-child processes.  On builds with a large descriptor range, it enforces
-the channel table's memory cap when accepting connections.
-
-If B<innd> cannot reopen a buffered batch file, it keeps the queued
-records and retries after another buffer's worth of data or on an
-explicit flush.  Repeated I/O errors can cause B<innd> to throttle.
-See the B<I> flag in newsfeeds(5).
-
-The B<tradindexed> overview cache now uses at most half the process
-descriptor limit.  In B<innd> it also uses at most half the descriptors
-available to select(2).  Previously, a large I<overcachesize> could leave
-too few descriptors to open the next group's overview files or to accept
-new connections.  The channel table allocation reserves room for the
-configured cache without lowering a large inherited descriptor limit.
-
-=item *
-
-A new history storage method based on SQLite has been added, named
-C<hissqlite>, selectable instead of C<hisv6> via the I<hismethod>
-parameter in F<inn.conf> when INN is built with SQLite support.  The
-B<hissqlite-convert> program permits migrating an existing C<hisv6> history
-database.  See hissqlite(5) for more details.  New I<hissqlitecachesize>,
-I<hissqlitemmapsize>, I<hissqlitepagesize> and I<hissqlitereadercachesize>
-parameters have also been added to F<inn.conf> to parameterize this new
-history storage method.  Many thanks to Kevin Bowling for this great
-contribution!
-
-=item *
-
-The new hissqlite history storage method is accompanied by a history
-manipulation utility, B<hissqlite-util>, also contributed by Kevin Bowling,
-that performs some basic consistency checks and dump operations on a history
-database using the hissqlite method.  It can also report SQLite storage
-utilization, history entry counts and file sizes, and vacuum the database
-with B<-v> to reclaim freelist space when needed (not required in normal
-steady-state operation; see hissqlite(5)).
-
-=item *
-
-A new I<pathhistory> parameter has been added to F<inn.conf> for the directory
-that holds the history database files (the history(5) text file and its
-I<dbz> indices with the C<hisv6> history method, or F<history.sqlite> and
-its WAL files with C<hissqlite>).  The default is the value of I<pathdb>, so
-existing installations are unchanged if the parameter is left unset.  For new
-installations, it can be set at configure time with the B<--with-history-dir>
-option passed to C<configure>, whose default is the database directory set
-with B<--with-db-dir>.  The F<cancels.tombstone> and F<expireover.tombstone>
-files used when I<expiretombstone> is enabled stay in I<pathdb> (they are
-expiry state, not history files).  Thanks to Kevin Bowling for this feature.
-
-=item *
-
-The I<walmode> parameter in F<ovsqlite.conf> is now enabled by default for the
-ovsqlite overview method.
-
-=item *
-
-B<hissqlite> and B<ovsqlite-server> now use a shorter scratch file
-name when testing WAL mode if the path to the scratch database or its
-journal would exceed the system limit.  With a long database path,
-B<hissqlite> could otherwise fail to open the history and
-B<ovsqlite-server> could unnecessarily fall back to a rollback journal.
-
-=item *
-
-The use of the I<domain> parameter is now disambiguated:
-
-=over 2
-
-=item *
-
-The newsmaster's e-mail address mentioned in the help message returned
-by B<nnrpd> now uses I<fromhost> (set in F<inn.conf> or overridden in
-F<readers.conf>) as the default domain name instead of I<domain>.  The
-I<newsmaster> parameter in F<readers.conf> is also now used even when
-I<virtualhost> is not set.
-
-=back
-
-=item *
-
-XBATCH transfers now use unique spool file names.  Previously, two batches
-completed in the same second on one connection received successful responses,
-but the second batch replaced the first before it could be processed.
-
-=item *
-
-The LIST OVERVIEW.FMT command now advertises the byte count and line count
-metadata in their preferred format (C<:bytes> and C<:lines>) to news clients
-which have previously sent a CAPABILITIES command.  Other news clients still
-get the legacy C<Bytes:> and C<Lines:> format, as some of them do not support
-the new one.
-
-=item *
-
-On systems with a 32-bit C<long>, B<nnrpd> could log incorrect byte counts
-in C<artstats> and C<overstats> when either total reached S<2 GiB> in one
-session.  B<nnrpd> now uses wider counters for bytes, articles, overview
-commands and overview records.
-
-=item *
-
-B<nnrpd> now stops buffering a posted article as soon as it exceeds
-I<localmaxartsize>.  Previously, it retained the complete article before
-rejecting an oversized post, so repeated short lines could grow its input
-buffer beyond the configured limit.
-
-=item *
-
-B<innd> now rejects an incoming peer when its configured I<identd> check
-fails and I<noreader> is enabled.  Previously, the connection could be
-accepted as a feed with the peer's permissions despite the identity
-mismatch.
-
-=item *
-
-The B<radius> authenticator now validates reply framing, attributes,
-identifiers and authenticators before using them.  Rejected replies can no
-longer change the length of later requests.  B<radius> checks attribute
-lengths and generates unpredictable request identifiers and Request
-Authenticators.  Password hashing and reply verification now feed the
-shared secret and packet data separately to MD5.  Requests now include a
-Message-Authenticator attribute, which is required in replies by default.
-
-B<radius> now uses each server's I<lochost> as the source address and
-resolves addresses only when it first tries that server.  A slow lookup
-for a backup can therefore no longer delay the first request to the
-primary.  If a lookup or send fails, B<radius> tries the next server.
-It waits up to four seconds for each reply so that it can retry or
-contact a backup before B<nnrpd> times out.
-
-=item *
-
-Support for old insecure OpenSSL and LibreSSL versions has been dropped.
-You will have to use at least S<OpenSSL 1.1.1> or S<LibreSSL 2.8.0>.  Thanks
-to Roman Donchenko for the code simplification and cleaning.
-
-=item *
-
-INN no longer sends a trailing newline to syslog in a few messages, such as
-the B<innd> status lines.  Depending on its configuration, B<rsyslog> wrote
-either a literal C<#012> or an empty line after them.  Messages already
-written by older versions are unchanged.
-
-=back
-
-=head1 Upgrading to 2.7.5
-
-=over 2
 
 =item *
 
@@ -735,6 +414,334 @@ before upgrading.
 =head1 Changes in 2.7.5 (not yet released)
 
 =over 2
+
+=item *
+
+B<overchan> now parses Xref article numbers the same way as B<innd>
+and B<makehistory> when they write overview directly.  It skips zero
+and numbers that do not start with a decimal digit, including a
+leading plus sign.  Previously, it accepted a plus sign but rejected
+trailing text and overflow.  It now uses the initial decimal digits
+and caps overflow at the maximum value of an unsigned long.
+
+Overview cancellation uses the same numbers, while continuing to
+accept a leading plus sign for records written by older versions.
+
+=item *
+
+B<innd> now counts failed B<buffindexed> data and index writes toward
+the I/O error limit at which it throttles the server (50 by default).
+Oversized overview records rejected by B<ovsqlite> no longer count
+toward that limit.  B<buffindexed> now also reports oversized records
+as rejected.
+
+If one group rejects an oversized record, B<innd> and B<overchan> still
+try the other groups in the crosspost.  When B<innd> writes overview
+itself (I<useoverchan> is false), it logs the rejection at notice level
+with the article's storage token and skips feeds with the C<Ao> flag
+in F<newsfeeds>, even if other groups stored the record.
+
+If no group stored the record after such a rejection, B<expireover>
+cannot find the article.  When writing overview itself, B<innd> now
+rejects the article and requests its removal from the spool if
+I<groupbaseexpiry> is true and the storage method does not expire
+articles itself.  If another group reports a storage error, B<innd>
+logs that error instead of the size rejection and may still accept
+the article.
+
+If every group still keeping a crosspost rejected the record because
+of its size, B<expireover> could drop the last overview record and
+leave the article in the spool indefinitely.  With any overview
+method, the same could happen when B<innd> or B<makehistory> wrote
+overview directly and skipped those groups because of invalid article
+numbers in Xref.  With the default group-based expiry rules,
+B<expireover> now keeps the remaining records visible until it can
+remove the article.  With B<-e>, it skips those entries when choosing
+the group that handles removal.
+
+=item *
+
+The B<-o> flag of B<innfeed>, which limits the amount of article data
+kept in memory, now works.  Previously, B<innfeed> always stopped at
+startup with an assertion failure when it was given.  Its value must
+be a positive integer.
+
+=item *
+
+An out-of-sequence reply from one peer could terminate B<innfeed> and
+stop feeds to all peers.  This could happen with a C<235> or C<437>
+reply to the initial C<IHAVE> command, a C<335> before the command
+write finished, a C<436> with no article awaiting a reply, or a C<205>
+with an article outstanding during a flush or close.  B<innfeed> now
+returns any outstanding article to the host and puts the connection to
+sleep, or marks it dead if it was already closing.
+
+If the peer replies while B<innfeed> is still sending the article, the
+next C<IHAVE> or C<QUIT> is sent as soon as the write completes.
+Previously, an early reply could stall the connection.
+
+=item *
+
+B<innfeed> now honors I<drop-deferred> when a peer sends a C<436>
+response after receiving the article body.  With this option enabled,
+B<innfeed> counts the article as rejected and does not offer it again.
+
+=item *
+
+When a peer defers the last outstanding article in batch mode
+(B<innfeed -x>), B<innfeed> now saves it to the backlog for a later
+attempt.  Previously, B<innfeed> could lose the article and crash
+when its retry timer expired.
+
+=item *
+
+Standalone B<nnrpd> now uses its own listening port to decide whether
+to run B<innbind>.  Previously, it checked the I<port> setting for
+B<innd> in F<inn.conf>.  This could cause B<nnrpd> to run B<innbind>
+unnecessarily for an unprivileged port or skip it for a privileged port.
+
+=item *
+
+By default, B<innd> and B<innxbatch> now let the operating system size
+the send and receive buffers for incoming peer connections and outgoing
+batch transfers.  Previously, both programs requested S<24 KiB> for each
+buffer.  This could disable automatic buffer tuning and limit throughput
+on connections with long round-trip times.  On FreeBSD systems with a
+loopback MTU of 65535, shrinking the receive buffer after accepting a
+connection could also stall large article transfers from a feeder on the
+same host.
+
+Two new F<inn.conf> parameters, I<nntprecvbuf> and I<nntpsendbuf>, let
+sites request fixed receive and send buffer sizes for NNTP connections.
+They apply to sockets opened by B<innd>, standalone B<nnrpd>, B<innfeed>
+and NNTP clients using INN's C library.  Each defaults to C<0>, which
+leaves that buffer under operating system control.
+
+=item *
+
+On systems with accept filters, such as FreeBSD and NetBSD, B<nnrpd> can
+now wait for client data before assigning a reader process to an implicit
+TLS connection.  When starting B<nnrpd> with B<-D> and B<-S>, use
+B<-A auto> to try C<tlsready> and then C<dataready>, or specify either
+filter by name.  By default, B<nnrpd> continues to accept connections
+without a filter.
+
+=item *
+
+B<expireover> now stops if it needs the history database and cannot
+open it.  Previously, it could remove overview entries for articles
+still in the spool when using a storage method such as tradspool or
+timehash.  B<expireover> now opens history only if such a method is
+configured.  At sites using only CNFS, timecaf or trash, it no longer
+reads the whole history database to build its Bloom filter.  With
+B<-s>, B<expireover> checks the spool directly and no longer opens the
+history database.
+
+=item *
+
+B<nntpget> now stops at the first failed transfer and exits with a
+non-zero status.  It still skips articles the source no longer has
+(C<430>) and articles the destination declines (C<435>) or permanently
+rejects (C<437>).  Only B<-o> writes the remaining Message-IDs to standard
+output for retry.  They are no longer mixed with article data.
+
+With B<-u>, B<nntpget> leaves the checkpoint unchanged on failure.  On
+success, it saves the server time obtained with C<DATE> before C<NEWNEWS>.
+This lets the next run retrieve articles that arrived during the transfer.
+If the server does not support C<DATE>, B<nntpget> uses the local time
+just before C<NEWNEWS> and may miss articles if the local clock is ahead
+of the server's.  See nntpget(1).
+
+=item *
+
+With I<overcachesize> set to C<0>, B<tradindexed> now closes group
+files opened for writing after each operation or when a search ends.
+Previously, writers could run out of file descriptors when caching was
+disabled.  Read-only access still uses one cache slot.
+
+=item *
+
+The C<tradindexed> overview cache now tracks the order in which groups
+are used, even when several groups are accessed in the same second.
+When the cache is full, this can reduce how often B<innd> and
+B<overchan> reopen overview files for busy groups.
+
+=item *
+
+The C<C> flag in F<newsfeeds> now also holds back articles with tens of
+thousands of newsgroups in their Followup-To header field, or, without one,
+in their Newsgroups header field.  The crosspost count used by this flag
+could previously overflow before it was compared with the configured limit.
+
+=item *
+
+With I<ignorenewsgroups> enabled, B<innd> now applies F<newsfeeds> group
+limits to B<newgroup> and B<rmgroup> control articles as though they were
+posted only to their control target.  An explicit Followup-To header
+field still determines the followup count.  B<innd> now recognizes
+extra spaces and folding whitespace around the command and target in
+the Control header field.  It also reads the full target when the
+field body exceeds 255 bytes.  Malformed B<newgroup> and B<rmgroup>
+control messages could previously cause an out-of-bounds memory access
+and crash B<innd>.  Bare commands now use their Newsgroups header field.
+
+=item *
+
+B<innd> now recognizes cancel messages with extra whitespace before
+the command or folding whitespace around the Message-ID.  Previously,
+B<innd> could propagate such messages without processing the cancel
+locally.  A whitespace separator is now required between B<cancel> and
+the Message-ID.  The I<docancels> setting still governs local processing.
+
+=item *
+
+With I<xrefslave> enabled, B<innd> now rejects the entire article
+if any Xref entry lacks a group name or a valid article number,
+even for a group the server does not carry.  Previously, B<innd>
+could accept a number such as C<+5> that the overview writer would
+skip, leaving the article without an overview record.  A bad entry
+later in the field could also advance the high water marks of earlier
+groups even when B<innd> rejected the article.
+
+=item *
+
+B<innd> now ignores folding whitespace when splitting a Newsgroups header
+field.  A folded field no longer gains a phantom group that can trip
+F<newsfeeds> crosspost limits or cause rejection with I<verifygroups>.
+
+=item *
+
+B<innd> now also ignores folding whitespace when splitting Path and
+Distribution header fields.  Folded Path fields no longer count empty
+hops against the C<H> limit in F<newsfeeds>.  Folded Distribution fields
+no longer gain a spurious value that can bypass feed exclusions.  When
+I<pathcluster> is set, leading whitespace and folds around the first
+Path delimiter no longer cause the stored Path or the C<WP> feed item
+to lose part of a host name.
+
+=item *
+
+B<innd> now unfolds header fields when writing single-line items to feeds
+configured in F<newsfeeds>.  Folded Newsgroups, Distribution, Path and Xref
+header fields could previously split a feed record across multiple lines.
+B<innd> also prevents bare CR and LF characters from creating extra feed
+records or extra lines in the news log.  Article parsing, acceptance and
+storage are unchanged.
+
+=item *
+
+B<innd> now allocates the last channel table entry when the process file
+descriptor limit is C<FD_SETSIZE> or higher.  Previously, the highest
+descriptor supported by select(2) could address one entry beyond the
+table.  B<innd> preserves higher inherited limits for ordinary files and
+child processes.  On builds with a large descriptor range, it enforces
+the channel table's memory cap when accepting connections.
+
+If B<innd> cannot reopen a buffered batch file, it keeps the queued
+records and retries after another buffer's worth of data or on an
+explicit flush.  Repeated I/O errors can cause B<innd> to throttle.
+See the B<I> flag in newsfeeds(5).
+
+The B<tradindexed> overview cache now uses at most half the process
+descriptor limit.  In B<innd> it also uses at most half the descriptors
+available to select(2).  Previously, a large I<overcachesize> could leave
+too few descriptors to open the next group's overview files or to accept
+new connections.  The channel table allocation reserves room for the
+configured cache without lowering a large inherited descriptor limit.
+
+=item *
+
+A new history storage method based on SQLite has been added, named
+C<hissqlite>, selectable instead of C<hisv6> via the I<hismethod>
+parameter in F<inn.conf> when INN is built with SQLite support.  The
+B<hissqlite-convert> program permits migrating an existing C<hisv6> history
+database.  See hissqlite(5) for more details.  New I<hissqlitecachesize>,
+I<hissqlitemmapsize>, I<hissqlitepagesize> and I<hissqlitereadercachesize>
+parameters have also been added to F<inn.conf> to parameterize this new
+history storage method.  Many thanks to Kevin Bowling for this great
+contribution!
+
+=item *
+
+The new hissqlite history storage method is accompanied by a history
+manipulation utility, B<hissqlite-util>, also contributed by Kevin Bowling,
+that performs some basic consistency checks and dump operations on a history
+database using the hissqlite method.  It can also report SQLite storage
+utilization, history entry counts and file sizes, and vacuum the database
+with B<-v> to reclaim freelist space when needed (not required in normal
+steady-state operation; see hissqlite(5)).
+
+=item *
+
+A new I<pathhistory> parameter has been added to F<inn.conf> for the directory
+that holds the history database files (the history(5) text file and its
+I<dbz> indices with the C<hisv6> history method, or F<history.sqlite> and
+its WAL files with C<hissqlite>).  The default is the value of I<pathdb>, so
+existing installations are unchanged if the parameter is left unset.  For new
+installations, it can be set at configure time with the B<--with-history-dir>
+option passed to C<configure>, whose default is the database directory set
+with B<--with-db-dir>.  The F<cancels.tombstone> and F<expireover.tombstone>
+files used when I<expiretombstone> is enabled stay in I<pathdb> (they are
+expiry state, not history files).  Thanks to Kevin Bowling for this feature.
+
+=item *
+
+B<hissqlite> and B<ovsqlite-server> now use a shorter scratch file
+name when testing WAL mode if the path to the scratch database or its
+journal would exceed the system limit.  With a long database path,
+B<hissqlite> could otherwise fail to open the history and
+B<ovsqlite-server> could unnecessarily fall back to a rollback journal.
+
+=item *
+
+XBATCH transfers now use unique spool file names.  Previously, two batches
+completed in the same second on one connection received successful responses,
+but the second batch replaced the first before it could be processed.
+
+=item *
+
+On systems with a 32-bit C<long>, B<nnrpd> could log incorrect byte counts
+in C<artstats> and C<overstats> when either total reached S<2 GiB> in one
+session.  B<nnrpd> now uses wider counters for bytes, articles, overview
+commands and overview records.
+
+=item *
+
+B<nnrpd> now stops buffering a posted article as soon as it exceeds
+I<localmaxartsize>.  Previously, it retained the complete article before
+rejecting an oversized post, so repeated short lines could grow its input
+buffer beyond the configured limit.
+
+=item *
+
+B<innd> now rejects an incoming peer when its configured I<identd> check
+fails and I<noreader> is enabled.  Previously, the connection could be
+accepted as a feed with the peer's permissions despite the identity
+mismatch.
+
+=item *
+
+The B<radius> authenticator now validates reply framing, attributes,
+identifiers and authenticators before using them.  Rejected replies can no
+longer change the length of later requests.  B<radius> checks attribute
+lengths and generates unpredictable request identifiers and Request
+Authenticators.  Password hashing and reply verification now feed the
+shared secret and packet data separately to MD5.  Requests now include a
+Message-Authenticator attribute, which is required in replies by default.
+
+B<radius> now uses each server's I<lochost> as the source address and
+resolves addresses only when it first tries that server.  A slow lookup
+for a backup can therefore no longer delay the first request to the
+primary.  If a lookup or send fails, B<radius> tries the next server.
+It waits up to four seconds for each reply so that it can retry or
+contact a backup before B<nnrpd> times out.
+
+=item *
+
+INN no longer sends a trailing newline to syslog in a few messages, such as
+the B<innd> status lines.  Depending on its configuration, B<rsyslog> wrote
+either a literal C<#012> or an empty line after them.  Messages already
+written by older versions are unchanged.
 
 =item *
 

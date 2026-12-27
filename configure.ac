@@ -93,7 +93,7 @@ Optional (deb / rpm):
 - python3-dev, python3 / python3-devel, python3 (--with-python for Python-based
   spam filtering and authentication)
 - libsasl2-dev / cyrus-sasl-devel (--with-sasl for SASL authentication support)
-- libsqlite3-dev / sqlite-devel (--with-sqlite3 for ovsqlite overview)
+- libsqlite3-dev / sqlite-devel (--with-sqlite3 for hissqlite and ovsqlite)
 - zlib1g-dev / zlib-devel (--with-zlib for compressed ovdb and ovsqlite,
   and the COMPRESS command for readers)
 - libpam0g-dev / pam-devel (for PAM authentication support)
@@ -119,7 +119,7 @@ Though not mandatory for the build, the following packages will also be useful:
 - libgd-perl / perl-GD (for pictures in HTML daily Usenet reports)
 - libencode-perl, libmime-tools-perl / perl-Encode, perl-MIME-tools (for the
   decoding of control articles by controlchan)
-- libdbd-sqlite3-perl / perl-DBD-SQLite (for ovsqlite-util)
+- libdbd-sqlite3-perl / perl-DBD-SQLite (for hissqlite-util and ovsqlite-util)
 - cron and syslog, probably already installed on your system
 ---
 *****************************************************************
@@ -532,7 +532,7 @@ dnl If SQLite is found, check the presence of its Perl DBI driver.
 AS_IF([test x"$inn_use_SQLITE3" = xtrue],
     [INN_PERL_CHECK_MODULE([DBD::SQLite], [],
         [inn_perl_mod_warn="$inn_perl_mod_warn DBD::SQLite"
-         inn_perl_mod_warn="$inn_perl_mod_warn (for ovsqlite-util)"])])
+         inn_perl_mod_warn="$inn_perl_mod_warn (for hissqlite-util and ovsqlite-util)"])])
 
 dnl If configuring with large file support, determine the right flags to
 dnl use based on the platform.
