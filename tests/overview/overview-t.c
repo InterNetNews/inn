@@ -574,6 +574,8 @@ overview_verify_readonly_remap(void)
     child = fork();
     if (child < 0)
         sysdie("Cannot fork remap test child");
+    /* Bound both sides of the pipe exchange, including waitpid. */
+    alarm(60);
     if (child == 0) {
         close(ready[0]);
         close(resume[1]);
@@ -612,6 +614,7 @@ overview_verify_readonly_remap(void)
     if (waitpid(child, &status, 0) != child || !WIFEXITED(status)
         || WEXITSTATUS(status) != 0)
         okay = false;
+    alarm(0);
     return okay;
 }
 
