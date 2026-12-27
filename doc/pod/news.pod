@@ -1529,6 +1529,9 @@ method.  Thanks to Benoit Izac for the bug report.
 B<tdx-util> B<-A> and B<-F> no longer run forever when a hash chain or the
 free list in the F<group.index> file of the tradindexed overview method
 contains a loop.  B<-F> now removes the loop and keeps all newsgroups.
+It also no longer damages the free list when it finds the entry of an
+existing newsgroup there, and returns unused entries found in hash chains
+to the free list.
 
 =item *
 
