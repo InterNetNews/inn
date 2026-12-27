@@ -722,6 +722,11 @@ before upgrading.
 
 =item *
 
+B<nnrpd> no longer leaks a configured access group when a I<perl_access>
+or I<python_access> hook generates access rules.
+
+=item *
+
 B<makehistory> no longer aborts on a first Xref group name of 255
 bytes or more when sorting overview records by newsgroup.  It writes
 the sort key without copying it into a fixed-size buffer.
