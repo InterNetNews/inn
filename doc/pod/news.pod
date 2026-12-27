@@ -106,6 +106,18 @@ now include F<inn/history.h> explicitly.
 
 =item *
 
+B<inews> now returns status 1 if it cannot connect to the server,
+where it previously returned status 0 after saving F<dead.article>.
+Check scripts that invoke B<inews> for correct failure handling.
+Saved copies are not queued for automatic delivery.
+
+Failures through B<mailpost> can now also leave a recovery copy in
+the news user's F<dead.article>, even when B<mailpost> has mailed
+the article back.  Allow for these additional copies when recovering
+from gateway failures.
+
+=item *
+
 If C<tradindexed> overview is shared over NFS, check that advisory file
 locks work on reader and writer hosts before upgrading.  Overview updates
 and group opens by writers such as B<innd> now fail when the group lock
@@ -594,6 +606,25 @@ INN no longer sends a trailing newline to syslog in a few messages, such as
 the B<innd> status lines.  Depending on its configuration, B<rsyslog> wrote
 either a literal C<#012> or an empty line after them.  Messages already
 written by older versions are unchanged.
+
+=item *
+
+B<inews> now exits with status 1 when it cannot post an article,
+including when it cannot connect to the server.  Previously, a
+connection failure saved a copy in F<dead.article> but exited with
+status 0, even though the copy was not queued for delivery.
+Callers should check the exit status to detect a failed post.
+
+B<inews> now appends a copy to F<dead.article> for posting failures
+after reading the article, including a dropped connection or a
+server rejection.  It reports the path of the saved copy.  These
+copies must be resubmitted manually.  Prepared headers, including
+Message-ID, are retained when available.
+
+Once a C<240> reply confirms acceptance, QUIT errors are reported as
+warnings and B<inews> exits with status 0 without saving a copy.
+A lost connection before confirmation still exits with status 1
+and saves the article with its Message-ID for a retry.
 
 =item *
 

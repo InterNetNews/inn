@@ -54,6 +54,7 @@ compiled_tests = tests/authprogs/ident.t tests/authprogs/ident-response.t \
     tests/storage/tradspool.t \
     tests/util/innbind.t tests/runtests \
     tests/authprogs/ident-test tests/clients/getlist-active \
+    tests/clients/inews-test \
     tests/clients/nntpget-test \
     tests/expire/delayrm-test \
     tests/lib/xmalloc tests/overview/ovsqlite-damage.t \
@@ -582,6 +583,10 @@ tests_runtests_SOURCES = tests/runtests.c
 
 tests_clients_getlist_active_SOURCES = tests/clients/getlist-active.c
 tests_clients_getlist_active_LDADD = $(test_libs)
+
+tests_clients_inews_test_SOURCES = frontends/inews.c tests/clients/inews-user.c
+tests_clients_inews_test_CPPFLAGS = $(AM_CPPFLAGS) -DTESTING
+tests_clients_inews_test_LDADD = $(frontends_inews_LDADD)
 
 tests_clients_nntpget_test_SOURCES = $(backends_nntpget_SOURCES)
 tests_clients_nntpget_test_CPPFLAGS = $(AM_CPPFLAGS) -DTESTING
