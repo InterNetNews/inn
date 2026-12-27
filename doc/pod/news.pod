@@ -384,6 +384,13 @@ visible names before running C<rnews -U>.
 
 =item *
 
+B<controlchan> now rejects B<newgroup> descriptions containing a line
+break after charset conversion, even when a site supplies its own
+description checks.  This prevents a description from adding another
+record to F<newsgroups>.
+
+=item *
+
 B<overchan> now parses Xref article numbers the same way as B<innd>
 and B<makehistory> when they write overview directly.  It skips zero
 and numbers that do not start with a decimal digit, including a

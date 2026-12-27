@@ -160,7 +160,10 @@ sub control_newgroup {
         $errmsg = checkgroupname($groupname);
     }
     if (!$errmsg) {
-        if (defined &local_checkdescription) {
+        # Even a locally validated description must fit on one line.
+        if (defined $ngdesc && $ngdesc =~ /[\r\n]/) {
+            $errmsg = 'Line break in description';
+        } elsif (defined &local_checkdescription) {
             $errmsg = local_checkdescription($ngdesc, $modcmd);
         } else {
             $errmsg = checkdescription($ngdesc, $modcmd);
