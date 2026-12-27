@@ -1538,9 +1538,8 @@ PERMgetinitialaccess(char *readersconf)
     /* Remove unused access groups. */
     strip_accessgroups();
 
-    /* Keep an empty, terminated list when access is supplied by a hook or no
-     * access group applies.  Later permission setup always iterates this list,
-     * and access hooks replace its first entry. */
+    /* Keep an empty, terminated list when no configured access group applies.
+     * Later permission setup always iterates this list. */
     if (access_realms == NULL)
         access_realms = xcalloc(2, sizeof(ACCESSGROUP *));
 
@@ -1746,14 +1745,15 @@ PERMgetpermissions(void)
     int i;
     char *cp, **list;
     char *user[2];
-    static ACCESSGROUP *noaccessconf;
+    ACCESSGROUP *access = NULL;
+    static ACCESSGROUP *localaccessconf;
 
-    /* A configured realm owns its access group.  The fallback group is
-       private to this function and is replaced when permissions change. */
-    if (noaccessconf != NULL) {
+    /* Keep fallback and hook-generated groups separate from configured
+       realms, and replace them when permissions change. */
+    if (localaccessconf != NULL) {
         PERMaccessconf = NULL;
-        free_accessgroup(noaccessconf);
-        noaccessconf = NULL;
+        free_accessgroup(localaccessconf);
+        localaccessconf = NULL;
     }
     free(VirtualPath);
     VirtualPath = NULL;
@@ -1769,8 +1769,8 @@ PERMgetpermissions(void)
     if (!success_auth) {
         /* If we haven't successfully authenticated, we can't do anything. */
         syslog(L_TRACE, "%s no_success_auth", Client.host);
-        noaccessconf = xcalloc(1, sizeof(*noaccessconf));
-        PERMaccessconf = noaccessconf;
+        localaccessconf = xcalloc(1, sizeof(*localaccessconf));
+        PERMaccessconf = localaccessconf;
         SetDefaultAccess(PERMaccessconf);
         return;
 #ifdef DO_PERL
@@ -1780,7 +1780,6 @@ PERMgetpermissions(void)
         char *script_path;
         struct vector *access_vec;
 
-        i = 0;
         script_path = hook_program(success_auth->access_script);
         if (script_path != NULL) {
             if (!PerlLoaded) {
@@ -1796,12 +1795,13 @@ PERMgetpermissions(void)
             perlAccess(uname, access_vec);
             free(uname);
 
-            access_realms[0] = xcalloc(1, sizeof(ACCESSGROUP));
+            localaccessconf = xcalloc(1, sizeof(ACCESSGROUP));
 
-            PERMvectortoaccess(access_realms[0], "perl_access-block",
+            PERMvectortoaccess(localaccessconf, "perl_access-block",
                                access_vec);
 
             vector_free(access_vec);
+            access = localaccessconf;
         } else {
             syslog(L_ERROR, "No script specified in perl_access method.");
             Reply("%d NNTP server unavailable.  Try later!\r\n",
@@ -1816,7 +1816,6 @@ PERMgetpermissions(void)
         char *script_path;
         struct vector *access_vec;
 
-        i = 0;
         script_path = hook_program(success_auth->access_script);
         if (script_path != NULL) {
             uname = xstrdup(PERMuser);
@@ -1826,13 +1825,13 @@ PERMgetpermissions(void)
             free(script_path);
             free(uname);
 
-            access_realms[0] = xcalloc(1, sizeof(ACCESSGROUP));
-            memset(access_realms[0], 0, sizeof(ACCESSGROUP));
+            localaccessconf = xcalloc(1, sizeof(ACCESSGROUP));
 
-            PERMvectortoaccess(access_realms[0], "python_access-block",
+            PERMvectortoaccess(localaccessconf, "python_access-block",
                                access_vec);
 
             vector_free(access_vec);
+            access = localaccessconf;
         } else {
             syslog(L_ERROR, "No script specified in python_access method.");
             Reply("%d NNTP server unavailable.  Try later!\r\n",
@@ -1872,37 +1871,37 @@ PERMgetpermissions(void)
                 free(list);
             }
         }
+        if (i >= 0)
+            access = access_realms[i];
     }
-    if (i >= 0) {
+    if (access != NULL) {
         /* Found the right access group. */
-        if (access_realms[i]->rejectwith) {
+        if (access->rejectwith) {
             syslog(L_NOTICE, "%s rejected by rule (%s)", Client.host,
-                   access_realms[i]->rejectwith);
+                   access->rejectwith);
             Reply("%d Permission denied: %s\r\n", NNTP_FAIL_TERMINATING,
-                  access_realms[i]->rejectwith);
+                  access->rejectwith);
             ExitWithStats(1, true);
         }
-        if (access_realms[i]->read) {
-            cp = xstrdup(access_realms[i]->read);
+        if (access->read) {
+            cp = xstrdup(access->read);
             PERMspecified = NGgetlist(&PERMreadlist, cp);
             free(cp);
             PERMcanread = true;
         } else {
-            syslog(L_TRACE, "%s no_read %s", Client.host,
-                   access_realms[i]->name);
+            syslog(L_TRACE, "%s no_read %s", Client.host, access->name);
             PERMcanread = false;
         }
-        if (access_realms[i]->post) {
-            cp = xstrdup(access_realms[i]->post);
+        if (access->post) {
+            cp = xstrdup(access->post);
             NGgetlist(&PERMpostlist, cp);
             free(cp);
             PERMcanpost = true;
         } else {
-            syslog(L_TRACE, "%s no_post %s", Client.host,
-                   access_realms[i]->name);
+            syslog(L_TRACE, "%s no_post %s", Client.host, access->name);
             PERMcanpost = false;
         }
-        PERMaccessconf = access_realms[i];
+        PERMaccessconf = access;
         MaxBytesPerSecond = PERMaccessconf->maxbytespersecond;
         if (PERMaccessconf->virtualhost) {
             if (PERMaccessconf->domain == NULL) {
@@ -1935,8 +1934,8 @@ PERMgetpermissions(void)
             VirtualPathlen = strlen(VirtualPath);
         }
     } else {
-        noaccessconf = xcalloc(1, sizeof(*noaccessconf));
-        PERMaccessconf = noaccessconf;
+        localaccessconf = xcalloc(1, sizeof(*localaccessconf));
+        PERMaccessconf = localaccessconf;
         SetDefaultAccess(PERMaccessconf);
         syslog(L_TRACE, "%s no_access_realm", Client.host);
     }
