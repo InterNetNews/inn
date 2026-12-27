@@ -358,7 +358,7 @@ PY_access(char *file, struct vector *access_vec, char *User)
     }
 
     /* Resize vector to dictionary length. */
-    vector_resize(access_vec, PyDict_Size(result) - 1);
+    vector_resize(access_vec, PyDict_Size(result));
 
     /* Store dict values in proper format in access vector. */
     pos = 0;
