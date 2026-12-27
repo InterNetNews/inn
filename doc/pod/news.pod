@@ -130,6 +130,18 @@ L</Upgrading from 2.6 to 2.7> as well.
 
 =item *
 
+B<overchan> now parses Xref article numbers the same way as B<innd>
+and B<makehistory> when they write overview directly.  It skips zero
+and numbers that do not start with a decimal digit, including a
+leading plus sign.  Previously, it accepted a plus sign but rejected
+trailing text and overflow.  It now uses the initial decimal digits
+and caps overflow at the maximum value of an unsigned long.
+
+Overview cancellation uses the same numbers, while continuing to
+accept a leading plus sign for records written by older versions.
+
+=item *
+
 B<innd> now counts failed B<buffindexed> data and index writes toward
 the I/O error limit at which it throttles the server (50 by default).
 Oversized overview records rejected by B<ovsqlite> no longer count
