@@ -2,7 +2,7 @@
 # Exercise makedbz path selection and look up records in the rebuilt indexes.
 
 . "${C_TAP_SOURCE:-.}/tap/libtap.sh"
-plan 16
+plan 18
 
 root=$(cd "${C_TAP_BUILD:-.}/.." && pwd) || bail "cannot find build tree"
 makedbz="$root/expire/makedbz"
@@ -105,6 +105,25 @@ reject_path() {
 }
 ok "directory without a filename is rejected" reject_path relative/
 ok "empty filename is rejected" reject_path ''
+
+# Malformed lines must not prevent indexing the lines after them.
+{
+    echo 'no field separator'
+    sed 's/A0/XX/' relative/history
+    awk 'BEGIN { for (i = 0; i < 4000; i++) printf "0123456789"; print "" }'
+    cat relative/history
+} >absolute/history || bail "cannot create malformed history"
+ok "malformed lines are skipped" \
+    rebuild_and_lookup absolute -i -f "$work/absolute/history"
+cat >expected <<EOF
+makedbz: no size specified, using 4
+makedbz: line 1 is malformed
+makedbz: line 2 is malformed
+makedbz: line 3 is too long
+EOF
+"$makedbz" -i -f "$work/absolute/history" 2>&1 | sed 's/, skipping.*//' \
+    >warnings
+ok "malformed lines are reported" cmp expected warnings
 
 # Exercise generation of the .n name beyond the old 256-byte buffer.
 component=$(printf '%0128d' 0)
