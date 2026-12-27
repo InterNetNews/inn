@@ -157,7 +157,7 @@ main(void)
     free(header);
     header = NULL;
 
-    plan(13);
+    plan(41);
 
     /* An audit that never ends must fail the test. */
     alarm(60);
@@ -178,6 +178,46 @@ main(void)
     entries[i].next.recno = 5 - i;
     is_int(2, audit(false), "wrong bucket and multiple paths are reported");
     check_repair("group in two hash chains");
+
+    create_index();
+    *chain(groups[2]) = -1;
+    entries[2].next.recno = header->freelist.recno;
+    header->freelist.recno = 2;
+    check_repair("group at the head of the free list");
+
+    create_index();
+    *chain(groups[2]) = *chain(groups[3]) = -1;
+    entries[2].next.recno = 3;
+    entries[3].next.recno = entries[TEST_GROUPS].next.recno;
+    entries[TEST_GROUPS].next.recno = 2;
+    check_repair("two groups inside the free list");
+
+    create_index();
+    *chain(groups[2]) = -1;
+    entries[2].next.recno = TEST_ENTRIES;
+    entries[3].next.recno = 2;
+    check_repair("invalid link in the wrong hash chain");
+
+    /* Never-used entries have both a zero hash and a zero delete time.
+       They must not be treated as groups belonging to bucket zero. */
+    create_index();
+    header->hash[0].recno = header->freelist.recno;
+    check_repair("free list linked from bucket zero");
+
+    create_index();
+    header->hash[0].recno = header->freelist.recno;
+    entries[TEST_GROUPS + 1].next.recno = TEST_GROUPS;
+    check_repair("free list loop linked from bucket zero");
+
+    create_index();
+    header->hash[0].recno = TEST_GROUPS;
+    header->freelist.recno = TEST_GROUPS + 1;
+    entries[TEST_GROUPS].next.recno = -1;
+    check_repair("unused entry only in bucket zero");
+
+    create_index();
+    *chain(groups[2]) = header->freelist.recno;
+    check_repair("free list linked from another bucket");
 
     if (system("/bin/rm -rf tdx-tmp") != 0)
         sysdiag("cannot remove tdx-tmp");
