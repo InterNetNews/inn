@@ -17,6 +17,13 @@ I<pathhistory>/F<history>; to specify a different name, use the B<-f> flag.
 This program is not needed for the C<hissqlite> history storage method, based
 on an SQLite database.
 
+Lines of the text F<history> file that are longer than S<32 KB> or do not
+start with a valid hash and a field separator are reported on standard error
+with their line number, and skipped.  A final line without a newline is
+skipped silently unless it fills the S<32 KB> buffer, in which case it is
+reported as too long.  Skipping lines does not change the exit status.
+The articles listed on these lines cannot be found by their Message-ID.
+
 =head1 OPTIONS
 
 =over 4
