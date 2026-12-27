@@ -186,7 +186,8 @@ Reject(const char *article, size_t length UNUSED, const char *reason,
     }
 
     if (backupBad) {
-        filename = concat(PathBadNews, "/XXXXXX", (char *) 0);
+        /* A prefix, as mkstemp may use a dot and hide the file. */
+        filename = concat(PathBadNews, "/rnewsXXXXXX", (char *) 0);
         fd = mkstemp(filename);
         if (fd < 0) {
             warn("cannot create temporary file");
