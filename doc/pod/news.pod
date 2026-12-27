@@ -14,25 +14,25 @@ for these functions.
 
 =item *
 
-The minimum supported SQLite version is now 3.24.0, released in June 2018.
-Older versions are no longer accepted at configure time.
+Building INN with SQLite support now requires S<SQLite 3.24.0> or
+later, even if you use only the C<ovsqlite> overview method.  With an
+older version, B<configure> disables SQLite support unless you pass
+B<--with-sqlite3>, in which case it stops with an error.  If you use
+C<ovsqlite>, check your SQLite version before rebuilding INN.  The
+I<walmode> setting in F<ovsqlite.conf> still defaults to false.
 
 =item *
 
-If you wish to take advantage of the new I<pathhistory> parameter in
-F<inn.conf>, which permits configuring a dedicated directory for the history
-database (previously necessarily in I<pathdb> along with various other
-files), set it and manually move the history files to that directory while
-INN is not running.  Separating history is especially useful with the new
-hissqlite history storage method on ZFS, where the dataset I<recordsize>
-should match the SQLite page size; see hissqlite(5) for more details.
+Existing C<hisv6> installations can continue to use their history
+database in I<pathdb>.  To move history to a separate directory, stop
+INN, move the history files and set I<pathhistory> in F<inn.conf>.
 
-=item *
-
-You may also take advantage of the new hissqlite history storage method
-based on SQLite.  See hissqlite(5) and hissqlite-convert(8) for more
-information, notably on how to migrate from an existing hisv6 history
-database.
+To switch to the optional C<hissqlite> history method, stop INN and
+use B<hissqlite-convert> to preserve remembered Message-IDs as well as
+stored articles' history entries.  Set I<hismethod> to C<hissqlite>
+before restarting INN.  This method requires SQLite WAL mode.  Keep
+the history database on local storage accessible to all the INN
+processes on the same host.  See hissqlite(5) and hissqlite-convert(8).
 
 =item *
 
@@ -88,6 +88,12 @@ B<OVADDPARTIAL> as well as B<OVADDFAILED>.  Both new results mean that
 at least one overview record exceeded a size limit.  B<OVADDREJECTED>
 means no record was stored.  B<OVADDPARTIAL> means at least one other
 group in the crosspost stored the record.
+
+=item *
+
+B<SMprintfiles> now returns a boolean instead of C<void>.  Check the
+return value before recording a delayed removal.  A false return can
+mean that only some paths were written.  See libinnstorage(3).
 
 =item *
 
@@ -484,8 +490,9 @@ of the server's.  See nntpget(1).
 =item *
 
 With I<overcachesize> set to C<0>, B<tradindexed> now closes group
-files after each operation or when a search ends.  Previously, writers
-could run out of file descriptors when caching was disabled.
+files opened for writing after each operation or when a search ends.
+Previously, writers could run out of file descriptors when caching was
+disabled.  Read-only access still uses one cache slot.
 
 =item *
 
