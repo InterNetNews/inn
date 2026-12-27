@@ -1,5 +1,6 @@
 #! /usr/bin/env perl
-# Check max_rate where nnrpd can read it, including in groups and includes.
+# Check max_rate where nnrpd can read it, including in groups and includes,
+# and the shell script printed by --fix.
 
 use strict;
 use warnings;
@@ -20,9 +21,9 @@ sub write_file {
     close($out) or die "cannot close $file: $!";
 }
 
-sub check {
-    my ($name, $config, ($error)) = @_;
-    write_file('readers.conf', $config);
+# Run inncheck and return its wait status and output.
+sub run {
+    my (@args) = @_;
     my $pid = open(my $out, '-|');
     defined $pid or die "cannot fork: $!";
     if ($pid == 0) {
@@ -38,18 +39,30 @@ sub check {
             no strict 'refs';
             ${"INN::Config::$var"} = $etc;
         }
-        @ARGV = ('--noperm', 'readers.conf');
+        # No file has this owner and group.
+        my %other = (
+            runasuser  => 'inncheck-test',
+            runasgroup => 'inncheck-test',
+            inewsmode  => 0555,
+            rnewsmode  => 0555,
+            filemode   => 0664,
+        );
+        for my $var (keys %other) {
+            no strict 'refs';
+            ${"INN::Config::$var"} = $other{$var};
+        }
+        @ARGV = @args;
         alarm 10;
         do $script;
         die "cannot run $script: $@ $!";
     }
     my $output = join('', <$out>);
     close($out);
-    my $status = $?;
-    my $ok
-      = defined($error)
-      ? ($status == 256 && $output =~ $error)
-      : ($status == 0 && $output eq '');
+    return ($?, $output);
+}
+
+sub report {
+    my ($name, $ok, $status, $output) = @_;
     $number++;
     print($ok ? 'ok' : 'not ok', " $number - $name\n");
     if (!$ok) {
@@ -58,7 +71,18 @@ sub check {
     }
 }
 
-print "1..16\n";
+sub check {
+    my ($name, $config, ($error)) = @_;
+    write_file('readers.conf', $config);
+    my ($status, $output) = run('--noperm', 'readers.conf');
+    my $ok
+      = defined($error)
+      ? ($status == 256 && $output =~ $error)
+      : ($status == 0 && $output eq '');
+    report($name, $ok, $status, $output);
+}
+
+print "1..18\n";
 my $max = LONG_MAX;
 check('zero disables the limit', "access a { max_rate: 0 }\n");
 check('signed decimal', "access a { max_rate: +1024 }\n");
@@ -104,3 +128,22 @@ check(
 );
 write_file('rates', "include ./sub/extra\n");
 check('recursive include', "include sub/extra\n", qr/rates:1: .*recursive/);
+
+# With --fix, everything but the commands must be a comment.
+write_file('newsfeeds', "ME:*::\nnews.example.com:*:Tq:\nbad line\n");
+my ($status, $output)
+  = run('--fix', '--perm', '--verbose', "newsfeeds=$etc/newsfeeds");
+my $ok = $output =~ /^chown inncheck-test /m;
+$ok &&= $output =~ /^\# .*newsfeeds:2: bad value `q'/m;
+$ok &&= $output =~ /^\# .*newsfeeds:3: malformed line/m;
+$ok &&= $output =~ /^\# Looking at .*newsfeeds/m;
+$ok &&= $output =~ /^\# ME, news\.example\.com, done\.$/m;
+$ok &&= !grep({ !/^(?:\# |ch(?:own|grp|mod) )/ } split(/\n/, $output));
+report('valid shell script', $ok, $status, $output);
+
+# A usage error must not reach the shell either.
+($status, $output) = run('--fix', '--perm', 'no-such-file');
+report(
+    'usage error not in script', $status == 256 && $output eq '',
+    $status, $output,
+);
