@@ -4,6 +4,7 @@
 
 #include "portable/system.h"
 
+#include <ctype.h>
 #include <errno.h>
 #include <sys/stat.h>
 #include <syslog.h>
@@ -67,18 +68,34 @@ Countlines(void)
     if (qp == NULL)
         sysdie("cannot open %s", TextFile);
 
-    /* Loop through all lines in the text file. */
+    /* Loop through all lines in the text file, including overlong ones. */
     count = 0;
-    for (; QIOread(qp) != NULL;)
+    while (QIOread(qp) != NULL || QIOtoolong(qp))
         count++;
     if (QIOerror(qp))
         sysdie("cannot read %s near line %lu", TextFile,
                (unsigned long) count);
-    if (QIOtoolong(qp))
-        sysdie("line %lu of %s is too long", (unsigned long) count, TextFile);
 
     QIOclose(qp);
     return count;
+}
+
+
+/*
+**  Check that a history line starts with a hash in brackets, followed by the
+**  field separator.
+*/
+static bool
+ValidLine(const char *line)
+{
+    size_t i;
+
+    if (*line++ != '[')
+        return false;
+    for (i = 0; i < sizeof(HASH) * 2; i++)
+        if (!isxdigit((unsigned char) *line++))
+            return false;
+    return line[0] == ']' && line[1] == HIS_FIELDSEP;
 }
 
 
@@ -90,7 +107,6 @@ Rebuild(off_t size, bool IgnoreOld, bool stage)
 {
     QIOSTATE *qp;
     char *p;
-    char *save;
     off_t count;
     off_t where;
     HASH key;
@@ -149,29 +165,25 @@ Rebuild(off_t size, bool IgnoreOld, bool stage)
         }
     }
 
-    /* Loop through all lines in the text file. */
+    /* Loop through all lines in the text file.  Skip malformed ones so that
+       the other articles can still be found. */
     count = 0;
-    for (where = QIOtell(qp); (p = QIOread(qp)) != NULL; where = QIOtell(qp)) {
-        count++;
-        if ((save = strchr(p, HIS_FIELDSEP)) == NULL) {
-            warn("bad line #%lu: %.40s", (unsigned long) count, p);
-            if (temp != NULL)
-                unlink(temp);
-            exit(1);
-        }
-        *save = '\0';
-        switch (*p) {
-        case '[':
-            if (strlen(p) != ((sizeof(HASH) * 2) + 2)) {
-                warn("invalid length for hash %s, skipping", p);
-                continue;
-            }
-            key = TextToHash(p + 1);
+    for (where = QIOtell(qp);; where = QIOtell(qp)) {
+        p = QIOread(qp);
+        if (p == NULL && !QIOtoolong(qp))
             break;
-        default:
-            warn("invalid message ID %s in history text", p);
+        count++;
+        if (p == NULL) {
+            warn("line %lu is too long, skipping", (unsigned long) count);
             continue;
         }
+        if (!ValidLine(p)) {
+            warn("line %lu is malformed, skipping: %.40s",
+                 (unsigned long) count, p);
+            continue;
+        }
+        p[sizeof(HASH) * 2 + 2] = '\0';
+        key = TextToHash(p + 1);
         switch (dbzstore(key, where)) {
         case DBZSTORE_EXISTS:
             warn("duplicate message ID %s in history text", p);
@@ -188,12 +200,6 @@ Rebuild(off_t size, bool IgnoreOld, bool stage)
     if (QIOerror(qp)) {
         syswarn("cannot read %s near line %lu", TextFile,
                 (unsigned long) count);
-        if (temp != NULL)
-            unlink(temp);
-        exit(1);
-    }
-    if (QIOtoolong(qp)) {
-        warn("line %lu is too long", (unsigned long) count);
         if (temp != NULL)
             unlink(temp);
         exit(1);
