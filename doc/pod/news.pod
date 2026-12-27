@@ -724,7 +724,8 @@ B<nnrpd> and B<rnews> now prefix the names of files they spool in
 I<pathincoming> with C<nnrpd> or C<rnews> when no host name is available.
 On illumos, about one name in 64 previously began with a dot, so
 C<rnews -U> skipped those files.  See L</Upgrading to 2.7.5> for how to
-recover them.
+recover them.  Rejected articles saved by C<rnews -b> in the F<bad>
+subdirectory also have names beginning with C<rnews>.
 
 =item *
 
