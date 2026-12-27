@@ -22,14 +22,6 @@ Older versions are no longer accepted at configure time.
 
 =item *
 
-INN can no longer be built with embedded S<Python 2>.  The B<--with-python>
-option of B<configure> now requires S<Python 3.3.0> or later.  If you use
-filters or hooks written for S<Python 2>, convert them to S<Python 3> before
-upgrading.  In particular, they now receive memoryview objects instead of
-buffer objects.  See F<doc/hook-python> and the sample hooks for details.
-
-=item *
-
 SQLite's Write-Ahead Logging journal mode is now enabled by default for the
 ovsqlite overview method.  This setting notably improves read performance
 when multiple B<nnrpd> processes access the overview database simultaneously.
@@ -503,6 +495,21 @@ written by older versions are unchanged.
 =head1 Upgrading to 2.7.5
 
 =over 2
+
+=item *
+
+INN can no longer be built with embedded S<Python 2>.  The B<--with-python>
+option of B<configure> now requires S<Python 3.3.0> or later.  If you use
+filters or hooks written for S<Python 2>, convert them to S<Python 3> before
+upgrading.  In particular, they now receive memoryview objects instead of
+buffer objects.  See F<doc/hook-python> and the sample hooks for details.
+
+B<configure> now selects C<python3> when C<python> is a S<Python 2>
+interpreter, so a rebuild can switch the embedded interpreter without
+a configure error.  Check which C<libpython> your current B<innd> and
+B<nnrpd> use, for example with B<ldd>, and set the C<PYTHON> environment
+variable to the path of the desired S<Python 3> interpreter when running
+B<configure>.
 
 =item *
 
