@@ -753,9 +753,11 @@ Spool(int fd, int mode)
         status++;
     }
 
-    /* Move temp file into the spool area, and exit appropriately. */
-    spoolfile = concat(innconf->pathincoming, "/", UUCPHost ? UUCPHost : "",
-                       "XXXXXX", (char *) 0);
+    /* Move temp file into the spool area, and exit appropriately.  Always use
+       a prefix, as mkstemp may use a dot and rnews -U skips hidden files. */
+    spoolfile = concat(innconf->pathincoming, "/",
+                       (UUCPHost && *UUCPHost) ? UUCPHost : "rnews", "XXXXXX",
+                       (char *) 0);
     spfd = mkstemp(spoolfile);
     if (spfd < 0) {
         syswarn("cannot create spool file %s", spoolfile);
