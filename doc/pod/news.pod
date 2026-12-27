@@ -1135,6 +1135,14 @@ overview buffers could previously exhaust the system's semaphore limit.
 
 =item *
 
+B<makedbz> no longer fails at the first overlong line of the text
+F<history> file or the first line without a field separator.  It reports
+such lines with their line number, skips them and indexes the other ones.
+It also skips lines whose hash contains invalid characters, which were
+indexed under a wrong hash.
+
+=item *
+
 B<makehistory> no longer closes a temporary file twice when the last
 batch of sorted overview data is exactly full, for example after 10,000
 articles with the default batch size.  This could cause the rebuild to
