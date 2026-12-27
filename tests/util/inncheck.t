@@ -82,7 +82,7 @@ sub check {
     report($name, $ok, $status, $output);
 }
 
-print "1..18\n";
+print "1..19\n";
 my $max = LONG_MAX;
 check('zero disables the limit', "access a { max_rate: 0 }\n");
 check('signed decimal', "access a { max_rate: +1024 }\n");
@@ -147,3 +147,11 @@ report(
     'usage error not in script', $status == 256 && $output eq '',
     $status, $output,
 );
+
+# The shell must get the file name back as a single argument.
+my $path = "$etc/it's a feed file";
+rename("$etc/newsfeeds", $path) or die "cannot rename newsfeeds: $!";
+($status, $output) = run('--fix', '--perm', "newsfeeds=$path");
+my ($argument) = $output =~ /^chown inncheck-test (.*feed file.*)$/m;
+$ok = defined($argument) && qx(printf %s $argument) eq $path;
+report('quoted file name', $ok, $status, $output);
