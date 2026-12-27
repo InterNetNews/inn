@@ -657,6 +657,12 @@ written by older versions are unchanged.
 
 =item *
 
+B<nnrpd> now accepts an empty dictionary from a I<python_access> hook
+without ending the reader session.  Authentication completes, and the
+empty access group grants no reading or posting rights.
+
+=item *
+
 B<nnrpd> no longer leaks a configured access group when a I<perl_access>
 or I<python_access> hook generates access rules.
 

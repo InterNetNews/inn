@@ -90,7 +90,7 @@ sub access_config {
       . "access local {\n users: \"*\"\n read: \"*\"\n}\n";
 }
 
-print "1..21\n";
+print "1..22\n";
 
 # The auth group excludes loopback. A valid method reaches the host check,
 # while a missing program is a syntax error when parsing the group.
@@ -388,6 +388,7 @@ for my $method (
 }
 
 for my $case (
+    ['empty', '{}', qr/^502 /],
     ['read-only', '{"read": "*"}', qr/^211 /],
 ) {
     my ($name, $result, $group_reply) = @{$case};
