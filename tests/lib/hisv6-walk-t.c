@@ -1,0 +1,134 @@
+/*
+** Test that HISwalk and HISexpire skip damaged lines of a hisv6 history file
+** and do not lose the entries after them.
+*/
+
+#define LIBTEST_NEW_FORMAT 1
+
+#include "portable/system.h"
+
+#include "inn/history.h"
+#include "inn/libinn.h"
+#include "inn/messages.h"
+#include "inn/storage.h"
+#include "tap/basic.h"
+
+/* More than the buffer of QIOread. */
+#define LONG_LINE 40000
+
+static bool
+count_cb(void *cookie, const HASH *hash UNUSED, time_t arrived UNUSED,
+         time_t posted UNUSED, time_t expires UNUSED,
+         const TOKEN *token UNUSED)
+{
+    (*(int *) cookie)++;
+    return true;
+}
+
+static bool
+keep_cb(void *cookie UNUSED, time_t arrived UNUSED, time_t posted UNUSED,
+        time_t expires UNUSED, TOKEN *token UNUSED)
+{
+    return true;
+}
+
+static struct history *
+open_history(const char *path, int flags)
+{
+    struct history *h;
+
+    h = HISopen(path, "hisv6", flags);
+    if (h == NULL)
+        bail("cannot open %s", path);
+    return h;
+}
+
+/* The Message-ID of the entry n. */
+static const char *
+message_id(int n)
+{
+    static char buffer[64];
+
+    snprintf(buffer, sizeof(buffer), "<%d@hisv6-walk.test>", n);
+    return buffer;
+}
+
+/* Write a history file with the given lines, and return the number of its
+   entries:  "e" is an entry, "m" a short malformed line, "L" an overlong one
+   and "U" an overlong one without newline. */
+static int
+write_history(const char *path, const char *lines)
+{
+    FILE *f;
+    int i, entries = 0;
+
+    HISclose(open_history(path, HIS_CREAT | HIS_RDWR));
+    f = fopen(path, "w");
+    if (f == NULL)
+        sysbail("cannot open %s", path);
+    for (; *lines != '\0'; lines++) {
+        if (*lines == 'e')
+            fprintf(f, "[%s]\t1000000~-~1000000\t@%036d@",
+                    HashToText(HashMessageID(message_id(entries++))), 0);
+        else
+            for (i = 0; i < (*lines == 'm' ? 10 : LONG_LINE); i++)
+                putc('x', f);
+        if (*lines != 'U')
+            putc('\n', f);
+    }
+    if (fclose(f) == EOF)
+        sysbail("cannot write %s", path);
+    return entries;
+}
+
+/* Walk and expire a history file.  Both must succeed if it has an entry, and
+   no entry may be missing in the new file. */
+static void
+test_lines(const char *dir, const char *lines)
+{
+    struct history *h;
+    char *path;
+    int i, entries, walked = 0, kept = 0;
+
+    path = concat(dir, "/", lines, (char *) 0);
+    entries = write_history(path, lines);
+
+    h = open_history(path, HIS_RDONLY);
+    is_bool(entries > 0, HISwalk(h, NULL, &walked, count_cb),
+            "%s: status of HISwalk", lines);
+    is_int(entries, walked, "%s: entries walked", lines);
+    is_bool(entries > 0, HISexpire(h, NULL, NULL, true, NULL, 0, keep_cb),
+            "%s: status of HISexpire", lines);
+    HISclose(h);
+
+    h = open_history(path, HIS_RDONLY);
+    for (i = 0; i < entries; i++)
+        if (HIScheck(h, message_id(i)))
+            kept++;
+    is_int(entries, kept, "%s: entries in the new history", lines);
+    HISclose(h);
+    free(path);
+}
+
+int
+main(void)
+{
+    static const char *const files[] = {"eLe",  "eLeLe", "eme", "eU",
+                                        "meLe", "Le",    "mL"};
+    char *tmpdir, *command;
+    size_t i;
+
+    plan(4 * ARRAY_SIZE(files));
+    message_handlers_warn(0);
+
+    tmpdir = test_tmpdir();
+    for (i = 0; i < ARRAY_SIZE(files); i++)
+        test_lines(tmpdir, files[i]);
+
+    command = concat("rm -f ", tmpdir, "/[emL]*", (char *) 0);
+    if (system(command) != 0)
+        diag("cannot remove the test history files");
+    free(command);
+    test_tmpdir_free(tmpdir);
+    return 0;
+}

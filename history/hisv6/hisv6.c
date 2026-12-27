@@ -997,7 +997,8 @@ hisv6_replace(void *history, const char *key, time_t arrived, time_t posted,
 **  callback; note that we have more parameters in the callback than
 **  the public interface, we add the internal history struct and the
 **  message hash so we can use those if we need them. If the callback
-**  returns false we abort the traversal.
+**  returns false we abort the traversal.  When malformed lines are
+**  ignored, we still fail if there is no valid line at all.
 **/
 static bool
 hisv6_traverse(struct hisv6 *h, struct hisv6_walkstate *cookie,
@@ -1020,7 +1021,7 @@ hisv6_traverse(struct hisv6 *h, struct hisv6_walkstate *cookie,
     line = 1;
     /* we come back to again after we hit EOF for the first time, when
        we pause the server & clean up any lines which sneak through in
-       the interim */
+       the interim, and after skipping a line which is too long */
 again:
     while ((p = QIOread(qp)) != NULL) {
         time_t arrived, posted, expires;
@@ -1034,18 +1035,20 @@ again:
         if (status > 0) {
             r = (*callback)(h, cookie, &hash, arrived, posted, expires,
                             (status & HISV6_HAVE_TOKEN) ? &token : NULL);
-            if (r == false)
+            if (r == false) {
                 hisv6_seterror(h,
                                concat("callback failed ", h->histpath, NULL));
+                goto fail;
+            }
         } else {
             hisv6_errloc(location, line, (off_t) -1);
             hisv6_seterror(h, concat(error, " ", h->histpath, location, NULL));
             /* if we're not ignoring errors set the status */
-            if (!cookie->ignore)
+            if (!cookie->ignore) {
                 r = false;
+                goto fail;
+            }
         }
-        if (r == false)
-            goto fail;
         ++line;
     }
 
@@ -1056,17 +1059,19 @@ again:
             if (QIOtoolong(qp)) {
                 hisv6_seterror(
                     h, concat("line too long ", h->histpath, location, NULL));
-                /* if we're not ignoring errors set the status */
-                if (!cookie->ignore)
-                    r = false;
+                /* QIOread has consumed the line, so this isn't EOF: if we're
+                   ignoring errors, go on with the next line */
+                if (cookie->ignore) {
+                    ++line;
+                    goto again;
+                }
             } else {
                 hisv6_seterror(h,
                                concat("can't read line ", h->histpath,
                                       location, " ", strerror(errno), NULL));
-                r = false;
             }
-            if (r == false)
-                goto fail;
+            r = false;
+            goto fail;
         }
 
         /* must have been EOF, pause the server & clean up any
