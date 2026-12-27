@@ -515,6 +515,10 @@ my @spooled = glob('spool/incoming/*');
 my $spool_error = '';
 if (@spooled != 1) {
     $spool_error = "expected one spooled article, found " . scalar(@spooled);
+} elsif ($spooled[0] !~ m{/nnrpd[^/]{6}\z}) {
+
+    # Without a prefix, the name may begin with a dot on some systems.
+    $spool_error = "unexpected name of spooled article $spooled[0]";
 } else {
     open(my $input, '<', $spooled[0]) or die "open spooled article: $!";
     my $content = do { local $/; <$input> };

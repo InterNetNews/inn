@@ -350,6 +350,20 @@ F<incoming.conf> only applies the limit to new connections.  If some of your
 peers open more connections, raise I<max-connections> for them, or globally,
 before upgrading.
 
+=item *
+
+On systems where mkstemp(3) can use dots, including illumos, check
+I<pathincoming> for files whose names are exactly six characters long
+and start with a dot.  These may be articles or batches that B<nnrpd>
+or B<rnews> saved but C<rnews -U> skipped.  Inspect them, give each
+complete file a unique name that starts with a letter, and run
+C<rnews -U>.  Leave longer dot files alone as they may still be in use.
+
+If a Perl posting filter returns C<SPOOL>, check the F<spam> and
+F<spam/mod> subdirectories for the same names.  Review those articles and
+move only the ones you want to release into I<pathincoming> under new,
+visible names before running C<rnews -U>.
+
 =back
 
 =head1 Changes in 2.7.5 (not yet released)
@@ -638,6 +652,14 @@ B<ovsqlite-server> could unnecessarily fall back to a rollback journal.
 XBATCH transfers now use unique spool file names.  Previously, two batches
 completed in the same second on one connection received successful responses,
 but the second batch replaced the first before it could be processed.
+
+=item *
+
+B<nnrpd> and B<rnews> now prefix the names of files they spool in
+I<pathincoming> with C<nnrpd> or C<rnews> when no host name is available.
+On illumos, about one name in 64 previously began with a dot, so
+C<rnews -U> skipped those files.  See L</Upgrading to 2.7.5> for how to
+recover them.
 
 =item *
 
