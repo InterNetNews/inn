@@ -1023,6 +1023,15 @@ fail after all the records had been written.
 
 =item *
 
+With the timecaf storage method, B<innd> keeps the CAF file it last wrote
+to open and locked.  It now closes that file when it periodically flushes
+its data to disk, normally within ten minutes.  Previously, B<expire> or
+B<expireover> could wait for the lock until another article was stored in
+a different CAF file.  On a server storing few articles with timecaf, this
+could block B<news.daily> indefinitely.
+
+=item *
+
 The timecaf storage method now reports errors when processing queued
 cancellations.  Previously, a cancelled article could remain in the
 spool without any warning.  An article that is already gone is still

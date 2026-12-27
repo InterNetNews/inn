@@ -26,7 +26,7 @@ static void test_wip(void);
 
 static struct buffer original_input;
 static struct timeval elapsed;
-static bool checkpoint_ok, duration_ok;
+static bool checkpoint_ok, duration_ok, flush_ok;
 static char *status_file;
 
 static void __attribute__((__format__(printf, 2, 0)))
@@ -42,6 +42,7 @@ record_duration(size_t length UNUSED, const char *fmt, va_list args,
         duration_ok = true;
 }
 
+bool chan_test_flush(FLUSHTYPE);
 struct timeval chan_test_now(void);
 void *chan_test_realloc(void *, size_t, const char *, int);
 
@@ -49,6 +50,15 @@ struct timeval
 chan_test_now(void)
 {
     return elapsed;
+}
+
+/* Catch storage flushes by the main loop itself, not those by ICDwrite when
+   no channel is active. */
+bool
+chan_test_flush(FLUSHTYPE type)
+{
+    flush_ok = (type == SM_ALL);
+    return true;
 }
 
 /* Keep the old input allocation live until the test has checked which
@@ -86,7 +96,7 @@ initialize(void)
     status_file = concatpath(innconf->pathlog, "inn.status");
     innconf->htmlstatus = false;
     innconf->status = 10;
-    TimeOut.tv_sec = 60;
+    TimeOut.tv_sec = 5;
     CHANsetup(32);
     gettimeofday(&Now, NULL);
 }
@@ -102,7 +112,7 @@ main(void)
     int fd;
     CHANNEL *cp;
 
-    test_init(50);
+    test_init(51);
     initialize();
     message_handlers_notice(0);
 
@@ -154,7 +164,8 @@ writedone(CHANNEL *cp)
     ok(8, CHANsleeping(cp));
 
     /* The next pass through CHANreadloop must update the channel clock
-       before recording activity on the reader. */
+       before recording activity on the reader.  As this is later than
+       TimeOut, it must also sync history and flush storage. */
     elapsed.tv_sec = 10;
 }
 
@@ -336,6 +347,7 @@ wakeup(CHANNEL *cp)
     STATUSmainloophook();
     ok(46, unlink(status_file) < 0 && errno == ENOENT);
     test_compaction_totals();
+    ok(51, flush_ok);
     free(status_file);
     rmdir(innconf->pathlog);
     CHANshutdown();
