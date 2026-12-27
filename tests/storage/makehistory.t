@@ -77,7 +77,7 @@ export INNCONF
 mkdir -p spool
 
 # Print out the number of tests
-echo 20
+echo 21
 
 # First, store the articles.
 $sm -s <articles/1 >spool/tokens
@@ -267,6 +267,18 @@ echo 'Xref: news.example.com example.test:1' >spool/xref-expected
 compare spool/xref spool/xref-expected
 
 # Done with the second test.  Clean up.
+rm -rf spool
+
+# Store an article with a dot at the beginning of a header field name and of
+# two body lines.  The Bytes field counts a CRLF for each native newline, but
+# none of the dots added to store the article in wire format.
+mkdir -p spool
+awk '/^$/ { print ".Dot: value"; print; print ".first"; print ".second"; next }
+    { print }' articles/1 >"$work/dots"
+$sm -s <"$work/dots" >spool/tokens
+$makehistory -x -O -S | cut -f 6 >spool/bytes
+echo $(($(wc -c <"$work/dots") + $(wc -l <"$work/dots"))) >spool/bytes-expected
+compare spool/bytes spool/bytes-expected
 rm -rf spool
 
 # Reach WriteOverLine's group-sorting path without -S.  The first group

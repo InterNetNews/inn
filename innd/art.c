@@ -1048,6 +1048,12 @@ ARTparseheader(CHANNEL *cp)
             if (bp->data[i] == '\r' && bp->data[i + 1] == '\n') {
                 cp->Next = i + 2;
                 data->Body = i + 2;
+                /* The first header line and the first body line do not follow
+                   a line ending checked above or in ARTparsebody. */
+                if (bp->data[cp->Start] == '.')
+                    data->DotStuffedLines++;
+                if (bp->data[data->Body] == '.')
+                    data->DotStuffedLines++;
                 cp->State = CSgetbody;
                 ARTparsebody(cp);
                 return;
@@ -1088,6 +1094,8 @@ ARTparsebody(CHANNEL *cp)
            terminator. */
         if ((i == data->Body + 1) && (bp->used - i > 1)
             && (memcmp(&bp->data[i - 1], ".\r\n", 3) == 0)) {
+            /* ARTparseheader counted the dot of the terminator. */
+            data->DotStuffedLines--;
             if (cp->State == CSeatarticle)
                 cp->State = CSgotlargearticle;
             else
