@@ -140,6 +140,7 @@ overview/ovsqlite
 overview/ovsqlite-corrupt
 overview/ovsqlite-integ
 overview/shmem
+overview/tdx-audit
 overview/tdx-cache
 overview/tdx-group
 overview/tradindexed
