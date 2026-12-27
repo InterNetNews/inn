@@ -218,6 +218,8 @@ frontends/scanspool
 frontends/sm
 frontends/sys2nf
 history/buildconfig
+history/hissqlite/hissqlite-convert
+history/hissqlite/hissqlite-util
 history/profiled
 include/config.h
 include/inn/paths.h
@@ -379,6 +381,8 @@ tests/lib/hash.t
 tests/lib/hashtab.t
 tests/lib/headers.t
 tests/lib/hex.t
+tests/lib/hissqlite.t
+tests/lib/hissqlite-convert.t
 tests/lib/history-bench
 tests/lib/inet_aton.t
 tests/lib/inet_ntoa.t

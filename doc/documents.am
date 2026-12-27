@@ -19,7 +19,7 @@ pod_man3 = doc/man/libinn.3 doc/man/libinnauth.3 doc/man/libinnhist.3 \
 pod_man5 = doc/man/active.5 doc/man/active.times.5 \
     doc/man/buffindexed.conf.5 doc/man/control.ctl.5 doc/man/cycbuff.conf.5 \
     doc/man/distrib.pats.5 doc/man/distributions.5 doc/man/expire.ctl.5 \
-    doc/man/history.5 doc/man/incoming.conf.5 \
+    doc/man/hissqlite.5 doc/man/history.5 doc/man/incoming.conf.5 \
     doc/man/inn.conf.5 doc/man/innfeed.conf.5 doc/man/innreport.conf.5 \
     doc/man/inn-secrets.conf.5 doc/man/innwatch.ctl.5 doc/man/moderators.5 \
     doc/man/motd.news.5 doc/man/newsfeeds.5 doc/man/newsgroups.5 \
@@ -32,8 +32,8 @@ pod_man8 = doc/man/actmerge.8 doc/man/actsync.8 doc/man/archive.8 \
     doc/man/cnfsheadconf.8 doc/man/cnfsstat.8 doc/man/controlbatch.8 \
     doc/man/controlchan.8 doc/man/ctlinnd.8 doc/man/cvtbatch.8 \
     doc/man/docheckgroups.8 doc/man/domain.8 doc/man/expire.8 \
-    doc/man/expireover.8 doc/man/expirerm.8 \
-    doc/man/ident.8 doc/man/innbind.8 \
+    doc/man/expireover.8 doc/man/expirerm.8 doc/man/hissqlite-convert.8 \
+    doc/man/hissqlite-util.8 doc/man/ident.8 doc/man/innbind.8 \
     doc/man/inncheck.8 doc/man/innd.8 doc/man/inndf.8 doc/man/innfeed.8 \
     doc/man/innreport.8 doc/man/innstat.8 doc/man/innupgrade.8 \
     doc/man/innwatch.8 doc/man/innxbatch.8 doc/man/innxmit.8 doc/man/makedbz.8 \

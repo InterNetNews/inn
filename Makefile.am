@@ -45,8 +45,9 @@ storage_libinnstorage_la_LIBADD = lib/libinn.la $(storage_libs)
 
 history_libinnhist_la_SOURCES = history/his.c history/hismethods.c \
     $(history_method_sources)
-history_libinnhist_la_LDFLAGS = -rpath $(libdir) -version-info $(libinnhist_version)
-history_libinnhist_la_LIBADD = storage/libinnstorage.la lib/libinn.la
+history_libinnhist_la_LDFLAGS = -rpath $(libdir) -version-info $(libinnhist_version) \
+    $(SQLITE3_LDFLAGS)
+history_libinnhist_la_LIBADD = storage/libinnstorage.la lib/libinn.la $(SQLITE3_LIBS)
 
 # Keep the storage search paths with these libraries.  A database prefix
 # may contain unrelated libraries that would otherwise override LDFLAGS.

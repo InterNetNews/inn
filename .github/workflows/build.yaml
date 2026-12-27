@@ -386,7 +386,7 @@ jobs:
             --with-sendmail=/usr/sbin/sendmail
           "${build[@]}" -j"$(nproc)" frontends/sm
           # Each generator must replace a missing header on an incremental build.
-          rm storage/methods.h storage/ovsqlite/sql-read.h
+          rm storage/methods.h history/hissqlite/hissqlite-read.h
           "${build[@]}" -j"$(nproc)" check
           header="$GITHUB_WORKSPACE/storage/buffindexed/shmem.h"
           touch "$header"

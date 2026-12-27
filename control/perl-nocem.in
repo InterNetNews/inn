@@ -1083,7 +1083,7 @@ I<filename> and the B<-i> flag is used:
         # In case the server only carries fr.* and news.*, this
         # rule permits discarding NoCeM notices related to
         # newsgroups not carried by the server, and therefore
-        # neither treating nor remembering in the history file
+        # neither treating nor remembering in the history database
         # Message-IDs of articles which won't reach the server.
         return 0 if not $carried;
 

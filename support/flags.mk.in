@@ -75,6 +75,7 @@ profile_link_flags = $(extra_ldflags_$(link_area))
 object_cppflags = $(cppflags_$(@D)) $(cppflags_$@)
 cppflags_storage/ovdb = $(BDB_CPPFLAGS) $(ZLIB_CPPFLAGS)
 cppflags_storage/ovsqlite = -I$(builddir)/storage/ovsqlite $(SQLITE3_CPPFLAGS) $(ZLIB_CPPFLAGS)
+cppflags_history/hissqlite = -I$(builddir)/history/hissqlite $(SQLITE3_CPPFLAGS)
 cppflags_innfeed = -I$(srcdir)/innfeed -I$(builddir)/innfeed
 cppflags_innd = $(SYSTEMD_CFLAGS)
 cppflags_nnrpd = $(nnrpd_cppflags)
@@ -99,6 +100,7 @@ cppflags_lib/sqlite-helper.lo = $(SQLITE3_CPPFLAGS)
 cppflags_lib/sqlite-helper.$(OBJEXT) = $(SQLITE3_CPPFLAGS)
 cppflags_lib/libinn_p_a-sqlite-helper.$(OBJEXT) = $(SQLITE3_CPPFLAGS)
 
+cppflags_tests/lib/hissqlite-t.$(OBJEXT) = $(SQLITE3_CPPFLAGS)
 cppflags_tests/overview/ovdb-retry-t.$(OBJEXT) = $(BDB_CPPFLAGS)
 cppflags_tests/overview/ovsqlite-damage-t.$(OBJEXT) = $(SQLITE3_CPPFLAGS)
 cppflags_tests/overview/ovsqlite-retry-t.$(OBJEXT) = $(cppflags_storage/ovsqlite)
@@ -120,6 +122,7 @@ cppflags_nnrpd/nnrpdp-python.$(OBJEXT) = $(PYTHON_CPPFLAGS)
 @BMAKE_FALSE@storage_header_objects = $(filter storage/%,$(header_objects))
 @BMAKE_FALSE@history_header_objects = $(filter history/%,$(header_objects))
 @BMAKE_FALSE@ovsqlite_header_objects = $(filter storage/ovsqlite/%,$(header_objects))
+@BMAKE_FALSE@hissqlite_header_objects = $(filter history/hissqlite/%,$(header_objects))
 
 # With bmake, add the bootstrap headers only for the first compile. After
 # that the compiler records the actual dependencies. Keep the full set if
@@ -135,3 +138,4 @@ cppflags_nnrpd/nnrpdp-python.$(OBJEXT) = $(PYTHON_CPPFLAGS)
 @BMAKE_TRUE@storage_header_objects = ${header_objects:Mstorage/*}
 @BMAKE_TRUE@history_header_objects = ${header_objects:Mhistory/*}
 @BMAKE_TRUE@ovsqlite_header_objects = ${header_objects:Mstorage/ovsqlite/*}
+@BMAKE_TRUE@hissqlite_header_objects = ${header_objects:Mhistory/hissqlite/*}

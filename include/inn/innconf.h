@@ -232,9 +232,16 @@ struct innconf {
     char *pathtmp;      /* Temporary files for the news system */
 
     /* Append these fields to preserve existing offsets on 2.7. */
-    unsigned long nntprecvbuf; /* NNTP receive buffer size in bytes */
-    unsigned long nntpsendbuf; /* NNTP send buffer size in bytes */
-    char *pathhistory;         /* History database files */
+    unsigned long nntprecvbuf;        /* NNTP receive buffer size in bytes */
+    unsigned long nntpsendbuf;        /* NNTP send buffer size in bytes */
+    char *pathhistory;                /* History database files */
+    unsigned long hissqlitecachesize; /* hissqlite writer page cache, in kB */
+    unsigned long
+        hissqlitemmapsize; /* hissqlite mmap size in bytes; 0 = off */
+    unsigned long
+        hissqlitepagesize; /* hissqlite database page size, in bytes */
+    unsigned long
+        hissqlitereadercachesize; /* hissqlite per-nnrpd reader cache, in kB */
 };
 
 /* The global innconf variable used in programs. */

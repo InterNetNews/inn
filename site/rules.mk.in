@@ -153,18 +153,58 @@ $D$(PATH_ACTIVE_TIMES):
 	fi
 	chmod $(FILEMODE) $@
 
+##  For a real install ($D empty), the history location and method come from
+##  the installed inn.conf via innconfval, so a non-default pathhistory is
+##  honoured, and existence checks on the real files keep reruns no-ops (the
+##  make target above is only the default location).  With hismethod set to
+##  hissqlite, the empty database is created by running makehistory once
+##  (instant on an empty spool); no hisv6 history text file is touched.  If
+##  a non-empty hisv6 history text file is present in pathhistory (which can
+##  happen when pathhistory differs from the default location), hismethod has
+##  just been changed on an existing server: rebuilding from the spool could
+##  take hours and would lose the remembered entries, so hissqlite-convert is
+##  advised instead.  A
+##  DESTDIR (packaging) install just creates the placeholder text file at the
+##  default location, as before, and leaves database initialization to the
+##  package's post-install.
 $D$(PATH_HISTORY):
-	touch $@
 	@ME=`$(WHOAMI)` ; \
-	if [ x"$$ME" = xroot ] ; then \
-	    chown $(RUNASUSER) $@ ; \
-	    chgrp $(RUNASGROUP) $@ ; \
-	fi
-	chmod $(FILEMODE) $@
-	@ME=`$(WHOAMI)` ; \
-	if [ -z "$D" ] ; then \
-	    if [ x"$$ME" = xroot ] || [ x"$$ME" = x"$(RUNASUSER)" ] ; then \
-	        $(PATHBIN)/makedbz -i -o && echo "Initialized history in $(PATHHISTORY)." ; \
+	if [ -n "$D" ] ; then \
+	    touch $@ ; \
+	    if [ x"$$ME" = xroot ] ; then \
+	        chown $(RUNASUSER) $@ ; \
+	        chgrp $(RUNASGROUP) $@ ; \
+	    fi ; \
+	    chmod $(FILEMODE) $@ ; \
+	else \
+	    HISTDIR=`$(PATHBIN)/innconfval pathhistory` ; \
+	    if [ -z "$$HISTDIR" ] ; then \
+	        echo "innconfval pathhistory failed; not initializing history" ; \
+	        exit 1 ; \
+	    fi ; \
+	    if [ x"`$(PATHBIN)/innconfval hismethod`" = xhissqlite ] ; then \
+	        if [ -s "$$HISTDIR/history" ] && [ ! -f "$$HISTDIR/history.sqlite" ] ; then \
+	            echo "" ; \
+	            echo "hismethod is set to hissqlite but $$HISTDIR/history" ; \
+	            echo "contains a hisv6 history database.  Not rebuilding the" ; \
+	            echo "history database from the spool: convert it with" ; \
+	            echo "hissqlite-convert instead (see hissqlite-convert(8))." ; \
+	            echo "" ; \
+	        elif [ ! -f "$$HISTDIR/history.sqlite" ] ; then \
+	            if [ x"$$ME" = xroot ] || [ x"$$ME" = x"$(RUNASUSER)" ] ; then \
+	                $(PATHBIN)/makehistory && echo "Initialized history in $$HISTDIR." ; \
+	            fi ; \
+	        fi ; \
+	    elif [ ! -f "$$HISTDIR/history" ] ; then \
+	        touch "$$HISTDIR/history" ; \
+	        if [ x"$$ME" = xroot ] ; then \
+	            chown $(RUNASUSER) "$$HISTDIR/history" ; \
+	            chgrp $(RUNASGROUP) "$$HISTDIR/history" ; \
+	        fi ; \
+	        chmod $(FILEMODE) "$$HISTDIR/history" ; \
+	        if [ x"$$ME" = xroot ] || [ x"$$ME" = x"$(RUNASUSER)" ] ; then \
+	            $(PATHBIN)/makedbz -i -o && echo "Initialized history in $$HISTDIR." ; \
+	        fi ; \
 	    fi ; \
 	fi
 

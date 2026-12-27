@@ -186,6 +186,9 @@ doc/man/fastrm.1                      Manpage for fastrm utility
 doc/man/gencancel.1                   Manpage for gencancel program
 doc/man/getlist.1                     Manpage for getlist frontend
 doc/man/grephistory.1                 Manpage for grephistory
+doc/man/hissqlite-convert.8           Manpage for hissqlite-convert
+doc/man/hissqlite-util.8              Manpage for hissqlite-util
+doc/man/hissqlite.5                   Manpage for the hissqlite history method
 doc/man/history.5                     Manpage for history database
 doc/man/ident.8                       Manpage for ident resolver
 doc/man/incoming.conf.5               Manpage for incoming.conf config file
@@ -306,6 +309,9 @@ doc/pod/gencancel.pod                 Master file for gencancel.1
 doc/pod/getlist.pod                   Master file for getlist.1
 doc/pod/grephistory.pod               Master file for grephistory.1
 doc/pod/hacking.pod                   Master file for HACKING
+doc/pod/hissqlite-convert.pod         Master file for hissqlite-convert.8
+doc/pod/hissqlite-util.pod            Master file for hissqlite-util.8
+doc/pod/hissqlite.pod                 Master file for hissqlite.5
 doc/pod/history.pod                   Master file for history.5
 doc/pod/hook-perl.pod                 Master file for doc/hook-perl
 doc/pod/hook-python.pod               Master file for doc/hook-python
@@ -428,6 +434,23 @@ history/his.c                         History API glue implementation
 history/hisinterface.h                History API interface
 history/hismethods.c                  Generated table of history methods
 history/hismethods.h                  Generated interface to history methods
+history/hissqlite                     hissqlite history method (Directory)
+history/hissqlite/hismethod.am        Make rules for hissqlite
+history/hissqlite/hismethod.config    buildconfig definition for hissqlite
+history/hissqlite/hissqlite-convert.c Convert a history database to hissqlite
+history/hissqlite/hissqlite-init.c    Generated database setup implementation
+history/hissqlite/hissqlite-init.h    Generated database setup interface
+history/hissqlite/hissqlite-init.sql  SQLite code for database setup
+history/hissqlite/hissqlite-main.c    Generated daily operation implementation
+history/hissqlite/hissqlite-main.h    Generated daily operation interface
+history/hissqlite/hissqlite-main.sql  SQLite code for daily operation
+history/hissqlite/hissqlite-private.h Private header for hissqlite
+history/hissqlite/hissqlite-read.c    Generated read-only query implementation
+history/hissqlite/hissqlite-read.h    Generated read-only query interface
+history/hissqlite/hissqlite-read.sql  SQLite code for direct reader queries
+history/hissqlite/hissqlite-util.in   Utility program for hissqlite
+history/hissqlite/hissqlite.c         hissqlite history method
+history/hissqlite/hissqlite.h         Header for hissqlite history
 history/hisv6                         History v6 method (Directory)
 history/hisv6/hismethod.config        hisbuildconfig definition
 history/hisv6/hisv6-private.h         Private header file for hisv6
@@ -1061,6 +1084,9 @@ tests/lib/hash-t.c                    Tests for lib/hash.c
 tests/lib/hashtab-t.c                 Tests for lib/hashtab.c
 tests/lib/headers-t.c                 Tests for lib/headers.c
 tests/lib/hex-t.c                     Tests for lib/hex.c
+tests/lib/hissqlite-convert-t.c       Tests for the hissqlite-convert tool
+tests/lib/hissqlite-t.c               Tests for the hissqlite history method
+tests/lib/hissqlite-util.t            Smoke tests for hissqlite-util
 tests/lib/history-bench.c             Benchmark for the history backends
 tests/lib/inet_aton-t.c               Tests for lib/inet_aton.c
 tests/lib/inet_ntoa-t.c               Tests for lib/inet_ntoa.c

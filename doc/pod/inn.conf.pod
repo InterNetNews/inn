@@ -438,7 +438,7 @@ if you have several peers and reject a lot of articles, so be careful with
 it.  Even if this is set to true, INN won't log some rejected articles to
 history if there's reason to believe the article might be accepted if
 offered by a different peer, so there is usually no reason to set this to
-false (although doing so can decrease the size of the history file).  This
+false (although doing so can decrease the size of the history database).  This
 is a boolean value and the default is true.
 
 =item I<sourceaddress>
@@ -493,15 +493,15 @@ is C<10> and probably doesn't need to be changed.
 
 =head2 History Settings
 
-The following parameter affect the history database.
+The following parameters affect the history database.
 
 =over 4
 
 =item I<hismethod>
 
-Which history storage method to use.  The only currently supported
-value is C<hisv6>.  There is no default value; this parameter must
-be set.
+Which history storage method to use.  The supported values are C<hisv6>
+and, when INN is built with SQLite, C<hissqlite>.  There is no default
+value; this parameter must be set.
 
 =over 4
 
@@ -513,7 +513,42 @@ v6 format, or tagged hash format, depending on the build
 options.  Separation of these two is a project which has not yet been
 undertaken.
 
+=item C<hissqlite>
+
+Stores history data in a single SQLite database file, as an alternative
+to C<hisv6>.  This requires INN to be built with SQLite support.  See
+hissqlite(5).
+
 =back
+
+=item I<hissqlitecachesize>
+
+The SQLite page cache size in kilobytes for the B<innd> writer connection
+when the C<hissqlite> history method is used.  The default value is C<65536>
+(64 MB).  See hissqlite(5).
+
+=item I<hissqlitemmapsize>
+
+The maximum number of bytes of the C<hissqlite> history database that SQLite
+will memory-map, for both the writer and the direct readers.  The default
+value of C<0> disables memory-mapped I/O (as with ovsqlite); see hissqlite(5)
+for the trade-offs before enabling it.
+
+=item I<hissqlitepagesize>
+
+The SQLite page size in bytes for a newly created C<hissqlite> history
+database; it has no effect on an existing one.  Must be a power of two
+between 512 and 65536.  The default value is C<4096>, which matches the
+common filesystem block size; for best results pair it with the storage
+block size (on ZFS, a C<recordsize=4k> dataset, which I<pathhistory> can
+point into).  See hissqlite(5).
+
+=item I<hissqlitereadercachesize>
+
+The SQLite page cache size in kilobytes for each B<nnrpd> reader process
+using the C<hissqlite> history method.  Each reader has its own cache, so
+this is typically kept small.  The default value is C<2000> (about 2 MB).
+See hissqlite(5).
 
 =back
 
@@ -547,16 +582,19 @@ rate: for example, C<10000> means a 1-in-10,000 (0.01%) false positive
 rate.  Higher values use more memory but produce fewer false positives.
 
 At the default of C<10000>, the filter uses 20 bits per estimated history
-entry.  B<expireover> estimates the number of entries by dividing the
-size of the F<history> file in bytes by 37, so the filter uses about
+entry.  The C<hisv6> method estimates the number of entries by dividing
+the size of the F<history> file in bytes by 37, so the filter uses about
 6.76% of the file size.  With records averaging 98 bytes, this is about
 S<132 MB> for 20 million records or S<6.6 GB> for 1 billion records.
-On 32-bit systems, the filter size is limited to just under S<256 MiB>.
+For C<hissqlite>, the filter uses about 7.81% of the space occupied by
+database pages, excluding free pages.  On 32-bit systems, the filter
+size is limited to just under S<256 MiB>.
 
 Setting this to C<0> disables the Bloom filter.  B<expireover> then
 performs a separate lookup for each article it checks against history.
-On large spools, the resulting random reads from the F<history> file
-can slow down expiration considerably.
+On large spools, the resulting random reads from the C<hisv6> F<history>
+file or SQL queries against the C<hissqlite> history database can slow
+down expiration considerably.
 
 B<expireover> skips the Bloom filter when run with B<-s> to check the
 spool directly for every article.  It also skips the filter when checking
@@ -613,7 +651,7 @@ occasional B<sm -r> on the same host) write from one client.
 The next B<expire> invocation loads both files into a single hashset
 and treats every article in either log as already gone, avoiding an
 C<SMretrieve(RETR_STAT)> call per history entry.  For storage methods
-where the stat is a file-system call (tradspool, timehash) this turns
+where the stat is a file-system call (tradspool, timehash), this turns
 a billion C<access(2)> calls into a few thousand hash lookups; for
 storage methods that self-expire (CNFS), the stat call remains because
 articles can vanish through wrap-around without going through
@@ -815,9 +853,9 @@ defaults to C<50>.  (Flushing to disk is parameterized differently for other
 methods: I<txn_nosync> in F<ovdb.conf>, I<transrowlimit> and I<transtimelimit>
 in F<ovsqlite.conf>, and always after each article arrival for tradindexed.)
 
-See I<icdsynccount> (related to flushes of the I<active> and I<history> files)
-for more information about this trade-off between faster speed and more data
-loss if B<innd> crashes.
+See I<icdsynccount> (related to flushes of the F<active> and C<hisv6>
+F<history> files) for more information about this trade-off between faster
+speed and more data loss if B<innd> crashes.
 
 =item I<ovmethod>
 
@@ -920,13 +958,13 @@ same internal article numbering.
 Servers with this parameter set should generally only have one upstream
 feed, and should always have I<nnrpdposthost> set to hand locally posted
 articles off to the master server.  The upstream server should be careful
-to feed articles in order so as to keep the history file of the slave server
-chronologically ordered as the expiration process is based on the arrival time
-of the articles (unless the B<-p> flag is given to B<expire> and B<expireover>
-to make expiration decisions relative to posting dates instead, but
-self-expiring storage methods like CNFS will wrap anyway and remove articles
-in the same order they have arrived).  This is a boolean value and the default
-is false.
+to feed articles in order so as to keep the history database of the slave
+server chronologically ordered as the expiration process is based on the
+arrival time of the articles (unless the B<-p> flag is given to B<expire> and
+B<expireover> to make expiration decisions relative to posting dates instead,
+but self-expiring storage methods like CNFS will wrap anyway and remove
+articles in the same order they have arrived).  This is a boolean value and
+the default is false.
 
 See F<doc/FAQ> (subject 6.4) for an example of use of this parameter
 when feeding all articles on a server to another server, keeping their
@@ -982,7 +1020,7 @@ be increased if many clients connect via slow network links.
 How many cache slots to reserve for message-IDs to storage token
 translations.  When serving overview data to clients (NEWNEWS, OVER,
 etc.), nnrpd(8) can cache the storage token associated with a message-ID
-and save the cost of looking it up in the F<history> file; for some
+and save the cost of looking it up in the history database; for some
 configurations, setting this parameter can save more than 90% of the
 wall clock time for a session.  The default value is C<64000>.
 
@@ -1692,9 +1730,10 @@ false.
 
 =item I<stathist>
 
-Where to write history statistics for analysis with F<contrib/stathist>; this
-can be modified with ctlinnd(8) while B<innd> is running.  Logging does not
-occur unless a path is given, and there is no default value.
+Where to write history statistics for analysis with the B<stathist> program in
+the F<contrib> directory; this can be modified with ctlinnd(8) while B<innd>
+is running.  Logging does not occur unless a path is given, and there is no
+default value.
 
 =item I<status>
 
@@ -1760,8 +1799,8 @@ C<1048576>) and the default value is C<16384>.
 
 =item I<icdsynccount>
 
-How many article writes occur between updating the F<active> and F<history>
-files.  The default value is C<10>.
+How many article writes occur between updating the F<active> and C<hisv6>
+F<history> files.  The default value is C<10>.
 
 This is a trade-off between faster speed and more data loss if B<innd> crashes
 (or the system crashes, or loses power, etc.).  The higher this parameter
@@ -1773,6 +1812,9 @@ such as duplicate article numbers and corresponding errors when storing new
 articles.  (If B<innd> has crashed, you can fix these errors by rebuilding the
 F<history> file and overview with makehistory(8).  The F<active> file will
 automatically be renumbered after that operation.)
+
+This setting is not used for the C<hissqlite> history method whose writes are
+in autocommit mode.
 
 =item I<keepmmappedthreshold>
 
@@ -1963,8 +2005,14 @@ I<pathbin>/filter.
 
 =item I<pathhistory>
 
-The path to the history database files.  This defaults to I<pathdb>.
-The directory must exist and be writable by the news user.
+The path to the history database files (the history(5) text file and its
+I<dbz> indices with the C<hisv6> history method, or F<history.sqlite> and its
+WAL files with C<hissqlite>).  Pointing this somewhere other than I<pathdb>
+lets the history database live on its own file system or, with hissqlite,
+on a dedicated ZFS dataset with a matching I<recordsize> (see hissqlite(5)).
+The directory must exist and be writable by the news user; the installation
+process only creates the default one.  The default value is the value of
+I<pathdb>.
 
 =item I<pathhttp>
 

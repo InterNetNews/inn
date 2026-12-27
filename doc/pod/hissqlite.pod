@@ -1,0 +1,251 @@
+=head1 NAME
+
+hissqlite - SQLite-based history storage method for INN
+
+=head1 DESCRIPTION
+
+This method uses SQLite to store the history database, as an alternative to
+the default C<hisv6> method.  It requires version 3.24.0 or later of the
+SQLite library.
+
+SQLite source, documentation, etc. are available at
+L<https://www.sqlite.org/>.  One of the stated goals of the SQLite file
+format is long-term stability and compatibility, which makes it a good
+choice for a history database.
+
+Unlike C<hisv6>, hissqlite keeps everything in a single SQLite database
+file: there is no separate F<history> text file and no I<dbz> index files.
+Consequently the B<makedbz> and B<prunehistory> text-file tools do not
+apply, and the I<history> path simply names the database file (see
+L</CONFIGURATION>).  Each entry is keyed on the 16-byte MD5 hash of its
+Message-ID and is in one of three states: a real article (with a storage
+API token), a I<remembered> Message-ID (no token, recorded so a cancelled
+or expired article is not re-offered), or absent.
+
+Only one schema version of the hissqlite method currently exists,
+implemented since S<INN 2.7.5>.
+
+This method comes with a migration tool (B<hissqlite-convert>) and a
+support utility (B<hissqlite-util>).  See their manual pages for details.
+
+=head1 INSTALLATION
+
+The configure script will automatically enable SQLite support if it finds
+the SQLite library.  If the library isn't installed in a standard location,
+you may have to specify the B<--with-sqlite3> option to help configure find
+it.  For complicated cases, you can use separate B<--with-sqlite3-include>
+and B<--with-sqlite3-lib> options.  Finally, if you I<don't> want SQLite
+support even when your system has the SQLite library, you can use the
+B<--without-sqlite3> option.
+
+=head1 CONFIGURATION
+
+To select hissqlite as your history method, set the I<hismethod> parameter
+in F<inn.conf> to C<hissqlite>.  The database is stored as
+F<history.sqlite> in the directory named by the I<pathhistory> parameter
+(by default the value of I<pathdb>).  After changing I<hismethod>,
+migrate or rebuild your history (see L</MIGRATION>) and restart INN.
+
+To start with an empty history database on a fresh server, run
+B<makehistory> once: on an empty spool, it simply creates an empty
+F<history.sqlite> (C<make install> does this when I<hismethod> is already
+set to C<hissqlite>).  Do not create the file by hand; B<innd> requires an
+initialized database and will refuse to start on an empty file.
+
+The following F<inn.conf> parameters tune the database; their defaults suit
+most sites.
+
+=over 4
+
+=item I<hissqlitecachesize>
+
+The page cache size in kilobytes for the B<innd> writer connection.  The
+default is C<65536> (64 MB).
+
+=item I<hissqlitemmapsize>
+
+The maximum number of bytes of the database that SQLite memory-maps, for both
+the writer and the direct readers.  When enabled, memory-mapped pages are
+served from the shared operating system page cache, which can keep the B-tree
+hot and lets reader processes share physical memory.  This is of little
+benefit on ZFS and other systems without a unified buffer cache, where the
+pages would simply be cached twice, and memory-mapped I/O turns a read error
+into a fatal signal (C<SIGBUS>) rather than a recoverable error.  The default
+value of C<0> therefore disables it, matching ovsqlite(5).  A good starting
+value, if you enable it after benchmarking, is the size of the database file
+or the amount of available memory, whichever is smaller.
+
+=item I<hissqlitepagesize>
+
+The SQLite page size in bytes, applied when the database is created (it
+cannot be changed afterwards without rebuilding).  Must be a power of two
+between 512 and 65536.  The default is C<4096>, matching the common
+filesystem block size so that a random single-row insert or point lookup
+on the random-MD5 keys touches exactly one block (no read-modify-write).
+For best results, the page size should match the underlying storage block
+size: on ZFS, create a dedicated history dataset with C<recordsize=4k> and
+point the I<pathhistory> parameter at it.  A small page on a
+coarse-recordsize ZFS dataset (the 128k default) forces read-modify-write
+on every random write and will perform worse, not better.
+
+=item I<hissqlitereadercachesize>
+
+The page cache size in kilobytes for each B<nnrpd> reader process, which
+opens the database directly for read-only access.  Each reader has its own
+cache, so this is kept small; history lookups are not B<nnrpd>'s hot path
+(overview is), and readers share the operating system page cache.  The
+default is C<2000> (about 2 MB).
+
+=back
+
+The database is opened in WAL journal mode with C<synchronous> set to
+C<NORMAL> (see L</DURABILITY>).
+
+=head1 DURABILITY
+
+hissqlite uses WAL (Write-Ahead Logging) journal mode with C<synchronous>
+set to C<NORMAL>.  A committed write is a buffered append to the WAL: it is
+durable across an application crash (for instance, if B<innd> is killed),
+but a sudden power loss or kernel panic can lose the transactions written
+since the last checkpoint.  The database itself is never corrupted.  This
+matches the durability contract of the C<hisv6>/I<dbz> backend, where
+history updates are likewise periodically flushed rather than synchronously
+committed; in both cases the affected articles are simply re-offered by
+peers.  The WAL is checkpointed in the background and truncated on a clean
+shutdown.
+
+B<Note:> WAL mode requires shared-memory support and does not work on
+network filesystems such as NFS if duties are split across multiple machines.
+Keep I<pathhistory> on local storage or only use a single instance to run
+B<innd> and other programs like B<nnrpd>.
+
+Before opening a history database not yet in WAL mode for writing, hissqlite
+checks that WAL mode works with a scratch database beside it, named
+F<history.sqlite-probe-I<pid>> for the default history, or the hidden
+F<.pI<hex>> with the process ID in hexadecimal where that name would be too
+long for SQLite or the filesystem.  It removes the scratch database
+afterwards; a check that is killed before it finishes can leave it behind.
+Where WAL mode cannot be used, for instance on a network filesystem whose
+client cannot map SQLite's shared-memory file, or the check itself fails, as
+on a full disk, opening the history fails, so B<innd> exits with the reason
+in its log, at startup or when it opens the history again.  This check does
+not detect a I<pathhistory> shared between hosts, and it cannot repair a
+history already left in WAL mode on such a filesystem.  Symbolic links to
+the database file are not supported; set I<pathhistory> to keep it on
+another filesystem.  A I<pathhistory> that is itself a symbolic link to a
+directory, or lies below one, is fine.
+
+=head1 MIGRATION
+
+To convert an existing C<hisv6> history into a hissqlite database without
+losing remembered entries or exact timestamps, use B<hissqlite-convert>;
+see hissqlite-convert(8).  Alternatively, you can rebuild the history from
+the article spool with B<makehistory>, though a from-spool rebuild cannot
+reconstruct remembered Message-IDs.  Both bulk-load in large batched
+transactions, substantially faster than B<innd>'s steady-state
+one-commit-per-article write path.
+
+=head1 RUNNING
+
+hissqlite has no separate server daemon.  B<innd> writes the database
+directly and is the steady-state writer; the only other writer is B<expire>,
+which runs in place (see L</EXPIRATION>) rather than rebuilding and swapping
+files, so B<innd> is not paused for it.  SQLite's WAL locking and busy
+timeout serialize the two writers, and because writes autocommit there is no
+broker process to funnel them through (unlike ovsqlite).  Reader processes
+and the offline tools open the same WAL database read-only.
+
+While B<innd> is running, B<hissqlite-util> can safely read the database:
+B<innd> holds the write lock for only a single statement at a time, so it
+waits at most briefly.  (B<hissqlite-convert> is a one-time migration tool
+that reads a I<separate> source history, which must not be written while it
+runs; see hissqlite-convert(8).)
+
+C<hissqlite-util -s> reports database storage and entry statistics.
+C<hissqlite-util -v> vacuums the database when freelist space should be
+reclaimed; see L</VACUUMING>.
+
+=head1 VACUUMING
+
+hissqlite does B<not> vacuum the database automatically, and that is
+intentional.
+
+When rows are deleted (for example when B<expire> drops remembered
+Message-IDs past I</remember/>), SQLite does not usually shrink the file.
+It places free pages on a freelist and reuses them for later inserts.  For a
+news spool that receives and expires at a steady rate, the database therefore
+grows to a high-water mark and then stays there: freelist pages absorb the
+churn of B<expire> and intake without constantly extending or truncating the
+file.  That behaviour is efficient.  Keeping the high-water mark avoids
+repeated filesystem allocations, keeps more of the B-tree's working set in a
+stable file layout, and means B<expire> does not pay the cost of a full
+rewrite.
+
+A full C<VACUUM> rewrites the entire database into a compact copy and
+replaces the original.  It reclaims freelist space (and can apply a new page
+size if C<PRAGMA page_size> was set beforehand), but it needs free disk space
+on the order of the current file size, takes time proportional to the
+database size, and needs exclusive write access while it runs.  Automatic
+vacuuming after every B<expire> would therefore be expensive and usually
+pointless: the next day of traffic would grow the file back toward the same
+high-water mark.
+
+Vacuum manually with C<hissqlite-util -v> only when the smaller size is
+actually wanted for the long term, for example:
+
+=over 2
+
+=item *
+
+After a large, permanent reduction in retention (so the spool will not grow
+back to the old size).
+
+=item *
+
+After a bulk delete or migration that left a large freelist (check with
+C<hissqlite-util -s>; freelist share is reported there).
+
+=item *
+
+When changing I<hissqlitepagesize> on an existing database.  The page size is
+applied only when the database is created; changing it later requires setting
+C<PRAGMA page_size> and vacuuming (or rebuilding with B<makehistory> /
+B<hissqlite-convert>).  As SQLite cannot change the page size of a database
+in WAL mode, the journal mode has to be temporarily changed, which
+B<hissqlite-util -v> does not do.  With INN stopped, run for instance:
+
+    sqlite3 <pathhistory>/history.sqlite \
+        'PRAGMA journal_mode=DELETE; PRAGMA page_size=8192;
+         VACUUM; PRAGMA journal_mode=WAL;'
+
+Prefer matching the page size to the filesystem block or ZFS I<recordsize>
+from the start; see I<hissqlitepagesize> above.
+
+=back
+
+In normal operation, leave freelist pages alone and treat the high-water mark
+as the steady-state size of an expiring spool.
+
+=head1 EXPIRATION
+
+B<expire> runs against the live database in place: real articles past their
+retention are transitioned to remembered entries (their token is cleared),
+and remembered entries older than the I</remember/> threshold in
+F<expire.ctl> are deleted.  Because hissqlite expires in place, B<expire>
+cannot write a rebuilt history to a side file, so its B<-d> and B<-f> options
+are rejected.  Use B<-t> for a dry run: it lists the tokens that would be
+removed and changes neither the history nor the spool (no F<history.n> file
+is produced, unlike with C<hisv6>).  B<-x> on its own is also rejected, since
+suppressing the history rewrite while still removing articles would leave the
+history pointing at deleted articles.  See expire(8).
+
+=head1 HISTORY
+
+Written by Kevin Bowling for InterNetNews.
+
+=head1 SEE ALSO
+
+expire(8), expire.ctl(5), hissqlite-convert(8), hissqlite-util(8),
+history(5), inn.conf(5), makehistory(8), ovsqlite(5).
+
+=cut

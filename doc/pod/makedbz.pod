@@ -10,9 +10,12 @@ B<makedbz> [B<-io>] [B<-f> I<filename>] [B<-s> I<size>]
 
 =head1 DESCRIPTION
 
-B<makedbz> rebuilds I<dbz> database (also known as the F<history> file).
-The default name of the text file is I<pathdb>/history; to specify a different
-name, use the B<-f> flag.
+B<makedbz> rebuilds I<dbz> database (also known as the F<history> file for
+the C<hisv6> history storage method).  The default name of the text file is
+I<pathhistory>/F<history>; to specify a different name, use the B<-f> flag.
+
+This program is not needed for the C<hissqlite> history storage method, based
+on an SQLite database.
 
 =head1 OPTIONS
 
@@ -21,12 +24,12 @@ name, use the B<-f> flag.
 =item B<-f> I<filename>
 
 Read the history text from I<filename> and write the index files alongside
-it.  A bare filename is relative to I<pathdb>.  A relative filename
+it.  A bare filename is relative to I<pathhistory>.  A relative filename
 that includes a directory is resolved from the directory in which
 B<makedbz> was invoked.
 
 With no B<-f> flag, or when I<filename> is exactly the configured
-I<pathdb>/F<history> pathname, B<makedbz> creates the indexes under
+I<pathhistory>/F<history> pathname, B<makedbz> creates the indexes under
 the name F<history.n> unless B<-o> is given.  An explicit B<-f history>
 rebuilds the indexes in place.
 

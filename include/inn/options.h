@@ -41,7 +41,8 @@
 /* Reject articles posted more than this many seconds in the future. */
 #define DATE_FUZZ       (24L * 60L * 60L)
 
-/* innd will flush the history and active file after this many seconds. */
+/* innd will flush the hisv6 history and active files after this many seconds.
+ */
 #define DEFAULT_TIMEOUT 300
 
 /* Define if inews should munge the GECOS entry of the passwd file when
@@ -53,7 +54,7 @@
 
 /* Value to pass to dbzincore() inside innd.  Under some bizarre low memory
    circumstance, you may want this not to be 1, but normally you always want
-   to load the full history indexes into innd's memory.  Has no effect if
+   to load the full hisv6 history indexes into innd's memory.  Has no effect if
    using tagged hash (which is always in core). */
 #define INND_DBZINCORE     1
 

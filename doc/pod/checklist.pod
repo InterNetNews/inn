@@ -103,17 +103,22 @@ is commonly set to C<localhost>), the maximum size of articles you accept
 (I<maxartsize>, set to S<1 MB> by default), and the abuse e-mail address
 (I<complaints>).
 
-To store overview data, start with tradindexed overview method, already set
-by default in the I<ovmethod> parameter, but know that there are various other
-options with their own pros and cons, as detailed in F<INSTALL>.  (Especially,
-the ovsqlite overview method is also a good choice if your INN installation
-has SQLite support.)
+To store overview data, start with the C<tradindexed> overview method,
+already set by default in the I<ovmethod> parameter, but know that there are
+various other options with their own pros and cons, as detailed in F<INSTALL>.
+(Especially, the C<ovsqlite> overview method is also a good choice if your INN
+installation has SQLite support.)
+
+Similarly, to store history data, start with the C<hisv6> history storage
+method, already set by default in the I<hismethod> parameter, but know there
+is also the C<hissqlite> history storage method which is a good choice if your
+INN installation has SQLite support.
 
 =item *
 
-To store articles, start with traditional spool (named tradspool), but know
-that there are various other options with their own pros and cons, as detailed
-in F<INSTALL>.
+To store articles, start with a traditional spool (named C<tradspool>), but
+know that there are various other options with their own pros and cons, as
+detailed in F<INSTALL>.
 
 The default F<storage.conf> file is already parameterized to use that storage
 method.

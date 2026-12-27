@@ -11,6 +11,23 @@ Older versions are no longer accepted at configure time.
 
 =item *
 
+If you wish to take advantage of the new I<pathhistory> parameter in
+F<inn.conf>, which permits configuring a dedicated directory for the history
+database (previously necessarily in I<pathdb> along with various other
+files), set it and manually move the history files to that directory while
+INN is not running.  Separating history is especially useful with the new
+hissqlite history storage method on ZFS, where the dataset I<recordsize>
+should match the SQLite page size; see hissqlite(5) for more details.
+
+=item *
+
+You may also take advantage of the new hissqlite history storage method
+based on SQLite.  See hissqlite(5) and hissqlite-convert(8) for more
+information, notably on how to migrate from an existing hisv6 history
+database.
+
+=item *
+
 B<expireover> now stops if it needs the history database and cannot
 open it.  It needs history only if checking the spool is expensive for
 a storage method configured in F<storage.conf>, such as tradspool or
@@ -295,6 +312,41 @@ available to select(2).  Previously, a large I<overcachesize> could leave
 too few descriptors to open the next group's overview files or to accept
 new connections.  The channel table allocation reserves room for the
 configured cache without lowering a large inherited descriptor limit.
+
+=item *
+
+A new history storage method based on SQLite has been added, named
+C<hissqlite>, selectable instead of C<hisv6> via the I<hismethod>
+parameter in F<inn.conf> when INN is built with SQLite support.  The
+B<hissqlite-convert> program permits migrating an existing C<hisv6> history
+database.  See hissqlite(5) for more details.  New I<hissqlitecachesize>,
+I<hissqlitemmapsize>, I<hissqlitepagesize> and I<hissqlitereadercachesize>
+parameters have also been added to F<inn.conf> to parameterize this new
+history storage method.  Many thanks to Kevin Bowling for this great
+contribution!
+
+=item *
+
+The new hissqlite history storage method is accompanied by a history
+manipulation utility, B<hissqlite-util>, also contributed by Kevin Bowling,
+that performs some basic consistency checks and dump operations on a history
+database using the hissqlite method.  It can also report SQLite storage
+utilization, history entry counts and file sizes, and vacuum the database
+with B<-v> to reclaim freelist space when needed (not required in normal
+steady-state operation; see hissqlite(5)).
+
+=item *
+
+A new I<pathhistory> parameter has been added to F<inn.conf> for the directory
+that holds the history database files (the history(5) text file and its
+I<dbz> indices with the C<hisv6> history method, or F<history.sqlite> and
+its WAL files with C<hissqlite>).  The default is the value of I<pathdb>, so
+existing installations are unchanged if the parameter is left unset.  For new
+installations, it can be set at configure time with the B<--with-history-dir>
+option passed to C<configure>, whose default is the database directory set
+with B<--with-db-dir>.  The F<cancels.tombstone> and F<expireover.tombstone>
+files used when I<expiretombstone> is enabled stay in I<pathdb> (they are
+expiry state, not history files).  Thanks to Kevin Bowling for this feature.
 
 =item *
 
