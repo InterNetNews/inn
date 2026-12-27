@@ -40,10 +40,23 @@ You may for instance want to add a special C<path-identity> value related to
 the host running B<inews>, which will appear as C<path-identity!not-for-mail>
 in the Path header field.
 
-If posting fails, a copy of the failed post will be saved in a file named
-F<dead.article> in the home directory of the user running B<inews>.
-B<inews> exits with a non-zero status if posting failed or with a zero
-status if posting was successful.
+If posting fails after the article has been read, B<inews> appends a
+copy to F<dead.article> in the home directory of the user running
+B<inews> and exits with status 1.  This includes a failure to connect
+to the server.  B<inews> reports where the copy was saved or reports an
+error if it could not save one.  These copies are not delivered
+automatically.
+
+A saved copy includes the prepared headers, including Message-ID,
+when available.  If header validation fails, the original input is
+saved instead.  Keep the Message-ID when retrying a post so the server
+can detect a duplicate if the earlier attempt was accepted.
+
+A C<240> reply confirms that the server accepted the article.
+B<inews> then exits with status 0 even if closing the connection
+fails; QUIT errors are reported as warnings and no recovery copy is
+saved.  If the connection drops before confirmation, B<inews> exits
+with status 1 and saves a copy, since the delivery result is unknown.
 
 =head1 OPTIONS
 
