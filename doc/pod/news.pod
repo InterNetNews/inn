@@ -938,6 +938,13 @@ script to set it.
 
 =item *
 
+The output of C<inncheck -f --perm> is now always valid input for a shell.
+Syntax problems found in the checked files, as well as the messages of the
+B<-v> flag, were not prefixed with a hash sign like the other messages.
+Usage errors are now printed on standard error.
+
+=item *
+
 B<auth_krb5> now lets the Kerberos library choose a local host principal from
 the default keytab when verifying credentials.  It previously tried to use
 the user's principal as the verification service, which prevented a normal
