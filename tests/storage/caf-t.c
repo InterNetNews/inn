@@ -10,6 +10,7 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <sys/uio.h>
+#include <sys/wait.h>
 
 #include "inn/innconf.h"
 #include "inn/libinn.h"
@@ -134,6 +135,62 @@ check_clean_failure(const char *path, bool duplicate)
     free(tmp);
 }
 
+/* Whether this process holds the lock on a CAF file.  A process never
+   conflicts with its own locks, so try to lock the file from a child. */
+static bool
+writer_locked(const char *path)
+{
+    pid_t child;
+    int fd, status;
+
+    child = fork();
+    if (child < 0)
+        sysbail("cannot fork");
+    if (child == 0) {
+        fd = open(path, O_RDWR);
+        if (fd < 0)
+            _exit(2);
+        _exit(inn_lock_file(fd, INN_LOCK_WRITE, false) ? 0 : 1);
+    }
+    if (waitpid(child, &status, 0) != child)
+        sysbail("cannot wait for child");
+    if (!WIFEXITED(status) || WEXITSTATUS(status) > 1)
+        bail("cannot test the lock of %s", path);
+    return WEXITSTATUS(status) == 1;
+}
+
+/* The file last written to stays open and locked between articles.  A full
+   flush must close it so that expiration can remove articles from it. */
+static void
+check_writer_lock(const char *path)
+{
+    char first[] = "Message-ID: <one@test.caf>\r\n\r\nFirst\r\n.\r\n";
+    char second[] = "Message-ID: <two@test.caf>\r\n\r\nSecond\r\n.\r\n";
+    TOKEN tokens[2];
+    ARTHANDLE *article;
+    int i, found;
+
+    tokens[0] = store_article(first);
+    ok(SMflushcacheddata(SM_HEAD) && SMflushcacheddata(SM_CANCELLEDART)
+           && writer_locked(path),
+       "partial flushes keep the CAF file open for the next article");
+    ok(SMflushcacheddata(SM_ALL) && !writer_locked(path),
+       "a full flush releases the lock on the CAF file");
+    tokens[1] = store_article(second);
+    ok(writer_locked(path), "the next article locks the CAF file again");
+    SMflushcacheddata(SM_ALL);
+    for (found = 0, i = 0; i < 2; i++) {
+        article = SMretrieve(tokens[i], RETR_ALL);
+        if (article == NULL)
+            continue;
+        found++;
+        SMfreearticle(article);
+    }
+    is_int(2, found, "articles stored before and after a flush are kept");
+    if (unlink(path) < 0)
+        sysbail("cannot remove %s", path);
+}
+
 /* Use the storage API to flush article 1 in a known CAF file. */
 static void
 check_cancels(void)
@@ -166,6 +223,7 @@ check_cancels(void)
 
     check_clean_failure(path, false);
     check_clean_failure(path, true);
+    check_writer_lock(path);
 
     errors_capture();
     ok(SMcancel(token) && SMflushcacheddata(SM_CANCELLEDART) && errors == NULL,
@@ -240,7 +298,7 @@ main(void)
     int error, fd, status;
     char bit = 1;
 
-    plan(40);
+    plan(44);
     unlink(path);
     memset(&entry, 0, sizeof(entry));
 
