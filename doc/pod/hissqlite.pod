@@ -23,7 +23,7 @@ API token), a I<remembered> Message-ID (no token, recorded so a cancelled
 or expired article is not re-offered), or absent.
 
 Only one schema version of the hissqlite method currently exists,
-implemented since S<INN 2.8.0>.
+implemented since S<INN 2.7.5>.
 
 This method comes with a migration tool (B<hissqlite-convert>) and a
 support utility (B<hissqlite-util>).  See their manual pages for details.
