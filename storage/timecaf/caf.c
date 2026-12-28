@@ -950,6 +950,39 @@ fail:
     return -1;
 }
 
+/* Cleaning can remove or replace a CAF file between open and the lock,
+   even if the lock succeeds without waiting.  Retry on the current file. */
+static int
+CAFOpenLocked(const char *path, bool waitlock, struct stat *st)
+{
+    struct stat current;
+    int fd;
+
+    while (true) {
+        fd = open(path, O_RDWR);
+        if (fd < 0) {
+            CAFError(CAF_ERR_IO);
+            return -1;
+        }
+        if (!inn_lock_file(fd, INN_LOCK_WRITE, waitlock)) {
+            if (!waitlock && (errno == EACCES || errno == EAGAIN))
+                CAFError(CAF_ERR_FILEBUSY);
+            else
+                CAFError(CAF_ERR_IO);
+            close(fd);
+            return -1;
+        }
+        if (fstat(fd, st) < 0 || stat(path, &current) < 0) {
+            CAFError(CAF_ERR_IO);
+            close(fd);
+            return -1;
+        }
+        if (st->st_dev == current.st_dev && st->st_ino == current.st_ino)
+            return fd;
+        close(fd);
+    }
+}
+
 /*
 ** Try to open a CAF file for writing a given article.  Return an fd to
 ** write to (already positioned to the right place to write at) if successful,
@@ -965,64 +998,24 @@ fail:
 int
 CAFOpenArtWrite(char *path, ARTNUM *artp, int waitlock, size_t size)
 {
+    struct stat st;
     int fd;
 
     while (true) {
-        /* try to open the file and lock it. */
-        if ((fd = open(path, O_RDWR)) < 0) {
-            /* if ENOENT, try creating CAF file, otherwise punt. */
-            if (errno != ENOENT) {
-                CAFError(CAF_ERR_IO);
-                return -1;
-            } else {
-                /*
-                ** the *artp? business is so that if *artp==0, we set initial
-                ** article # to 1.
-                */
-                fd = CAFCreateCAFFile(path, (*artp ? *artp : 1),
-                                      CAF_DEFAULT_TOC_SIZE, 0, 0, NULL, 0);
-                /*
-                ** XXX possible race condition here, so we check to see if
-                ** create failed because of EEXIST.  If so, we go back to top
-                ** of loop, because someone else was trying to create at the
-                ** same time.
-                ** Is this the best way to solve this?
-                ** (Hmm.  this condition should be quite rare, occurring only
-                ** when two different programs are simultaneously doing
-                ** CAFOpenArtWrite()s, and no CF file exists previously.)
-                */
-                if (fd < 0) {
-                    if (caf_errno == EEXIST) {
-                        /* ignore the error and try again */
-                        continue;
-                    }
-                    return -1; /* other error, assume caf_errno set properly.
-                                */
-                }
-                /*
-                ** break here, because CreateCAFFile does
-                ** lock fd, so we don't need to flock it ourselves.
-                */
-                break;
-            }
-        }
-
-        /* try a nonblocking lock attempt first. */
-        if (inn_lock_file(fd, INN_LOCK_WRITE, false))
+        fd = CAFOpenLocked(path, waitlock, &st);
+        if (fd >= 0)
             break;
-
-        if (!waitlock) {
-            CAFError(CAF_ERR_FILEBUSY);
-            close(fd); /* keep from leaking fds. */
+        if (caf_error != CAF_ERR_IO || caf_errno != ENOENT)
             return -1;
-        }
-        /* wait around to try and get a lock. */
-        inn_lock_file(fd, INN_LOCK_WRITE, true);
-        /*
-        ** and then close and reopen the file, in case someone changed the
-        ** file out from under us.
-        */
-        close(fd);
+
+        /* A new CAF file is already locked.  If another writer created
+           it first, go back and lock that file. */
+        fd = CAFCreateCAFFile(path, *artp ? *artp : 1, CAF_DEFAULT_TOC_SIZE, 0,
+                              0, NULL, 0);
+        if (fd >= 0)
+            break;
+        if (caf_error != CAF_ERR_IO || caf_errno != EEXIST)
+            return -1;
     }
     return CAFStartWriteFd(fd, artp, size);
 }
@@ -1407,44 +1400,18 @@ CAFRemoveMultArts(char *path, unsigned int narts, ARTNUM *artnums)
     off_t curblk;
     bool missing = false;
 
-    while (true) {
-        /* try to open the file and lock it */
-        if ((fd = open(path, O_RDWR)) < 0) {
-            /* if ENOENT, CAF file isn't there, so return ARTNOTHERE, otherwise
-             * it's an I/O error. */
-            if (errno != ENOENT) {
-                CAFError(CAF_ERR_IO);
-                return -1;
-            } else {
-                CAFError(CAF_ERR_ARTNOTHERE);
-                return -1;
-            }
-        }
-        /* try a nonblocking lock attempt first. */
-        if (inn_lock_file(fd, INN_LOCK_WRITE, false))
-            break;
-
-        /* wait around to try and get a lock. */
-        inn_lock_file(fd, INN_LOCK_WRITE, true);
-        /*
-        ** and then close and reopen the file, in case someone changed the
-        ** file out from under us.
-        */
-        close(fd);
+    fd = CAFOpenLocked(path, true, &statbuf);
+    if (fd < 0) {
+        if (caf_error == CAF_ERR_IO && caf_errno == ENOENT)
+            CAFError(CAF_ERR_ARTNOTHERE);
+        return -1;
     }
-    /* got the file, open for write and locked. */
-    /* Fetch the header */
     if (CAFReadHeader(fd, &head) < 0) {
         close(fd);
         return -1;
     }
     if (!CAFGetTOCInfo(&head, NULL, NULL, NULL)) {
         CAFError(CAF_ERR_BADFILE);
-        close(fd);
-        return -1;
-    }
-    if (fstat(fd, &statbuf) < 0) {
-        CAFError(CAF_ERR_IO);
         close(fd);
         return -1;
     }
@@ -1674,54 +1641,19 @@ CAFClean(char *path, int verbose, double PercentFreeThreshold)
     unsigned long long num_diskblocks_needed;
 #endif
 
-    /* allocate buffer for newpath */
-    pathlen = strlen(path) + 10;
-    newpath = xmalloc(pathlen);
-    while (true) {
-        /* try to open the file and lock it. */
-        if ((fdin = open(path, O_RDWR)) < 0) {
-            /*
-            ** if ENOENT, obviously no CAF file is here, so just return,
-            ** otherwise report an error.
-            */
-            if (errno != ENOENT) {
-                CAFError(CAF_ERR_IO);
-                free(newpath);
-                return -1;
-            } else {
-                free(newpath);
-                return 0;
-            }
-        }
-
-        /* try a nonblocking lock attempt first. */
-        if (inn_lock_file(fdin, INN_LOCK_WRITE, false))
-            break;
-
-        /* wait around to try and get a lock. */
-        inn_lock_file(fdin, INN_LOCK_WRITE, true);
-        /*
-        ** and then close and reopen the file, in case someone changed the
-        ** file out from under us.
-        */
-        close(fdin);
+    fdin = CAFOpenLocked(path, true, &statbuf);
+    if (fdin < 0) {
+        if (caf_error == CAF_ERR_IO && caf_errno == ENOENT)
+            return 0;
+        return -1;
     }
-
-    /* got the file, open for write and locked. */
-    /* Fetch the header */
     if (CAFReadHeader(fdin, &head) < 0) {
         close(fdin);
-        free(newpath);
         return -1;
     }
 
-    /* Stat the file to see how big it is */
-    if (fstat(fdin, &statbuf) < 0) {
-        CAFError(CAF_ERR_IO);
-        close(fdin);
-        free(newpath);
-        return -1;
-    }
+    pathlen = strlen(path) + 10;
+    newpath = xmalloc(pathlen);
     if (!CAFGetTOCInfo(&head, &toc_count, &toc_bytes, &toc_offset)
         || statbuf.st_size < 0
         || (uintmax_t) toc_offset > UINTMAX_MAX - toc_bytes
