@@ -666,6 +666,10 @@ C<rnews -U> logs the file name prefix as the host offering each article.
 An explicit B<-h> now overrides that prefix, including C<-h ''> to disable
 offer logging.
 
+C<rnews -U> also skips empty files.  If it opened an empty file just
+before B<nnrpd> or B<rnews> renamed a completed batch over it, it could
+previously remove that batch without sending it.
+
 =item *
 
 On systems with a 32-bit C<long>, B<nnrpd> could log incorrect byte counts

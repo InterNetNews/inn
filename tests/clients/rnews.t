@@ -130,7 +130,7 @@ sub files {
     return @files;
 }
 
-print "1..11\n";
+print "1..13\n";
 run_rnews('spool');
 my @spooled = files($incoming);
 check(
@@ -185,4 +185,20 @@ check(
 check(
     @bad == 1 && read_file("$incoming/bad/$bad[0]") eq $article,
     'the rejected article is complete',
+);
+
+# A writer reserves a visible name just before renaming the finished
+# article over it.  A retry during that interval must leave it alone.
+write_file("$incoming/.123456", $article);
+write_file("$incoming/nnrpd123456", '');
+($received, $log) = run_rnews('accept', '-U');
+check(
+    $received eq '' && -f "$incoming/nnrpd123456",
+    'retry leaves an empty reservation alone',
+);
+rename("$incoming/.123456", "$incoming/nnrpd123456") or die "rename: $!";
+($received, $log) = run_rnews('accept', '-U');
+check(
+    $received eq $article && !files($incoming),
+    'the next retry sends the finished article',
 );
