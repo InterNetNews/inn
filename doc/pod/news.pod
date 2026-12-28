@@ -36,6 +36,12 @@ processes on the same host.  See hissqlite(5) and hissqlite-convert(8).
 
 =item *
 
+If you use timecaf, include the new F<high> files in spool backups and
+copies.  Keep these files even in directories with no remaining CAF
+files.  INN creates them as needed.  Existing spools need no conversion.
+
+=item *
+
 B<expireover> now stops if it needs the history database and cannot
 open it.  It needs history only if checking the spool is expensive for
 a storage method configured in F<storage.conf>, such as tradspool or
@@ -969,6 +975,13 @@ interval set by B<innd -t>.  Even on a busy server, this processes
 queued timecaf cancellations and writes CNFS headers.  Closing the
 cached CAF file at the same time lets the file system reclaim its
 space if expiration has removed it.
+
+=item *
+
+The timecaf storage method now preserves the last article number when
+it removes an empty CAF file.  If it later creates a file for the same
+storage class and arrival time, numbering continues from there.  See
+storage.conf(5) for the new F<high> files.
 
 =item *
 

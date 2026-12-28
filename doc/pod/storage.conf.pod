@@ -269,6 +269,24 @@ feeding at high speed bunches of articles between two servers; you'll then
 want to limit it to that amount of articles during the time frame when a CAF
 file stores newly arrived articles.
 
+Each F<timecaf-nn/bb> directory also contains a file named F<high>.
+When the last article in a CAF file expires or is cancelled, timecaf
+saves the highest article number in F<high> before removing the empty
+file.  This lets it resume numbering if it creates the same CAF file
+again.  If the number cannot be saved, timecaf leaves the empty CAF
+file in place and logs a warning.
+
+Each F<high> file occupies at most 256 KiB and is created as needed.
+Keep it with the spool, even when there are no CAF files left in that
+directory.  Include it when copying or restoring the spool.
+
+If timecaf cannot open F<high> for reading and writing or finds an
+incomplete high water mark, it cannot create new CAF files in that
+directory.  Check the file ownership and permissions for the news user.
+If F<high> is damaged, restore it and the matching spool from the same
+backup.  Deleting or truncating F<high> can cause article numbers to be
+reused.
+
 Advantages: It is roughly four times faster than C<timehash> for article
 writes, since much of the file system overhead is bypassed, while still
 retaining the same fine control over article retention time.

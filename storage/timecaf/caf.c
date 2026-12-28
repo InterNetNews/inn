@@ -10,6 +10,7 @@
 
 #include "portable/system.h"
 
+#include "portable/socket.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -54,6 +55,7 @@ int CAFClean(char *path, int verbose, double PercentFreeThreshold);
 
 int caf_error = 0;
 int caf_errno = 0;
+static char errbuf[SPOOLNAMEBUFF + 256];
 
 /* check assertions in code (lifted from lib/malloc.c) */
 #define ASSERT(p)                          \
@@ -76,9 +78,9 @@ static void
 CAFError(int code)
 {
     caf_error = code;
-    if (caf_error == CAF_ERR_IO) {
+    errbuf[0] = '\0';
+    if (code == CAF_ERR_IO || code == CAF_ERR_CANTCREATECAF)
         caf_errno = errno;
-    }
 }
 
 /*
@@ -953,13 +955,13 @@ fail:
 /* Cleaning can remove or replace a CAF file between open and the lock,
    even if the lock succeeds without waiting.  Retry on the current file. */
 static int
-CAFOpenLocked(const char *path, bool waitlock, struct stat *st)
+CAFOpenLocked(const char *path, int flags, bool waitlock, struct stat *st)
 {
     struct stat current;
     int fd;
 
     while (true) {
-        fd = open(path, O_RDWR);
+        fd = open(path, flags, 0666);
         if (fd < 0) {
             CAFError(CAF_ERR_IO);
             return -1;
@@ -983,6 +985,119 @@ CAFOpenLocked(const char *path, bool waitlock, struct stat *st)
     }
 }
 
+/* The four hex digits in a CAF file name select a 32-bit high water
+   mark in the same directory.  Only creation and removal need this file.
+   A zero slot or a slot past EOF has no previous high water mark. */
+typedef struct {
+    int fd;
+    off_t offset;
+    uint32_t high;
+} CAFHIGH;
+
+/* Keep the underlying CAF error code for callers that retry a failed
+   open.  Include the high water mark file in the diagnostic. */
+static void
+CAFHighError(const char *path, const char *operation)
+{
+    const char *slash = strrchr(path, '/');
+    int length = (slash == NULL) ? 0 : (int) (slash + 1 - path);
+
+    if (caf_error == CAF_ERR_IO)
+        snprintf(errbuf, sizeof(errbuf), "cannot %s %.*shigh: %s", operation,
+                 length, path, strerror(caf_errno));
+    else if (caf_error == CAF_ERR_BADFILE)
+        snprintf(errbuf, sizeof(errbuf),
+                 "%.*shigh: incomplete high water mark", length, path);
+}
+
+
+static bool
+CAFOpenHigh(const char *path, bool waitlock, CAFHIGH *mark)
+{
+    const char *name;
+    char *file;
+    struct stat st;
+    uint32_t value;
+    ssize_t n;
+
+    mark->fd = -1;
+    mark->high = 0;
+    name = strrchr(path, '/');
+    name = (name == NULL) ? path : name + 1;
+    /* Standalone CAF files outside the timecaf naming scheme. */
+    if (strspn(name, "0123456789abcdefABCDEF") != 4
+        || strcmp(name + 4, ".CF") != 0)
+        return true;
+
+    mark->offset = (off_t) strtoul(name, NULL, 16) * sizeof(value);
+    file = xstrdup(path);
+    memcpy(file + (name - path), "high", sizeof("high"));
+    mark->fd = CAFOpenLocked(file, O_RDWR | O_CREAT, waitlock, &st);
+    free(file);
+    if (mark->fd < 0) {
+        CAFHighError(path, "open");
+        return false;
+    }
+    if (st.st_size % sizeof(value) != 0) {
+        CAFError(CAF_ERR_BADFILE);
+        CAFHighError(path, "read");
+        close(mark->fd);
+        return false;
+    }
+    if (mark->offset >= st.st_size)
+        return true;
+    do {
+        n = pread(mark->fd, &value, sizeof(value), mark->offset);
+    } while (n < 0 && errno == EINTR);
+    if (n != sizeof(value)) {
+        CAFError(n < 0 ? CAF_ERR_IO : CAF_ERR_BADFILE);
+        CAFHighError(path, "read");
+        close(mark->fd);
+        return false;
+    }
+    mark->high = ntohl(value);
+    return true;
+}
+
+
+/* The CAF file is locked.  Leave it in place if we cannot preserve its
+   numbering before unlinking it. */
+static int
+CAFRemoveEmpty(const char *path, ARTNUM high)
+{
+    CAFHIGH mark;
+    uint32_t value;
+
+#if ULONG_MAX > UINT32_MAX
+    if (high > UINT32_MAX) {
+        CAFError(CAF_ERR_BADFILE);
+        return -1;
+    }
+#endif
+    if (!CAFOpenHigh(path, true, &mark))
+        return -1;
+    if (mark.fd >= 0) {
+        value = htonl(high > mark.high ? (uint32_t) high : mark.high);
+        if (xpwrite(mark.fd, &value, sizeof(value), mark.offset) < 0
+            || fsync(mark.fd) < 0) {
+            CAFError(CAF_ERR_IO);
+            CAFHighError(path, "write");
+            close(mark.fd);
+            return -1;
+        }
+        if (close(mark.fd) < 0) {
+            CAFError(CAF_ERR_IO);
+            CAFHighError(path, "close");
+            return -1;
+        }
+    }
+    if (unlink(path) < 0) {
+        CAFError(CAF_ERR_IO);
+        return -1;
+    }
+    return 0;
+}
+
 /*
 ** Try to open a CAF file for writing a given article.  Return an fd to
 ** write to (already positioned to the right place to write at) if successful,
@@ -998,20 +1113,33 @@ CAFOpenLocked(const char *path, bool waitlock, struct stat *st)
 int
 CAFOpenArtWrite(char *path, ARTNUM *artp, int waitlock, size_t size)
 {
+    CAFHIGH mark;
+    ARTNUM first;
     struct stat st;
     int fd;
 
     while (true) {
-        fd = CAFOpenLocked(path, waitlock, &st);
+        fd = CAFOpenLocked(path, O_RDWR, waitlock, &st);
         if (fd >= 0)
             break;
         if (caf_error != CAF_ERR_IO || caf_errno != ENOENT)
             return -1;
 
-        /* A new CAF file is already locked.  If another writer created
-           it first, go back and lock that file. */
-        fd = CAFCreateCAFFile(path, *artp ? *artp : 1, CAF_DEFAULT_TOC_SIZE, 0,
-                              0, NULL, 0);
+        /* Hold the high water mark lock through link.  Otherwise another
+           process could create and empty this CAF file in between.  Drop
+           it before waiting for an existing file's lock. */
+        if (!CAFOpenHigh(path, waitlock, &mark))
+            return -1;
+        if (*artp == 0 && mark.high == UINT32_MAX) {
+            CAFError(CAF_ERR_ARTWONTFIT);
+            close(mark.fd);
+            return -1;
+        }
+        first = *artp ? *artp : (mark.high ? mark.high : 1);
+        fd =
+            CAFCreateCAFFile(path, first, CAF_DEFAULT_TOC_SIZE, 0, 0, NULL, 0);
+        if (mark.fd >= 0)
+            close(mark.fd);
         if (fd >= 0)
             break;
         if (caf_error != CAF_ERR_IO || caf_errno != EEXIST)
@@ -1050,7 +1178,12 @@ CAFStartWriteFd(int fd, ARTNUM *artp, size_t size)
     /* check for zero article number and  handle accordingly. */
     art = *artp;
     if (art == 0) {
-        /* assign next highest article number. */
+        /* The sequence number in a storage token is 32 bits. */
+        if (head.High >= UINT32_MAX) {
+            CAFError(CAF_ERR_ARTWONTFIT);
+            close(fd);
+            return -1;
+        }
         art = head.High + 1;
         /* and pass to caller. */
         *artp = art;
@@ -1255,17 +1388,13 @@ CAFFinishArtWrite(int fd)
 ** Warning: uses a static buffer, or possibly a static string.
 */
 
-static char errbuf[512];
-
 const char *
 CAFErrorStr(void)
 {
-    if (caf_error == CAF_ERR_IO || caf_error == CAF_ERR_CANTCREATECAF) {
-        snprintf(errbuf, sizeof(errbuf), "%s errno=%s\n",
-                 (caf_error == CAF_ERR_IO) ? "CAF_ERR_IO"
-                                           : "CAF_ERR_CANTCREATECAF",
-                 strerror(errno));
+    if (errbuf[0] != '\0')
         return errbuf;
+    if (caf_error == CAF_ERR_IO || caf_error == CAF_ERR_CANTCREATECAF) {
+        return strerror(caf_errno);
     } else {
         switch (caf_error) {
         case CAF_ERR_BADFILE:
@@ -1400,7 +1529,7 @@ CAFRemoveMultArts(char *path, unsigned int narts, ARTNUM *artnums)
     off_t curblk;
     bool missing = false;
 
-    fd = CAFOpenLocked(path, true, &statbuf);
+    fd = CAFOpenLocked(path, O_RDWR, true, &statbuf);
     if (fd < 0) {
         if (caf_error == CAF_ERR_IO && caf_errno == ENOENT)
             CAFError(CAF_ERR_ARTNOTHERE);
@@ -1521,8 +1650,7 @@ CAFRemoveMultArts(char *path, unsigned int narts, ARTNUM *artnums)
     }
 
     if (CAFClean(path, 0, 10.0) < 0)
-        warn("timecaf: cannot clean %s: %s", path,
-             caf_error == CAF_ERR_IO ? strerror(caf_errno) : CAFErrorStr());
+        warn("timecaf: cannot clean %s: %s", path, CAFErrorStr());
 
     /* CAFClean can change caf_error.  Set the removal error last. */
     if (missing) {
@@ -1641,7 +1769,7 @@ CAFClean(char *path, int verbose, double PercentFreeThreshold)
     unsigned long long num_diskblocks_needed;
 #endif
 
-    fdin = CAFOpenLocked(path, true, &statbuf);
+    fdin = CAFOpenLocked(path, O_RDWR, true, &statbuf);
     if (fdin < 0) {
         if (caf_error == CAF_ERR_IO && caf_errno == ENOENT)
             return 0;
@@ -1730,11 +1858,12 @@ CAFClean(char *path, int verbose, double PercentFreeThreshold)
 
     /* If the TOC is completely empty, remove the entire file. */
     if (!found_article) {
-        unlink(path);
+        int status = CAFRemoveEmpty(path, head.High);
+
         fclose(infile);
         free(tocarray);
         free(newpath);
-        return 0;
+        return status;
     }
     if (invalid_data_region) {
         CAFError(CAF_ERR_BADFILE);

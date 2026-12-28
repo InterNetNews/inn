@@ -72,11 +72,10 @@ write_test_file(const char *path, const CAFHEADER *head,
 
 /* A fixed arrival time puts all articles in 0000.CF. */
 static TOKEN
-store_article(char *data)
+try_store_article(char *data)
 {
     struct iovec iov = {data, strlen(data)};
     ARTHANDLE article = ARTHANDLE_INITIALIZER;
-    TOKEN token;
 
     article.type = TOKEN_EMPTY;
     article.arrived = 1;
@@ -86,7 +85,14 @@ store_article(char *data)
     article.iovcnt = 1;
     article.groups = (char *) "test.caf";
     article.groupslen = strlen(article.groups);
-    token = SMstore(article);
+    return SMstore(article);
+}
+
+static TOKEN
+store_article(char *data)
+{
+    TOKEN token = try_store_article(data);
+
     if (token.type == TOKEN_EMPTY)
         bail("cannot store article: %s", SMerrorstr);
     return token;
@@ -208,12 +214,135 @@ check_writer_lock(const char *path)
         sysbail("cannot remove %s", path);
 }
 
+/* Use the same arrival time across file removal and recreation. */
+static void
+check_numbering(const char *path)
+{
+    char first[] = "Message-ID: <one@test.caf>\r\n\r\nFirst\r\n.\r\n";
+    char second[] = "Message-ID: <two@test.caf>\r\n\r\nSecond\r\n.\r\n";
+    TOKEN old, current;
+    ARTHANDLE *article;
+
+    old = store_article(first);
+    ok(can_expire(path, &old) && access(path, F_OK) < 0 && errno == ENOENT,
+       "cleaning removes the empty CAF file");
+    current = store_article(second);
+    ok(memcmp(old.token, current.token, sizeof(old.token)) != 0,
+       "numbering continues when the CAF file is recreated");
+    article = SMretrieve(old, RETR_ALL);
+    ok(article == NULL && SMerrno == SMERR_NOENT, "old number stays unused");
+    if (article != NULL)
+        SMfreearticle(article);
+    ok(SMcancel(old) && SMflushcacheddata(SM_ALL),
+       "repeating the old cancellation succeeds");
+    article = SMretrieve(current, RETR_ALL);
+    ok(article != NULL && article->len == sizeof(second) - 1
+           && memcmp(article->data, second, article->len) == 0,
+       "the new article is intact");
+    if (article != NULL)
+        SMfreearticle(article);
+    if (!SMcancel(current) || !SMflushcacheddata(SM_ALL))
+        bail("cannot clean the test file");
+}
+
+/* Check both the warning and the diagnostic returned to innd. */
+static void
+check_high_error(const char *high, const char *reason)
+{
+    char data[] = "Message-ID: <error@test.caf>\r\n\r\nTest\r\n.\r\n";
+    TOKEN token;
+
+    errors_capture();
+    token = try_store_article(data);
+    errors_uncapture();
+    ok(token.type == TOKEN_EMPTY && errors != NULL
+           && strstr(errors, high) != NULL && SMerrorstr != NULL
+           && strstr(SMerrorstr, high) != NULL
+           && strstr(SMerrorstr, reason) != NULL,
+       "store reports %s for %s", reason, high);
+    free(errors);
+    errors = NULL;
+}
+
+/* An existing spool may have no high water marks yet. */
+static void
+check_high_water(char *path, char *next)
+{
+    const char *high = "timecaf-00/00/high";
+    char data[] = "Message-ID: <last@test.caf>\r\n\r\nLast\r\n.\r\n";
+    CAFHEADER head = test_header();
+    CAFTOCENT entry = {0};
+    ARTNUM art = 0;
+    TOKEN last;
+    ARTHANDLE *article;
+    int fd;
+
+    if ((unlink(high) < 0 && errno != ENOENT) || mkdir(high, 0700) < 0)
+        sysbail("cannot block the high water mark file");
+    check_high_error(high, "cannot open");
+    head.Low = head.High = UINT32_MAX - 1;
+    write_test_file(path, &head, &entry, head.StartDataBlock);
+    ok(CAFClean(path, 0, 10.0) < 0 && access(path, F_OK) == 0,
+       "cleaning keeps the CAF if it cannot save the high water mark");
+    if (rmdir(high) < 0)
+        sysbail("cannot unblock the high water mark file");
+    ok(CAFClean(path, 0, 10.0) == 0 && access(path, F_OK) < 0
+           && errno == ENOENT,
+       "cleaning creates the missing high water mark file");
+    last = store_article(data);
+    article = SMretrieve(last, RETR_ALL);
+    ok(article != NULL && article->len == sizeof(data) - 1
+           && memcmp(article->data, data, article->len) == 0,
+       "the last representable article number round-trips");
+    if (article != NULL)
+        SMfreearticle(article);
+    if (!SMflushcacheddata(SM_ALL))
+        bail("cannot flush the last article");
+    fd = CAFOpenArtWrite(path, &art, true, 1);
+    ok(fd < 0 && caf_error == CAF_ERR_ARTWONTFIT,
+       "a full sequence does not wrap");
+    if (fd >= 0)
+        close(fd);
+    if (!SMcancel(last) || !SMflushcacheddata(SM_ALL))
+        bail("cannot clean the last article");
+    art = 0;
+    fd = CAFOpenArtWrite(path, &art, true, 1);
+    ok(fd < 0 && caf_error == CAF_ERR_ARTWONTFIT && access(path, F_OK) < 0
+           && errno == ENOENT,
+       "an exhausted sequence stays exhausted after cleaning");
+    if (fd >= 0) {
+        close(fd);
+        unlink(path);
+    }
+    art = 0;
+    fd = CAFOpenArtWrite(next, &art, true, 1);
+    ok(fd >= 0 && art == 2, "each CAF file has its own high water mark");
+    if (fd >= 0) {
+        close(fd);
+        unlink(next);
+    }
+    fd = open(high, O_WRONLY | O_CREAT, 0600);
+    if (fd < 0 || ftruncate(fd, 1) < 0 || close(fd) < 0)
+        sysbail("cannot truncate the high water mark file");
+    art = 0;
+    fd = CAFOpenArtWrite(path, &art, true, 1);
+    ok(fd < 0 && caf_error == CAF_ERR_BADFILE,
+       "a partial high water mark prevents creation");
+    if (fd >= 0) {
+        close(fd);
+        unlink(path);
+    }
+    check_high_error(high, "incomplete high water mark");
+    if (unlink(high) < 0)
+        sysbail("cannot remove the high water mark file");
+}
+
 /* Use the storage API to flush article 1 in a known CAF file. */
 static void
 check_cancels(void)
 {
     char dir[] = "caf-cancel-XXXXXX";
-    const char *path = "timecaf-00/00/0000.CF";
+    char path[] = "timecaf-00/00/0000.CF";
     char next[] = "timecaf-00/00/0001.CF";
     struct stat st;
     TOKEN token = TextToToken("@040000000000000100000000000000000000@");
@@ -241,6 +370,8 @@ check_cancels(void)
     check_clean_failure(path, false);
     check_clean_failure(path, true);
     check_writer_lock(path);
+    check_numbering(path);
+    check_high_water(path, next);
 
     errors_capture();
     ok(SMcancel(token) && SMflushcacheddata(SM_CANCELLEDART) && errors == NULL,
@@ -293,9 +424,10 @@ check_cancels(void)
     errors = NULL;
     innconf_free(innconf);
     innconf = NULL;
-    if (rmdir(path) < 0 || rmdir("timecaf-00/00") < 0
-        || rmdir("timecaf-00") < 0 || unlink("storage.conf") < 0
-        || chdir("..") < 0 || rmdir(dir) < 0)
+    if (rmdir(path) < 0
+        || (unlink("timecaf-00/00/high") < 0 && errno != ENOENT)
+        || rmdir("timecaf-00/00") < 0 || rmdir("timecaf-00") < 0
+        || unlink("storage.conf") < 0 || chdir("..") < 0 || rmdir(dir) < 0)
         sysbail("cannot remove test spool");
 }
 
@@ -315,7 +447,7 @@ main(void)
     int error, fd, status;
     char bit = 1;
 
-    plan(46);
+    plan(60);
     unlink(path);
     memset(&entry, 0, sizeof(entry));
 

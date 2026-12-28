@@ -178,7 +178,7 @@ BreakToken(TOKEN token, time_t *now, ARTNUM *seqnum)
     memcpy(&s1, &token.token[sizeof(i)], sizeof(s1));
     memcpy(&s2, &token.token[sizeof(i) + sizeof(s1)], sizeof(s2));
     *now = ntohl(i);
-    *seqnum = (ARTNUM) ((ntohs(s2) << 16) + ntohs(s1));
+    *seqnum = ((ARTNUM) ntohs(s2) << 16) + ntohs(s1);
 }
 
 /*
@@ -439,9 +439,13 @@ timecaf_store(const ARTHANDLE article, const STORAGECLASS class)
         }
     }
     if (fd < 0) {
-        SMseterror(SMERR_UNDEFINED, NULL);
-        warn("timecaf: could not OpenArtWrite %s/%lu: %s", path, art,
-             CAFErrorStr());
+        if (caf_error == CAF_ERR_IO) {
+            errno = caf_errno;
+            SMseterror(SMERR_UNDEFINED, CAFErrorStr());
+        } else {
+            SMseterror(SMERR_INTERNAL, CAFErrorStr());
+        }
+        warn("timecaf: cannot open %s for writing: %s", path, SMerrorstr);
         free(path);
         return token;
     }
@@ -826,9 +830,9 @@ FindNextArt(const CAFHEADER *head, CAFTOCENT *toc, ARTNUM *artp)
                                searching at the beginning */
     }
     while (true) {
-        art++;
-        if (art > head->High)
+        if (art >= head->High)
             return false; /* ran off the end of the TOC */
+        art++;
         tocp = &toc[art - head->Low];
         if (tocp->Size != 0) {
             /* got a valid article */
