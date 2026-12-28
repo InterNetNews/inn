@@ -278,7 +278,8 @@ bailout:
 
 
 /*
-**  Change the flag on a newsgroup.  Fairly easy.
+**  Change the flag on a newsgroup in active.  The caller must look up
+**  the group again after a successful change.
 */
 bool
 ICDchangegroup(NEWSGROUP *ngp, char *Rest)
@@ -287,14 +288,10 @@ ICDchangegroup(NEWSGROUP *ngp, char *Rest)
     int i;
     struct iovec iov[3];
     bool ret;
-    char *Name;
-    long Last;
 
     /* Set up the scatter/gather vectors. */
     ICDiovset(&iov[0], ICDactpointer, ngp->Rest - ICDactpointer);
     ICDiovset(&iov[1], Rest, strlen(Rest));
-    Name = xstrdup(ngp->Name);
-    Last = ngp->Last;
     if (++ngp < &Groups[nGroups]) {
         /* Not the last group, keep the \n from the next line. */
         i = ngp->Start;
@@ -308,16 +305,6 @@ ICDchangegroup(NEWSGROUP *ngp, char *Rest)
     ICDiovrelease(&iov[1]);
     ICDiovrelease(&iov[2]);
 
-    if (ret) {
-        /* Sites may want only moderated or only unmoderated newsgroups. */
-        if ((ngp = NGfind(Name)) != NULL)
-            SITEsetgroup(ngp);
-        if (innconf->enableoverview && !OVgroupadd(Name, 0, Last, Rest)) {
-            free(Name);
-            return false;
-        }
-    }
-    free(Name);
     return ret;
 }
 

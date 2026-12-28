@@ -95,6 +95,7 @@ NGparseentry(NEWSGROUP *ngp, char *p, char *end)
     ngp->Rest = ++q;
     /* We count on atoi() to stop at the space after the digits! */
     ngp->Last = atol(ngp->LastString);
+    ngp->OverviewPending = false;
     ngp->nSites = 0;
     ngp->Sites = NULL;
     ngp->nPoison = 0;
@@ -219,9 +220,11 @@ NGparsefile(bool KeepSites)
         if (htp->Used > 1)
             qsort(htp->Groups, htp->Used, sizeof htp->Groups[0], NGcompare);
 
-    /* Hand over the lists of sites of the newsgroups which are still there. */
+    /* Keep the site lists and any pending overview updates for groups
+     * that are still in active. */
     for (ogp = old, i = nOld; --i >= 0; ogp++)
         if ((ngp = NGfind(ogp->Name)) != NULL) {
+            ngp->OverviewPending = ogp->OverviewPending;
             ngp->nSites = ogp->nSites;
             ngp->Sites = ogp->Sites;
             ngp->nPoison = ogp->nPoison;

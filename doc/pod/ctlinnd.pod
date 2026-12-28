@@ -118,6 +118,10 @@ The newsgroup I<group> is changed so that its status (the fourth field in
 the F<active> file) becomes I<status>.  This may be used to make an existing
 group moderated or unmoderated, for example.
 
+If B<innd> reports that it changed F<active> but could not update
+overview, correct the overview problem and repeat the command.
+B<innd> will retry the overview update without rewriting F<active>.
+
 This command, unlike C<newgroup> or C<rmgroup>, can only be used while the
 server is running, and will be rejected if the server is paused or
 throttled.
