@@ -7,6 +7,7 @@
 
 #include "portable/system.h"
 
+#include "portable/socket.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -218,12 +219,23 @@ check_writer_lock(const char *path)
 static void
 check_numbering(const char *path)
 {
+    const char *high = "timecaf-00/00/high";
     char first[] = "Message-ID: <one@test.caf>\r\n\r\nFirst\r\n.\r\n";
     char second[] = "Message-ID: <two@test.caf>\r\n\r\nSecond\r\n.\r\n";
     TOKEN old, current;
     ARTHANDLE *article;
+    uint32_t value;
+    int fd;
 
+    if (unlink(high) < 0)
+        sysbail("cannot remove the high water mark file");
     old = store_article(first);
+    fd = open(high, O_RDONLY);
+    ok(fd >= 0 && pread(fd, &value, sizeof(value), 0) == sizeof(value)
+           && ntohl(value) == 1,
+       "creating a CAF file writes its initial high water mark");
+    if (fd >= 0)
+        close(fd);
     ok(can_expire(path, &old) && access(path, F_OK) < 0 && errno == ENOENT,
        "cleaning removes the empty CAF file");
     current = store_article(second);
@@ -447,7 +459,7 @@ main(void)
     int error, fd, status;
     char bit = 1;
 
-    plan(60);
+    plan(61);
     unlink(path);
     memset(&entry, 0, sizeof(entry));
 

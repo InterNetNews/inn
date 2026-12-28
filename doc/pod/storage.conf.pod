@@ -273,8 +273,11 @@ Each F<timecaf-nn/bb> directory also contains a file named F<high>.
 When the last article in a CAF file expires or is cancelled, timecaf
 saves the highest article number in F<high> before removing the empty
 file.  This lets it resume numbering if it creates the same CAF file
-again.  If the number cannot be saved, timecaf leaves the empty CAF
-file in place and logs a warning.
+again.  When creating a CAF file, timecaf reserves its slot in F<high>
+so that saving the number later usually needs no additional space.
+If the number cannot be saved, timecaf leaves the empty CAF file in
+place and logs a warning.  This can happen on a full file system with
+CAF files created by older versions of INN.
 
 Each F<high> file occupies at most 256 KiB and is created as needed.
 Keep it with the spool, even when there are no CAF files left in that
