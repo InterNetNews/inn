@@ -607,6 +607,13 @@ field, B<innfeed> converted the article to wire format a second time.
 Peers then received a damaged article with an extra carriage return at
 the end of each line.
 
+The tradspool method could make the same conversion during retrieval,
+affecting all readers, including B<nnrpd>.  It now also looks for a
+blank line ending in CRLF before treating the file as wire format.
+Even with I<wireformat> set to false, tradspool keeps the original
+wire article if the native copy could be mistaken for wire format.
+Tools that read article files directly should allow for both formats.
+
 =item *
 
 Standalone B<nnrpd> now uses its own listening port to decide whether

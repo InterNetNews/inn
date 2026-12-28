@@ -657,6 +657,18 @@ CrackXref(char *xref, unsigned int *lenp)
     }
 }
 
+/*
+**  The spool may contain both formats after a change to wireformat.
+**  A first CRLF lets us avoid touching the last page of most mapped
+**  articles.  If a bare LF comes first, look for the NNTP terminator.
+*/
+static bool
+HasWireMarkers(const char *data, size_t length, const char *first_lf)
+{
+    return first_lf[-1] == '\r'
+           || (length >= 5 && memcmp(data + length - 5, "\r\n.\r\n", 5) == 0);
+}
+
 TOKEN
 tradspool_store(const ARTHANDLE article, const STORAGECLASS class)
 {
@@ -670,9 +682,9 @@ tradspool_store(const ARTHANDLE article, const STORAGECLASS class)
     char *path, *linkpath, *dirname;
     int fd;
     size_t used;
-    char *nonwfarticle; /* copy of article converted to non-wire format */
+    char *output;
     unsigned int i, j;
-    size_t length, nonwflen, group_len;
+    size_t length, outlen, group_len;
 
     memset(&token, 0, sizeof(token));
     xrefhdr = article.groups;
@@ -760,10 +772,19 @@ tradspool_store(const ARTHANDLE article, const STORAGECLASS class)
                    article.iov[i].iov_len);
             used += article.iov[i].iov_len;
         }
-        nonwfarticle = wire_to_native(onebuffer, used, &nonwflen);
-        free(onebuffer);
-        if (write(fd, nonwfarticle, nonwflen) != (ssize_t) nonwflen) {
-            free(nonwfarticle);
+        output = wire_to_native(onebuffer, used, &outlen);
+        /* Keep the original wire article if a reader could mistake the
+           native copy for wire format. */
+        p = memchr(output, '\n', outlen);
+        if (p != NULL && p != output && HasWireMarkers(output, outlen, p)) {
+            free(output);
+            output = onebuffer;
+            outlen = used;
+        } else {
+            free(onebuffer);
+        }
+        if (write(fd, output, outlen) != (ssize_t) outlen) {
+            free(output);
             SMseterror(SMERR_UNDEFINED, NULL);
             syswarn("tradspool: error writing to %s", path);
             close(fd);
@@ -775,7 +796,7 @@ tradspool_store(const ARTHANDLE article, const STORAGECLASS class)
             free(xrefs);
             return token;
         }
-        free(nonwfarticle);
+        free(output);
     }
     close(fd);
 
@@ -848,7 +869,8 @@ OpenArticle(const char *path, RETRTYPE amount)
 {
     int fd;
     PRIV_TRADSPOOL *private;
-    char *p;
+    const char *first_lf;
+    char *body = NULL;
     struct stat sb;
     ARTHANDLE *art;
     char *wfarticle;
@@ -908,37 +930,7 @@ OpenArticle(const char *path, RETRTYPE amount)
             madvise(private->artbase, private->artlen, MADV_WILLNEED);
         else
             madvise(private->artbase, private->artlen, MADV_SEQUENTIAL);
-
-        /* consider coexisting both wireformatted and nonwireformatted */
-        p = memchr(private->artbase, '\n', private->artlen);
-        if (p == NULL || p == private->artbase) {
-            SMseterror(SMERR_INTERNAL, "corrupt article");
-            warn("tradspool: apparently corrupt article %s", path);
-            munmap(private->artbase, private->artlen);
-            free(art->private);
-            free(art);
-            close(fd);
-            return NULL;
-        }
-        if (p[-1] == '\r') {
-            private->mmapped = true;
-        } else {
-            wfarticle =
-                wire_from_native(private->artbase, private->artlen, &wflen);
-            if (wfarticle == NULL) {
-                SMseterror(SMERR_UNDEFINED,
-                           "article is too large after wire formatting");
-                munmap(private->artbase, private->artlen);
-                free(art->private);
-                free(art);
-                close(fd);
-                return NULL;
-            }
-            munmap(private->artbase, private->artlen);
-            private->artbase = wfarticle;
-            private->artlen = wflen;
-            private->mmapped = false;
-        }
+        private->mmapped = true;
     } else {
         private->mmapped = false;
         private->artbase = xmalloc(private->artlen);
@@ -951,33 +943,6 @@ OpenArticle(const char *path, RETRTYPE amount)
             close(fd);
             return NULL;
         }
-        p = memchr(private->artbase, '\n', private->artlen);
-        if (p == NULL || p == private->artbase) {
-            SMseterror(SMERR_INTERNAL, "corrupt article");
-            warn("tradspool: apparently corrupt article %s", path);
-            free(private->artbase);
-            free(art->private);
-            free(art);
-            close(fd);
-            return NULL;
-        }
-        if (p[-1] != '\r') {
-            /* need to make a wireformat copy of the article */
-            wfarticle =
-                wire_from_native(private->artbase, private->artlen, &wflen);
-            if (wfarticle == NULL) {
-                SMseterror(SMERR_UNDEFINED,
-                           "article is too large after wire formatting");
-                free(private->artbase);
-                free(art->private);
-                free(art);
-                close(fd);
-                return NULL;
-            }
-            free(private->artbase);
-            private->artbase = wfarticle;
-            private->artlen = wflen;
-        }
     }
     close(fd);
 
@@ -986,43 +951,65 @@ OpenArticle(const char *path, RETRTYPE amount)
     private->curdirname = NULL;
     private->nextindex = -1;
 
+    first_lf = memchr(private->artbase, '\n', private->artlen);
+    if (first_lf == NULL || first_lf == private->artbase) {
+        SMseterror(SMERR_INTERNAL, "corrupt article");
+        warn("tradspool: apparently corrupt article %s", path);
+        tradspool_freearticle(art);
+        return NULL;
+    }
+
+    /* Older native files can also have wire markers.  Look for a CRLF
+       blank line before passing the file through unchanged. */
+    if (HasWireMarkers(private->artbase, private->artlen, first_lf))
+        body = wire_findbody(private->artbase, private->artlen);
+    if (body == NULL) {
+        wfarticle =
+            wire_from_native(private->artbase, private->artlen, &wflen);
+        if (wfarticle == NULL) {
+            SMseterror(SMERR_UNDEFINED,
+                       "article is too large after wire formatting");
+            tradspool_freearticle(art);
+            return NULL;
+        }
+        if (private->mmapped)
+            munmap(private->artbase, private->artlen);
+        else
+            free(private->artbase);
+        private->artbase = wfarticle;
+        private->artlen = wflen;
+        private->mmapped = false;
+    }
+
     if (amount == RETR_ALL) {
         art->data = private->artbase;
         art->len = private->artlen;
         return art;
     }
 
-    if (((p = wire_findbody(private->artbase, private->artlen)) == NULL)) {
-        if (private->mmapped)
-            munmap(private->artbase, private->artlen);
-        else
-            free(private->artbase);
+    if (body == NULL)
+        body = wire_findbody(private->artbase, private->artlen);
+    if (body == NULL) {
         SMseterror(SMERR_NOBODY, NULL);
-        free(art->private);
-        free(art);
+        tradspool_freearticle(art);
         return NULL;
     }
 
     if (amount == RETR_HEAD) {
         art->data = private->artbase;
-        art->len = p - private->artbase;
+        art->len = body - private->artbase;
         /* Headers end just before the first empty line (\r\n). */
         art->len = art->len - 2;
         return art;
     }
 
     if (amount == RETR_BODY) {
-        art->data = p;
-        art->len = private->artlen - (p - private->artbase);
+        art->data = body;
+        art->len = private->artlen - (body - private->artbase);
         return art;
     }
     SMseterror(SMERR_UNDEFINED, "Invalid retrieve request");
-    if (private->mmapped)
-        munmap(private->artbase, private->artlen);
-    else
-        free(private->artbase);
-    free(art->private);
-    free(art);
+    tradspool_freearticle(art);
     return NULL;
 }
 
