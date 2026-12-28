@@ -11,6 +11,8 @@ use POSIX qw(LONG_MAX);
 
 my $script = "$Bin/../../scripts/inncheck.in";
 my $etc = tempdir(CLEANUP => 1);
+my $user = "news service's user";
+my $group = "news editors' group";
 my $number = 0;
 $| = 1;
 
@@ -41,8 +43,8 @@ sub run {
         }
         # No file has this owner and group.
         my %other = (
-            runasuser  => 'inncheck-test',
-            runasgroup => 'inncheck-test',
+            runasuser  => $user,
+            runasgroup => $group,
             inewsmode  => 0555,
             rnewsmode  => 0555,
             filemode   => 0664,
@@ -82,7 +84,7 @@ sub check {
     report($name, $ok, $status, $output);
 }
 
-print "1..19\n";
+print "1..21\n";
 my $max = LONG_MAX;
 check('zero disables the limit', "access a { max_rate: 0 }\n");
 check('signed decimal', "access a { max_rate: +1024 }\n");
@@ -133,7 +135,7 @@ check('recursive include', "include sub/extra\n", qr/rates:1: .*recursive/);
 write_file('newsfeeds', "ME:*::\nnews.example.com:*:Tq:\nbad line\n");
 my ($status, $output)
   = run('--fix', '--perm', '--verbose', "newsfeeds=$etc/newsfeeds");
-my $ok = $output =~ /^chown inncheck-test /m;
+my $ok = $output =~ /^chown /m;
 $ok &&= $output =~ /^\# .*newsfeeds:2: bad value `q'/m;
 $ok &&= $output =~ /^\# .*newsfeeds:3: malformed line/m;
 $ok &&= $output =~ /^\# Looking at .*newsfeeds/m;
@@ -148,10 +150,16 @@ report(
     $status, $output,
 );
 
-# The shell must get the file name back as a single argument.
+# Force a mode mismatch to get a chmod command as well.  Have the shell
+# print one argument per line in place of running the three commands.
 my $path = "$etc/it's a feed file";
 rename("$etc/newsfeeds", $path) or die "cannot rename newsfeeds: $!";
+chmod 0755, $path or die "cannot change mode of $path: $!";
 ($status, $output) = run('--fix', '--perm', "newsfeeds=$path");
-my ($argument) = $output =~ /^chown inncheck-test (.*feed file.*)$/m;
-$ok = defined($argument) && qx(printf %s $argument) eq $path;
-report('quoted file name', $ok, $status, $output);
+my %expected = (chown => $user, chgrp => $group, chmod => '664');
+for my $command (qw(chown chgrp chmod)) {
+    my ($args) = $output =~ /^$command (.*feed file.*)$/m;
+    $ok = defined($args)
+      && qx(printf '%s\\n' $args) eq "$expected{$command}\n$path\n";
+    report("quoted $command arguments", $ok, $status, $output);
+}
