@@ -13,6 +13,7 @@
 #include "tap/basic.h"
 
 #include "../../innd/innd.h"
+#include "fakeinnd.h"
 #include "xbatch-io.h"
 
 enum failure {
@@ -230,7 +231,7 @@ main(void)
         bail("cannot read test inn.conf");
     test_file_path_free(config);
     message_handlers_notice(0);
-    CHANsetup(32);
+    CHANsetup(test_channel_limit(32));
     if (mkdtemp(directory) == NULL || signal(SIGXFSZ, SIG_IGN) == SIG_ERR)
         sysbail("cannot set up spool test");
     incoming = innconf->pathincoming;

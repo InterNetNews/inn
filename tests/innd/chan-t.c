@@ -16,6 +16,7 @@
 #include "tap/basic.h"
 
 #include "../../innd/innd.h"
+#include "fakeinnd.h"
 
 /* Prototypes. */
 static void reader(CHANNEL *cp UNUSED);
@@ -97,7 +98,7 @@ initialize(void)
     innconf->htmlstatus = false;
     innconf->status = 10;
     TimeOut.tv_sec = 5;
-    CHANsetup(32);
+    CHANsetup(test_channel_limit(32));
     gettimeofday(&Now, NULL);
 }
 

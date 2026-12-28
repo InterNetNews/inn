@@ -20,7 +20,11 @@
 #define DEFINE_DATA 1
 #include "portable/system.h"
 
+#include <errno.h>
+#include <fcntl.h>
+
 #include "../../innd/innd.h"
+#include "fakeinnd.h"
 
 /* Global variables defined in innd.c. */
 bool Debug = false;
@@ -54,4 +58,18 @@ JustCleanup(void)
 void
 ReopenLog(FILE *F UNUSED)
 {
+}
+
+/* Channel tables are indexed by descriptor.  Allow room for the requested
+   number of free descriptors even if the test inherited open files, up to
+   the limit of select. */
+int
+test_channel_limit(int count)
+{
+    int fd;
+
+    for (fd = 0; count > 0 && isvalidfd(fd); fd++)
+        if (fcntl(fd, F_GETFD) < 0 && errno == EBADF)
+            count--;
+    return fd;
 }

@@ -11,6 +11,7 @@
 
 #include "../../innd/rc.c"
 
+#include "fakeinnd.h"
 #include "tap/basic.h"
 
 static int listen_fd;
@@ -35,7 +36,7 @@ initialize(void)
     Log = fopen("/dev/null", "w");
     if (Log == NULL)
         sysdie("cannot open /dev/null");
-    CHANsetup(32);
+    CHANsetup(test_channel_limit(32));
     gettimeofday(&Now, NULL);
     NCsetup();
     RemoteTimer = 0;
