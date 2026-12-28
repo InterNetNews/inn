@@ -45,10 +45,8 @@
 #include "tap/messages.h"
 
 #include "../../innd/innd.h"
+#include "fakeinnd.h"
 #include "innperl.h"
-
-/* Size of the channel table.  Every descriptor of this test is below it. */
-#define MAXFD    64
 
 /* Most reads process() makes before it gives up on a channel that stays
    readable. */
@@ -60,6 +58,7 @@
 
 static char tmpdir[] = "takethis-fail-XXXXXX";
 static char *histpath;
+static int fdlimit;
 
 /* Whether syslog changes errno, set while history writes fail and the
    channel closes. */
@@ -439,7 +438,7 @@ break_history(int *saved)
     if (stat(histpath, &histst) < 0)
         sysbail("cannot stat %s", histpath);
     found = -1;
-    for (fd = 0; fd < MAXFD; fd++) {
+    for (fd = 0; fd < fdlimit; fd++) {
         if (fstat(fd, &st) < 0 || st.st_dev != histst.st_dev
             || st.st_ino != histst.st_ino)
             continue;
@@ -604,7 +603,8 @@ main(void)
     innconf->artcutoff = 0;
     innconf->enableoverview = false;
     message_handlers_notice(0);
-    CHANsetup(MAXFD);
+    fdlimit = test_channel_limit(64);
+    CHANsetup(fdlimit);
     gettimeofday(&Now, NULL);
     WIPsetup();
     buffer_set(&Path, "example.com!others", strlen("example.com!others") + 1);

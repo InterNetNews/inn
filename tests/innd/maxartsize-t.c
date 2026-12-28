@@ -29,6 +29,7 @@
 #include "tap/messages.h"
 
 #include "../../innd/innd.h"
+#include "fakeinnd.h"
 #include "innperl.h"
 
 #define MAXARTSIZE 8192
@@ -340,7 +341,7 @@ main(void)
     innconf->maxartsize = MAXARTSIZE;
     innconf->logipaddr = false;
     message_handlers_notice(0);
-    CHANsetup(64);
+    CHANsetup(test_channel_limit(64));
     gettimeofday(&Now, NULL);
     WIPsetup();
     buffer_set(&Path, "example.com!others", strlen("example.com!others") + 1);
