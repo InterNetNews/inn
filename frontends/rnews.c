@@ -652,8 +652,9 @@ Unspool(bool host_given)
         InputFile = ep->d_name;
         if (InputFile[0] == '.')
             continue;
-        if (stat(InputFile, &Sb) < 0 && errno != ENOENT) {
-            syswarn("cannot stat %s", InputFile);
+        if (stat(InputFile, &Sb) < 0) {
+            if (errno != ENOENT)
+                syswarn("cannot stat %s", InputFile);
             continue;
         }
 
@@ -668,6 +669,20 @@ Unspool(bool host_given)
 
         /* Make sure multiple Unspools don't stomp on each other. */
         if (!inn_lock_file(fd, INN_LOCK_WRITE, 0)) {
+            close(fd);
+            continue;
+        }
+
+        /* nnrpd and rnews reserve the final name with an empty file.
+           Check the open file, since the writer may already have renamed
+           the finished batch over it.  Unlinking by name after reading
+           the empty file would then discard the batch. */
+        if (fstat(fd, &Sb) < 0) {
+            syswarn("cannot fstat %s", InputFile);
+            close(fd);
+            continue;
+        }
+        if (Sb.st_size == 0) {
             close(fd);
             continue;
         }
