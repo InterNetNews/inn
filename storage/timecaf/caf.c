@@ -1519,6 +1519,15 @@ CAFOpenReadTOC(char *path, CAFHEADER *ch, CAFTOCENT **tocpp)
 }
 
 
+/* Whether the last CAF error was a full file system or quota. */
+static bool
+CAFNoSpace(void)
+{
+    return caf_error == CAF_ERR_IO
+           && (caf_errno == ENOSPC || caf_errno == EDQUOT);
+}
+
+
 /*
 ** Cancel/expire articles from a CAF file.  This involves zeroing the Size
 ** field of the TOC entry, and updating the Free field of the CAF header.
@@ -1636,7 +1645,10 @@ CAFRemoveMultArts(char *path, unsigned int narts, ARTNUM *artnums)
         }
     }
 
-    if (CAFWriteFreeBM(fd, freebitmap) < 0) {
+    /* The articles are already gone from the TOC.  Without space for the
+       bitmap, go on to remove the file if it is empty.  Otherwise, the next
+       full clean recovers the blocks that are not in the bitmap. */
+    if (CAFWriteFreeBM(fd, freebitmap) < 0 && !CAFNoSpace()) {
         close(fd);
         CAFDisposeBitmap(freebitmap);
         return -1;
