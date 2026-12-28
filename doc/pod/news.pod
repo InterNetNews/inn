@@ -727,6 +727,10 @@ C<rnews -U> skipped those files.  See L</Upgrading to 2.7.5> for how to
 recover them.  Rejected articles saved by C<rnews -b> in the F<bad>
 subdirectory also have names beginning with C<rnews>.
 
+C<rnews -U> logs the file name prefix as the host offering each article.
+An explicit B<-h> now overrides that prefix, including C<-h ''> to disable
+offer logging.
+
 =item *
 
 On systems with a 32-bit C<long>, B<nnrpd> could log incorrect byte counts
