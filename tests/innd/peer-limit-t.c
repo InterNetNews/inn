@@ -9,6 +9,7 @@
 #endif
 
 #include "../../innd/innd.h"
+#include "fakeinnd.h"
 #include "inn/innconf.h"
 #include "inn/libinn.h"
 #define LIBTEST_NEW_FORMAT 1
@@ -80,6 +81,8 @@ connect_peer(const char *address)
         bail("bad test address %s", address);
     if (socketpair(AF_UNIX, SOCK_STREAM, 0, fds) < 0)
         sysbail("socketpair");
+    if (CHANfromdescriptor(fds[0]) == NULL || !isvalidfd(fds[1]))
+        bail("not enough free descriptors in the select range");
     peer.server = fds[0];
     peer.client = fds[1];
     gettimeofday(&Now, NULL);
@@ -297,7 +300,7 @@ main(void)
     Log = fopen("/dev/null", "w");
     if (Log == NULL)
         sysbail("open /dev/null");
-    CHANsetup(64);
+    CHANsetup(test_channel_limit(64));
     gettimeofday(&Now, NULL);
     NCsetup();
     TimeOut.tv_sec = 60;

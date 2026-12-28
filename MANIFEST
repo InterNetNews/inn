@@ -1052,6 +1052,7 @@ tests/innd/chanlimit-t.c              Tests for the innd channel table bound
 tests/innd/crosscount-t.c             Tests for newsfeeds crosspost limits
 tests/innd/discard-t.c                Tests for bounded article discarding
 tests/innd/fakeinnd.c                 Provide symbols defined by innd/innd.c
+tests/innd/fakeinnd.h                 Declarations for innd test helpers
 tests/innd/feedline-t.c               Tests for innd output record boundaries
 tests/innd/groupchange-t.c            Tests for feeds when the newsgroups change
 tests/innd/hooks-t.c                  Tests for embedded innd hooks
