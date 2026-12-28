@@ -172,6 +172,7 @@ util/check-tap
 util/convdate
 util/innbind
 util/inncheck
+util/innconfval
 util/inndf
 util/innreport
 util/innupgrade
