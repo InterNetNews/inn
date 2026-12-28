@@ -228,12 +228,14 @@ Report errors found in F<incoming.conf> via syslog(3) and exit normally.
 
 =item B<-t> I<seconds>
 
-Normally, B<innd> will flush any changes to C<hisv6> F<history> and F<active>
-files after 300 seconds of inactivity.  This option changes that timeout to
-I<seconds>.
+Set the interval for flushing changes to F<active>, history and the
+storage methods.  The default is 300 seconds.  B<innd> checks the interval
+when it returns from waiting for activity, so the flush may be later on
+an idle server.  B<innd> also flushes when the wait times out.
 
-This setting is not used for the C<hissqlite> history method whose writes are
-in autocommit mode.
+With C<hisv6>, this flushes buffered history writes.  With C<hissqlite>,
+B<innd> commits each write immediately and uses this interval to check
+whether the write-ahead log needs a checkpoint.
 
 =item B<-u>
 
