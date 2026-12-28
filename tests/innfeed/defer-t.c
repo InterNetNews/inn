@@ -109,7 +109,8 @@ fake_cxn_terminate(Connection cxn)
 /* What the fakes below need to know about a connection. */
 struct connection_s {
     Host host;
-    bool fails; /* fails to connect at once when offered an article */
+    bool fails;   /* fails to connect at once when offered an article */
+    bool missing; /* finds that the article is no longer in the spool */
     unsigned int offers;
     bool restored;
 };
@@ -126,7 +127,9 @@ bool
 fake_cxn_take_article(Connection cxn, Article article)
 {
     cxn->offers++;
-    if (!cxn->fails)
+    if (cxn->missing)
+        hostArticleIsMissing(cxn->host, cxn, article);
+    else if (!cxn->fails)
         delArticle(article);
     else if (cxn->offers > 1)
         return false;
@@ -330,6 +333,55 @@ check_close_empty_slots(void)
     is_int(0, stale_calls, "close stops after the last connection");
 }
 
+/* The first connection is torn down and gives back the last article.  The
+   second one finds that it is gone, which leaves the host with nothing to do.
+   A batch listener must not close the first connection before it is done. */
+static void
+check_idle_in_give_back(bool busy)
+{
+    struct host_s host = {0};
+    struct host_param_s params = {0};
+    struct connection_s cxns[2] = {{0}};
+    Connection connections[2] = {&cxns[0], &cxns[1]};
+    bool active[2] = {true, true};
+    bool sleeping[2] = {false, false};
+    const char *mode = busy ? "new article" : "no article";
+    Article article;
+
+    host.params = &params;
+    host.myTape = (Tape) &host;
+    params.peerName = (char *) "peer";
+    params.maxChecks = 1;
+    queue_space = 1;
+    cxns[0].host = cxns[1].host = &host;
+    cxns[1].missing = true;
+    host.connections = connections;
+    host.cxnActive = active;
+    host.cxnSleeping = sleeping;
+    host.maxConnections = 2;
+    host.activeCxns = 2;
+    closing_host = &host;
+    idle_calls = 0;
+    terminate_calls = 0;
+    retry_id = 0;
+
+    article = processed_article(&host, "<gone@example.org>");
+    hostTakeBackArticle(&host, connections[0], article);
+    ok(idle_calls == 0 && terminate_calls == 0,
+       "%s: host not closed while an article is given back", mode);
+    if (busy)
+        delArticle(processed_article(&host, "<new@example.org>"));
+
+    /* The check from the main loop closes a host that is still idle. */
+    if (retry_id != 0 && removeTimeout(retry_id))
+        retry_callback(retry_id, &host);
+    is_int(busy ? 0 : 1, idle_calls, "%s: idle check after the give-back",
+           mode);
+    if (busy)
+        hostClose(&host);
+    is_int(2, terminate_calls, "%s: both connections closed", mode);
+}
+
 /* The first connection was feeding and is torn down, so it gives its article
    back.  The second one is waiting and fails to connect at once.  The third
    one is waiting too and may be usable. */
@@ -392,7 +444,7 @@ main(void)
 {
     char *config;
 
-    plan(36);
+    plan(42);
     config = test_file_path("data/etc/inn.conf");
     if (config == NULL || !innconf_read(config))
         bail("cannot read test inn.conf");
@@ -404,6 +456,8 @@ main(void)
     check_full_queue(0);
     check_last_deferred_article();
     check_close_empty_slots();
+    check_idle_in_give_back(false);
+    check_idle_in_give_back(true);
     check_nested_take_back(false, true);
     check_nested_take_back(false, false);
     check_nested_take_back(true, true);

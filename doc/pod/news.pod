@@ -633,6 +633,12 @@ when its retry timer expired.
 
 =item *
 
+In batch mode, B<innfeed> could crash when a connection to a peer broke
+and the last article it gave back to another connection was no longer in
+the spool.  The rest of the backlog for all peers was then not sent.
+
+=item *
+
 If I<close-period> expired while B<innfeed> was waiting for a peer's
 banner or a reply to C<AUTHINFO> or C<MODE STREAM>, an assertion failure
 stopped all feeds.  This could happen with a short I<close-period> or

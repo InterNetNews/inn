@@ -144,6 +144,7 @@ struct host_s {
     TimeoutId statsId;    /* timeout id for stats logging. */
     TimeoutId ChkCxnsId;  /* timeout id for dynamic connections */
     TimeoutId deferredId; /* timeout id for deferred articles */
+    TimeoutId idleId;     /* timeout id for a postponed idle check */
 
     Tape myTape;
 
@@ -292,6 +293,7 @@ static void hostStartSpooling(Host host);
 static void hostLogStats(Host host, bool final);
 static void hostStatsTimeoutCbk(TimeoutId tid, void *data);
 static void hostDeferredArtCbk(TimeoutId tid, void *data);
+static void hostIdleCbk(TimeoutId tid, void *data);
 static bool isGivingBack(Host host, Connection cxn);
 static void backlogToTape(Host host);
 static void queuesToTape(Host host);
@@ -982,6 +984,7 @@ newHost(InnListener listener, HostParams p)
     nh->statsId = 0;
     nh->ChkCxnsId = 0;
     nh->deferredId = 0;
+    nh->idleId = 0;
 
     nh->myTape = newTape(nh->params->peerName, listenerIsDummy(nh->listener));
     if (nh->myTape == NULL) { /* tape couldn't be locked, probably */
@@ -1316,6 +1319,7 @@ printHostInfo(Host host, FILE *fp, unsigned int indentAmt)
     fprintf(fp, "%s    statistics-id : %d\n", indent, host->statsId);
     fprintf(fp, "%s    ChkCxns-id : %d\n", indent, host->ChkCxnsId);
     fprintf(fp, "%s    deferred-id : %d\n", indent, host->deferredId);
+    fprintf(fp, "%s    idle-id : %d\n", indent, host->idleId);
     fprintf(fp, "%s    backed-up : %s\n", indent,
             boolToString(host->backedUp));
     fprintf(fp, "%s    backlog : %u\n", indent, host->backlog);
@@ -1488,6 +1492,7 @@ hostClose(Host host)
     clearTimer(host->statsId);
     clearTimer(host->ChkCxnsId);
     clearTimer(host->deferredId);
+    clearTimer(host->idleId);
 
     host->connectTime = 0;
     host->connectElapsed = 0;
@@ -2339,8 +2344,16 @@ hostGimmeArticle(Host host, Connection cxn)
        Check the limit before notifying the listener, which may close us. */
     if (host->deferLen > 0)
         backlogToTape(host);
-    if (idle)
-        listenerHostIsIdle(host->listener, host);
+    if (idle) {
+        /* The listener may close all connections.  One that is giving back an
+           article is being torn down and must finish that first, so check
+           again from the main loop. */
+        if (host->givingBack != NULL) {
+            clearTimer(host->idleId);
+            host->idleId = prepareSleep(hostIdleCbk, 0, host);
+        } else
+            listenerHostIsIdle(host->listener, host);
+    }
     return gaveSomething;
 }
 
@@ -2774,6 +2787,8 @@ delHost(Host host)
 
     ASSERT(h != NULL);
 
+    /* The last connection can go without hostClose(). */
+    clearTimer(host->idleId);
     delTape(host->myTape);
 
     free(host->connections);
@@ -3591,6 +3606,23 @@ hostDeferredArtCbk(TimeoutId tid UNUSED, void *data)
             prepareSleep(hostDeferredArtCbk, due > now ? due - now : 0, host);
     } else
         host->deferredId = 0;
+}
+
+
+/*
+ * The callback function for the postponed idle check to call.  If the host
+ * has articles again, the connection that finishes them reports it idle.
+ */
+static void
+hostIdleCbk(TimeoutId tid UNUSED, void *data)
+{
+    Host host = (Host) data;
+
+    ASSERT(tid == host->idleId);
+
+    host->idleId = 0;
+    if (host->queued == NULL && host->processed == NULL)
+        listenerHostIsIdle(host->listener, host);
 }
 
 
