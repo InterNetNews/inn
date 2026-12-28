@@ -73,9 +73,14 @@ option is primarily useful for testing.
 As B<innbind> is normally installed setuid root, security is even more of
 an issue for it than for other parts of INN.  It is a fairly short
 program, and if you understand C, you are encouraged to audit it yourself
-to be certain that it does only what it is supposed to do.  The only INN
-library functions it uses are the vector functions, the message functions
-for error reporting, and xstrdup.
+to be certain that it does only what it is supposed to do.  B<innbind>
+uses the INN vector functions, the message functions for error reporting,
+C<xstrdup()>, and C<get_news_uid_gid()>.
+
+B<innbind> links this code statically even when INN is configured with
+B<--disable-static>.  This keeps B<innbind> from loading shared INN
+libraries owned by the news user.  The private archive used to build
+B<innbind> is never installed.
 
 The ports that will be bound are restricted to prevent potential attacks
 made possible by the ability to bind low-numbered ports, such as exploits

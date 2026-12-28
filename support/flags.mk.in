@@ -99,6 +99,7 @@ cppflags_lib/libinnextra_p_a-canlock.$(OBJEXT) = $(CANLOCK_CPPFLAGS)
 cppflags_lib/sqlite-helper.lo = $(SQLITE3_CPPFLAGS)
 cppflags_lib/sqlite-helper.$(OBJEXT) = $(SQLITE3_CPPFLAGS)
 cppflags_lib/libinn_p_a-sqlite-helper.$(OBJEXT) = $(SQLITE3_CPPFLAGS)
+cppflags_lib/libinn_innbind_a-sqlite-helper.$(OBJEXT) = $(SQLITE3_CPPFLAGS)
 
 cppflags_tests/lib/hissqlite-t.$(OBJEXT) = $(SQLITE3_CPPFLAGS)
 cppflags_tests/overview/ovdb-retry-t.$(OBJEXT) = $(BDB_CPPFLAGS)

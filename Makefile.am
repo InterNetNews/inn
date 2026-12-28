@@ -35,6 +35,15 @@ lib_libinn_la_LDFLAGS = -rpath $(libdir) -version-info $(libinn_version) \
 lib_libinn_la_LIBADD = $(LTLIBOBJS) $(SQLITE3_LIBS) $(ZLIB_LIBS)
 lib_libinn_la_SOURCES = $(libinn_sources)
 
+# innbind is installed setuid root, while installed INN libraries are owned
+# by the news user.  Give it a private archive even with --disable-static.
+noinst_LIBRARIES = lib/libinn_innbind.a
+lib_libinn_innbind_a_SOURCES = $(libinn_sources)
+lib_libinn_innbind_a_CFLAGS = $(AM_CFLAGS)
+EXTRA_lib_libinn_innbind_a_SOURCES = $(EXTRA_lib_libinn_p_a_SOURCES)
+lib_libinn_innbind_a_LIBADD = $(LIBOBJS:lib/%=lib/libinn_innbind_a-%)
+lib_libinn_innbind_a_DEPENDENCIES = $(lib_libinn_innbind_a_LIBADD)
+
 storage_libinnstorage_la_SOURCES = storage/expire.c storage/interface.c \
     storage/methods.c storage/ov.c storage/overdata.c storage/overview.c \
     storage/ovmethods.c storage/token.c storage/tombstone.c \

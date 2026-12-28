@@ -27,8 +27,10 @@ backends_actsync_SOURCES = backends/actsync.c
 backends_actsync_LDADD = $(inn_library)
 backends_buffchan_SOURCES = backends/buffchan.c
 backends_buffchan_LDADD = $(inn_library)
+# innbind runs setuid root.  Link INN's library into the program so a
+# news-owned shared library cannot be loaded with root privileges.
 backends_innbind_SOURCES = backends/innbind.c
-backends_innbind_LDADD = $(inn_library)
+backends_innbind_LDADD = lib/libinn_innbind.a
 backends_innxbatch_SOURCES = backends/innxbatch.c
 backends_innxbatch_LDADD = $(inn_library)
 backends_shlock_SOURCES = backends/shlock.c
