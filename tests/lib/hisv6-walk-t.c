@@ -86,8 +86,11 @@ write_history(const char *path, const char *lines)
 static void
 test_lines(const char *dir, const char *lines)
 {
+    static const char *const suffixes[] = {"", ".dir", ".index", ".hash",
+                                           ".pag"};
     struct history *h;
-    char *path;
+    char *path, *file;
+    size_t j;
     int i, entries, walked = 0, kept = 0;
 
     path = concat(dir, "/", lines, (char *) 0);
@@ -107,6 +110,13 @@ test_lines(const char *dir, const char *lines)
             kept++;
     is_int(entries, kept, "%s: entries in the new history", lines);
     HISclose(h);
+
+    /* Remove only this history and its DBZ files. */
+    for (j = 0; j < ARRAY_SIZE(suffixes); j++) {
+        file = concat(path, suffixes[j], (char *) 0);
+        unlink(file);
+        free(file);
+    }
     free(path);
 }
 
@@ -115,20 +125,18 @@ main(void)
 {
     static const char *const files[] = {"eLe",  "eLeLe", "eme", "eU",
                                         "meLe", "Le",    "mL"};
-    char *tmpdir, *command;
+    char tmpdir[] = "hisv6-walk-XXXXXX";
     size_t i;
 
     plan(4 * ARRAY_SIZE(files));
     message_handlers_warn(0);
 
-    tmpdir = test_tmpdir();
+    if (mkdtemp(tmpdir) == NULL)
+        sysbail("cannot create temporary directory");
     for (i = 0; i < ARRAY_SIZE(files); i++)
         test_lines(tmpdir, files[i]);
 
-    command = concat("rm -f ", tmpdir, "/[emL]*", (char *) 0);
-    if (system(command) != 0)
-        diag("cannot remove the test history files");
-    free(command);
-    test_tmpdir_free(tmpdir);
+    if (rmdir(tmpdir) < 0)
+        sysdiag("cannot remove %s", tmpdir);
     return 0;
 }
