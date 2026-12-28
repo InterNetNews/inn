@@ -1,4 +1,4 @@
-/* Test that dbzinit rejects invalid table sizes in the .dir file. */
+/* Tests for the DBZ history index. */
 
 #include "portable/system.h"
 
@@ -84,6 +84,31 @@ open_with(const char *tsize)
     return true;
 }
 
+#ifdef DO_TAGGED_HASH
+/* At 16 MiB, DBZ drops the low bit of each offset.  Put a blank line at
+   the rounded offset and the record one byte later. */
+static void
+test_rounded_offset(void)
+{
+    const long base = 16 * 1024 * 1024;
+    HASH key = HashMessageID("<rounded@test.invalid>");
+    off_t offset;
+    FILE *f;
+
+    f = fopen(NAME, "w");
+    if (f == NULL || fseek(f, base - 1, SEEK_SET) != 0
+        || fprintf(f, "\n\n[%s]\t12345\n", HashToText(key)) < 0
+        || fclose(f) != 0)
+        sysbail("cannot create %s", NAME);
+    if (!dbzfresh(NAME, 101) || dbzstore(key, base + 1) != DBZSTORE_OK)
+        bail("cannot index %s", NAME);
+    ok(dbzfetch(key, &offset) && offset == base + 1,
+       "find the record after a blank line at a rounded offset");
+    dbzclose();
+    unlink(NAME);
+}
+#endif
+
 int
 main(void)
 {
@@ -98,7 +123,7 @@ main(void)
     void (*old_handler)(int);
 
 #ifdef DO_TAGGED_HASH
-    plan(13);
+    plan(14);
 #else
     plan(12);
 #endif
@@ -144,6 +169,10 @@ main(void)
         dbzclose();
 #endif
     ok(open_with(tsize), "accept the original table size");
+
+#ifdef DO_TAGGED_HASH
+    test_rounded_offset();
+#endif
 
     /* Even when flushing an in-memory table fails, dbzclose has closed its
      * files and freed the table.  A later open must not reuse that state. */
