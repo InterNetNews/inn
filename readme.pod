@@ -403,10 +403,9 @@ A PHP-based web news reader that works as a front-end to a regular news
 server such as INN and lets people read and post without learning a news
 reader.
 
-NewsPortal was originally written by Florian Amrhein
-L<https://amrhein.eu/newsportal/doc/> and is now maintained by Stéphane
-Grégoire who notably did a great job fixing a few bugs and adapting
-it for use on smartphones.
+NewsPortal was originally written by Florian Amrhein and is now maintained
+by Stéphane Grégoire, who notably did a great job fixing a few bugs and
+adapting it for use on smartphones.
 
 =item PersonalINN
 
