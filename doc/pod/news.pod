@@ -1208,7 +1208,9 @@ indexed under a wrong hash.
 
 With B<--enable-tagged-hash>, a lookup could miss a valid F<history>
 record immediately after a blank or otherwise short line skipped by
-B<makedbz>.  Such records can now be found by Message-ID.
+B<makedbz>.  Lookups also missed records with lowercase hexadecimal
+digits in the hash.  Both kinds of records can now be found by
+Message-ID.
 
 =item *
 
