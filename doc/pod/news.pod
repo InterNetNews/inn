@@ -26,6 +26,11 @@ for these functions.
 
 =item *
 
+Building INN with TLS support now requires at least S<OpenSSL 1.1.1>
+or S<LibreSSL 2.8.0>.
+
+=item *
+
 Building INN with SQLite support now requires S<SQLite 3.24.0> or
 later, even if you use only the C<ovsqlite> overview method.  With an
 older version, B<configure> disables SQLite support unless you pass
@@ -381,6 +386,13 @@ visible names before running C<rnews -U>.
 =head1 Changes in 2.7.5 (not yet released)
 
 =over 2
+
+=item *
+
+B<nnrpd> no longer supports SSLv2.  It still accepts C<SSLv2> in
+I<tlsprotocols> for compatibility with existing configurations, but
+logs a notice and ignores it.  Thanks to Roman Donchenko for
+simplifying the TLS code.
 
 =item *
 
