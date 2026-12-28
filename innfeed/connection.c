@@ -1831,6 +1831,8 @@ responseIsRead(EndPoint e, IoStatus i, Buffer *b, void *d)
             cxnSleepOrDie(cxn);
         }
 
+        if (cxn->state == cxnDeadS)
+            delConnection(cxn);
         return;
     }
 
