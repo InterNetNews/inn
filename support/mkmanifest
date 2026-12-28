@@ -463,6 +463,7 @@ tests/overview/xref-number.t
 tests/overview/xref.t
 tests/perl/minimum-version.t
 tests/storage/archive-path.t
+tests/storage/caf-space.t
 tests/storage/caf.t
 tests/storage/cancel-tombstone.t
 tests/storage/cnfs-refresh.t
