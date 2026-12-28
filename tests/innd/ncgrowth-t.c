@@ -262,8 +262,15 @@ flush(CHANNEL *cp)
     if (cp->Out.left == 0)
         return;
     n = write(cp->fd, cp->Out.data + cp->Out.used, cp->Out.left);
-    if (n <= 0)
-        return;
+    if (n < 0) {
+        if (errno == EWOULDBLOCK)
+            errno = EAGAIN;
+        if (errno == EAGAIN || errno == EINTR)
+            return;
+        sysbail("cannot write queued reply");
+    }
+    if (n == 0)
+        bail("zero-length write of queued reply");
     cp->Out.used += n;
     cp->Out.left -= n;
     if (cp->Out.left == 0) {
@@ -343,8 +350,32 @@ test_unread_replies(void)
     ok(cp->State == CSwritegoodbye && !CHANreading(cp) && cp->In.used == one,
        "no input read after QUIT (In.used %lu, was %lu)",
        (unsigned long) cp->In.used, (unsigned long) one);
-    read_replies(sockets[1]);
-    flush(cp);
+
+    /* Draining the peer need not make the channel writable immediately.
+       Allow for a short write or EAGAIN before the goodbye is complete. */
+    while (cp->Type != CTfree && cp->Out.left > 0) {
+        struct pollfd fds[] = {
+            {cp->fd,     POLLOUT, 0},
+            {sockets[1], POLLIN,  0}
+        };
+        int ready;
+
+        ready = poll(fds, ARRAY_SIZE(fds), 5000);
+        if (ready < 0 && errno == EINTR)
+            continue;
+        if (ready < 0)
+            sysbail("cannot poll for the QUIT reply");
+        if (ready == 0
+            || ((fds[0].revents | fds[1].revents)
+                & (POLLERR | POLLHUP | POLLNVAL)))
+            break;
+        if (fds[1].revents & POLLIN)
+            read_replies(sockets[1]);
+        if (fds[0].revents & POLLOUT)
+            flush(cp);
+    }
+    if (cp->Type != CTfree)
+        diag("QUIT reply has %lu bytes left", (unsigned long) cp->Out.left);
     ok(cp->Type == CTfree, "channel closed once the goodbye is sent");
     close(sockets[1]);
 }
