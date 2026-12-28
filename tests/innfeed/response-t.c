@@ -33,6 +33,7 @@ static unsigned int noCrWarnings;
 static int unexpectedResponse;
 static long checkpointSeconds;
 static EndpRWCB pendingWrite;
+static bool failRead;
 
 scope *topScope = NULL;
 time_t PrivateTime = 0;
@@ -258,6 +259,8 @@ int
 prepareRead(EndPoint ep UNUSED, Buffer *b, EndpRWCB f UNUSED, void *d UNUSED,
             int minlen UNUSED)
 {
+    if (failRead)
+        return 0;
     freeBufferArray(b);
     return 1;
 }
@@ -429,7 +432,7 @@ finish_write(Connection cxn, IoStatus status)
     done(NULL, status, makeBufferArray(newBuffer(0), NULL), cxn);
 }
 
-/* Drive one complete response through the connection's line reader. */
+/* Drive a response or part of one through the connection's line reader. */
 static void
 read_response(Connection cxn, const char *response)
 {
@@ -442,6 +445,22 @@ read_response(Connection cxn, const char *response)
     bufferSetDataSize(cxn->respBuffer, length);
     bufs = makeBufferArray(bufferTakeRef(cxn->respBuffer), NULL);
     responseIsRead(NULL, IoDone, bufs, cxn);
+}
+
+/* Return a closing connection waiting for the reply to QUIT. */
+static Connection
+closing_connection(void)
+{
+    Connection cxn = nonstreaming_connection();
+
+    pending_take(cxn);
+    finish_write(cxn, IoDone);
+    read_response(cxn, "235 article accepted\r\n");
+    ASSERT(cxn->state == cxnIdleS);
+    cxnTerminate(cxn);
+    ASSERT(cxn->state == cxnClosingS && pendingWrite == quitWritten);
+    finish_write(cxn, IoDone);
+    return cxn;
 }
 
 /* An unexpected reply must notify the host once and return just the
@@ -533,7 +552,7 @@ main(void)
     Buffer *bufs;
     unsigned int savedWarnings;
 
-    plan(47);
+    plan(49);
 
     /* d_printf looks up the local host name once; avoid DNS for that. */
     innconf = xcalloc(1, sizeof(*innconf));
@@ -816,15 +835,25 @@ main(void)
     /* A malformed reply to QUIT must not leave the dead connection behind,
        or innfeed never exits after a flush or shutdown. */
     if (in_child("malformed reply to QUIT deletes the closing connection")) {
-        cxn = nonstreaming_connection();
-        pending_take(cxn);
-        finish_write(cxn, IoDone);
-        read_response(cxn, "235 article accepted\r\n");
-        ASSERT(cxn->state == cxnIdleS);
-        cxnTerminate(cxn);
-        ASSERT(cxn->state == cxnClosingS && pendingWrite == quitWritten);
-        finish_write(cxn, IoDone);
+        cxn = closing_connection();
         read_response(cxn, "goodbye\r\n");
+        exit(cxnDeadCalls == 1 && cxnGoneCalls == 1 ? 0 : 1);
+    }
+
+    /* An incomplete reply needs both room in the buffer and another read. */
+    if (in_child("failed buffer expansion deletes the closing connection")) {
+        char fixed[4];
+
+        cxn = closing_connection();
+        delBuffer(cxn->respBuffer);
+        cxn->respBuffer = newBufferByCharP(fixed, sizeof(fixed) - 1, 0);
+        read_response(cxn, "205");
+        exit(cxnDeadCalls == 1 && cxnGoneCalls == 1 ? 0 : 1);
+    }
+    if (in_child("failure to queue a read deletes the closing connection")) {
+        cxn = closing_connection();
+        failRead = true;
+        read_response(cxn, "205");
         exit(cxnDeadCalls == 1 && cxnGoneCalls == 1 ? 0 : 1);
     }
 
