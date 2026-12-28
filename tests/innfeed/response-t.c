@@ -32,8 +32,8 @@ static bool dropDeferred;
 static unsigned int noCrWarnings;
 static int unexpectedResponse;
 static long checkpointSeconds;
-static EndpRWCB pendingWrite;
-static bool failRead;
+static EndpRWCB pendingRead, pendingWrite;
+static bool failRead, useAuth;
 
 scope *topScope = NULL;
 time_t PrivateTime = 0;
@@ -165,7 +165,7 @@ hostMaxChecks(Host h UNUSED)
 const char *
 hostPassword(Host h UNUSED)
 {
-    return NULL;
+    return useAuth ? "test-password" : NULL;
 }
 
 const char *
@@ -189,7 +189,7 @@ hostTakeBackArticle(Host h UNUSED, Connection c UNUSED, Article a)
 const char *
 hostUsername(Host h UNUSED)
 {
-    return NULL;
+    return useAuth ? "test-user" : NULL;
 }
 
 bool
@@ -257,11 +257,12 @@ endPointErrno(EndPoint ep UNUSED)
 }
 
 int
-prepareRead(EndPoint ep UNUSED, Buffer *b, EndpRWCB f UNUSED, void *d UNUSED,
+prepareRead(EndPoint ep UNUSED, Buffer *b, EndpRWCB f, void *d UNUSED,
             int minlen UNUSED)
 {
     if (failRead)
         return 0;
+    pendingRead = f;
     freeBufferArray(b);
     return 1;
 }
@@ -374,9 +375,9 @@ in_child(const char *description)
     return false;
 }
 
-/* A streaming connection that is feeding and has no endpoint. */
+/* A connection waiting for its peer's banner, with no endpoint. */
 static Connection
-feeding_connection(void)
+connecting_connection(void)
 {
     Connection cxn;
 
@@ -384,7 +385,20 @@ feeding_connection(void)
                         50.0, 60.0, 20.0);
     if (cxn == NULL)
         sysbail("cannot create connection");
+    cxn->state = cxnConnectingS;
+    pendingRead = getBanner;
+    pendingWrite = NULL;
+    return cxn;
+}
+
+/* A streaming connection that is feeding and has no endpoint. */
+static Connection
+feeding_connection(void)
+{
+    Connection cxn = connecting_connection();
+
     cxn->state = cxnFeedingS;
+    pendingRead = responseIsRead;
     cxn->doesStreaming = true;
     cxn->timeCon = theTime();
     cxn->timeConElapsed = elapsed.tv_sec;
@@ -438,6 +452,7 @@ static size_t
 read_chunk(Connection cxn, const char *data, size_t length)
 {
     Buffer buf = cxn->respBuffer;
+    EndpRWCB done = pendingRead;
     size_t used = bufferDataSize(buf);
     size_t count = MIN(length, bufferSize(buf) - used);
 
@@ -445,8 +460,9 @@ read_chunk(Connection cxn, const char *data, size_t length)
         die("no room for the next read");
     memcpy((char *) bufferBase(buf) + used, data, count);
     bufferSetDataSize(buf, used + count);
-    responseIsRead(NULL, IoDone, makeBufferArray(bufferTakeRef(buf), NULL),
-                   cxn);
+    ASSERT(done != NULL);
+    pendingRead = NULL;
+    done(NULL, IoDone, makeBufferArray(bufferTakeRef(buf), NULL), cxn);
     return count;
 }
 
@@ -592,7 +608,7 @@ main(void)
     Buffer *bufs;
     unsigned int n, savedWarnings;
 
-    plan(54);
+    plan(55);
 
     /* d_printf looks up the local host name once; avoid DNS for that. */
     innconf = xcalloc(1, sizeof(*innconf));
@@ -768,6 +784,7 @@ main(void)
     /* A response buffer starting with a bare LF.  The byte before the
        buffer is a CR that must be neither used nor overwritten. */
     cxn = feeding_connection();
+    pending_check(cxn);
     storage[0] = '\r';
     storage[1] = '\n';
     delBuffer(cxn->respBuffer);
@@ -829,15 +846,43 @@ main(void)
         exit(0);
     }
 
+    /* Each partial and complete AUTHINFO reply owns a buffer reference.
+       After a reload the same connection may no longer need to log in. */
+    if (in_child("reconnect without credentials after AUTHINFO")) {
+        cxn = connecting_connection();
+        useAuth = true;
+        read_response(cxn, "200 ready\r\n");
+        ASSERT(pendingWrite == authUserIssued);
+        finish_write(cxn, IoDone);
+        read_response(cxn, "381 ");
+        read_response(cxn, "password required\r\n");
+        ASSERT(pendingWrite == authPassIssued);
+        finish_write(cxn, IoDone);
+        read_response(cxn, "281 ");
+        read_response(cxn, "authentication accepted\r\n");
+        ASSERT(cxn->authenticated && pendingWrite == modeCmdIssued);
+        finish_write(cxn, IoDone);
+        read_response(cxn, "203 streaming permitted\r\n");
+        ASSERT(cxn->state == cxnIdleS);
+
+        abortConnection(cxn);
+        useAuth = false;
+        cxn->state = cxnConnectingS;
+        pendingRead = getBanner;
+        read_response(cxn, "200 ready\r\n");
+        ASSERT(!cxn->authenticated && pendingWrite == modeCmdIssued);
+        finish_write(cxn, IoDone);
+        read_response(cxn, "203 streaming permitted\r\n");
+        exit(cxn->state == cxnIdleS && bufferRefCount(cxn->respBuffer) == 1
+                 ? 0
+                 : 1);
+    }
+
     /* A periodic close during setup must try to reconnect even with an
        empty queue.  Count the address lookup since the fake host returns
        no address and the connection then goes to sleep. */
     if (in_child("periodic flush during connection setup reconnects")) {
-        cxn = newConnection((Host) &fakeHost, 0, "peer.invalid", 0, 119, 0,
-                            100, 50.0, 60.0, 20.0);
-        if (cxn == NULL)
-            sysbail("cannot create connection");
-        cxn->state = cxnConnectingS;
+        cxn = connecting_connection();
         cxn->flushTimerId = 1;
         flushCxnCbk(cxn->flushTimerId, cxn);
         exit(hostIpAddrCalls == 1 && cxn->state == cxnSleepingS
