@@ -223,13 +223,16 @@ posting, and expiry times, in addition to the token associated with
 the entry.  If the entry has no storage token (a remembered
 message-ID), I<token> is B<NULL>.  If the I<callback>() returns
 B<false> the iteration is aborted and B<HISwalk> returns B<false> to
-the caller.  Malformed history lines are silently skipped.
+the caller.  The C<hisv6> method warns about malformed history lines
+and skips them.  If it finds no valid entries, it returns B<false>.
 
-To process the entire database in the presence of a running server,
-I<reason> may be passed; if this argument is not B<NULL>, it is used
-as an argument to the C<ctlinnd (reserve|pause|go)> commands.  If
-I<reason> is B<NULL> and the server is running, the behaviour of
-B<HISwalk> is undefined.
+To walk a C<hisv6> database while B<innd> is running, reserve the
+server and pass the same I<reason> to B<HISwalk>.  At the end of the
+file, B<HISwalk> pauses the server and reads any entries added in the
+meantime.  On success, the caller must resume the server.  If the walk
+fails after pausing the server, B<HISwalk> attempts to resume it.
+Pass B<NULL> if the server is stopped.  The C<hissqlite> method reads
+a snapshot and ignores I<reason>.
 
 If the callback function attempts to access the underlying database
 during the callback, the behaviour is unspecified.
