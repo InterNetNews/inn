@@ -100,34 +100,14 @@ ValidLine(const char *line)
 
 
 /*
-**  Rebuild the DBZ file from the text file.
+**  Open the new index and return the temporary link to remove, if any.
 */
-static void
-Rebuild(off_t size, bool IgnoreOld, bool stage)
+static char *
+OpenDBZ(off_t size, bool IgnoreOld, bool stage)
 {
-    QIOSTATE *qp;
-    char *p;
-    off_t count;
-    off_t where;
-    HASH key;
+    const char *p;
     char *temp = NULL;
     dbzoptions opt;
-
-    /* If we are ignoring the old database and the user didn't specify a table
-       size, determine one ourselves from the size of the text history file.
-       Note that this will still use the defaults in dbz if the text file is
-       empty, since size will still be left set to 0. */
-    if (IgnoreOld == true && size == 0) {
-        size = Countlines();
-        size += (size / 10);
-        if (size > 0)
-            warn("no size specified, using %lu", (unsigned long) size);
-    }
-
-    /* Open the text file. */
-    qp = QIOopen(TextFile);
-    if (qp == NULL)
-        sysdie("cannot open %s", TextFile);
 
     /* If using the standard history file, force DBZ to use history.n. */
     if (stage) {
@@ -164,6 +144,39 @@ Rebuild(off_t size, bool IgnoreOld, bool stage)
             exit(1);
         }
     }
+    return temp;
+}
+
+
+/*
+**  Rebuild the DBZ file from the text file.
+*/
+static void
+Rebuild(off_t size, bool IgnoreOld, bool stage)
+{
+    QIOSTATE *qp;
+    char *p;
+    off_t count;
+    off_t where;
+    HASH key;
+    char *temp = NULL;
+    bool opened = false;
+
+    /* If we are ignoring the old database and the user didn't specify a table
+       size, determine one ourselves from the size of the text history file.
+       Note that this will still use the defaults in dbz if the text file is
+       empty, since size will still be left set to 0. */
+    if (IgnoreOld == true && size == 0) {
+        size = Countlines();
+        size += (size / 10);
+        if (size > 0)
+            warn("no size specified, using %lu", (unsigned long) size);
+    }
+
+    /* Open the text file. */
+    qp = QIOopen(TextFile);
+    if (qp == NULL)
+        sysdie("cannot open %s", TextFile);
 
     /* Loop through all lines in the text file.  Skip malformed ones so that
        the other articles can still be found. */
@@ -181,6 +194,12 @@ Rebuild(off_t size, bool IgnoreOld, bool stage)
             warn("line %lu is malformed, skipping: %.40s",
                  (unsigned long) count, p);
             continue;
+        }
+
+        /* Leave the old index alone until we have a line to index. */
+        if (!opened) {
+            temp = OpenDBZ(size, IgnoreOld, stage);
+            opened = true;
         }
         p[sizeof(HASH) * 2 + 2] = '\0';
         key = TextToHash(p + 1);
@@ -203,6 +222,20 @@ Rebuild(off_t size, bool IgnoreOld, bool stage)
         if (temp != NULL)
             unlink(temp);
         exit(1);
+    }
+
+    /* An empty file is normal at installation.  QIO also returns no
+       lines for a file containing only an unterminated final line. */
+    if (!opened) {
+        struct stat st;
+
+        if (fstat(QIOfileno(qp), &st) < 0)
+            sysdie("cannot stat %s", TextFile);
+        if (count > 0 || st.st_size != 0) {
+            QIOclose(qp);
+            die("no valid history lines in %s", TextFile);
+        }
+        temp = OpenDBZ(size, IgnoreOld, stage);
     }
 
     /* Close files. */

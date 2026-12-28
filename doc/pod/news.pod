@@ -1204,7 +1204,9 @@ B<makedbz> no longer fails at the first overlong line of the text
 F<history> file or the first line without a field separator.  It reports
 such lines with their line number, skips them and indexes the other ones.
 It also skips lines whose hash contains invalid characters, which were
-indexed under a wrong hash.
+indexed under a wrong hash.  If a nonempty file has no lines to index,
+B<makedbz> fails and leaves the existing indexes untouched.  An empty
+file can still be used to initialize history.
 
 With B<--enable-tagged-hash>, a lookup could miss a valid F<history>
 record immediately after a blank or otherwise short line skipped by

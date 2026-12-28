@@ -21,8 +21,13 @@ Lines of the text F<history> file that are longer than S<32 KB> or do not
 start with a valid hash and a field separator are reported on standard error
 with their line number, and skipped.  A final line without a newline is
 skipped silently unless it fills the S<32 KB> buffer, in which case it is
-reported as too long.  Skipping lines does not change the exit status.
-The articles listed on these lines cannot be found by their Message-ID.
+reported as too long.  Articles on skipped lines cannot be found by
+Message-ID.
+
+If a nonempty F<history> file has no lines to index, B<makedbz> exits
+with status 1 and leaves any existing index files untouched.  Otherwise,
+skipping lines does not cause the rebuild to fail.  An empty file can
+still be used to initialize a new history database.
 
 =head1 OPTIONS
 
@@ -53,7 +58,7 @@ the new database to create.  The aim is to optimize the performances of the
 database, keeping it filled below 2/3 of its size (or 1/2 with the tagged hash
 format).
 
-If no text F<history> file exists, the new one will have the default creation
+If the text F<history> file is empty, the new index will have the default
 size (see B<-s>).
 
 =item B<-o>
