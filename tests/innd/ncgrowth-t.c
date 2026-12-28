@@ -23,6 +23,7 @@
 #include "tap/basic.h"
 
 #include "../../innd/innd.h"
+#include "fakeinnd.h"
 
 #define UNIT_SIZE 648
 #define CMD_SIZE  30 /* "TAKETHIS <nnnnnnn@feed.test>\r\n" */
@@ -48,7 +49,7 @@ initialize(void)
     Log = fopen("/dev/null", "w");
     if (Log == NULL)
         sysbail("cannot open /dev/null");
-    CHANsetup(32);
+    CHANsetup(test_channel_limit(32));
     gettimeofday(&Now, NULL);
 #if DO_PERL
     /* NCtakethis checks the message-ID filter before parsing the article. */
