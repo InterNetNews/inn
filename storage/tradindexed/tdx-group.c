@@ -1695,8 +1695,10 @@ index_audit_group(struct group_index *index, struct group_entry *entry,
         }
     } else {
         if (entry->flag != group->flag) {
-            entry->flag = group->flag;
-            inn_msync_page(entry, sizeof(*entry), MS_ASYNC);
+            warn("tradindexed: flag for %s differs from the active file",
+                 group->name);
+            if (fix)
+                index_set_flag(index, offset, &group->flag);
         }
         tdx_data_audit(group->name, entry, fix);
     }
