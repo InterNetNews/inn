@@ -333,19 +333,27 @@ check_close_empty_slots(void)
     is_int(0, stale_calls, "close stops after the last connection");
 }
 
+enum idle_work {
+    NO_ARTICLE,
+    QUEUED_ARTICLE,
+    PROCESSED_ARTICLE
+};
+
 /* The first connection is torn down and gives back the last article.  The
    second one finds that it is gone, which leaves the host with nothing to do.
    A batch listener must not close the first connection before it is done. */
 static void
-check_idle_in_give_back(bool busy)
+check_idle_in_give_back(enum idle_work work)
 {
+    static const char *const modes[] = {"no article", "queued article",
+                                        "article in progress"};
     struct host_s host = {0};
     struct host_param_s params = {0};
     struct connection_s cxns[2] = {{0}};
     Connection connections[2] = {&cxns[0], &cxns[1]};
     bool active[2] = {true, true};
     bool sleeping[2] = {false, false};
-    const char *mode = busy ? "new article" : "no article";
+    const char *mode = modes[work];
     Article article;
 
     host.params = &params;
@@ -369,17 +377,64 @@ check_idle_in_give_back(bool busy)
     hostTakeBackArticle(&host, connections[0], article);
     ok(idle_calls == 0 && terminate_calls == 0,
        "%s: host not closed while an article is given back", mode);
-    if (busy)
+    ok(retry_id != 0 && retry_at == elapsed.tv_sec,
+       "%s: idle check is due immediately", mode);
+    if (work == QUEUED_ARTICLE) {
+        queueArticle(newArticle("article", "<new@example.org>"), &host.queued,
+                     &host.queuedTail, 0);
+        host.backlog = 1;
+    } else if (work == PROCESSED_ARTICLE)
         delArticle(processed_article(&host, "<new@example.org>"));
 
     /* The check from the main loop closes a host that is still idle. */
     if (retry_id != 0 && removeTimeout(retry_id))
         retry_callback(retry_id, &host);
-    is_int(busy ? 0 : 1, idle_calls, "%s: idle check after the give-back",
-           mode);
-    if (busy)
+    is_int(work == NO_ARTICLE ? 1 : 0, idle_calls,
+           "%s: idle check after the give-back", mode);
+    if (work != NO_ARTICLE)
         hostClose(&host);
     is_int(2, terminate_calls, "%s: both connections closed", mode);
+}
+
+/* An idle check must not outlive the host, even if the last connection
+   disappears without a call to hostClose. */
+static void
+check_idle_cancellation(bool close_first)
+{
+    struct host_param_s params = {0};
+    struct connection_s cxns[2] = {{0}};
+    struct giving_back_s giving_back = {&cxns[0], NULL};
+    Host host = xcalloc(1, sizeof(*host));
+
+    params.peerName = xstrdup("peer");
+    params.maxChecks = 1;
+    host->params = &params;
+    host->myTape = (Tape) host;
+    gHostList = host;
+    gHostCount = 1;
+    queue_space = 1;
+    retry_id = 0;
+
+    host->givingBack = &giving_back;
+    hostGimmeArticle(host, &cxns[1]);
+    if (close_first) {
+        TimeoutId first = retry_id;
+
+        hostGimmeArticle(host, &cxns[1]);
+        ok(first != 0 && (first == retry_id || !removeTimeout(first)),
+           "a second idle report leaves no extra timer");
+    }
+    host->givingBack = NULL;
+
+    if (close_first) {
+        hostClose(host);
+        ok(retry_id != 0 && !removeTimeout(retry_id),
+           "host close cancels the idle check");
+    }
+    delHost(host);
+    if (!close_first)
+        ok(retry_id != 0 && !removeTimeout(retry_id),
+           "deleting the host directly cancels the idle check");
 }
 
 /* The first connection was feeding and is torn down, so it gives its article
@@ -444,7 +499,7 @@ main(void)
 {
     char *config;
 
-    plan(42);
+    plan(51);
     config = test_file_path("data/etc/inn.conf");
     if (config == NULL || !innconf_read(config))
         bail("cannot read test inn.conf");
@@ -456,8 +511,11 @@ main(void)
     check_full_queue(0);
     check_last_deferred_article();
     check_close_empty_slots();
-    check_idle_in_give_back(false);
-    check_idle_in_give_back(true);
+    check_idle_in_give_back(NO_ARTICLE);
+    check_idle_in_give_back(QUEUED_ARTICLE);
+    check_idle_in_give_back(PROCESSED_ARTICLE);
+    check_idle_cancellation(true);
+    check_idle_cancellation(false);
     check_nested_take_back(false, true);
     check_nested_take_back(false, false);
     check_nested_take_back(true, true);
