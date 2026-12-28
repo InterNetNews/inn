@@ -152,10 +152,14 @@ main(void)
     char tradindexed[] = "tradindexed";
     char junk[] = "junk";
     char odd[] = "x";
+    char group[] = "a.xz";
+    char moderated[] = "m";
+    char *change[] = {group, moderated, NULL};
+    const char *error;
     char *cleanup;
     size_t i;
 
-    plan(ARRAY_SIZE(names) * 6 + 42);
+    plan(ARRAY_SIZE(names) * 6 + 51);
     if (mkdtemp(directory) == NULL)
         sysbail("cannot create directory");
     config.pathetc = directory;
@@ -242,6 +246,29 @@ main(void)
     ok(listed(NGfind("a.xz")->Poison, NGfind("a.xz")->nPoison, nSites - 1),
        "a site just begun is on the list of a new group");
     check("newgroup after drop and begin");
+
+    /* The change to active succeeds even if overview cannot be updated.
+       A retry must still update overview after another group is created. */
+    OVclose();
+    if (!OVopen(OV_READ))
+        bail("cannot reopen overview read-only");
+    error = CCchgroup(change);
+    ok(error != NULL && *error == '1' && strstr(error, "overview") != NULL,
+       "changegroup reports the failure to update overview");
+    ok(NGfind(group)->Rest[0] == 'm', "active has the new flag");
+    ok(overview_flag(group) == 'y', "overview still has the old flag");
+    error = CCchgroup(change);
+    ok(error != NULL && *error == '1',
+       "retry fails while overview is read-only");
+    OVclose();
+    if (!OVopen(OV_READ | OV_WRITE))
+        bail("cannot reopen overview for writing");
+    run(CCnewgroup, "other", "y");
+    ok(overview_flag(group) == 'y', "newgroup leaves the failed update alone");
+    run(CCchgroup, group, moderated);
+    ok(overview_flag(group) == 'm', "retry updates the overview flag");
+    is_string("0 Group status unchanged", CCchgroup(change),
+              "a successful retry clears the pending update");
 
     OVclose();
     /* tradindexed also creates per-group files in subdirectories. */

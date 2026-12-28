@@ -461,6 +461,7 @@ typedef struct _NEWSGROUP {
     long Start; /* Offset into the active file */
     char *Name;
     int NameLength;
+    bool OverviewPending; /* Status changed in active but not in overview */
     ARTNUM Last;
     ARTNUM Filenum; /* File name to use */
     int Lastwidth;
