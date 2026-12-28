@@ -1023,12 +1023,17 @@ fail after all the records had been written.
 
 =item *
 
-With the timecaf storage method, B<innd> keeps the CAF file it last wrote
-to open and locked.  It now closes that file when it periodically flushes
-its data to disk, normally within ten minutes.  Previously, B<expire> or
-B<expireover> could wait for the lock until another article was stored in
-a different CAF file.  On a server storing few articles with timecaf, this
-could block B<news.daily> indefinitely.
+The timecaf storage method now releases the lock on a CAF file as soon
+as it finishes writing an article.  Previously, B<expire> or B<expireover>
+could wait indefinitely for B<innd> to write to a different CAF file.
+B<innd> could also be waiting for an overview lock held by B<expireover>,
+blocking both the server and B<news.daily>.
+
+B<innd> now flushes storage along with history and F<active> at the
+interval set by B<innd -t>.  Even on a busy server, this processes
+queued timecaf cancellations and writes CNFS headers.  Closing the
+cached CAF file at the same time lets the file system reclaim its
+space if expiration has removed it.
 
 =item *
 
