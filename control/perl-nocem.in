@@ -866,7 +866,7 @@ public PGP keys to your NoCeM keyring (by default, no PGP keys are
 installed, so nobody is trusted).  It is up to you to decide whether
 you wish to honour their notices, depending on the criteria they use.
 You are encouraged to regularly have a look at the official L<NoCeM
-Registry|https://rosalind.home.xs4all.nl/nocemreg/nocemreg.html>
+Registry|https://rosalind.mijnweb.site/nocemreg/nocemreg.html>
 to check for possible new NoCeM issuers to add and see an
 overview of their policy.
 
@@ -916,7 +916,7 @@ can read this file, once generated.  You can use another location and file
 name for the keyring, and then run B<perl-nocem> with the B<-k> flag.
 
 The public keys of NoCeM issuers can be found in the L<web site of The NoCeM
-Registry|https://rosalind.home.xs4all.nl/nocemreg/nocemreg.html> where you can
+Registry|https://rosalind.mijnweb.site/nocemreg/nocemreg.html> where you can
 even download a unique file which contains all the public keys.
 
 =item 3.

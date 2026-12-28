@@ -674,7 +674,7 @@ reported.
 Make sure that F<samples/control.ctl> and F<samples/nocem.ctl> are in sync
 with the master version at
 L<https://downloads.isc.org/pub/usenet/CONFIG/control.ctl> and
-L<https://rosalind.home.xs4all.nl/nocemreg/nocemreg.html>.
+L<https://rosalind.mijnweb.site/nocemreg/nocemreg.html>.
 
 =back
 
