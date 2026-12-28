@@ -213,6 +213,9 @@ static const char two_xref[] = "Path: news.example.com!not-for-mail\r\n"
                                "This is a test of Xref parsing.\r\n"
                                ".\r\n";
 
+/* Two dot-stuffed header fields and two dot-stuffed body lines. */
+static const char dotted[] = "..A: x\r\n..B: y\r\n\r\n..\r\n..z\r\n.\r\n";
+
 /* Build a stripped-down innconf struct that contains only those settings that
    the overview backend cares about. */
 static void
@@ -1821,10 +1824,10 @@ main(void)
        inode, twelve rollback checks, nine rollbacks without a backup, four
        repack checks, three creation lock checks, two cached base checks,
        thirty-four interrupted rebuild recovery checks, five backup
-       deletion checks, four reader checks during a rebuild and six long
-       group name checks and one rebuilt line check. */
+       deletion checks, four reader checks during a rebuild, six long
+       group name checks and two rebuilt line checks. */
     test_init(7 * 4 + 4 + 5 + 16 + 17 + 21 + 8 + 1 + 20 + 3 + 12 + 9 + 4 + 3
-              + 2 + 34 + 5 + 4 + 6 + 1);
+              + 2 + 34 + 5 + 4 + 6 + 2);
 
     fake_innconf();
     overview = overview_init();
@@ -1908,9 +1911,15 @@ main(void)
               "5\tTwo Xref header fields\tuser@example.com\t"
               "Sat, 06 Mar 2004 21:40:54 -0800\t<example-5@example.com>\t\t"
               "%lu\t\tXref: news.example.com example.test1:5\r\n",
-              (unsigned long) strlen(two_xref));
+              (unsigned long) strlen(two_xref) - 3);
     ok_string(n++, expected, overdata->data);
     free(expected);
+
+    /* Count 14 header bytes, the two-byte separator and seven body bytes.
+       Neither the four stuffing dots nor the terminator count. */
+    overdata = overview_build(6, dotted, strlen(dotted), NULL, overdata);
+    buffer_append(overdata, "", 1);
+    ok_string(n++, "6\t\t\t\t\t\t23\t\r\n", overdata->data);
     buffer_free(overdata);
     vector_free(extra);
 

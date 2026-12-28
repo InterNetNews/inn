@@ -1168,12 +1168,14 @@ causing B<rc.news> to request renumbering after an incomplete rebuild.
 
 =item *
 
-B<innd> and B<makehistory> now exclude all dots added by dot-stuffing
+B<innd>, B<makehistory> and C<tdx-util -R> now exclude dot-stuffing
 from the C<:bytes> metadata item.  B<innd> counted an extra byte if
 the first header field name began with a dot and another if the body
 began with a dot.  B<makehistory> counted an extra byte for every
-header field name beginning with a dot.  Thanks to Jesse Rehmer for
-the bug report.
+header field name beginning with a dot.  C<tdx-util -R> counted all
+the stuffing dots and the three-byte article terminator.  The
+corrected counts apply to new articles and rebuilt overview data.
+Thanks to Jesse Rehmer for the bug report.
 
 =item *
 
