@@ -1190,14 +1190,14 @@ sub checkperm {
 
         if ($owner ne $u) {
             eprint "$f:0: owned by $owner, should be $u\n";
-            print "chown $u ", shquote($f), "\n"
+            printf "chown %s %s\n", shquote($u), shquote($f)
               if $fix;
         }
         if ($group ne $g) {
             # rnews may be setuid news and owned by group uucp.
             if ($f !~ /\/rnews$/ or $group ne 'uucp') {
                 eprint "$f:0: in group $group, should be $g\n";
-                print "chgrp $g ", shquote($f), "\n"
+                printf "chgrp %s %s\n", shquote($g), shquote($f)
                   if $fix;
             }
         }

@@ -1007,8 +1007,8 @@ The output of C<inncheck -f --perm> is now always valid input for a shell.
 Syntax problems found in the checked files, as well as the messages of the
 B<-v> flag, were not prefixed with a hash sign like the other messages.
 Usage errors are now printed on standard error.
-The file names in the generated B<chown>, B<chgrp> and B<chmod> commands are
-now quoted, so that names containing spaces or quotes work.
+The generated B<chown>, B<chgrp> and B<chmod> commands now quote file, user
+and group names so that spaces and apostrophes are preserved.
 
 =item *
 
