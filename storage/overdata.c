@@ -135,6 +135,28 @@ build_header(const char *article, size_t length, const char *header,
 }
 
 
+/* RFC 3977 section 8.1.1 counts CRLF pairs but excludes the terminator
+   and the dot added at the start of each dot-stuffed line. */
+static size_t
+article_bytes(const char *article, size_t length)
+{
+    const char *line, *end;
+    size_t bytes = length;
+
+    if (length == 0)
+        return 0;
+    end = article + length - 1;
+    for (line = article; line != NULL; line = wire_nextline(line, end)) {
+        if (*line != '.')
+            continue;
+        if (end - line == 2 && memcmp(line, ".\r\n", 3) == 0)
+            return bytes - 3;
+        bytes--;
+    }
+    return bytes;
+}
+
+
 /*
 **  Given an article number, an article, and a vector of additional header
 **  fields, generate overview data into the provided buffer.  If the buffer
@@ -156,7 +178,8 @@ overview_build(ARTNUM number, const char *article, size_t length,
     for (field = 0; field < ARRAY_SIZE(fields); field++) {
         buffer_append(overview, "\t", 1);
         if (field == 5) {
-            snprintf(buffer, sizeof(buffer), "%lu", (unsigned long) length);
+            snprintf(buffer, sizeof(buffer), "%lu",
+                     (unsigned long) article_bytes(article, length));
             buffer_append(overview, buffer, strlen(buffer));
         } else
             build_header(article, length, fields[field], overview);
