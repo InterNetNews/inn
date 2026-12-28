@@ -929,17 +929,19 @@ value and the default is false.
 
 =item I<wireformat>
 
-Only used with the tradspool storage method, this says whether to write
-articles in wire format.  Wire format means storing articles with C<\r\n> at
-the end of each line and with periods at the beginning of lines doubled,
-the article format required by the NNTP protocol.  Articles stored in this
-format are suitable for sending directly to a network connection without
-requiring conversion, and therefore setting this to true can make the
-server more efficient.  The primary reason not to set this is if you have
-old existing software that looks around in the spool and doesn't
-understand how to read wire format.  Storage methods other than tradspool
-always store articles in wire format.  This is a boolean value and the
-default is true.
+This boolean setting controls how tradspool writes new articles.  The
+default is true.  Other storage methods always use wire format.
+
+When true, tradspool writes the article as received from the storage API,
+with C<\r\n> line endings, leading periods doubled and a final dot line.
+The server can send articles in this format directly over an NNTP
+connection without converting them.
+
+Set this to false for older software that reads native text files directly
+from the spool.  In this mode, tradspool normally writes LF line endings,
+undoes dot-stuffing and removes the final dot line.  If the native copy
+could be mistaken for wire format, tradspool keeps the original wire
+article instead.  Both formats can coexist in the same spool.
 
 =item I<xrefslave>
 
