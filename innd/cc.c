@@ -20,6 +20,7 @@
 #include "inn/fdflag.h"
 #include "inn/innconf.h"
 #include "inn/inndcomm.h"
+#include "inn/ov.h"
 #include "inn/qio.h"
 #include "innd.h"
 #include "innperl.h"
@@ -437,25 +438,42 @@ CCdochange(NEWSGROUP *ngp, char *Rest)
     const char *end;
     size_t length;
     char *p;
+    bool unchanged = false;
 
     if (ngp->Rest[0] == Rest[0]) {
         length = strlen(Rest);
         end = strchr(ngp->Rest, '\n');
-        if (end != NULL && (size_t) (end - ngp->Rest) == length
-            && memcmp(ngp->Rest, Rest, length) == 0)
-            return "0 Group status unchanged";
+        unchanged = end != NULL && (size_t) (end - ngp->Rest) == length
+                    && memcmp(ngp->Rest, Rest, length) == 0;
     }
+    if (unchanged && !ngp->OverviewPending)
+        return "0 Group status unchanged";
     if (Mode != OMrunning)
         return CCnotrunning;
 
-    p = xstrdup(ngp->Name);
-    if (!ICDchangegroup(ngp, Rest)) {
-        syslog(L_NOTICE, "%s cant change_group %s to %s", LogName, p, Rest);
+    if (!unchanged) {
+        /* Rewriting active replaces the in-core group table. */
+        p = xstrdup(ngp->Name);
+        if (!ICDchangegroup(ngp, Rest) || (ngp = NGfind(p)) == NULL) {
+            syslog(L_NOTICE, "%s cant change_group %s to %s", LogName, p,
+                   Rest);
+            free(p);
+            return "1 Cannot change group in active";
+        }
         free(p);
-        return "1 Change failed (probably can't write active?)";
+        SITEsetgroup(ngp);
     }
-    syslog(L_NOTICE, "%s change_group %s to %s", LogName, p, Rest);
-    free(p);
+
+    /* A retry after an overview failure need only update the flag. */
+    if (innconf->enableoverview
+        && !OVgroupadd(ngp->Name, 0, ngp->Last, Rest)) {
+        ngp->OverviewPending = true;
+        syslog(L_ERROR, "%s cant change_group %s to %s in overview", LogName,
+               ngp->Name, Rest);
+        return "1 Updated active but not overview. Retry the command";
+    }
+    ngp->OverviewPending = false;
+    syslog(L_NOTICE, "%s change_group %s to %s", LogName, ngp->Name, Rest);
     return NULL;
 }
 
