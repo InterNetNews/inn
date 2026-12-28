@@ -53,6 +53,7 @@ compiled_tests = tests/authprogs/ident.t tests/authprogs/ident-response.t \
     tests/overview/tradindexed.t tests/overview/xref-number.t \
     tests/overview/xref.t \
     tests/storage/archive-path.t tests/storage/caf.t \
+    tests/storage/caf-space.t \
     tests/storage/cancel-tombstone.t tests/storage/cnfs-refresh.t \
     tests/storage/delayrm.t tests/storage/timehash.t tests/storage/token.t \
     tests/storage/tradspool.t \
@@ -590,6 +591,9 @@ tests_storage_archive_path_t_LDADD = tests/storage/libarchive-test.a $(test_stor
 
 tests_storage_caf_t_SOURCES = tests/storage/caf-t.c
 tests_storage_caf_t_LDADD = $(test_storage_libs)
+
+tests_storage_caf_space_t_SOURCES = tests/storage/caf-space-t.c
+tests_storage_caf_space_t_LDADD = $(test_libs)
 
 tests_storage_cancel_tombstone_t_SOURCES = \
     tests/storage/cancel-tombstone-t.c
