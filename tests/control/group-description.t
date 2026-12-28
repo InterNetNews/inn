@@ -1,6 +1,6 @@
 #! /usr/bin/env perl
 #
-# Test that the real newgroup handler rejects description line breaks created
+# Test that newgroup and checkgroups reject description line breaks created
 # by charset conversion before changing active or newsgroups or sending mail.
 
 use strict;
@@ -14,13 +14,12 @@ $| = 1;
 package FakeHead;
 
 sub new {
-    my ($class, $group, $charset) = @_;
-    return bless({ group => $group, charset => $charset }, $class);
+    my ($class, $control, $charset) = @_;
+    return bless({ control => $control, charset => $charset }, $class);
 }
 
 sub stringify {
-    return
-      "From: admin\@example.invalid\nControl: newgroup " . $_[0]{group} . "\n";
+    return "From: admin\@example.invalid\nControl: " . $_[0]{control} . "\n";
 }
 
 sub mime_attr {
@@ -32,12 +31,9 @@ sub mime_type { return 'text/plain' }
 package FakeArticle;
 
 sub new {
-    my ($class, $group, $description, $charset) = @_;
+    my ($class, $control, $body, $charset) = @_;
     return bless(
-        {
-            head => FakeHead->new($group, $charset),
-            body => "For your newsgroups file:\n$group\t$description\n",
-        },
+        { head => FakeHead->new($control, $charset), body => $body },
         $class,
     );
 }
@@ -94,13 +90,21 @@ sub slurp {
     $INN::Config::newsgroups = "$tmp/newsgroups";
     $INN::Config::locks = "$tmp/locks";
     $INN::Config::newsbin = "$tmp/bin";
+    $INN::Config::pathbin = "$tmp/bin";
+    $INN::Config::newsuser = 'news';
     $INN::Config::pathdb = $tmp;
 }
 
-my (@commands, @mail, @logs, @locks);
+my (@commands, @mail, @logs, @locks, @lists);
 sub logdie { die "logdie: $_[0]\n" }
 sub logmsg { push @logs, $_[0]; return }
 sub logger { die "unexpected logger call\n" }
+
+sub local_docheckgroups {
+    my ($body) = @_;
+    push @lists, join("\n", @$body);
+    return;
+}
 
 sub sendmail {
     push @mail, $_[0];
@@ -127,6 +131,7 @@ sub ctlinnd {
 
 ## no critic (RequireBarewordIncludes)
 require "$top/control/modules/newgroup.pl";
+require "$top/control/modules/checkgroups.pl";
 ## use critic
 
 my $sender = 'admin@example.invalid';
@@ -142,12 +147,14 @@ sub reset_state {
     @mail = ();
     @logs = ();
     @locks = ();
+    @lists = ();
     return;
 }
 
 sub run_newgroup {
     my ($group, $description, $charset, $action, $moderated) = @_;
-    my $article = FakeArticle->new($group, $description, $charset);
+    my $body = "For your newsgroups file:\n$group\t$description\n";
+    my $article = FakeArticle->new("newgroup $group", $body, $charset);
     my $ok = eval {
         control_newgroup(
             [$group, ($moderated ? 'moderated' : '')], $sender, $sender,
@@ -156,6 +163,16 @@ sub run_newgroup {
         1;
     };
     return $ok ? '' : $@;
+}
+
+sub run_checkgroups {
+    my ($body, $action, $drop) = @_;
+    my $article = FakeArticle->new('checkgroups', $body, 'UTF-7');
+    control_checkgroups(
+        ['^alt[.]'], $sender, $sender, '', $action, undef, 1, $article,
+        [], 'utf-8', '', $drop, [],
+    );
+    return;
 }
 
 my ($n, $failures) = (0, 0);
@@ -171,7 +188,7 @@ sub check {
     return;
 }
 
-print "1..49\n";
+print "1..59\n";
 
 my @encoded = (
     ['LF', "Ordinary+AAo-alt.keep\tInjected description."],
@@ -345,5 +362,37 @@ check(
         'the local hook still checks ordinary descriptions', $error,
     );
 }
+
+# A partial list would tell docheckgroups to remove the omitted group.
+for my $case (@encoded) {
+    my ($break, $description) = @$case;
+    my $body = "alt.keep\tKeep.\nalt.existing\t$description\n";
+    for my $action (qw(doit mail)) {
+        reset_state();
+        run_checkgroups($body, $action, '');
+        my $label = "checkgroups $action with decoded $break";
+        check(
+            @logs == 1 && scalar(
+                $logs[0] =~ /Line break in description for alt[.]existing/
+            ),
+            "$label logs the affected group", join("\n", @logs),
+        );
+        check(!@lists && !@mail, "$label rejects the whole list");
+    }
+}
+
+my $valid = "alt.keep\tKeep.\nalt.existing\tUpdated.";
+run_checkgroups("$valid\n", 'doit', '');
+check(
+    @lists == 1 && $lists[0] eq $valid,
+    'the next valid checkgroups reaches the local handler intact',
+);
+
+reset_state();
+run_checkgroups("$valid\nalt.omit\t$encoded[0][1]\n", 'doit', '^alt[.]omit$');
+check(
+    @lists == 1 && $lists[0] eq $valid && !@logs,
+    'a dropped group does not invalidate the remaining list',
+);
 
 exit($failures ? 1 : 0);

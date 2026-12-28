@@ -449,10 +449,12 @@ visible names before running C<rnews -U>.
 
 =item *
 
-B<controlchan> now rejects B<newgroup> descriptions containing a line
-break after charset conversion, even when a site supplies its own
-description checks.  This prevents a description from adding another
-record to F<newsgroups>.
+B<controlchan> now rejects group descriptions containing a line break
+after charset conversion.  This prevents a description from adding
+another record to F<newsgroups>.  For B<newgroup>, the check also
+applies to sites with local description checks.  For B<checkgroups>,
+B<controlchan> skips the entire list for the affected F<control.ctl>
+rule because omitting a single group could cause its removal.
 
 =item *
 
