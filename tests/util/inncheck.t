@@ -84,7 +84,7 @@ sub check {
     report($name, $ok, $status, $output);
 }
 
-print "1..21\n";
+print "1..22\n";
 my $max = LONG_MAX;
 check('zero disables the limit', "access a { max_rate: 0 }\n");
 check('signed decimal', "access a { max_rate: +1024 }\n");
@@ -152,7 +152,7 @@ report(
 
 # Force a mode mismatch to get a chmod command as well.  Have the shell
 # print one argument per line in place of running the three commands.
-my $path = "$etc/it's a feed file";
+my $path = "$etc/it's a %s feed file";
 rename("$etc/newsfeeds", $path) or die "cannot rename newsfeeds: $!";
 chmod 0755, $path or die "cannot change mode of $path: $!";
 ($status, $output) = run('--fix', '--perm', "newsfeeds=$path");
@@ -163,3 +163,9 @@ for my $command (qw(chown chgrp chmod)) {
       && qx(printf '%s\\n' $args) eq "$expected{$command}\n$path\n";
     report("quoted $command arguments", $ok, $status, $output);
 }
+
+my $message = "# $path:0: mode 755, should be between 400 and 664\n";
+report(
+    'literal percent in mode diagnostic', index($output, $message) >= 0,
+    $status, $output,
+);
