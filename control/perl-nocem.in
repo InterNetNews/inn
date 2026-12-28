@@ -868,9 +868,7 @@ you wish to honour their notices, depending on the criteria they use.
 You are encouraged to regularly have a look at the official L<NoCeM
 Registry|https://rosalind.home.xs4all.nl/nocemreg/nocemreg.html>
 to check for possible new NoCeM issuers to add and see an
-overview of their policy.  The L<daily summary of NoCeM messages
-sent|https://www.novabbs.com/SEARCH/search_nocem.php?stats=daily> may also
-be useful.
+overview of their policy.
 
 B<perl-nocem> expects either storage tokens or file names on its standard
 input.  It will then read and process the corresponding article.  It appends
