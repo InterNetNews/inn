@@ -66,6 +66,19 @@ sub control_checkgroups {
 
         # Properly encode the newsgroup description.
         Encode::from_to($ngdesc, $charset_newsgroup, $charset_to);
+
+        # Reject the whole list for this rule.  Skipping just this line
+        # could cause docheckgroups to remove the omitted group.
+        if (defined $ngdesc && $ngdesc =~ /[\r\n]/) {
+            my $message = "skipping checkgroups by $sender: "
+              . "Line break in description for $ngname";
+            if ($log) {
+                logger($log, $message, $article);
+            } else {
+                logmsg($message);
+            }
+            return;
+        }
         push(@newbody, $ngname . "\t" . $ngdesc);
     }
 
