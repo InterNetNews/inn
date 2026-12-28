@@ -2,7 +2,7 @@
 # Exercise makedbz path selection and look up records in the rebuilt indexes.
 
 . "${C_TAP_SOURCE:-.}/tap/libtap.sh"
-plan 20
+plan 24
 
 root=$(cd "${C_TAP_BUILD:-.}/.." && pwd) || bail "cannot find build tree"
 makedbz="$root/expire/makedbz"
@@ -138,6 +138,30 @@ sed "s/$hash/$lower/" relative/history >absolute/history \
     || bail "cannot write history with a lowercase hash"
 ok "look up a record with a lowercase hash" \
     rebuild_and_lookup absolute -i -f "$work/absolute/history"
+
+reject_history() {
+    status=0
+    "$makedbz" "$@" 2>error || status=$?
+    test "$status" -eq 1 && grep -F "no valid history" error >/dev/null
+}
+
+# Put the original text back after a failed rebuild to check the old index.
+cp relative/history db/history || bail "cannot prepare history"
+"$makedbz" -s 10 -o || bail "cannot seed the live index"
+echo damaged >db/history || bail "cannot damage history"
+ok "reject a history with only malformed lines" reject_history -i -o
+cp relative/history db/history || bail "cannot restore history"
+actual=$("$grephistory" "$msgid")
+ok "a rejected history leaves the live index usable" test "$actual" = "$token"
+
+printf 'incomplete' >db/new || bail "cannot write incomplete history"
+ok "reject a history containing only an incomplete line" \
+    reject_history -s 10 -f new
+: >db/new || bail "cannot create empty history"
+initialize_empty() {
+    "$makedbz" -s 10 -f new && test -s db/new.dir
+}
+ok "initialize an empty history" initialize_empty
 
 # Exercise generation of the .n name beyond the old 256-byte buffer.
 component=$(printf '%0128d' 0)
