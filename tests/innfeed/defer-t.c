@@ -517,11 +517,14 @@ stop_when_read(TimeoutId tid UNUSED, void *data)
 static void
 check_closing_peer(bool dynamic)
 {
-    static const char command[] = "article <late@example.org> peer active\n";
+    static const char command[] =
+        "article <late@example.org> peer active back\n";
     static const char dropped[] = "article <late@example.org> peer\n";
     const char *mode = dynamic ? "dynamic peers" : "configured peers";
     struct host_s host = {0}, active = {0};
+    struct host_s old = {0}, back = {0};
     struct host_param_s params = {0}, other = {0};
+    struct host_param_s restored = {0};
     struct pollfd input = {0};
     scope config = {0}; /* use the default backlog directory */
     char records[BUFSIZ] = "";
@@ -546,6 +549,28 @@ check_closing_peer(bool dynamic)
     if (!listenerAddPeer(listener, &host)
         || !listenerAddPeer(listener, &active))
         bail("cannot add peer");
+
+    /* A second reload puts "back" in the configuration before its old
+       connection has finished closing.  newHost prepends to gHostList. */
+    restored.peerName = (char *) "back";
+    restored.maxChecks = 1;
+    old.params = &restored;
+    old.listener = listener;
+    gHostList = &old;
+    if (!listenerAddPeer(listener, &old))
+        bail("cannot add the old host");
+    ok(findHostByName(restored.peerName) == NULL,
+       "%s: reload skips the closing host", mode);
+    back.params = &restored;
+    back.listener = listener;
+    back.myTape = (Tape) &back;
+    back.next = &old;
+    gHostList = &back;
+    if (!listenerAddPeer(listener, &back))
+        bail("cannot restore peer");
+    ok(findHostByName(restored.peerName) == &back,
+       "%s: later reloads find the replacement", mode);
+
     topScope = &config;
     dflTapeDir = test_tmpdir();
     tapeConfigLoadCbk(NULL);
@@ -569,7 +594,27 @@ check_closing_peer(bool dynamic)
     }
     is_int(0, host.artsToTape, "%s: no article for a closing peer", mode);
     is_int(1, active.artsToTape, "%s: article reaches the next peer", mode);
+    is_int(1, back.artsToTape, "%s: article reaches the replacement", mode);
     is_string(dropped, records, "%s: only the closing peer is dropped", mode);
+
+    /* Both connections must finish, in either order, before shutdown. */
+    listenerHostGone(listener, &host);
+    is_int(1, listenerHostGone(listener, &active),
+           "%s: the restored peer uses one listener slot", mode);
+    back.myTape = NULL;
+    if (dynamic) {
+        is_int(1, listenerHostGone(listener, &old),
+               "removing the old host leaves the replacement");
+        back.next = NULL;
+        is_int(0, listenerHostGone(listener, &back),
+               "the replacement finishes last");
+    } else {
+        is_int(1, listenerHostGone(listener, &back),
+               "removing the replacement leaves the old host");
+        is_int(0, listenerHostGone(listener, &old),
+               "the old host finishes last");
+    }
+    gHostList = NULL;
     unlink(path);
     free(path);
     test_tmpdir_free(dflTapeDir);
@@ -582,7 +627,7 @@ main(void)
 {
     char *config;
 
-    plan(57);
+    plan(69);
     config = test_file_path("data/etc/inn.conf");
     if (config == NULL || !innconf_read(config))
         bail("cannot read test inn.conf");

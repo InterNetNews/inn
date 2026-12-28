@@ -54,6 +54,7 @@ innfeed/defer
 innfeed/endpoint
 innfeed/hostaddr
 innfeed/options
+innfeed/reload
 innfeed/response
 innfeed/tape
 lib/artnumber

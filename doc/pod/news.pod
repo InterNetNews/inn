@@ -610,6 +610,14 @@ B<innfeed> now records the article for that peer in F<innfeed-dropped.*>
 and continues feeding the other peers.  By default, B<news.daily> runs
 B<procbatch> on these files after the B<innfeed> process exits.
 
+If a second reload adds the peer back while its old connections are
+still closing, B<innfeed> now reopens its backlog so that delivery can
+resume without another reload, even if all backlogs had closed.
+Reload requests are ignored once B<innfeed> starts shutting down, so they
+cannot restart feeds while its old connections are finishing.
+Reloading and removing peers also free their old configuration and
+parameters, which previously leaked.
+
 =item *
 
 B<innfeed> now limits a reply line from a peer to S<8 KiB>, including
