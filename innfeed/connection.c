@@ -1560,6 +1560,7 @@ getAuthUserResponse(EndPoint e, IoStatus i, Buffer *b, void *d)
             }
         }
     }
+    freeBufferArray(b);
 }
 
 
@@ -1634,6 +1635,7 @@ getAuthPassResponse(EndPoint e, IoStatus i, Buffer *b, void *d)
             }
         }
     }
+    freeBufferArray(b);
 }
 
 
@@ -1730,7 +1732,7 @@ getModeResponse(EndPoint e, IoStatus i, Buffer *b, void *d)
                 cxn->state = cxnFeedingS;
 
             /* one for the connection and one for the buffer array */
-            ASSERT(cxn->authenticated || bufferRefCount(cxn->respBuffer) == 2);
+            ASSERT(bufferRefCount(cxn->respBuffer) == 2);
 
             /* there was only one line in there, right? */
             bufferSetDataSize(cxn->respBuffer, 0);
