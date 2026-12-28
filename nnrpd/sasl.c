@@ -301,6 +301,7 @@ SASLauth(int ac, char *av[])
         PERMneedauth = false;
         PERMauthorized = true;
         PERMcanauthenticate = false;
+        PERMgroupmadeinvalid = PERMgroupinvalid();
 
         syslog(L_NOTICE, "%s user %s", Client.host, PERMuser);
 

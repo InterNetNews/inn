@@ -124,6 +124,7 @@ nnrpd/path-host
 nnrpd/post-header
 nnrpd/protocol
 nnrpd/rate
+nnrpd/sasl-group
 nnrpd/tls
 nnrpd/tlscompress
 nnrpd/trackpost

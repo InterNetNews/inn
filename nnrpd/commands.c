@@ -25,13 +25,13 @@ typedef struct {
 
 /*
 **  Check after a successful authentication if the currently selected
-**  newsgroup is still readable.  AUTHINFO SASL and STARTTLS do not need
-**  it because the NNTP protocol is reset after it.
+**  newsgroup is still readable.  A newly negotiated encryption layer
+**  clears the selected group instead.
 **
 **  Return true if the group must be made invalid.
 */
-static bool
-makeGroupInvalid(void)
+bool
+PERMgroupinvalid(void)
 {
     bool hookpresent = false;
     char *grplist[2];
@@ -297,7 +297,7 @@ CMDauthinfo(int ac, char *av[])
             PERMneedauth = false;
             PERMauthorized = true;
             PERMcanauthenticate = false;
-            PERMgroupmadeinvalid = makeGroupInvalid();
+            PERMgroupmadeinvalid = PERMgroupinvalid();
             free(logrec);
             return;
         case 0:
@@ -402,7 +402,7 @@ CMDauthinfo(int ac, char *av[])
             PERMneedauth = false;
             PERMauthorized = true;
             PERMcanauthenticate = false;
-            PERMgroupmadeinvalid = makeGroupInvalid();
+            PERMgroupmadeinvalid = PERMgroupinvalid();
             return;
         }
 
