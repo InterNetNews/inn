@@ -70,7 +70,7 @@ sub command {
 }
 
 sub run_inews {
-    my ($mode, $article) = @_;
+    my ($mode, $article, $from_file) = @_;
     write_file('article', $article);
     my $port = $listener->sockport;
     my $pid = fork();
@@ -78,11 +78,15 @@ sub run_inews {
     if ($pid == 0) {
         close $listener;
         $SIG{PIPE} = 'DEFAULT';
-        open(STDIN, '<', "$work/article") or die "open article: $!";
         open(STDOUT, '>', "$work/output") or die "open output: $!";
         open(STDERR, '>', "$work/errors") or die "open errors: $!";
         my @args = ('-h', '-P', '-S', '-p', $port);
         push @args, '-D' if $mode eq 'dump';
+        if ($from_file) {
+            push @args, "$work/article";
+        } else {
+            open(STDIN, '<', "$work/article") or die "open article: $!";
+        }
         alarm 15;
         exec($inews, @args) or _exit(127);
     }
@@ -150,7 +154,7 @@ sub body {
     return $article;
 }
 
-print "1..42\n";
+print "1..53\n";
 my $headers = "From: Reader <reader\@example.invalid>\n"
   . "Newsgroups: example.test\nSubject: test\n\n";
 my $body = "Recovery body.\n";
@@ -286,6 +290,52 @@ check(
 check(
     scalar($error =~ /no space after colon in "X-Bad:value\.\.\."/),
     'the header following an empty one is validated',
+);
+
+# A colon in a later line does not complete the current header field.
+($status, $error, $output) = run_inews(
+    'dump', "X-No-Colon\nX-Other: value\n" . $headers . $body,
+);
+check($status == (1 << 8), 'a colon only in a later header is rejected');
+check(
+    scalar($error =~ /no colon in header field "X-No-Colon\.\.\."/),
+    'the diagnostic omits the next header',
+);
+
+($status, $error) = run_inews('dump', "X-No-Colon\n\n$body");
+check($status == (1 << 8), 'a missing colon in the last field is rejected');
+check(
+    scalar($error =~ /no colon in header field "X-No-Colon\.\.\."/),
+    'the diagnostic omits the article body',
+);
+
+# Reading from standard input would add the missing final newline.
+($status, $error) = run_inews('dump', 'Subject: t', 1);
+check($status == (1 << 8), 'an unterminated header-only file is rejected');
+check(
+    scalar($error =~ /article is all headers/),
+    'a missing final newline does not hide the colon',
+);
+
+# Use a named file so the buffer fits the article.  Keep the short field
+# last and the body small so ASan can catch a read past the buffer.
+my $short = $headers;
+chomp $short;
+$short .= "P: x\n\nBody.\n";
+($status, $error, $output) = run_inews('dump', $short, 1);
+check($status == 0, 'a short unknown header name is accepted');
+check(scalar($output =~ /^P: x$/m), 'the short header is preserved');
+check(body($output) eq "Body.\n",
+    'the body after a short header is preserved');
+
+# The name and colon must refer to the same field after skipping an empty one.
+($status, $error, $output)
+  = run_inews('dump', "X-Empty:\n" . $headers . $body);
+check($status == 0, 'a known header after an empty one is accepted');
+my @from = $output =~ /^(From:.*)$/mg;
+check(
+    @from == 1 && $from[0] eq 'From: Reader <reader@example.invalid>',
+    'the known header after an empty one is recognized exactly once',
 );
 
 close $listener or die "close listener: $!";

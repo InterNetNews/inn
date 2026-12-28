@@ -481,6 +481,12 @@ checked for a space after its colon instead of bypassing that check.
 
 =item *
 
+With B<-h>, B<inews> now rejects a header field missing its colon even
+when a later line contains one.  The error message quotes only the
+malformed line.
+
+=item *
+
 B<controlchan> now rejects group descriptions containing a line break
 after charset conversion.  This prevents a description from adding
 another record to F<newsgroups>.  For B<newgroup>, the check also
