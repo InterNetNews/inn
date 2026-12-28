@@ -357,6 +357,8 @@ tests_lib_hissqlite_convert_t_SOURCES = tests/lib/hissqlite-convert-t.c
 tests_lib_hissqlite_convert_t_LDADD = $(test_history_libs)
 
 tests_lib_hisv6_walk_t_SOURCES = tests/lib/hisv6-walk-t.c
+# Bind hisv6 to the test's ICCpause and ICCgo on all platforms.
+tests_lib_hisv6_walk_t_LDFLAGS = $(AM_LDFLAGS) -static
 tests_lib_hisv6_walk_t_LDADD = $(test_history_libs)
 
 tests_lib_inet_aton_t_SOURCES = tests/lib/inet_aton-t.c

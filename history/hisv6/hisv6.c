@@ -1134,7 +1134,8 @@ hisv6_walk(void *history, const char *reason, void *cookie,
     hiscookie.ignore = true;
 
     r = hisv6_traverse(h, &hiscookie, reason, hisv6_traversecb);
-
+    if (!r && hiscookie.paused)
+        ICCgo(reason);
     return r;
 }
 
