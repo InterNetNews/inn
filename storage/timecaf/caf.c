@@ -1116,6 +1116,7 @@ CAFOpenArtWrite(char *path, ARTNUM *artp, int waitlock, size_t size)
     CAFHIGH mark;
     ARTNUM first;
     struct stat st;
+    uint32_t value;
     int fd;
 
     while (true) {
@@ -1132,6 +1133,16 @@ CAFOpenArtWrite(char *path, ARTNUM *artp, int waitlock, size_t size)
             return -1;
         if (*artp == 0 && mark.high == UINT32_MAX) {
             CAFError(CAF_ERR_ARTWONTFIT);
+            close(mark.fd);
+            return -1;
+        }
+        /* Allocate the slot now.  The file system may be full when the CAF
+           file is removed. */
+        value = htonl(1);
+        if (mark.fd >= 0 && mark.high == 0
+            && xpwrite(mark.fd, &value, sizeof(value), mark.offset) < 0) {
+            CAFError(CAF_ERR_IO);
+            CAFHighError(path, "write");
             close(mark.fd);
             return -1;
         }
