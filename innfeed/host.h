@@ -80,6 +80,9 @@ void hostSendArticle(Host host, Article article);
 /* true if hostClose() was called and the last connections are finishing. */
 bool hostIsClosing(Host host);
 
+/* The previous host for this peer, if it is still closing. */
+Host hostPrevious(Host host);
+
 /* return an IP address for the host */
 struct sockaddr *hostIpAddr(Host host);
 

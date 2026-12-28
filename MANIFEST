@@ -1078,6 +1078,7 @@ tests/innfeed/defer-t.c               Tests for deferred innfeed articles
 tests/innfeed/endpoint-t.c            Tests for innfeed endpoint reads
 tests/innfeed/hostaddr-t.c            Tests for innfeed peer address list
 tests/innfeed/options.t               Tests for innfeed option checks
+tests/innfeed/reload.t                Tests for innfeed reloads and shutdown
 tests/innfeed/response-t.c            Tests for innfeed peer response parsing
 tests/innfeed/tape-t.c                Tests for innfeed backlog rotation
 tests/lib                             Test suite for libinn (Directory)

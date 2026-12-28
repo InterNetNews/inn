@@ -663,6 +663,8 @@ configHosts(bool talkSelf)
 
     for (h = gHostList; h != NULL; h = q) {
         q = h->next;
+        if (amClosing(h))
+            continue;
         if (h->removeOnReload) {
             if (h->isDynamic) {
                 /* change to the new default parameters */
@@ -2380,6 +2382,20 @@ hostIsClosing(Host host)
     return amClosing(host);
 }
 
+/* newHost prepends to gHostList.  Look behind this host for an earlier
+   one still waiting for its connections to close after a reload. */
+Host
+hostPrevious(Host host)
+{
+    Host h;
+
+    for (h = host->next; h != NULL; h = h->next)
+        if (h->listener == host->listener && amClosing(h)
+            && strcmp(h->params->peerName, host->params->peerName) == 0)
+            return h;
+    return NULL;
+}
+
 /*
  * Get the IPv4 bindAddr.
  */
@@ -2817,13 +2833,15 @@ delHost(Host host)
 }
 
 
+/* A closing host has already released its backlog.  If a reload adds
+   the peer back, give it a new host with the new configuration. */
 static Host
 findHostByName(char *name)
 {
     Host h;
 
     for (h = gHostList; h != NULL; h = h->next)
-        if (strcmp(h->params->peerName, name) == 0)
+        if (!amClosing(h) && strcmp(h->params->peerName, name) == 0)
             return h;
 
     return NULL;
@@ -3134,9 +3152,7 @@ hostLogStatus(void)
     logged = false;
 
     for (h = gHostList; h != NULL; h = h->next)
-        if (h->myTape
-            != NULL) /* the host deletes its tape when it's closing */
-        {
+        if (!amClosing(h)) {
             anyToLog = true;
             peerNum++;
             actConn += h->activeCxns;
@@ -3198,8 +3214,9 @@ hostLogStatus(void)
             fprintf(fp, "</pre>\n\n");
             fprintf(fp, "<ul>\n");
             for (h = gHostList; h != NULL; h = h->next)
-                fprintf(fp, "<li><a href=\"#%s\">%s</a></li>\n",
-                        h->params->peerName, h->params->peerName);
+                if (!amClosing(h))
+                    fprintf(fp, "<li><a href=\"#%s\">%s</a></li>\n",
+                            h->params->peerName, h->params->peerName);
             fprintf(fp, "</ul>\n\n");
             fprintf(fp, "<pre>\n");
         }
@@ -3316,7 +3333,8 @@ hostLogStatus(void)
         fprintf(fp, "\n");
 
         for (h = gHostList; h != NULL; h = h->next)
-            hostPrintStatus(h, fp);
+            if (!amClosing(h))
+                hostPrintStatus(h, fp);
 
         if (genHtml) {
             fprintf(fp, "</pre>\n");

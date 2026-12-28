@@ -12,6 +12,7 @@
 #include <ctype.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <signal.h>
 #include <syslog.h>
 #include <time.h>
 
@@ -196,6 +197,8 @@ shutDown(InnListener l)
     /* When shutting down the mainListener, stop writing to the
        StatusFile and remove our pidFile. */
     if (l == mainListener) {
+        /* A reload must not restore peers after shutdown has begun. */
+        setSigHandler(SIGHUP, SIG_IGN);
         /*hostCleanup (); should do this but .. */
         hostSetStatusFile("/dev/null");
         unlinkPidFile();
@@ -238,12 +241,15 @@ shutDown(InnListener l)
 bool
 listenerAddPeer(InnListener listener, Host hostObj)
 {
+    Host previous = hostPrevious(hostObj);
     unsigned int i;
 
     d_printf(1, "Adding peer: %s\n", hostPeerName(hostObj));
 
+    /* Reuse the closing host's slot if a reload has restored this peer.
+       Otherwise look for an empty slot, as previous is NULL. */
     for (i = 0; i < listener->hostLen; i++) {
-        if (listener->myHosts[i] == NULL) {
+        if (listener->myHosts[i] == previous) {
             listener->myHosts[i] = hostObj;
 
             return true;
@@ -270,11 +276,14 @@ listenerHostGone(InnListener listener, Host host)
 
     d_printf(1, "Host is gone: %s\n", hostPeerName(host));
 
-    for (i = 0; i < listener->hostLen; i++)
+    /* If the replacement finishes first, keep waiting for the older
+       host.  Its presence also prevents -y from adding it again. */
+    for (i = 0; i < listener->hostLen; i++) {
         if (listener->myHosts[i] == host)
-            listener->myHosts[i] = NULL;
-        else if (listener->myHosts[i] != NULL)
+            listener->myHosts[i] = hostPrevious(host);
+        if (listener->myHosts[i] != NULL)
             someThere++;
+    }
 
     return someThere;
 }
