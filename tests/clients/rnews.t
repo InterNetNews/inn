@@ -130,7 +130,7 @@ sub files {
     return @files;
 }
 
-print "1..13\n";
+print "1..17\n";
 run_rnews('spool');
 my @spooled = files($incoming);
 check(
@@ -202,3 +202,19 @@ check(
     $received eq $article && !files($incoming),
     'the next retry sends the finished article',
 );
+
+for my $host ('.feed', 'feed/one') {
+    if ($host eq '.feed') {
+        local $ENV{UU_MACHINE} = $host;
+        run_rnews('spool');
+    } else {
+        run_rnews('spool', '-h', $host);
+    }
+    @spooled = files($incoming);
+    check(
+        @spooled == 1 && scalar($spooled[0] =~ /^rnews.{6}\z/),
+        "use a visible local name for $host",
+    );
+    ($received, $log) = run_rnews('accept', '-U');
+    check($received eq $article, "retry sends the article from $host");
+}
