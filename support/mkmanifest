@@ -436,6 +436,7 @@ tests/nnrpd/path-host.t
 tests/nnrpd/post-header.t
 tests/nnrpd/protocol.t
 tests/nnrpd/rate.t
+tests/nnrpd/sasl-group.t
 tests/nnrpd/tls.t
 tests/nnrpd/tlscompress.t
 tests/nnrpd/trackpost.t
