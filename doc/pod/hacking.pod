@@ -71,9 +71,9 @@ to determine the system name and F<ltmain.sh> for Libtool support.
 The latter file comes from the Debian package of Libtool, available from
 L<https://packages.debian.org/libtool> (F<ltmain.sh> is generated in the
 F<build-aux> subdirectory after building the package with for instance
-B<debuild -us -uc>); the canonical versions of the former two files
-are available from L<https://ftp.gnu.org/gnu/config/> (which currently
-redirects to L<https://git.savannah.gnu.org/cgit/config.git/tree/>).
+B<debuild -us -uc>).  The canonical versions of F<config.guess> and
+F<config.sub> are in the GNU config repository.  See
+L<https://savannah.gnu.org/git/?group=config> for checkout instructions.
 
 In addition, F<m4/libtool.m4> and a few other m4 files used by INN are
 just a copy of the corresponding files in the F<m4> subdirectory of
@@ -81,10 +81,10 @@ the Debian package of the Libtool distribution.  New versions
 should be checked in periodically when available.  The packaged
 F<ltmain.sh> supports the B<-S> flag used by INN's B<install-sh>.
 
-This B<install-sh> script should also be updated at the same time from
-L<https://git.savannah.gnu.org/cgit/automake.git/tree/>;
-it similarly contains a local modification mentioned in a comment
-at the beginning of the file.
+At the same time, update B<install-sh> from F<lib/install-sh> in the
+GNU Automake distribution, available from
+L<https://www.gnu.org/software/automake/>.  Preserve the local modification
+described in a comment at the beginning of the file.
 
 Finally, the F<m4/pkg.m4> macro should be updated from
 L<https://gitlab.freedesktop.org/pkg-config/pkg-config/>.
