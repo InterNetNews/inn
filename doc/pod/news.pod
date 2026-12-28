@@ -606,7 +606,9 @@ B<innfeed> process then did not exit.
 When a reload removed a peer from F<innfeed.conf> and B<innd> sent an
 article for that peer before its last connection had closed, B<innfeed>
 stopped with an assertion failure, which ended the feeds to all peers.
-B<innfeed> now drops such an article, as it does for unknown peers.
+B<innfeed> now records the article for that peer in F<innfeed-dropped.*>
+and continues feeding the other peers.  By default, B<news.daily> runs
+B<procbatch> on these files after the B<innfeed> process exits.
 
 =item *
 

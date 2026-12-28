@@ -498,11 +498,6 @@ check_nested_take_back(bool min_queue, bool usable)
         delArticle(article);
 }
 
-static void
-do_nothing(TimeoutId tid UNUSED, void *data UNUSED)
-{
-}
-
 /* Stop the main loop once the listener has read its input.  The loop may
    still call select, so leave it a timer. */
 static void
@@ -511,7 +506,7 @@ stop_when_read(TimeoutId tid UNUSED, void *data)
     struct pollfd *input = data;
 
     if (poll(input, 1, 0) == 0) {
-        prepareSleep(do_nothing, 0, NULL);
+        prepareSleep(NULL, 0, NULL);
         stopRun();
     } else
         prepareSleep(stop_when_read, 0, data);
@@ -522,13 +517,14 @@ stop_when_read(TimeoutId tid UNUSED, void *data)
 static void
 check_closing_peer(bool dynamic)
 {
-    static const char command[] = "article <late@example.org> peer\n";
+    static const char command[] = "article <late@example.org> peer active\n";
+    static const char dropped[] = "article <late@example.org> peer\n";
     const char *mode = dynamic ? "dynamic peers" : "configured peers";
-    struct host_s host = {0};
-    struct host_param_s params = {0};
+    struct host_s host = {0}, active = {0};
+    struct host_param_s params = {0}, other = {0};
     struct pollfd input = {0};
     scope config = {0}; /* use the default backlog directory */
-    char line[BUFSIZ] = "";
+    char records[BUFSIZ] = "";
     char *path;
     int fds[2];
     EndPoint ep;
@@ -539,12 +535,16 @@ check_closing_peer(bool dynamic)
     host.params = &params; /* hostClose has set host.myTape to NULL */
     params.peerName = (char *) "peer";
     params.maxChecks = 1;
-    articles_spooled = 0;
+    active.params = &other;
+    other.peerName = (char *) "active";
+    other.maxChecks = 1;
+    active.myTape = (Tape) &active;
     if (pipe(fds) < 0 || write(fds[1], command, strlen(command)) < 0)
         sysbail("cannot write to pipe");
     ep = newEndPoint(fds[0]);
     listener = newListener(ep, false, dynamic);
-    if (!listenerAddPeer(listener, &host))
+    if (!listenerAddPeer(listener, &host)
+        || !listenerAddPeer(listener, &active))
         bail("cannot add peer");
     topScope = &config;
     dflTapeDir = test_tmpdir();
@@ -564,12 +564,12 @@ check_closing_peer(bool dynamic)
     closeDroppedArticleFile();
     file = fopen(path, "r");
     if (file != NULL) {
-        if (fgets(line, sizeof(line), file) == NULL)
-            line[0] = '\0';
+        records[fread(records, 1, sizeof(records) - 1, file)] = '\0';
         fclose(file);
     }
-    is_int(0, articles_spooled, "%s: no article for a closing peer", mode);
-    is_string(command, line, "%s: article for a closing peer dropped", mode);
+    is_int(0, host.artsToTape, "%s: no article for a closing peer", mode);
+    is_int(1, active.artsToTape, "%s: article reaches the next peer", mode);
+    is_string(dropped, records, "%s: only the closing peer is dropped", mode);
     unlink(path);
     free(path);
     test_tmpdir_free(dflTapeDir);
@@ -582,7 +582,7 @@ main(void)
 {
     char *config;
 
-    plan(55);
+    plan(57);
     config = test_file_path("data/etc/inn.conf");
     if (config == NULL || !innconf_read(config))
         bail("cannot read test inn.conf");
