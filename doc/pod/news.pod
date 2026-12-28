@@ -475,6 +475,12 @@ no longer replaced by the current system error text.
 
 =item *
 
+B<inews> now restarts header parsing after skipping an empty header field.
+Consecutive empty fields are all omitted, and the following header is
+checked for a space after its colon instead of bypassing that check.
+
+=item *
+
 B<controlchan> now rejects group descriptions containing a line break
 after charset conversion.  This prevents a description from adding
 another record to F<newsgroups>.  For B<newgroup>, the check also

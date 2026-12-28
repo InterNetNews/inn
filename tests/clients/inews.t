@@ -150,7 +150,7 @@ sub body {
     return $article;
 }
 
-print "1..37\n";
+print "1..42\n";
 my $headers = "From: Reader <reader\@example.invalid>\n"
   . "Newsgroups: example.test\nSubject: test\n\n";
 my $body = "Recovery body.\n";
@@ -248,8 +248,10 @@ for my $mode ('quit', 'quit-bad') {
     clear_copy();
     ($status, $error) = run_inews($mode, $headers . $body);
     check($status == 0, "$mode after acceptance exits with 0");
-    check(!-e "$work/home/dead.article",
-        "$mode after acceptance saves no copy");
+    check(
+        !-e "$work/home/dead.article",
+        "$mode after acceptance saves no copy",
+    );
     check(
         scalar($error =~ /(?:cannot send quit|server did not reply to quit)/),
         "$mode after acceptance warns about the close",
@@ -265,5 +267,25 @@ clear_copy();
 check($status == 0, 'offline dump still exits with 0');
 check(!-e "$work/home/dead.article", 'offline dump saves no recovery copy');
 check(body($output) eq $body, 'offline dump prints the article');
+
+# Every empty header must be skipped before parsing the following field.
+($status, $error, $output) = run_inews(
+    'dump', "X-Empty-One:\nX-Empty-Two:\n" . $headers . $body,
+);
+check($status == 0, 'consecutive empty headers are accepted');
+check($output !~ /^X-Empty-/m, 'all consecutive empty headers are removed');
+check(body($output) eq $body, 'skipping empty headers preserves the body');
+
+($status, $error, $output) = run_inews(
+    'dump', "X-Empty:\nX-Bad:value\n" . $headers . $body,
+);
+check(
+    $status == (1 << 8),
+    'a malformed header after an empty one is rejected',
+);
+check(
+    scalar($error =~ /no space after colon in "X-Bad:value\.\.\."/),
+    'the header following an empty one is validated',
+);
 
 close $listener or die "close listener: $!";
