@@ -157,7 +157,7 @@ main(void)
     free(header);
     header = NULL;
 
-    plan(41);
+    plan(46);
 
     /* An audit that never ends must fail the test. */
     alarm(60);
@@ -218,6 +218,14 @@ main(void)
     create_index();
     *chain(groups[2]) = header->freelist.recno;
     check_repair("free list linked from another bucket");
+
+    create_index();
+    entries[1].flag = 'm';
+    is_int(1, audit(false), "audit reports a mismatched group flag");
+    is_int('m', entries[1].flag, "audit leaves the group flag alone");
+    is_int(1, audit(true), "repair reports the mismatched group flag");
+    is_int('y', entries[1].flag, "repair copies the flag from active");
+    is_int(0, audit(false), "group flag matches after repair");
 
     if (system("/bin/rm -rf tdx-tmp") != 0)
         sysdiag("cannot remove tdx-tmp");
