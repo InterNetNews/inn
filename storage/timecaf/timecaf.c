@@ -48,13 +48,14 @@ typedef struct {
     CAFHEADER curheader;
 } PRIV_TIMECAF;
 
-/* current path/fd for an open CAF file */
-typedef struct {
-    char *path; /* path to file. */
-    int fd;     /* open fd -- -1 if no file currently open. */
-} CAFOPENFILE;
+/* The cached writer is unlocked between articles. */
+static struct {
+    char *path;
+    int fd;
+    dev_t device;
+    ino_t inode;
+} WritingFile = {.fd = -1};
 
-static CAFOPENFILE ReadingFile, WritingFile;
 static char *DeletePath;
 static ARTNUM *DeleteArtnums;
 static unsigned int NumDeleteArtnums, MaxDeleteArtnums;
@@ -234,8 +235,6 @@ timecaf_init(SMATTRIBUTE *attr)
         SMseterror(SMERR_TOKENSHORT, NULL);
         return false;
     }
-    ReadingFile.fd = WritingFile.fd = -1;
-    ReadingFile.path = WritingFile.path = (char *) NULL;
     return true;
 }
 
@@ -375,116 +374,104 @@ StatArticle(time_t timestamp, ARTNUM artnum, STORAGECLASS tokenclass)
 
 
 static void
-CloseOpenFile(CAFOPENFILE *foo)
+CloseWriter(void)
 {
-    if (foo->fd >= 0) {
-        close(foo->fd);
-        foo->fd = -1;
-        free(foo->path);
-        foo->path = NULL;
+    if (WritingFile.fd >= 0) {
+        close(WritingFile.fd);
+        WritingFile.fd = -1;
+        free(WritingFile.path);
+        WritingFile.path = NULL;
     }
 }
+
+
+/* Cleaning may have replaced or removed the file since our last write.
+   Check its identity under the lock.  If the file is busy, fall back to
+   the normal open, which waits for the lock. */
+static bool
+RelockWriter(const char *path)
+{
+    struct stat st;
+
+    return WritingFile.fd >= 0 && strcmp(WritingFile.path, path) == 0
+           && inn_lock_file(WritingFile.fd, INN_LOCK_WRITE, false)
+           && stat(path, &st) == 0 && st.st_dev == WritingFile.device
+           && st.st_ino == WritingFile.inode;
+}
+
 
 TOKEN
 timecaf_store(const ARTHANDLE article, const STORAGECLASS class)
 {
-    char *path;
-    char *p;
-    time_t now;
+    char *path, *p;
     time_t timestamp;
-    TOKEN token;
+    TOKEN token = {.type = TOKEN_EMPTY};
     int fd;
-    ssize_t result;
-    ARTNUM art;
+    ARTNUM art = 0; /* Request the next available article number. */
+    struct stat st;
+    bool cache = true;
 
-    if (article.arrived == (time_t) 0)
-        now = time(NULL);
-    else
-        now = article.arrived;
-
-    timestamp = now >> 8;
-    art = 0; /* magic: 0=="next available article number. */
-
-    memset(&token, 0, sizeof(token));
-
+    timestamp = (article.arrived == 0 ? time(NULL) : article.arrived) >> 8;
     path = MakePath(timestamp, class);
-    /* check to see if we have this CAF file already open. */
-    if (WritingFile.fd < 0 || strcmp(WritingFile.path, path) != 0) {
-        /* we're writing to a different file, close old one and start new one.
-         */
-        CloseOpenFile(&WritingFile);
-        fd = CAFOpenArtWrite(path, &art, true, article.len);
-        if (fd < 0) {
-            if (caf_error == CAF_ERR_IO && caf_errno == ENOENT) {
-                /* directories in the path don't exist, try creating them. */
-                p = strrchr(path, '/');
-                *p = '\0';
-                if (!MakeDirectory(path, true)) {
-                    syswarn("timecaf: could not create directory %s", path);
-                    token.type = TOKEN_EMPTY;
-                    free(path);
-                    SMseterror(SMERR_UNDEFINED, NULL);
-                    token.type = TOKEN_EMPTY;
-                    return token;
-                } else {
-                    *p = '/';
-                    fd = CAFOpenArtWrite(path, &art, true, article.len);
-                    if (fd < 0) {
-                        warn("timecaf: could not OpenArtWrite %s/%lu: %s",
-                             path, art, CAFErrorStr());
-                        SMseterror(SMERR_UNDEFINED, NULL);
-                        free(path);
-                        token.type = TOKEN_EMPTY;
-                        return token;
-                    }
-                }
-            } else {
-                warn("timecaf: could not OpenArtWrite %s/%lu: %s", path, art,
-                     CAFErrorStr());
-                SMseterror(SMERR_UNDEFINED, NULL);
-                free(path);
-                token.type = TOKEN_EMPTY;
-                return token;
-            }
-        }
-    } else {
-        /* can reuse existing fd, assuming all goes well. */
-        fd = WritingFile.fd;
-
-        /* nuke extraneous copy of path to avoid mem leaks. */
+    if (RelockWriter(path)) {
         free(path);
         path = WritingFile.path;
-
-        if (CAFStartWriteFd(fd, &art, article.len) < 0) {
-            warn("timecaf: could not OpenArtWriteFd %s/%lu: %s", path, art,
-                 CAFErrorStr());
-            SMseterror(SMERR_UNDEFINED, NULL);
-            free(path);
+        fd = CAFStartWriteFd(WritingFile.fd, &art, article.len);
+        /* CAFStartWriteFd closes the descriptor on failure. */
+        WritingFile.fd = fd;
+        if (fd < 0)
             WritingFile.path = NULL;
-            WritingFile.fd = -1;
-            token.type = TOKEN_EMPTY;
-            return token;
+    } else {
+        CloseWriter();
+        fd = CAFOpenArtWrite(path, &art, true, article.len);
+        if (fd < 0 && caf_error == CAF_ERR_IO && caf_errno == ENOENT) {
+            /* The directories in the path may not exist yet. */
+            p = strrchr(path, '/');
+            *p = '\0';
+            if (!MakeDirectory(path, true)) {
+                SMseterror(SMERR_UNDEFINED, NULL);
+                syswarn("timecaf: could not create directory %s", path);
+                free(path);
+                return token;
+            }
+            *p = '/';
+            fd = CAFOpenArtWrite(path, &art, true, article.len);
         }
     }
-    WritingFile.fd = fd;
-    WritingFile.path = path;
-    fdflag_close_exec(fd, true);
-    result = xwritev(fd, article.iov, article.iovcnt);
-    if (result != (ssize_t) article.len) {
+    if (fd < 0) {
+        SMseterror(SMERR_UNDEFINED, NULL);
+        warn("timecaf: could not OpenArtWrite %s/%lu: %s", path, art,
+             CAFErrorStr());
+        free(path);
+        return token;
+    }
+    if (WritingFile.fd < 0) {
+        WritingFile.fd = fd;
+        WritingFile.path = path;
+        fdflag_close_exec(fd, true);
+        if (fstat(fd, &st) == 0) {
+            WritingFile.device = st.st_dev;
+            WritingFile.inode = st.st_ino;
+        } else {
+            cache = false;
+        }
+    }
+    if (xwritev(fd, article.iov, article.iovcnt) != (ssize_t) article.len) {
         SMseterror(SMERR_UNDEFINED, NULL);
         syswarn("timecaf: error writing %s", path);
-        token.type = TOKEN_EMPTY;
-        CloseOpenFile(&WritingFile);
+        CloseWriter();
         return token;
     }
     if (CAFFinishArtWrite(fd) < 0) {
         SMseterror(SMERR_UNDEFINED, NULL);
         warn("timecaf: error writing %s: %s", path, CAFErrorStr());
-        token.type = TOKEN_EMPTY;
-        CloseOpenFile(&WritingFile);
+        CloseWriter();
         return token;
     }
 
+    /* Expiration may hold the overview lock that the caller needs next. */
+    if (!cache || !inn_lock_file(fd, INN_LOCK_UNLOCK, false))
+        CloseWriter();
     return MakeToken(timestamp, art, class, article.token);
 }
 
@@ -728,15 +715,10 @@ DoCancels(void)
 
     if (DeletePath != NULL) {
         if (NumDeleteArtnums != 0) {
-            /*
-            ** Murgle. If we are trying to cancel something out of the
-            ** currently open-for-writing file, we need to close it before
-            ** doing CAFRemove...
-            */
+            /* Cleaning may unlink the file.  Drop our cached descriptor. */
             if (WritingFile.path != NULL
-                && strcmp(WritingFile.path, DeletePath) == 0) {
-                CloseOpenFile(&WritingFile);
-            }
+                && strcmp(WritingFile.path, DeletePath) == 0)
+                CloseWriter();
             /* An article already removed needs no further action.  Report
                other errors here since switching files and shutting down
                also flush the queue. */
@@ -996,10 +978,9 @@ timecaf_ctl(PROBETYPE type, TOKEN *token UNUSED, void *value)
 bool
 timecaf_flushcacheddata(FLUSHTYPE type)
 {
-    /* Stored articles are complete, so the cached file can be closed at any
-       time.  This releases its lock, which expiration may be waiting for. */
+    /* Release disk space if expiration has removed the cached file. */
     if (type == SM_ALL)
-        CloseOpenFile(&WritingFile);
+        CloseWriter();
     if (type == SM_ALL || type == SM_CANCELLEDART)
         return DoCancels();
     return true;
@@ -1015,6 +996,6 @@ timecaf_printfiles(FILE *file, TOKEN token, char **xref UNUSED,
 void
 timecaf_shutdown(void)
 {
-    CloseOpenFile(&WritingFile);
+    CloseWriter();
     DoCancels();
 }

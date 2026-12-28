@@ -7,6 +7,7 @@
 
 #include "portable/system.h"
 
+#include <errno.h>
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <sys/uio.h>
@@ -69,7 +70,7 @@ write_test_file(const char *path, const CAFHEADER *head,
 }
 
 
-/* A fixed arrival time puts both articles in 0000.CF. */
+/* A fixed arrival time puts all articles in 0000.CF. */
 static TOKEN
 store_article(char *data)
 {
@@ -135,10 +136,10 @@ check_clean_failure(const char *path, bool duplicate)
     free(tmp);
 }
 
-/* Whether this process holds the lock on a CAF file.  A process never
-   conflicts with its own locks, so try to lock the file from a child. */
+/* A process never conflicts with its own locks.  Try the lock from a
+   child and optionally have it expire an article and clean the file. */
 static bool
-writer_locked(const char *path)
+can_expire(const char *path, const TOKEN *cancel)
 {
     pid_t child;
     int fd, status;
@@ -146,47 +147,63 @@ writer_locked(const char *path)
     child = fork();
     if (child < 0)
         sysbail("cannot fork");
+    alarm(10);
     if (child == 0) {
         fd = open(path, O_RDWR);
         if (fd < 0)
             _exit(2);
-        _exit(inn_lock_file(fd, INN_LOCK_WRITE, false) ? 0 : 1);
+        if (!inn_lock_file(fd, INN_LOCK_WRITE, false))
+            _exit((errno == EACCES || errno == EAGAIN) ? 1 : 2);
+        close(fd);
+        if (cancel != NULL
+            && (!SMcancel(*cancel) || !SMflushcacheddata(SM_CANCELLEDART)))
+            _exit(2);
+        _exit(0);
     }
     if (waitpid(child, &status, 0) != child)
         sysbail("cannot wait for child");
+    alarm(0);
     if (!WIFEXITED(status) || WEXITSTATUS(status) > 1)
-        bail("cannot test the lock of %s", path);
-    return WEXITSTATUS(status) == 1;
+        bail("cannot test expiration of %s", path);
+    return WEXITSTATUS(status) == 0;
 }
 
-/* The file last written to stays open and locked between articles.  A full
-   flush must close it so that expiration can remove articles from it. */
+/* The writer may have to wait for an overview lock as soon as SMstore
+   returns.  Expiration must be able to lock the CAF file by then. */
 static void
 check_writer_lock(const char *path)
 {
     char first[] = "Message-ID: <one@test.caf>\r\n\r\nFirst\r\n.\r\n";
     char second[] = "Message-ID: <two@test.caf>\r\n\r\nSecond\r\n.\r\n";
-    TOKEN tokens[2];
+    char third[] = "Message-ID: <three@test.caf>\r\n\r\nThird\r\n.\r\n";
+    TOKEN expired, kept, added;
     ARTHANDLE *article;
-    int i, found;
 
-    tokens[0] = store_article(first);
-    ok(SMflushcacheddata(SM_HEAD) && SMflushcacheddata(SM_CANCELLEDART)
-           && writer_locked(path),
-       "partial flushes keep the CAF file open for the next article");
-    ok(SMflushcacheddata(SM_ALL) && !writer_locked(path),
-       "a full flush releases the lock on the CAF file");
-    tokens[1] = store_article(second);
-    ok(writer_locked(path), "the next article locks the CAF file again");
-    SMflushcacheddata(SM_ALL);
-    for (found = 0, i = 0; i < 2; i++) {
-        article = SMretrieve(tokens[i], RETR_ALL);
-        if (article == NULL)
-            continue;
-        found++;
+    expired = store_article(first);
+    ok(can_expire(path, NULL), "a new CAF file is unlocked after a store");
+    kept = store_article(second);
+    ok(can_expire(path, &expired), "a reused CAF file can be cleaned");
+
+    /* Cleaning replaced the file.  The next write must go to the new one
+       even though the writer still has the old one open. */
+    added = store_article(third);
+    ok(SMflushcacheddata(SM_ALL), "flush after writing to the cleaned file");
+    article = SMretrieve(expired, RETR_ALL);
+    ok(article == NULL && SMerrno == SMERR_NOENT, "expired article is gone");
+    if (article != NULL)
         SMfreearticle(article);
-    }
-    is_int(2, found, "articles stored before and after a flush are kept");
+    article = SMretrieve(kept, RETR_ALL);
+    ok(article != NULL && article->len == sizeof(second) - 1
+           && memcmp(article->data, second, article->len) == 0,
+       "cleaning preserves the second article");
+    if (article != NULL)
+        SMfreearticle(article);
+    article = SMretrieve(added, RETR_ALL);
+    ok(article != NULL && article->len == sizeof(third) - 1
+           && memcmp(article->data, third, article->len) == 0,
+       "the third article is stored in the cleaned file");
+    if (article != NULL)
+        SMfreearticle(article);
     if (unlink(path) < 0)
         sysbail("cannot remove %s", path);
 }
@@ -298,7 +315,7 @@ main(void)
     int error, fd, status;
     char bit = 1;
 
-    plan(44);
+    plan(46);
     unlink(path);
     memset(&entry, 0, sizeof(entry));
 
