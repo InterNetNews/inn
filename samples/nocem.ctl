@@ -1,10 +1,10 @@
 ##  Configuration file for perl-nocem(8).
-##  Last modified: 2026-12-16
+##  Last modified: 2026-12-28
 ##
 ##  This file lists the NoCeM issuers and types of notices you want to process.
 ##
 ##  Based on Rosalind Hengeveld's NoCeM Registry:
-##      <https://rosalind.home.xs4all.nl/nocemreg/nocemreg.html>
+##      <https://rosalind.mijnweb.site/nocemreg/nocemreg.html>
 ##
 ##  Format:
 ##      issuer:type1[,type2...]
