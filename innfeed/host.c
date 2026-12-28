@@ -2370,6 +2370,17 @@ hostPeerName(Host host)
 }
 
 /*
+ * true if the host is closing and must not be given articles any more.
+ */
+bool
+hostIsClosing(Host host)
+{
+    ASSERT(host != NULL);
+
+    return amClosing(host);
+}
+
+/*
  * Get the IPv4 bindAddr.
  */
 const char *
