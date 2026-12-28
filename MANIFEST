@@ -932,6 +932,7 @@ tests/clients/inews-user.c            Temporary user home for inews tests
 tests/clients/inews.t                 Tests for inews server write failures
 tests/clients/nntpget.t               Tests for backends/nntpget
 tests/clients/pullnews.t              Tests for frontends/pullnews
+tests/clients/rnews.t                 Tests for rnews spooling and retries
 tests/clients/server-list.in          Dummy server for getlist testing
 tests/control                         Test suite for control (Directory)
 tests/control/controlchan-pgpverify.t Test controlchan verifier execution

@@ -269,7 +269,7 @@ Process(char *article, size_t artlen)
     msgid = xstrndup(id, p - id);
     fprintf(ToServer, "ihave %s\r\n", msgid);
     fflush(ToServer);
-    if (UUCPHost)
+    if (UUCPHost && *UUCPHost)
         notice("offered %s %s", msgid, UUCPHost);
 
     /* Get a reply, see if they want the article. */
@@ -627,7 +627,7 @@ UnpackOne(int *fdp, size_t *countp)
 **  interactively.
 */
 static void
-Unspool(void)
+Unspool(bool host_given)
 {
     DIR *dp;
     struct dirent *ep;
@@ -672,10 +672,11 @@ Unspool(void)
             continue;
         }
 
-        /* Get UUCP host from spool file, deleting the mktemp XXXXXX suffix. */
+        /* An explicit -h, including an empty one, overrides the host
+           stored in the file name before the six-character suffix. */
         uuhost = UUCPHost;
         hostname[0] = 0;
-        if ((i = strlen(InputFile)) > 6) {
+        if (!host_given && (i = strlen(InputFile)) > 6) {
             i -= 6;
             if (i > sizeof hostname - 1)
                 /* Just in case someone wrote their own spooled file. */
@@ -829,12 +830,14 @@ main(int ac, char *av[])
     int i;
     size_t count;
     int mode;
+    bool host_given = false;
     char buff[SMBUF];
     int port = NNTP_PORT;
 
-    /* First thing, set up logging and our identity. */
-    openlog("rnews", L_OPENLOG_FLAGS, LOG_INN_PROG);
     message_program_name = "rnews";
+    /* The test program runs as the test user and logs to standard output. */
+#ifndef TESTING
+    openlog("rnews", L_OPENLOG_FLAGS, LOG_INN_PROG);
     message_handlers_notice(1, message_log_syslog_notice);
     message_handlers_warn(1, message_log_syslog_err);
     message_handlers_die(1, message_log_syslog_err);
@@ -879,6 +882,7 @@ main(int ac, char *av[])
             sysdie("failed to setuid");
         }
     }
+#endif
 
     if (!innconf_read(NULL))
         exit(1);
@@ -906,6 +910,7 @@ main(int ac, char *av[])
             logDuplicates = true;
             break;
         case 'h':
+            host_given = true;
             UUCPHost = *optarg ? optarg : NULL;
             break;
         case 'N':
@@ -970,7 +975,7 @@ main(int ac, char *av[])
 
     /* Execute the command. */
     if (mode == 'U')
-        Unspool();
+        Unspool(host_given);
     else {
         if (!UnpackOne(&fd, &count)) {
             lseek(fd, 0, 0);
