@@ -164,6 +164,7 @@ storage/timehash
 storage/token
 storage/tradspool
 storage/tradspool-artnum
+storage/tradspool-format
 storage/tradspool-primary
 storage/tradspool-xpost
 util/check-tap
