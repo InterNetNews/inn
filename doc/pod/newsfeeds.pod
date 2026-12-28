@@ -569,9 +569,9 @@ has any effect.  I<items> should be chosen from the following set:
 
 =item b
 
-Size of the article (in wire format, meaning with CRLF at the end of each
-line, periods doubled at the beginning of lines, and ending in a line with
-a single period) in bytes.
+Size of the article in bytes, as reported in the C<:bytes> metadata item
+(S<RFC 3977>).  Each CRLF counts as two bytes.  The dots added by
+dot-stuffing and the terminating dot line are excluded.
 
 =item e
 
