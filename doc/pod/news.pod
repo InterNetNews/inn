@@ -1533,6 +1533,10 @@ It also no longer damages the free list when it finds the entry of an
 existing newsgroup there, and returns unused entries found in hash chains
 to the free list.
 
+B<tdx-util> B<-A> and B<-F> now report newsgroup flags in F<group.index>
+that differ from those in F<active>.  Previously, both modes silently
+copied the flags from F<active>.  Only B<-F> now changes them.
+
 =item *
 
 The C<tradindexed> overview method now cancels articles in the current
