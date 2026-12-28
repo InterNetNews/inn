@@ -1202,8 +1202,8 @@ sub checkperm {
             }
         }
         if ((($mode & @$m[0]) ne @$m[0]) or (($mode | @$m[1]) ne @$m[1])) {
-            eprint sprintf "$f:0: mode %o, should be between %o and %o\n",
-              $mode, @$m[0], @$m[1];
+            eprint sprintf "%s:0: mode %o, should be between %o and %o\n",
+              $f, $mode, @$m[0], @$m[1];
             printf "chmod %o %s\n", @$m[1], shquote($f)
               if $fix;
         }
