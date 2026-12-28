@@ -38,7 +38,7 @@ compiled_tests = tests/authprogs/ident.t tests/authprogs/ident-response.t \
     tests/lib/vector.t tests/lib/wire.t tests/lib/xwrite.t \
     tests/nnrpd/accept.t \
     tests/nnrpd/auth-ext.t tests/nnrpd/path-host.t \
-    tests/nnrpd/post-header.t tests/nnrpd/rate.t \
+    tests/nnrpd/post-header.t tests/nnrpd/rate.t tests/nnrpd/sasl-group.t \
     tests/nnrpd/tlscompress.t \
     tests/nnrpd/trackpost.t tests/overview/api.t \
     tests/overview/buffindexed.t tests/overview/expire-hdr.t \
@@ -502,6 +502,14 @@ tests_nnrpd_rate_t_CPPFLAGS = $(AM_CPPFLAGS) $(nnrpd_cppflags) -Dmain=nnrpd_main
 tests_nnrpd_rate_t_LDFLAGS = $(nnrpd_nnrpd_LDFLAGS)
 tests_nnrpd_rate_t_LDADD = $(nnrpd_rate_sources:.c=.o) tests/tap/libtap.a \
     $(nnrpd_nnrpd_LDADD)
+
+nnrpd_sasl_group_sources = $(nnrpd_sources:nnrpd/sasl.c=)
+tests_nnrpd_sasl_group_t_SOURCES = tests/nnrpd/sasl-group-t.c nnrpd/nnrpd.c
+tests_nnrpd_sasl_group_t_CPPFLAGS = $(AM_CPPFLAGS) $(nnrpd_cppflags) \
+    -Dmain=nnrpd_main
+tests_nnrpd_sasl_group_t_LDFLAGS = $(nnrpd_nnrpd_LDFLAGS)
+tests_nnrpd_sasl_group_t_LDADD = $(nnrpd_sasl_group_sources:.c=.o) \
+    tests/tap/libtap.a $(nnrpd_nnrpd_LDADD)
 
 tests_nnrpd_tlscompress_t_SOURCES = tests/nnrpd/tlscompress-t.c
 tests_nnrpd_tlscompress_t_CPPFLAGS = $(AM_CPPFLAGS) $(nnrpd_cppflags)
