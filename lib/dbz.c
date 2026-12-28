@@ -985,7 +985,7 @@ dbzfetch(const HASH key, off_t *value)
                     continue;
                 if (!keytext)
                     keytext = HashToText(key);
-                if (memcmp(keytext, bp + 1, sizeof(HASH) * 2) != 0)
+                if (strncasecmp(keytext, bp + 1, sizeof(HASH) * 2) != 0)
                     continue;
             } else if (*bp == '<') {
                 char *p = strpbrk(bp + 1, "\t\n");
