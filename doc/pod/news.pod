@@ -493,6 +493,13 @@ next connection.  The new directory is now checked before enabling backoff.
 
 =item *
 
+B<innbind> now links the INN library code statically, including in builds
+configured with B<--disable-static>.  The setuid helper therefore no longer
+loads a shared INN library owned by the news user.  Its private archive is
+not installed.
+
+=item *
+
 B<controlchan> now rejects group descriptions containing a line break
 after charset conversion.  This prevents a description from adding
 another record to F<newsgroups>.  For B<newgroup>, the check also
