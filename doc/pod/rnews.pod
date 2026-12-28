@@ -136,10 +136,10 @@ setting of I<nnrpdposthost> in F<inn.conf>.
 If the server is not available, both B<rnews> and B<nnrpd> will spool
 posts to new files in the I<pathincoming> directory (as specified in
 F<inn.conf>).  When B<rnews> is invoked with the B<-U> option, it scans
-that directory and processes all spooled messages found there whose
-filenames do not begin with C<.>, attempting to send them to the server
-again.  It's a good idea to run this periodically out of cron to pick up
-any articles spooled due to temporary server unavailability.
+that directory and attempts to send the spooled messages to the server
+again.  It skips files whose names begin with C<.> and empty files, since
+they may still be in use by a writer.  Run C<rnews -U> periodically from
+cron to pick up articles spooled while the server was unavailable.
 
 For offer logging, B<rnews> takes the part of the file name before the
 last six characters as the host name.  This may be a UUCP host name or
