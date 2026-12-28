@@ -77,6 +77,9 @@ void hostFlush(Host host);
    information for later attempts. */
 void hostSendArticle(Host host, Article article);
 
+/* true if hostClose() was called and the last connections are finishing. */
+bool hostIsClosing(Host host);
+
 /* return an IP address for the host */
 struct sockaddr *hostIpAddr(Host host);
 

@@ -1,13 +1,17 @@
-/* Test deferred article retries, queue limits, closing a host and articles
-   given back by connections. */
+/* Test deferred article retries, queue limits, closing a host, articles given
+   back by connections and articles for a peer that is closing. */
 
 #define LIBTEST_NEW_FORMAT 1
 
 #include "portable/system.h"
 #include "portable/clock.h"
+#include <poll.h>
+#include <signal.h>
 
 #include "inn/innconf.h"
+#include "inn/messages.h"
 #include "tap/basic.h"
+#include "tap/string.h"
 
 #include "../../innfeed/endpoint.h"
 
@@ -494,12 +498,91 @@ check_nested_take_back(bool min_queue, bool usable)
         delArticle(article);
 }
 
+static void
+do_nothing(TimeoutId tid UNUSED, void *data UNUSED)
+{
+}
+
+/* Stop the main loop once the listener has read its input.  The loop may
+   still call select, so leave it a timer. */
+static void
+stop_when_read(TimeoutId tid UNUSED, void *data)
+{
+    struct pollfd *input = data;
+
+    if (poll(input, 1, 0) == 0) {
+        prepareSleep(do_nothing, 0, NULL);
+        stopRun();
+    } else
+        prepareSleep(stop_when_read, 0, data);
+}
+
+/* The listener still knows a removed peer whose last connection is closing.
+   It must not get the article, nor be added again as a dynamic peer. */
+static void
+check_closing_peer(bool dynamic)
+{
+    static const char command[] = "article <late@example.org> peer\n";
+    const char *mode = dynamic ? "dynamic peers" : "configured peers";
+    struct host_s host = {0};
+    struct host_param_s params = {0};
+    struct pollfd input = {0};
+    scope config = {0}; /* use the default backlog directory */
+    char line[BUFSIZ] = "";
+    char *path;
+    int fds[2];
+    EndPoint ep;
+    InnListener listener;
+    FILE *file;
+
+    alarm(60);
+    host.params = &params; /* hostClose has set host.myTape to NULL */
+    params.peerName = (char *) "peer";
+    params.maxChecks = 1;
+    articles_spooled = 0;
+    if (pipe(fds) < 0 || write(fds[1], command, strlen(command)) < 0)
+        sysbail("cannot write to pipe");
+    ep = newEndPoint(fds[0]);
+    listener = newListener(ep, false, dynamic);
+    if (!listenerAddPeer(listener, &host))
+        bail("cannot add peer");
+    topScope = &config;
+    dflTapeDir = test_tmpdir();
+    tapeConfigLoadCbk(NULL);
+    openDroppedArticleFile();
+    basprintf(&path, "%s/innfeed-dropped.%c%06d", dflTapeDir,
+              dynamic ? 'B' : 'A', (int) getpid());
+
+    input.fd = endPointFd(ep); /* may not be fds[0] any more */
+    input.events = POLLIN;
+    prepareSleep(stop_when_read, 0, &input);
+    setSigHandler(SIGHUP, SIG_IGN); /* the main loop needs the handler table */
+    Run();
+    delEndPoint(ep);
+    close(fds[1]);
+
+    closeDroppedArticleFile();
+    file = fopen(path, "r");
+    if (file != NULL) {
+        if (fgets(line, sizeof(line), file) == NULL)
+            line[0] = '\0';
+        fclose(file);
+    }
+    is_int(0, articles_spooled, "%s: no article for a closing peer", mode);
+    is_string(command, line, "%s: article for a closing peer dropped", mode);
+    unlink(path);
+    free(path);
+    test_tmpdir_free(dflTapeDir);
+    topScope = NULL;
+    alarm(0);
+}
+
 int
 main(void)
 {
     char *config;
 
-    plan(51);
+    plan(55);
     config = test_file_path("data/etc/inn.conf");
     if (config == NULL || !innconf_read(config))
         bail("cannot read test inn.conf");
@@ -520,6 +603,9 @@ main(void)
     check_nested_take_back(false, false);
     check_nested_take_back(true, true);
     check_nested_take_back(true, false);
+    message_handlers_notice(0);
+    check_closing_peer(false);
+    check_closing_peer(true);
     innconf_free(innconf);
     return 0;
 }

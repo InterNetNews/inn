@@ -593,6 +593,13 @@ giveArticleToPeer(InnListener lis, Article article, const char *peerName)
     for (i = 0; i < lis->hostLen; i++)
         if (lis->myHosts[i] != NULL)
             if (strcmp(peerName, hostPeerName(lis->myHosts[i])) == 0) {
+                /* A peer removed by a reload stays here until its last
+                   connection is gone, but has no backlog file any more. */
+                if (hostIsClosing(lis->myHosts[i])) {
+                    d_printf(1, "Peer is closing: %s\n", peerName);
+                    dropArticle(peerName, article);
+                    break;
+                }
                 d_printf(1, "Giving article to peer: %s\n", peerName);
                 hostSendArticle(lis->myHosts[i], artTakeRef(article));
                 break;

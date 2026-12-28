@@ -603,6 +603,13 @@ B<innfeed> process then did not exit.
 
 =item *
 
+When a reload removed a peer from F<innfeed.conf> and B<innd> sent an
+article for that peer before its last connection had closed, B<innfeed>
+stopped with an assertion failure, which ended the feeds to all peers.
+B<innfeed> now drops such an article, as it does for unknown peers.
+
+=item *
+
 B<innfeed> now limits a reply line from a peer to S<8 KiB>, including
 the line ending.  Previously, an unfinished reply made B<innfeed>
 enlarge its buffer after every read and search the entire buffer again.
