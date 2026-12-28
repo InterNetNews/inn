@@ -546,6 +546,14 @@ it if it is already closing.
 
 =item *
 
+B<innfeed> no longer leaks memory when reading replies to
+C<AUTHINFO USER> and C<AUTHINFO PASS>.  Previously, removing a peer's
+credentials from F<innfeed.conf> and reloading the configuration
+could cause B<innfeed> to exit with an assertion failure the next
+time it connected to that peer.
+
+=item *
+
 B<innfeed> now honors I<drop-deferred> when a peer sends a C<436>
 response after receiving the article body.  With this option enabled,
 B<innfeed> counts the article as rejected and does not offer it again.
