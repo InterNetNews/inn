@@ -8,6 +8,7 @@ clients/getlist
 clients/inews
 clients/nntpget
 clients/pullnews
+clients/rnews
 control/controlchan-pgpverify
 control/controlchan
 control/pgpverify-header

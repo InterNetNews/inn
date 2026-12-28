@@ -141,6 +141,11 @@ filenames do not begin with C<.>, attempting to send them to the server
 again.  It's a good idea to run this periodically out of cron to pick up
 any articles spooled due to temporary server unavailability.
 
+For offer logging, B<rnews> takes the part of the file name before the
+last six characters as the host name.  This may be a UUCP host name or
+a prefix such as C<nnrpd>, C<rnews> or C<xbatch>.  Use B<-h> I<host> to
+override the name for all files or C<-h ''> to suppress offer logging.
+
 =item B<-v>
 
 Enable verbose mode, with more traces, notably logging the reason why
