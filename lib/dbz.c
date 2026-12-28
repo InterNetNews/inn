@@ -940,7 +940,7 @@ dbzfetch(const HASH key, off_t *value)
 #    define MAX_NB2RD      (DBZMAXKEY + MAXFUZZYLENGTH + 2)
 #    define MIN_KEY_LENGTH 6 /* strlen("<1@a>") + strlen("\t") */
     char *bp, buffer[MAX_NB2RD];
-    int keylen, j, nb2r;
+    int first, j, keylen;
     HASH hishash;
     char *keytext = NULL;
     of_t offset = NOTFOUND;
@@ -955,70 +955,54 @@ dbzfetch(const HASH key, off_t *value)
 
     start(&srch, key, FRESH);
 #ifdef DO_TAGGED_HASH
-    /*
-     * nb2r: number of bytes to read from history file.
-     *       It can be reduced if history text is written as hashes only.
-     */
-    nb2r = sizeof(buffer) - 1;
-
     while ((offset = search(&srch)) != NOTFOUND) {
         debug("got 0x%lx", (unsigned long) offset);
 
-        /* fetch the key */
+        /* Read the preceding newline when possible.  Keep track of that
+           extra byte since offsets 0 and 1 both start reading at 0. */
         offset <<= conf.dropbits;
-        if (offset) /* backspace 1 character to read '\n' */
-            offset--;
+        first = offset == 0 ? 0 : 1;
+        offset -= first;
         if (fseeko(basef, offset, SEEK_SET) != 0) {
             syswarn("dbzfetch: seek failed");
             return false;
         }
-        keylen = fread(buffer, 1, nb2r, basef);
+        keylen = fread(buffer, 1, sizeof(buffer) - 1, basef);
         if (keylen < MIN_KEY_LENGTH) {
             syswarn("dbzfetch: read failed");
             return false;
         }
-        buffer[keylen] = '\0'; /* terminate the string */
+        buffer[keylen] = '\0';
 
-        if (offset) { /* find the '\n', the previous EOL */
-            if (keylen > conf.lenfuzzy)
-                keylen = conf.lenfuzzy; /* keylen is fuzzy distance now */
-            for (j = 0, bp = buffer; j < keylen; j++, bp++)
-                if (*bp == '\n')
-                    break;
-            if (*bp != '\n') {
-                debug("dbzfetch: can't locate EOL");
-                /* pag entry should be deleted, but I'm lazy... */
+        /* A short line skipped by makedbz may start at the rounded
+           offset.  Check every line start the stored offset can represent. */
+        for (j = first; j < keylen && j - first <= conf.lenfuzzy; j++) {
+            if (j > 0 && buffer[j - 1] != '\n')
+                continue;
+            bp = buffer + j;
+            if (*bp == '[') {
+                if ((size_t) (keylen - j) < 1 + sizeof(HASH) * 2)
+                    continue;
+                if (!keytext)
+                    keytext = HashToText(key);
+                if (memcmp(keytext, bp + 1, sizeof(HASH) * 2) != 0)
+                    continue;
+            } else if (*bp == '<') {
+                char *p = strpbrk(bp + 1, "\t\n");
+                if (p == NULL || *p != '\t')
+                    continue;
+                *p = '\0';
+                hishash = HashMessageID(bp);
+                if (memcmp(&key, &hishash, sizeof(HASH)) != 0)
+                    continue;
+            } else {
                 continue;
             }
-            offset++;
-            bp++; /* now *bp is the start of key */
-        } else {
-            j = 0; /* We are looking for the first history line. */
-            bp = buffer;
+
+            debug("fetch: successful");
+            *value = offset + j;
+            return true;
         }
-
-        /* Does this history line really have same key? */
-        if (*bp == '[') {
-            if (!keytext)
-                keytext = HashToText(key);
-            if (memcmp(keytext, bp + 1, sizeof(HASH) * 2) != 0)
-                continue;
-        } else if (*bp == '<') {
-            char *p = strchr(bp + 1, '\t');
-            if (!p) /* history has a corrupted line */
-                continue;
-            *p = '\0';
-            hishash = HashMessageID(bp);
-            if (memcmp(&key, &hishash, sizeof(HASH)) != 0)
-                continue;
-        } else
-            continue;
-
-        /* we found it */
-        offset += j;
-        debug("fetch: successful");
-        *value = offset;
-        return true;
     }
 
     /* we didn't find it */

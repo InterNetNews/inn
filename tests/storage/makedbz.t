@@ -2,7 +2,7 @@
 # Exercise makedbz path selection and look up records in the rebuilt indexes.
 
 . "${C_TAP_SOURCE:-.}/tap/libtap.sh"
-plan 18
+plan 19
 
 root=$(cd "${C_TAP_BUILD:-.}/.." && pwd) || bail "cannot find build tree"
 makedbz="$root/expire/makedbz"
@@ -124,6 +124,14 @@ EOF
 "$makedbz" -i -f "$work/absolute/history" 2>&1 | sed 's/, skipping.*//' \
     >warnings
 ok "malformed lines are reported" cmp expected warnings
+
+# Reading the preceding newline for offset 1 takes us back to offset 0.
+{
+    echo
+    cat relative/history
+} >absolute/history || bail "cannot create history with a blank line"
+ok "look up a record after a blank first line" \
+    rebuild_and_lookup absolute -i -f "$work/absolute/history"
 
 # Exercise generation of the .n name beyond the old 256-byte buffer.
 component=$(printf '%0128d' 0)
