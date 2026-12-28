@@ -729,6 +729,7 @@ Unspool(bool host_given)
 __attribute__((__noreturn__)) static void
 Spool(int fd, int mode)
 {
+    const char *prefix = UUCPHost;
     int spfd;
     int i;
     int j;
@@ -739,8 +740,14 @@ Spool(int fd, int mode)
 
     if (mode == 'N')
         exit(9);
-    tmpspool = concat(innconf->pathincoming, "/.", UUCPHost ? UUCPHost : "",
-                      "XXXXXX", (char *) 0);
+
+    /* Both names must be single file names in pathincoming.  The final
+       one must be visible even if mkstemp uses dots in its suffix. */
+    if (prefix == NULL || *prefix == '\0' || *prefix == '.'
+        || strchr(prefix, '/') != NULL)
+        prefix = "rnews";
+    tmpspool =
+        concat(innconf->pathincoming, "/.", prefix, "XXXXXX", (char *) 0);
     spfd = mkstemp(tmpspool);
     if (spfd < 0)
         sysdie("cannot create temporary batch file %s", tmpspool);
@@ -770,11 +777,9 @@ Spool(int fd, int mode)
         status++;
     }
 
-    /* Move temp file into the spool area, and exit appropriately.  Always use
-       a prefix, as mkstemp may use a dot and rnews -U skips hidden files. */
-    spoolfile = concat(innconf->pathincoming, "/",
-                       (UUCPHost && *UUCPHost) ? UUCPHost : "rnews", "XXXXXX",
-                       (char *) 0);
+    /* Move the completed batch into the spool area. */
+    spoolfile =
+        concat(innconf->pathincoming, "/", prefix, "XXXXXX", (char *) 0);
     spfd = mkstemp(spoolfile);
     if (spfd < 0) {
         syswarn("cannot create spool file %s", spoolfile);

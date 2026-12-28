@@ -111,6 +111,10 @@ is set, but will only be done if I<host> is not an empty string.  (You can
 therefore turn off logging even if UU_MACHINE will be set by passing the
 flag C<-h ''> to B<rnews>.)
 
+When saving a batch for later delivery, B<rnews> uses the host name as
+the file name prefix.  If the name is empty, begins with a dot or
+contains a slash, B<rnews> uses C<rnews> as the prefix instead.
+
 =item B<-N>
 
 Normally, if unpacking the input batch fails, it is re-spooled to
