@@ -8,6 +8,7 @@
 #include "portable/system.h"
 
 #include "inn/history.h"
+#include "inn/inndcomm.h"
 #include "inn/libinn.h"
 #include "inn/messages.h"
 #include "inn/storage.h"
@@ -15,6 +16,23 @@
 
 /* More than the buffer of QIOread. */
 #define LONG_LINE 40000
+
+/* Record when a walk pauses innd and whether it resumes it. */
+static int walked, paused_at, resumes;
+
+int
+ICCpause(const char *reason UNUSED)
+{
+    paused_at = walked;
+    return 0;
+}
+
+int
+ICCgo(const char *reason UNUSED)
+{
+    resumes++;
+    return 0;
+}
 
 static bool
 count_cb(void *cookie, const HASH *hash UNUSED, time_t arrived UNUSED,
@@ -91,15 +109,28 @@ test_lines(const char *dir, const char *lines)
     struct history *h;
     char *path, *file;
     size_t j;
-    int i, entries, walked = 0, kept = 0;
+    int i, entries, kept = 0;
 
     path = concat(dir, "/", lines, (char *) 0);
     entries = write_history(path, lines);
 
     h = open_history(path, HIS_RDONLY);
+    walked = 0;
+    paused_at = -1;
+    resumes = 0;
     is_bool(entries > 0, HISwalk(h, NULL, &walked, count_cb),
             "%s: status of HISwalk", lines);
     is_int(entries, walked, "%s: entries walked", lines);
+    ok(paused_at == -1 && resumes == 0,
+       "%s: no server commands without a reason", lines);
+
+    /* A successful walk leaves the server paused for the caller. */
+    walked = 0;
+    is_bool(entries > 0, HISwalk(h, "test", &walked, count_cb),
+            "%s: status of HISwalk with a pause reason", lines);
+    is_int(entries, paused_at, "%s: pause only at end of history", lines);
+    is_int(entries > 0 ? 0 : 1, resumes, "%s: resume only on failure", lines);
+
     is_bool(entries > 0, HISexpire(h, NULL, NULL, true, NULL, 0, keep_cb),
             "%s: status of HISexpire", lines);
     HISclose(h);
@@ -128,7 +159,7 @@ main(void)
     char tmpdir[] = "hisv6-walk-XXXXXX";
     size_t i;
 
-    plan(4 * ARRAY_SIZE(files));
+    plan(8 * ARRAY_SIZE(files));
     message_handlers_warn(0);
 
     if (mkdtemp(tmpdir) == NULL)
