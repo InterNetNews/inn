@@ -754,7 +754,7 @@ sub read_ctlfile {
         return 0;
     }
     while (<CTLFILE>) {
-        chop;
+        chomp;
         s/^\s+//;
         s/\s+$//;
         next if /^#/ or /^$/;
