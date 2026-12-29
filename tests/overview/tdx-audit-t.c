@@ -132,9 +132,35 @@ check_repair(const char *damage)
            damage);
 }
 
+/* Damage the end of the active file.  The audit must report the damage and
+   that it gives up, and not remove the groups it could not read. */
+static void
+check_active(const char *damage, const char *text)
+{
+    FILE *active;
+    int i, count;
+
+    create_index();
+    active = fopen("tdx-tmp/active", "w");
+    if (active == NULL)
+        sysbail("cannot open the active file");
+    for (i = 0; i < TEST_GROUPS - 1; i++)
+        fprintf(active, "%s %010lu %010lu y\n", groups[i], high[i],
+                high[i] + 1);
+    fprintf(active, "%s%s", groups[TEST_GROUPS - 1], text);
+    if (fclose(active) != 0)
+        sysbail("cannot write the active file");
+    is_int(2, audit(true), "%s: reported", damage);
+    for (count = 0, i = 0; i < TEST_GROUPS; i++)
+        if (entries[i].deleted == 0 && entries[i].high == high[i])
+            count++;
+    is_int(TEST_GROUPS, count, "%s: no group is removed", damage);
+}
+
 int
 main(void)
 {
+    char *text;
     int i;
 
     innconf = xcalloc(1, sizeof(*innconf));
@@ -157,7 +183,7 @@ main(void)
     free(header);
     header = NULL;
 
-    plan(46);
+    plan(52);
 
     /* An audit that never ends must fail the test. */
     alarm(60);
@@ -226,6 +252,14 @@ main(void)
     is_int(1, audit(true), "repair reports the mismatched group flag");
     is_int('y', entries[1].flag, "repair copies the flag from active");
     is_int(0, audit(false), "group flag matches after repair");
+
+    check_active("malformed active line", " 0000000040\n");
+    check_active("no newline at the end", " 0000000040 0000000041 y");
+    text = xmalloc(1024 * 1024 + 2);
+    memset(text, 'x', 1024 * 1024);
+    memcpy(text + 1024 * 1024, "\n", 2);
+    check_active("active line too long", text);
+    free(text);
 
     if (system("/bin/rm -rf tdx-tmp") != 0)
         sysdiag("cannot remove tdx-tmp");

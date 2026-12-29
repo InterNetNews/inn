@@ -1347,7 +1347,8 @@ hashmap_delete(void *entry)
 
 /*
 **  Construct a hash table of group hashes to group names by scanning the
-**  active file.  Returns the constructed hash table.
+**  active file.  Returns the constructed hash table, or NULL if the active
+**  file cannot be read completely.
 */
 static struct hash *
 hashmap_load(void)
@@ -1366,6 +1367,7 @@ hashmap_load(void)
     free(activepath);
     if (active == NULL)
         return NULL;
+    st.st_size = 0;
     if (fstat(QIOfileno(active), &st) < 0 || st.st_size < 0
         || (uintmax_t) st.st_size > SIZE_MAX) {
         hash_size = 32 * 1024;
@@ -1375,12 +1377,11 @@ hashmap_load(void)
     hash = hash_create(hash_size, hashmap_hash, hashmap_key, hashmap_equal,
                        hashmap_delete);
 
-    line = QIOread(active);
-    while (line != NULL) {
+    while ((line = QIOread(active)) != NULL) {
         data = cvector_split_space(line, data);
         if (data->count != 4) {
             warn("tradindexed: malformed active file line %s", line);
-            continue;
+            break;
         }
         group = xmalloc(sizeof(struct hashmap));
         group->name = xstrdup(data->strings[0]);
@@ -1388,7 +1389,16 @@ hashmap_load(void)
         grouphash = Hash(group->name, strlen(group->name));
         memcpy(&group->hash, &grouphash, sizeof(HASH));
         hash_insert(hash, &group->hash, group);
-        line = QIOread(active);
+    }
+
+    /* A repair removes the groups missing from the table, so don't return one
+       that leaves out part of the active file:  a malformed line, a line too
+       long to read, or a last line without a newline. */
+    if (line != NULL || QIOerror(active) || QIOtell(active) < st.st_size) {
+        if (line == NULL)
+            warn("tradindexed: cannot read all lines of the active file");
+        hash_free(hash);
+        hash = NULL;
     }
     if (data != NULL)
         cvector_free(data);
