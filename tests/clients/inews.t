@@ -80,7 +80,8 @@ sub run_inews {
         $SIG{PIPE} = 'DEFAULT';
         open(STDOUT, '>', "$work/output") or die "open output: $!";
         open(STDERR, '>', "$work/errors") or die "open errors: $!";
-        my @args = ('-h', '-P', '-S', '-p', $port);
+        my @args = ('-h', '-P', '-p', $port);
+        push @args, '-S' if $mode ne 'signature';
         push @args, '-D' if $mode eq 'dump';
         if ($from_file) {
             push @args, "$work/article";
@@ -104,7 +105,7 @@ sub run_inews {
             print {$server} "200 test server ready\r\n";
             command($server, 'mode reader');
             print {$server} "200 posting allowed\r\n";
-            if ($mode ne 'bad') {
+            if ($mode ne 'bad' && $mode ne 'signature') {
                 command($server, 'post');
                 if ($mode eq 'reject') {
                     print {$server} "440 posting rejected\r\n";
@@ -154,7 +155,7 @@ sub body {
     return $article;
 }
 
-print "1..53\n";
+print "1..56\n";
 my $headers = "From: Reader <reader\@example.invalid>\n"
   . "Newsgroups: example.test\nSubject: test\n\n";
 my $body = "Recovery body.\n";
@@ -219,6 +220,21 @@ check($status == (1 << 8), 'header validation failure exits with 1');
 check(
     read_file('home/dead.article') eq $invalid,
     'header validation failure preserves the original input',
+);
+
+# A link to itself cannot be opened, even by root.
+clear_copy();
+symlink('.signature', "$work/home/.signature") or die "symlink: $!";
+($status, $error) = run_inews('signature', $headers . $body);
+unlink "$work/home/.signature" or die "unlink .signature: $!";
+check($status == (1 << 8), 'unusable signature file exits with 1');
+check(
+    scalar($error =~ /cannot open signature file/),
+    'unusable signature file is reported',
+);
+check(
+    read_file('home/dead.article') eq $headers . $body,
+    'unusable signature file preserves the original input',
 );
 
 clear_copy();
