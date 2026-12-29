@@ -59,8 +59,8 @@ create table groupinfo (
 -- and any alias group name in the remaining bytes.
 --
 -- The "expired" column contains the time_t of the last expireover run
--- that included the group; this is used to detect forgotten groups
--- at the end of the run.
+-- that included the group, or of the creation of the group if there was
+-- none yet; this is used to detect forgotten groups at the end of the run.
 --
 -- When a group is removed, it is marked as deleted and the actual
 -- deletion is deferred until the next expiration.

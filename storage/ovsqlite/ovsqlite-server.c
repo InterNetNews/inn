@@ -1207,6 +1207,9 @@ do_add_group(client_t *client)
         sqlite3_bind_blob(stmt, 2, flag_alias, flag_alias_len, SQLITE_STATIC);
         sqlite3_bind_int64(stmt, 3, low);
         sqlite3_bind_int64(stmt, 4, high);
+        /* A run of expireover in progress must not take the new group for
+           a forgotten one. */
+        sqlite3_bind_int64(stmt, 5, time(NULL));
         status = sqlite3_step(stmt);
         if (status != SQLITE_DONE)
             fail_stmt();

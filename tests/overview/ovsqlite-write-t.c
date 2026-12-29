@@ -480,6 +480,53 @@ run_burst_tests(void)
 }
 #endif
 
+/* Store an article in one group.  OVadd() also succeeds if the group does
+   not exist, so the caller has to look for the article. */
+static bool
+add_article(const char *group, ARTNUM artnum)
+{
+    char line[256];
+
+    snprintf(line, sizeof line,
+             "Test\tuser@example.com\tFri, 01 Feb 2002 15:30:16 -0800\t"
+             "<expire%lu@example.com>\t\t100\t5\tXref: inn.example.com "
+             "%s:%lu",
+             artnum, group, artnum);
+    return OVadd(faketoken, line, strlen(line), 1, 0) == OVADDCOMPLETED;
+}
+
+/* Expire mode, run by ovsqlite-integ.t: the end of an expiration run purges
+   the groups it did not process, but not a group created meanwhile. */
+static void
+run_expire_tests(void)
+{
+    char processed[] = "example.processed";
+    char forgotten[] = "example.forgotten";
+    char created[] = "example.created";
+    char flag[] = NF_FLAG_OK_STRING;
+    int count;
+    TOKEN token;
+
+    if (!OVopen(OV_READ | OV_WRITE) || !OVgroupadd(processed, 1, 0, flag)
+        || !OVgroupadd(forgotten, 1, 0, flag) || !add_article(forgotten, 1))
+        bail("cannot set up the groups to expire");
+
+    /* The server compares times in seconds, so let the run start in a later
+       second than the one the groups were created in. */
+    sleep(2);
+    if (!OVexpiregroup(processed, NULL, NULL, NULL)
+        || !OVgroupadd(created, 1, 0, flag) || !add_article(created, 1)
+        || !OVexpiregroup(NULL, NULL, NULL, NULL))
+        bail("cannot expire the groups");
+    ok(1, OVgroupstats(processed, NULL, NULL, NULL, NULL)
+              && !OVgroupstats(forgotten, NULL, NULL, NULL, NULL));
+    ok(2, add_article(created, 2)
+              && OVgroupstats(created, NULL, NULL, &count, NULL) && count == 2
+              && OVgetartinfo(created, 1, &token)
+              && OVgetartinfo(created, 2, &token));
+    OVclose();
+}
+
 int
 main(int argc, char *argv[])
 {
@@ -515,6 +562,12 @@ main(int argc, char *argv[])
         alarm(30);
         ok(1, OVopen(OV_READ) && check_fullsize());
         OVclose();
+        return 0;
+    }
+    if (argc > 1 && strcmp(argv[1], "expire") == 0) {
+        test_init(2);
+        alarm(30);
+        run_expire_tests();
         return 0;
     }
     test_init(8);
