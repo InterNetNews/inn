@@ -71,14 +71,15 @@ while (<CF>) {
     $maddr{$ln} = $ma;
     $saddr{$ln} = $sa if ($sa =~ /.+/);
     $sa = $INN::Config::newsuser if (!defined($saddr{$ln}));
-    syslog('debug', "List=$ln, To=<$ma>, From=<$sa>") if ($use_syslog);
+    syslog('debug', 'List=%s, To=<%s>, From=<%s>', $ln, $ma, $sa)
+      if ($use_syslog);
 }
 close(CF);
 
 # For each incoming line from the INN channel.
 while (<STDIN>) {
     chomp;
-    syslog('info', $_) if ($use_syslog);
+    syslog('info', '%s', $_) if ($use_syslog);
 
     my ($token, $lnames) = split(/\s+/, $_, 2);
     my @addrs = split(/\s+/, $lnames);
@@ -86,12 +87,13 @@ while (<STDIN>) {
     my @bad = grep { !defined($maddr{$_}) } @addrs;
 
     if (!@good) {
-        syslog('notice', "unknown list(s): $lnames") if ($use_syslog);
+        syslog('notice', 'unknown list(s): %s', $lnames) if ($use_syslog);
         next;
     }
 
     if (@bad) {
-        syslog('info', 'skipping list(s): ', join(' ', @bad)) if ($use_syslog);
+        syslog('info', 'skipping list(s): %s', join(' ', @bad))
+          if ($use_syslog);
     }
 
     my $sa = $INN::Config::newsuser;
@@ -120,17 +122,17 @@ sub mailto {
         '-oee', '-odq', "-f$s", "-pNNTP:$INN::Config::pathhost", @a,
     );
 
-    syslog('debug', join(' ', @command)) if ($use_syslog);
+    syslog('debug', '%s', join(' ', @command)) if ($use_syslog);
 
     unless (open(SM, '|-', @command)) {
-        syslog('error', join(' ', '|', @command), 'failed!') if ($use_syslog);
+        syslog('err', '| %s failed: %m', join(' ', @command)) if ($use_syslog);
         die "bad $sendmail";
     }
 
     my $smgr = "$sm -q $t";
 
     unless (open(SMGR, '-|', $sm, '-q', $t)) {
-        syslog('error', "$smgr failed!") if ($use_syslog);
+        syslog('err', '%s failed: %m', $smgr) if ($use_syslog);
         die "bad $smgr";
     }
 
