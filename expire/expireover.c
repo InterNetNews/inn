@@ -281,23 +281,6 @@ main(int argc, char *argv[])
             sysdie("can't open %s", lowmark_path);
     }
 
-    /* Set up the path to the list of newsgroups we're going to use and open
-       that file.  This could be stdin. */
-    if (active_path == NULL) {
-        active_path = concatpath(innconf->pathdb, INN_PATH_ACTIVE);
-        purge_deleted = true;
-    }
-    if (strcmp(active_path, "-") == 0) {
-        qp = QIOfdopen(fileno(stdin));
-        if (qp == NULL)
-            sysdie("can't reopen stdin");
-    } else {
-        qp = QIOopen(active_path);
-        if (qp == NULL)
-            sysdie("can't open active file (%s)", active_path);
-    }
-    free(active_path);
-
     /* Initialize the storage manager.  We only need to initialize it in
        read/write mode if we're not going to be writing a separate file for
        the use of fastrm. */
@@ -523,6 +506,25 @@ main(int argc, char *argv[])
             lookup.bloom = NULL;
         }
     }
+
+    /* Set up the path to the list of newsgroups we're going to use and open
+       that file.  This could be stdin.  Do not open it before the Bloom walk:
+       overview methods would take a group created during the walk, and thus
+       missing from the file, for a deleted one. */
+    if (active_path == NULL) {
+        active_path = concatpath(innconf->pathdb, INN_PATH_ACTIVE);
+        purge_deleted = true;
+    }
+    if (strcmp(active_path, "-") == 0) {
+        qp = QIOfdopen(fileno(stdin));
+        if (qp == NULL)
+            sysdie("can't reopen stdin");
+    } else {
+        qp = QIOopen(active_path);
+        if (qp == NULL)
+            sysdie("can't open active file (%s)", active_path);
+    }
+    free(active_path);
 
     /* Loop through each line of the input file and process each group,
        writing data to the lowmark file if desired. */

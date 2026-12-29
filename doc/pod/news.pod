@@ -946,11 +946,13 @@ expiry state, not history files).  Thanks to Kevin Bowling for this feature.
 
 At the end of its run, B<expireover> no longer takes a newsgroup created
 during that run for a removed one.  With the ovsqlite overview method, such
-a newsgroup was marked for removal.  B<innd> then stored no overview data for
-its articles, without reporting an error, until the newsgroup was added to
-the overview again, for instance by a restart of B<innd>.  With buffindexed,
-if I<groupbaseexpiry> was true, the overview data already stored for such a
-newsgroup was removed.
+a newsgroup was removed from the overview, with the data already stored for
+it.  B<nnrpd> then answered that the group does not exist, and B<innd> stored
+no overview data for its articles, without reporting an error, until the
+newsgroup was added to the overview again, for instance by a restart of
+B<innd>.  With buffindexed, if I<groupbaseexpiry> was true, the overview data
+already stored for such a newsgroup was removed.  With ovdb, only newsgroups
+created while B<expireover> was reading the history database were affected.
 
 =item *
 
