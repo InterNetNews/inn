@@ -969,6 +969,14 @@ contact a backup before B<nnrpd> times out.
 
 =item *
 
+B<news2mail> now logs failures to start B<sm> or the mailer, including
+the system error.  An invalid syslog priority previously prevented
+these messages from being logged.  It also logs the names of skipped
+lists and preserves percent sequences in list names, addresses and
+commands.
+
+=item *
+
 INN no longer sends a trailing newline to syslog in a few messages, such as
 the B<innd> status lines.  Depending on its configuration, B<rsyslog> wrote
 either a literal C<#012> or an empty line after them.  Messages already
