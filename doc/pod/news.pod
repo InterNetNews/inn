@@ -633,6 +633,13 @@ when its retry timer expired.
 
 =item *
 
+B<innfeed> now wakes its event loop when a handled signal arrives while
+it is busy or just before it waits for I/O.  Previously, an idle process
+could leave a reload or shutdown request pending until another connection
+or timer woke it.
+
+=item *
+
 In batch mode, B<innfeed> could crash when a connection to a peer broke
 and the last article it gave back to another connection was no longer in
 the spool.  The rest of the backlog for all peers was then not sent.

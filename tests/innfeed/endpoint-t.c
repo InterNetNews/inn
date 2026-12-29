@@ -17,15 +17,38 @@
 
 #include "../../innfeed/buffer.h"
 #include "../../innfeed/configfile.h"
+#include "../../innfeed/endpoint.h"
 #include "../../innfeed/host.h"
 #include "../../innfeed/innfeed.h"
 
 static struct timeval elapsed;
 static bool interrupt_wait;
+static bool limit_wait;
+static int signal_before_wait;
+static int signal_errno;
+static unsigned int signal_calls;
 
 static int
 test_select(int nfds, fd_set *r, fd_set *w, fd_set *e, struct timeval *tv)
 {
+    if (limit_wait) {
+        struct timeval limit = {0, 100000};
+        int result;
+
+        /* Deliver the signal after Run has prepared its descriptor sets,
+           immediately before entering the real select call. */
+        if (signal_before_wait != 0) {
+            errno = EDOM;
+            if (raise(signal_before_wait) != 0)
+                sysbail("cannot raise test signal");
+            signal_errno = errno;
+            signal_before_wait = 0;
+        }
+        result = select(nfds, r, w, e, &limit);
+        if (result == 0)
+            stopRun();
+        return result;
+    }
     if (interrupt_wait) {
         interrupt_wait = false;
         errno = EINTR;
@@ -201,6 +224,73 @@ check_timers(int step)
     removeTimeout(retry_id);
 }
 
+/* No descriptor or timer should need to wake a pending signal. */
+static void
+record_signal(int signum UNUSED)
+{
+    signal_calls++;
+    stopRun();
+}
+
+static void
+check_signal(int signum, bool before_wait)
+{
+    TimeoutId timeout;
+
+    setSigHandler(signum, record_signal);
+    signal_calls = 0;
+    timeout = prepareSleep(stop_timer, 3600, NULL);
+    if (before_wait)
+        signal_before_wait = signum;
+    else {
+        errno = EDOM;
+        if (raise(signum) != 0)
+            sysbail("cannot raise test signal");
+        signal_errno = errno;
+    }
+    limit_wait = true;
+    Run();
+    limit_wait = false;
+    is_int(1, signal_calls, "signal %d delivered %s is handled without I/O",
+           signum, before_wait ? "just before select" : "before Run");
+    is_int(EDOM, signal_errno, "signal handler preserves errno");
+    removeTimeout(timeout);
+    setSigHandler(signum, SIG_IGN);
+}
+
+/* A full notification pipe must not block an asynchronous handler. */
+static void
+check_full_signal_pipe(void)
+{
+    char bytes[4096] = {0};
+    ssize_t written;
+    TimeoutId timeout;
+
+    setSigHandler(SIGTERM, record_signal);
+    do {
+        written = write(signalPipe[1], bytes, sizeof(bytes));
+    } while (written > 0 || (written < 0 && errno == EINTR));
+    /* Fill any space too small for another atomic write of the buffer. */
+    do {
+        written = write(signalPipe[1], bytes, 1);
+    } while (written > 0 || (written < 0 && errno == EINTR));
+    ok(written < 0 && errno == EAGAIN,
+       "signal pipe can fill without blocking");
+
+    errno = EDOM;
+    if (raise(SIGTERM) != 0)
+        sysbail("cannot raise test signal");
+    is_int(EDOM, errno, "full signal pipe preserves errno");
+    signal_calls = 0;
+    timeout = prepareSleep(stop_timer, 3600, NULL);
+    limit_wait = true;
+    Run();
+    limit_wait = false;
+    is_int(1, signal_calls, "full pipe still dispatches the pending signal");
+    removeTimeout(timeout);
+    setSigHandler(SIGTERM, SIG_IGN);
+}
+
 int
 main(void)
 {
@@ -214,7 +304,7 @@ main(void)
     TimeoutId next = 0;
     size_t i, n;
 
-    plan(31);
+    plan(40);
     alarm(30);
     innconf = &config;
     setSigHandler(SIGHUP, SIG_IGN);
@@ -288,6 +378,11 @@ main(void)
         delEndPoint(ep);
     }
     is_int(n, i, "priority list grows past its first size without the loop");
+
+    check_signal(SIGHUP, false);
+    check_signal(SIGHUP, true);
+    check_signal(SIGTERM, true);
+    check_full_signal_pipe();
 
     innconf = NULL;
     return 0;
