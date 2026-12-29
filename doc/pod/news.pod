@@ -948,7 +948,9 @@ At the end of its run, B<expireover> no longer takes a newsgroup created
 during that run for a removed one.  With the ovsqlite overview method, such
 a newsgroup was marked for removal.  B<innd> then stored no overview data for
 its articles, without reporting an error, until the newsgroup was added to
-the overview again, for instance by a restart of B<innd>.
+the overview again, for instance by a restart of B<innd>.  With buffindexed,
+if I<groupbaseexpiry> was true, the overview data already stored for such a
+newsgroup was removed.
 
 =item *
 

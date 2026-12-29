@@ -206,7 +206,7 @@ typedef struct {
     ARTNUM low;         /* Low water mark in group */
     int count;          /* Number of articles in group */
     int flag;           /* Posting/Moderation Status */
-    time_t expired;     /* When last expiry */
+    time_t expired;     /* When last expiry, or creation before that */
     time_t deleted;     /* When this was deleted, 0 otherwise */
     GROUPLOC next;      /* Next block in this chain */
     OV baseindex;       /* base index buff */
@@ -1272,7 +1272,10 @@ setinitialge(GROUPENTRY *ge, HASH grouphash, char *flag, GROUPLOC next,
     if (lo != 0)
         ge->low = lo;
     ge->high = hi;
-    ge->expired = ge->deleted = ge->count = 0;
+    /* A run of expireover in progress must not take a new group for a
+       forgotten one. */
+    ge->expired = time(NULL);
+    ge->deleted = ge->count = 0;
     ge->flag = *flag;
     ge->baseindex = ge->curindex = ge->curdata = ovnull;
     ge->curindexoffset = ge->curoffset = 0;
