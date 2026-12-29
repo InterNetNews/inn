@@ -186,6 +186,7 @@ main(int argc, char *argv[])
     int option, low;
     char *line, *p;
     QIOSTATE *qp;
+    struct stat st;
     bool value;
     OVGE ovge;
     char *active_path = NULL;
@@ -545,10 +546,18 @@ main(int argc, char *argv[])
     if (signalled)
         warn("received signal, exiting");
 
-    /* If desired, purge all deleted newsgroups. */
-    if (!signalled && !EXPunlinkfailed && purge_deleted)
-        if (!OVexpiregroup(NULL, NULL, &lookup, check_history))
+    /* If desired, purge all deleted newsgroups.  Overview methods take each
+       group that was not processed above for a deleted one, so don't purge if
+       the active file is empty, or if a line of it is too long to read or
+       lacks its newline. */
+    if (!signalled && !EXPunlinkfailed && purge_deleted) {
+        if (QIOerror(qp) || fstat(QIOfileno(qp), &st) < 0 || st.st_size == 0
+            || QIOtell(qp) < st.st_size)
+            warn("active file is empty or can't be read completely, not"
+                 " expiring deleted newsgroups");
+        else if (!OVexpiregroup(NULL, NULL, &lookup, check_history))
             warn("can't expire deleted newsgroups");
+    }
 
     /* Close everything down in an orderly fashion. */
     if (lookup.bloom != NULL)
