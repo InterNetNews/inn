@@ -455,6 +455,14 @@ simplifying the TLS code.
 
 =item *
 
+B<mailpost> now mails the article back to the newsmaster when B<inews>
+or the command given by B<-o> exits unsuccessfully without printing a
+diagnostic.  Previously B<mailpost> reported success and dropped the
+article.  The Message-ID is still recorded, so sending the same message
+again does not retry the failed submission.
+
+=item *
+
 B<mailpost> now preserves percent sequences in Message-IDs, newsgroup names
 and error messages sent to syslog.  For example, C<%m> in a Message-ID is
 no longer replaced by the current system error text.

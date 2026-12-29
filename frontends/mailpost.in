@@ -574,10 +574,17 @@ if (@inews) {
     chomp @inews;
     mailArtAndDie("inews failed: @inews");
 }
+if ($status == -1) {
+    mailArtAndDie("cannot wait for $WhereTo: $!");
+} elsif ($status & 127) {
+    mailArtAndDie("$WhereTo killed by signal " . ($status & 127));
+} elsif ($status != 0) {
+    mailArtAndDie("$WhereTo exited with status " . ($status >> 8));
+}
 
 unlink $tmpfile;
 
-exit $status;
+exit(0);
 
 sub mailArtAndDie {
     my ($errmsg) = @_;
@@ -814,7 +821,9 @@ in case an error occurs.  Everything is written to the standard output.
 
 Specifies the program to which the resulting article processed by B<mailpost>
 should be sent.  For debugging purposes, C<-o cat> can be used.  The default
-value is C<inews -S -h>.
+value is C<inews -S -h>.  If the command produces output or exits
+unsuccessfully, B<mailpost> mails the article and the error to the newsmaster.
+The Message-ID remains in the database.
 
 =item B<-p> I<port>
 
