@@ -6,7 +6,7 @@ src=$(cd "${C_TAP_SOURCE:-.}/.." && pwd) || bail "cannot find source tree"
 build=$(cd "${C_TAP_BUILD:-.}/.." && pwd) || bail "cannot find build tree"
 perl=${PERL:-perl}
 "$perl" -MAnyDBM_File -e 1 2>/dev/null || skip_all "no Perl DBM support"
-plan 3
+plan 8
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/mailpost.XXXXXXXX") || bail "mktemp failed"
 trap 'rm -rf "$work"; finish' 0
@@ -76,3 +76,19 @@ ok_program "post the first copy" 0 '' run_mailpost 'test-%m' example.one
 ok_program "reject a duplicate" 1 '' run_mailpost 'test-%m' example.one
 ok "log the literal Message-ID" grep -Fxq \
     'err Duplicate article <test-%m@example.invalid>.' "$work/log"
+
+: >"$work/posted"
+cat >"$work/fail" <<'EOF'
+#! /bin/sh
+cat >/dev/null
+exit 1
+EOF
+chmod +x "$work/fail" || bail "chmod failed"
+ok_program "report a silent output command failure" 1 '' \
+    run_mailpost silent -o ./fail example.one
+ok "log the exit code" grep -Fq 'exited with status 1' "$work/log"
+ok "return the article to the newsmaster" \
+    grep -Fxq 'Article body.' "$work/returned"
+ok_program "a retry still counts as a duplicate" 1 '' \
+    run_mailpost silent example.one
+ok "do not submit the retry" test ! -s "$work/posted"
