@@ -64,8 +64,9 @@ sub check {
     print($ok ? 'ok' : 'not ok', " $number - $label\n");
 }
 
-# Refuse a connection to force spooling, or accept one article and report
-# what rnews logged.  The test build sends notices to standard output.
+# Refuse a connection to force spooling, accept one article, or expect none
+# because rnews keeps the batch, and report what rnews logged.  The test build
+# sends notices to standard output and warnings to standard error.
 sub run_rnews {
     my ($mode, @args) = @_;
     my $pid = fork();
@@ -74,6 +75,7 @@ sub run_rnews {
         close $listener;
         open(STDIN, '<', "$work/article") or die "open article: $!";
         open(STDOUT, '>', "$work/log") or die "open log: $!";
+        open(STDERR, '>&', \*STDOUT) or die "dup log: $!";
         alarm 15;
         exec($rnews, '-r', '127.0.0.1', '-P', $port, @args) or _exit(127);
     }
@@ -103,8 +105,11 @@ sub run_rnews {
                   : "235 accepted\r\n";
                 $line = <$peer>;
             }
-            defined $line && $line eq "quit\r\n" or die "expected QUIT\n";
-            print {$peer} "205 bye\r\n";
+            if (defined $line && $line eq "quit\r\n") {
+                print {$peer} "205 bye\r\n";
+            } elsif ($mode ne 'keep') {
+                die "expected QUIT\n";
+            }
         }
         close $peer or die "close peer: $!";
         waitpid($pid, 0) == $pid or die "waitpid: $!";
@@ -130,7 +135,7 @@ sub files {
     return @files;
 }
 
-print "1..17\n";
+print "1..21\n";
 run_rnews('spool');
 my @spooled = files($incoming);
 check(
@@ -217,4 +222,17 @@ for my $host ('.feed', 'feed/one') {
     );
     ($received, $log) = run_rnews('accept', '-U');
     check($received eq $article, "retry sends the article from $host");
+}
+
+# A batch header without a command must not start an unpacker.
+for my $header ('#!', '#! ', '#!  foo', '#! /') {
+    write_file("$work/article", "$header\n");
+    ($received, $log) = run_rnews('keep');
+    @spooled = files($incoming);
+    check(
+        @spooled == 1
+          && scalar($log =~ /bad_format unknown command \Q$header\E$/m),
+        "a batch with the header '$header' is refused and kept",
+    );
+    unlink(map { "$incoming/$_" } @spooled);
 }

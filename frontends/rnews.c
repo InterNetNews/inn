@@ -583,7 +583,7 @@ UnpackOne(int *fdp, size_t *countp)
             continue;
         }
 
-        if (additionalUnpackers) {
+        if (additionalUnpackers && buff[2] != '\0') {
             cargv[0] = UNPACK;
             cargv[1] = NULL;
             /* Ignore any possible leading pathnames, to avoid trouble. */
@@ -606,6 +606,11 @@ UnpackOne(int *fdp, size_t *countp)
                     *p = '\0';
                     break;
                 }
+            /* Without a name, the path is the directory. */
+            if (path[len] == '\0') {
+                warn("bad_format unknown command %s", buff);
+                return false;
+            }
             *fdp = StartChild(*fdp, path, cargv);
             if (*fdp < 0) {
                 return false;
