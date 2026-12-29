@@ -1768,9 +1768,10 @@ index_audit_active(void *value, void *cookie)
 
 /*
 **  Audit the group index for any inconsistencies.  If the argument is true,
-**  also attempt to fix those inconsistencies.
+**  also attempt to fix those inconsistencies.  Return false if we have to
+**  abort the audit before checking the individual groups.
 */
-void
+bool
 tdx_index_audit(bool fix)
 {
     struct group_index *index;
@@ -1784,7 +1785,7 @@ tdx_index_audit(bool fix)
 
     index = tdx_index_open(true);
     if (index == NULL)
-        return;
+        return false;
 
     /* Keep a lock on the header through the whole audit process.  This will
        stall any newgroups or rmgroups, but not normal article reception.  We
@@ -1798,14 +1799,14 @@ tdx_index_audit(bool fix)
         syswarn("tradindexed: cannot fstat %s", index->path);
         index_lock(index->fd, INN_LOCK_UNLOCK);
         tdx_index_close(index);
-        return;
+        return false;
     }
     if (!tdx_index_entry_count(st.st_size, &count)
         || !index_file_size(count, &expected)) {
         syswarn("tradindexed: invalid size for %s", index->path);
         index_lock(index->fd, INN_LOCK_UNLOCK);
         tdx_index_close(index);
-        return;
+        return false;
     }
     if (expected != st.st_size) {
         syswarn("tradindexed: %lu bytes of trailing trash in %s",
@@ -1817,7 +1818,7 @@ tdx_index_audit(bool fix)
     if (!index_maybe_remap(index, count)) {
         index_lock(index->fd, INN_LOCK_UNLOCK);
         tdx_index_close(index);
-        return;
+        return false;
     }
 
     /* Okay everything is now mapped and happy.  Validate the header. */
@@ -1831,7 +1832,7 @@ tdx_index_audit(bool fix)
     if (hashmap == NULL) {
         warn("tradindexed: cannot hash active file");
         tdx_index_close(index);
-        return;
+        return false;
     }
     data.index = index;
     data.fix = fix;
@@ -1844,4 +1845,5 @@ tdx_index_audit(bool fix)
     }
     hash_free(hashmap);
     tdx_index_close(index);
+    return true;
 }

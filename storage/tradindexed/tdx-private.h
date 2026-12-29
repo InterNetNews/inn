@@ -104,8 +104,8 @@ bool tdx_index_delete(struct group_index *, const char *group);
 /* Dump the contents of the index file to stdout in human-readable form. */
 void tdx_index_dump(struct group_index *, FILE *);
 
-/* Audit all of the overview data, optionally trying to fix it. */
-void tdx_index_audit(bool fix);
+/* Audit the overview data, returning false if the audit was aborted. */
+bool tdx_index_audit(bool fix);
 
 /* Close the open index file and dispose of the opaque data structure. */
 void tdx_index_close(struct group_index *);
