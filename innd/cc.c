@@ -1206,7 +1206,11 @@ CCparam(char *av[])
         CCsdnotify();
         break;
     case 'o':
-        MaxOutgoing = atoi(p);
+        /* Without room for one file, SITEflushcheck would loop forever. */
+        temp = atoi(p);
+        if (temp < 1)
+            return BADVAL;
+        MaxOutgoing = temp;
         syslog(L_NOTICE, "%s changed -o %d", LogName, MaxOutgoing);
         break;
     case 't':
