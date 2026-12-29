@@ -606,8 +606,9 @@ UnpackOne(int *fdp, size_t *countp)
                     *p = '\0';
                     break;
                 }
-            /* Without a name, the path is the directory. */
-            if (path[len] == '\0') {
+            /* ReadLine removes only the LF.  A lone CR left by a CRLF
+               line ending is not an unpacker name. */
+            if (path[len] == '\0' || strcmp(&path[len], "\r") == 0) {
                 warn("bad_format unknown command %s", buff);
                 return false;
             }

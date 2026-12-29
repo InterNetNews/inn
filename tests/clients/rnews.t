@@ -135,7 +135,7 @@ sub files {
     return @files;
 }
 
-print "1..21\n";
+print "1..33\n";
 run_rnews('spool');
 my @spooled = files($incoming);
 check(
@@ -224,15 +224,24 @@ for my $host ('.feed', 'feed/one') {
     check($received eq $article, "retry sends the article from $host");
 }
 
-# A batch header without a command must not start an unpacker.
-for my $header ('#!', '#! ', '#!  foo', '#! /') {
-    write_file("$work/article", "$header\n");
-    ($received, $log) = run_rnews('keep');
-    @spooled = files($incoming);
-    check(
-        @spooled == 1
-          && scalar($log =~ /bad_format unknown command \Q$header\E$/m),
-        "a batch with the header '$header' is refused and kept",
-    );
-    unlink(map { "$incoming/$_" } @spooled);
+# A batch header without a command must not start an unpacker.  Keep
+# both the original header and the article for a later retry.
+for my $ending ("\n", "\r\n") {
+    my $eol = $ending eq "\n" ? 'LF' : 'CRLF';
+    for my $header ('#!', '#! ', '#!  foo', '#! /') {
+        my $batch = $header . $ending . $article;
+        write_file("$work/article", $batch);
+        ($received, $log) = run_rnews('keep');
+        check(
+            $received eq ''
+              && scalar($log =~ /bad_format unknown command \Q$header\E\r?$/m),
+            "refuse '$header' with $eol",
+        );
+        @spooled = files($incoming);
+        check(
+            @spooled == 1 && read_file("$incoming/$spooled[0]") eq $batch,
+            "keep the complete batch for '$header' with $eol",
+        );
+        unlink(map { "$incoming/$_" } @spooled);
+    }
 }
