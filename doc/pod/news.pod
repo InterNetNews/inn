@@ -57,6 +57,13 @@ which have previously sent a CAPABILITIES command.  Other news clients still
 get the legacy C<Bytes:> and C<Lines:> format, as some of them do not support
 the new one.
 
+=item *
+
+B<innd> and B<innfeed> can now use implicit TLS for news feeds when
+built with B<--with-libevent> and OpenSSL.  Set I<feedtlsport> in
+F<inn.conf> for incoming feeds and I<tls> and I<port-number> in
+F<innfeed.conf> for outgoing feeds.  Both are disabled by default.
+
 =back
 
 =head1 Upgrading to 2.7.5
