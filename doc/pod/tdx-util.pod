@@ -144,7 +144,10 @@ time (in seconds since epoch) when that newsgroup was deleted or 0 if it
 hasn't been, and the inode of the index file for that group.
 
 A particular newsgroup can be specified with the B<-n> option.  If B<-n>
-is not given, the entire master index will be dumped.
+is not given, the entire master index will be dumped.  B<tdx-util>
+uses F<active> to look up group names in a full dump.  It prints the
+group hash for any name it cannot recover and continues past malformed
+or overlong lines in F<active>.
 
 =item B<-n> I<newsgroup>
 

@@ -148,6 +148,7 @@ overview/shmem
 overview/tdx-audit
 overview/tdx-cache
 overview/tdx-group
+overview/tdx-util
 overview/tradindexed
 overview/xref-number
 overview/xref

@@ -1347,11 +1347,12 @@ hashmap_delete(void *entry)
 
 /*
 **  Construct a hash table of group hashes to group names by scanning the
-**  active file.  Returns the constructed hash table, or NULL if the active
-**  file cannot be read completely.
+**  active file.  Only a read-only dump can use a partial table.  An audit
+**  must stop on the first error since repair removes groups not found in
+**  the table.
 */
 static struct hash *
-hashmap_load(void)
+hashmap_load(bool partial)
 {
     struct hash *hash = NULL;
     QIOSTATE *active;
@@ -1359,6 +1360,8 @@ hashmap_load(void)
     struct cvector *data = NULL;
     struct stat st;
     size_t hash_size;
+    unsigned long lineno;
+    bool complete = false;
     struct hashmap *group;
     HASH grouphash;
 
@@ -1386,10 +1389,28 @@ hashmap_load(void)
     hash = hash_create(hash_size, hashmap_hash, hashmap_key, hashmap_equal,
                        hashmap_delete);
 
-    while ((line = QIOread(active)) != NULL) {
+    for (lineno = 1;; lineno++) {
+        line = QIOread(active);
+        if (line == NULL) {
+            if (QIOtoolong(active)) {
+                warn("tradindexed: overlong active file line %lu", lineno);
+                if (partial)
+                    continue;
+            } else if (QIOerror(active)) {
+                syswarn("tradindexed: cannot read active file line %lu",
+                        lineno);
+            } else if (QIOtell(active) != st.st_size) {
+                warn("tradindexed: cannot read all lines of the active file");
+            } else {
+                complete = true;
+            }
+            break;
+        }
         data = cvector_split_space(line, data);
         if (data->count != 4) {
-            warn("tradindexed: malformed active file line %s", line);
+            warn("tradindexed: malformed active file line %lu", lineno);
+            if (partial)
+                continue;
             break;
         }
         group = xmalloc(sizeof(struct hashmap));
@@ -1400,12 +1421,7 @@ hashmap_load(void)
         hash_insert(hash, &group->hash, group);
     }
 
-    /* A repair removes the groups missing from the table, so don't return one
-       that leaves out part of the active file:  a malformed line, a line too
-       long to read, or a last line without a newline. */
-    if (line != NULL || QIOerror(active) || QIOtell(active) < st.st_size) {
-        if (line == NULL)
-            warn("tradindexed: cannot read all lines of the active file");
+    if (!complete && !partial) {
         hash_free(hash);
         hash = NULL;
     }
@@ -1451,7 +1467,7 @@ tdx_index_dump(struct group_index *index, FILE *output)
 
     if (index->header == NULL || index->entries == NULL)
         return;
-    hashmap = hashmap_load();
+    hashmap = hashmap_load(true);
     for (bucket = 0; bucket < TDX_HASH_SIZE; bucket++) {
         current = index->header->hash[bucket].recno;
         for (steps = 0; current >= 0; steps++) {
@@ -1811,7 +1827,7 @@ tdx_index_audit(bool fix)
     /* Walk all the group entries and check them individually.  To do this, we
        need to map hashes to group names, so load a hash of the active file to
        do that resolution. */
-    hashmap = hashmap_load();
+    hashmap = hashmap_load(false);
     if (hashmap == NULL) {
         warn("tradindexed: cannot hash active file");
         tdx_index_close(index);
