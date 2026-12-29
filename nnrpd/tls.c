@@ -6,7 +6,7 @@
 **  Created: 2000-02-22
 **
 **  Various bug fixes, code and documentation improvements since then
-**  in 2001-2004, 2006, 2008, 2009, 2011, 2013-2019, 2021-2025.
+**  in 2001-2004, 2006, 2008, 2009, 2011, 2013-2019, 2021-2026.
 */
 
 #include "portable/system.h"
@@ -23,7 +23,7 @@
 
 /*
 **  Supporting previous and no longer maintained versions needed many
-**  preprocessor conditionals.  We dropped their support in INN 2.8.0.
+**  preprocessor conditionals.  We dropped their support in INN 2.7.5.
 */
 #    if OPENSSL_VERSION_NUMBER < 0x01010100fL
 #        error "OpenSSL 1.1.1 or later is required"

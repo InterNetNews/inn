@@ -57,12 +57,6 @@ which have previously sent a CAPABILITIES command.  Other news clients still
 get the legacy C<Bytes:> and C<Lines:> format, as some of them do not support
 the new one.
 
-=item *
-
-Support for old insecure OpenSSL and LibreSSL versions has been dropped.
-You will have to use at least S<OpenSSL 1.1.1> or S<LibreSSL 2.8.0>.  Thanks
-to Roman Donchenko for the code simplification and cleaning.
-
 =back
 
 =head1 Upgrading to 2.7.5
@@ -88,6 +82,11 @@ any options that force C89 mode from I<CC> and I<CFLAGS> before running
 B<configure>.  INN also requires C99 versions of snprintf() and
 vsnprintf() in the system C library.  INN no longer supplies replacements
 for these functions.
+
+=item *
+
+Building INN with TLS support now requires at least S<OpenSSL 1.1.1>
+or S<LibreSSL 2.8.0>.
 
 =item *
 
@@ -446,6 +445,13 @@ visible names before running C<rnews -U>.
 =head1 Changes in 2.7.5 (not yet released)
 
 =over 2
+
+=item *
+
+B<nnrpd> no longer supports SSLv2.  It still accepts C<SSLv2> in
+I<tlsprotocols> for compatibility with existing configurations, but
+logs a notice and ignores it.  Thanks to Roman Donchenko for
+simplifying the TLS code.
 
 =item *
 
