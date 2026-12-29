@@ -288,6 +288,10 @@ Use the version of B<inncheck> supplied with S<INN 2.7.5> to check these
 rates.  Earlier versions skip included files and miss values too large
 for B<nnrpd>.
 
+Also check the rates returned by I<perl_access> and I<python_access>
+hooks, which B<inncheck> cannot see.  A reader whose hook returns an
+invalid rate gets the same reply.
+
 =item *
 
 Sites using tradspool, particularly with I<xrefslave> enabled, may need
