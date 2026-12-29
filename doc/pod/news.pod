@@ -455,6 +455,12 @@ simplifying the TLS code.
 
 =item *
 
+With B<-c>, B<mailpost> no longer submits another copy of an article
+when a duplicate message adds no new groups.  Previously both copies
+could be posted to the same groups.
+
+=item *
+
 B<mailpost> now mails the article back to the newsmaster when B<inews>
 or the command given by B<-o> exits unsuccessfully without printing a
 diagnostic.  Previously B<mailpost> reported success and dropped the
