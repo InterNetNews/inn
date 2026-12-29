@@ -11,6 +11,7 @@ clients/pullnews
 clients/rnews
 control/controlchan-pgpverify
 control/controlchan
+control/gpg-keyring
 control/group-description
 control/perl-nocem
 control/pgpverify-header

@@ -62,7 +62,7 @@ Options:
 
   -g command      Full command to run when invoking gpg.  By default,
                   \"$INN::Config::gpg --status-fd=1 --verify
-                  --allow-weak-digest-algos\" is used.
+                  --allow-weak-digest-algos --no-default-keyring\" is used.
 
   -G command      Full command to run when invoking gpgv.  By default,
                   \"$INN::Config::gpgv --status-fd=1\" is used.
@@ -490,6 +490,8 @@ sub pgp_check {
             if ($INN::Config::gpg_has_allow_weak_digest_algos_flag) {
                 push(@command, '--allow-weak-digest-algos');
             }
+            # gpg would search the default keyring as well.
+            push(@command, '--no-default-keyring') if $keyring;
         }
     } else {
         if ($opt_G) {
@@ -1017,7 +1019,7 @@ I<command>; otherwise, B<perl-nocem> may malfunction.
 
 Assuming C</bin/gpg> corresponds to the B<gpg> binary, the default is:
 
-    -g "/bin/gpg --status-fd=1 --verify --allow-weak-digest-algos"
+    -g "/bin/gpg --status-fd=1 --verify --allow-weak-digest-algos --no-default-keyring"
 
 =item B<-G> I<command>
 
@@ -1106,7 +1108,11 @@ I<pathetc>/pgp directory.  This flag permits using another keyring, specified
 with an absolute path.
 
 A B<--keyring=> flag with the I<keyring> value is then passed to the gpg(1)
-and gpgv(1) commands unless I<keyring> is an empty string.
+and gpgv(1) commands unless I<keyring> is an empty string.  The default
+B<gpg> command then uses only that keyring, unless C<use-keyboxd> is set in
+the F<common.conf> file of GnuPG, which makes B<gpg> ignore all keyring files.
+If you give your own command with B<-g>, add B<--no-default-keyring> to it, or
+B<gpg> will also accept keys from the default keyring of the news user.
 
 =item B<-l>
 
