@@ -65,6 +65,13 @@ the new one.
 
 =item *
 
+Before upgrading, remove F<innbind.OLD> from I<pathbin> if present.
+If you keep any backup copies of B<innbind>, clear their setuid bit as
+root.  The installer no longer backs up B<innbind> but leaves existing
+backups in place.
+
+=item *
+
 After editing F<newsfeeds>, run C<ctlinnd reload newsfeeds 'reason'>
 to apply the changes, or C<ctlinnd begin> I<site> for a single site.
 If you change the subscription patterns in the C<ME> entry, reload

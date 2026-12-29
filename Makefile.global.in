@@ -150,14 +150,18 @@ INSTALL		= $(top)/support/install-sh -p
 ##  shared library versioning to allow recovery from make update for shared
 ##  libraries.
 ##
+##  Never back up innbind, even when installing as the news user.  The
+##  previous executable may be setuid root.
+##
 ##  inews and rnews have their own special installation rules, as do database
 ##  files like active and newsgroups that should have the same permissions as
 ##  article files.
 
 BACKUP_OPTION	= -S .OLD
 
-LI_SPRI		= $(LIBTOOLINST) $(INSTALL) -o root -g $(RUNASGROUP) -m 4550 $(BACKUP_OPTION)
-LI_XPRI		= $(LIBTOOLINST) $(INSTALL) $(OWNER) -m 0550 $(BACKUP_OPTION)
+LI_SPRI		= $(LIBTOOLINST) $(INSTALL) -o root -g $(RUNASGROUP) -m 4550
+LI_XPRI_NOBACKUP = $(LIBTOOLINST) $(INSTALL) $(OWNER) -m 0550
+LI_XPRI		= $(LI_XPRI_NOBACKUP) $(BACKUP_OPTION)
 LI_XPUB		= $(LIBTOOLINST) $(INSTALL) $(OWNER) -m 0555 $(BACKUP_OPTION)
 LI_LPUB		= $(LIBTOOLINST) $(INSTALL) $(OWNER) -m 0555
 

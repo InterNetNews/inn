@@ -70,7 +70,7 @@ install-backends:
 	@if test "`$(WHOAMI)`" = root; then \
 	    $(LI_SPRI) backends/innbind "$D$(PATHBIN)/innbind"; \
 	else \
-	    $(LI_XPRI) backends/innbind "$D$(PATHBIN)/innbind" && \
+	    $(LI_XPRI_NOBACKUP) backends/innbind "$D$(PATHBIN)/innbind" && \
 	        echo "Run make install-root to install innbind setuid root."; \
 	fi
 

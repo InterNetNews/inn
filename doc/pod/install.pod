@@ -19,9 +19,9 @@ the binaries, scripts, and manual pages by running:
 after building INN and then comparing the new sample configuration files
 with your current ones to see if anything has changed.  If you take this
 route, the old binaries and scripts will be saved with an extension of
-C<.OLD> so that you can easily back out.  Note that if you do not want
-to have such backup copies, you can deactivate this behaviour with
-C<make BACKUP_OPTION='' update> instead of a mere C<make update>.  Be sure to
+C<.OLD> so that you can easily back out.  The installer skips this backup
+for B<innbind> since the previous executable may be setuid root.  To turn
+off all backups, run C<make BACKUP_OPTION='' update> instead.  Be sure to
 configure INN with the same options that you used previously if you take
 this approach (in particular, INN compiled with B<--enable-largefiles>
 can't read the data structures written by INN compiled without that flag,
@@ -644,15 +644,15 @@ may change drastically in future major releases.  Only INN should use
 INN's shared libraries, and you should only use the shared libraries
 corresponding to the version of INN that you're installing.
 
-Also, when updating an existing version of INN, INN tries to save
-backup copies of all files but man pages and shared libraries so that
-you can revert to the previous installed version.  Shared libraries
-are not backed up because this confuses B<ldconfig> on some systems
-(such as Linux) and the symbolic links for the libraries may point to
-the C<.OLD> versions.  Nonetheless, reverting to a previous version of
-INN should work fine for official releases (that is to say releases
-that are not nightly snapshots) because a proper versioning is done during
-the release of a new version.
+When updating an existing installation, INN saves backup copies of most
+files so that you can revert to the previous version.  The exceptions
+are B<innbind>, man pages, and shared libraries.  Backing up shared
+libraries confuses B<ldconfig> on some systems (such as Linux) and the
+symbolic links for the libraries may point to the C<.OLD> versions.
+Nonetheless, reverting to a previous version of INN should work fine for
+official releases (that is to say releases that are not nightly
+snapshots) because a proper versioning is done during the release of a
+new version.
 
 If you are configuring TLS/SSL support for newsreaders, you must make a
 certificate and private key at least once.  Type:
