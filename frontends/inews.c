@@ -268,6 +268,7 @@ StripOffHeaders(char *article)
             p = NextHeader(p);
             if (*p == '\n')
                 break;
+            continue;
         }
 
         if (q[1] != '\0' && !ISWHITE(q[1])) {
