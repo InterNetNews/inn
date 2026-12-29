@@ -1353,7 +1353,7 @@ hashmap_delete(void *entry)
 static struct hash *
 hashmap_load(void)
 {
-    struct hash *hash;
+    struct hash *hash = NULL;
     QIOSTATE *active;
     char *activepath, *line;
     struct cvector *data = NULL;
@@ -1367,13 +1367,22 @@ hashmap_load(void)
     free(activepath);
     if (active == NULL)
         return NULL;
-    st.st_size = 0;
-    if (fstat(QIOfileno(active), &st) < 0 || st.st_size < 0
-        || (uintmax_t) st.st_size > SIZE_MAX) {
-        hash_size = 32 * 1024;
-    } else {
-        hash_size = (size_t) st.st_size / 30;
+
+    /* QIOread silently drops an unterminated last line.  We need the
+       file size to detect it.  An empty file would remove every group. */
+    if (fstat(QIOfileno(active), &st) < 0) {
+        syswarn("tradindexed: cannot stat active file");
+        goto done;
     }
+    if (st.st_size <= 0) {
+        warn("tradindexed: invalid active file size %jd",
+             (intmax_t) st.st_size);
+        goto done;
+    }
+    if ((uintmax_t) st.st_size > SIZE_MAX)
+        hash_size = 32 * 1024;
+    else
+        hash_size = (size_t) st.st_size / 30;
     hash = hash_create(hash_size, hashmap_hash, hashmap_key, hashmap_equal,
                        hashmap_delete);
 
@@ -1400,6 +1409,7 @@ hashmap_load(void)
         hash_free(hash);
         hash = NULL;
     }
+done:
     if (data != NULL)
         cvector_free(data);
     QIOclose(active);

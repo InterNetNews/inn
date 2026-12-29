@@ -132,8 +132,9 @@ check_repair(const char *damage)
            damage);
 }
 
-/* Damage the end of the active file.  The audit must report the damage and
-   that it gives up, and not remove the groups it could not read. */
+/* Damage the last line of the active file, or leave the file empty if
+   text is NULL.  The audit must report the damage and leave all groups
+   in the index. */
 static void
 check_active(const char *damage, const char *text)
 {
@@ -144,10 +145,12 @@ check_active(const char *damage, const char *text)
     active = fopen("tdx-tmp/active", "w");
     if (active == NULL)
         sysbail("cannot open the active file");
-    for (i = 0; i < TEST_GROUPS - 1; i++)
-        fprintf(active, "%s %010lu %010lu y\n", groups[i], high[i],
-                high[i] + 1);
-    fprintf(active, "%s%s", groups[TEST_GROUPS - 1], text);
+    if (text != NULL) {
+        for (i = 0; i < TEST_GROUPS - 1; i++)
+            fprintf(active, "%s %010lu %010lu y\n", groups[i], high[i],
+                    high[i] + 1);
+        fprintf(active, "%s%s", groups[TEST_GROUPS - 1], text);
+    }
     if (fclose(active) != 0)
         sysbail("cannot write the active file");
     is_int(2, audit(true), "%s: reported", damage);
@@ -183,7 +186,7 @@ main(void)
     free(header);
     header = NULL;
 
-    plan(52);
+    plan(54);
 
     /* An audit that never ends must fail the test. */
     alarm(60);
@@ -253,6 +256,7 @@ main(void)
     is_int('y', entries[1].flag, "repair copies the flag from active");
     is_int(0, audit(false), "group flag matches after repair");
 
+    check_active("empty active file", NULL);
     check_active("malformed active line", " 0000000040\n");
     check_active("no newline at the end", " 0000000040 0000000041 y");
     text = xmalloc(1024 * 1024 + 2);
