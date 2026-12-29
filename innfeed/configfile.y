@@ -676,6 +676,7 @@ scope: entries;
 entries:
     | entries entry
     | entries error {
+        free(errbuff);
         xasprintf(&errbuff, SYNTAX_ERROR, lineCount);
         YYABORT;
     };
@@ -737,6 +738,7 @@ value: WORD {
         if ((errbuff = addString(currScope, key, $1)) != NULL)
             YYABORT;
         free(key);
+        free($1);
     }
     | CHAR {
         if ((errbuff = addChar(currScope, key, $1)) != NULL)
@@ -896,6 +898,7 @@ readConfig(const char *file, FILE *errorDest, int justCheck, int dump)
                 warn("ME config file error: %s", errbuff);
 
             free(errbuff);
+            errbuff = NULL;
         }
 
         return 0;

@@ -49,6 +49,7 @@ innd/xref-realloc
 innfeed/article
 innfeed/buffer
 innfeed/buffer-limits
+innfeed/config
 innfeed/defer
 innfeed/endpoint
 innfeed/hostaddr
