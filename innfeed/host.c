@@ -2805,8 +2805,7 @@ delHost(Host host)
     free(host->connections);
     free(host->cxnActive);
     free(host->cxnSleeping);
-    free(host->params->peerName);
-    free(host->params->ipName);
+    freeHostParams(host->params);
 
     if (host->ipAddrs) {
         free(host->ipAddrData);

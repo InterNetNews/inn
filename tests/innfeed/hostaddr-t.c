@@ -283,7 +283,7 @@ lookup_and_compact(Host host)
 int
 main(void)
 {
-    struct host_param_s params;
+    HostParams params = xcalloc(1, sizeof(*params));
     struct sockaddr *addr;
     Host host;
     unsigned int savedBaseFrees;
@@ -294,12 +294,11 @@ main(void)
     check_status();
     message_handlers_warn(1, message_log_stderr);
 
-    memset(&params, 0, sizeof(params));
-    params.ipName = xstrdup("dual.example");
-    params.peerName = xstrdup("dual");
-    params.portNum = 119;
+    params->ipName = xstrdup("dual.example");
+    params->peerName = xstrdup("dual");
+    params->portNum = 119;
     host = xcalloc(1, sizeof(*host));
-    host->params = &params;
+    host->params = params;
     gHostList = host;
     gHostCount = 1;
     dnsExpPeriod = 60;
@@ -327,14 +326,13 @@ main(void)
     /* Reload just the port.  Keep the connection array empty. */
     elapsed.tv_sec++;
     lastBase = 0;
-    host->params = xmalloc(sizeof(params));
-    *host->params = params;
     host->params->absMaxConnections = 1;
     host->maxConnections = 1;
-    params.ipName = xstrdup("dual.example");
-    params.peerName = xstrdup("dual");
-    params.portNum = 1119;
-    hostReconfigure(host, &params);
+    params = xcalloc(1, sizeof(*params));
+    params->ipName = xstrdup("dual.example");
+    params->peerName = xstrdup("dual");
+    params->portNum = 1119;
+    hostReconfigure(host, params);
     lookup_failed = true;
     dnsRetPeriod = 5;
     message_handlers_warn(0);
@@ -373,7 +371,6 @@ main(void)
     ok(interiorFrees == savedInteriorFrees && baseFrees == savedBaseFrees + 1,
        "delHost frees the address storage, not an interior pointer");
 
-    /* delHost has freed params.ipName and params.peerName. */
     return 0;
 }
 

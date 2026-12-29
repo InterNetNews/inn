@@ -405,14 +405,14 @@ check_idle_in_give_back(enum idle_work work)
 static void
 check_idle_cancellation(bool close_first)
 {
-    struct host_param_s params = {0};
+    HostParams params = newHostParams(NULL);
     struct connection_s cxns[2] = {{0}};
     struct giving_back_s giving_back = {&cxns[0], NULL};
     Host host = xcalloc(1, sizeof(*host));
 
-    params.peerName = xstrdup("peer");
-    params.maxChecks = 1;
-    host->params = &params;
+    params->peerName = xstrdup("peer");
+    params->maxChecks = 1;
+    host->params = params;
     host->myTape = (Tape) host;
     gHostList = host;
     gHostCount = 1;
