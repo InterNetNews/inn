@@ -37,6 +37,7 @@ innd/hooks
 innd/maxartsize
 innd/ncgrowth
 innd/newsfeeds
+innd/pathcluster
 innd/peer-limit
 innd/program-feed
 innd/rcident

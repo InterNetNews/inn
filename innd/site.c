@@ -479,7 +479,8 @@ SITEwritefromflags(SITE *sp, ARTDATA *Data)
                 if (Data->AddAlias)
                     buffer_append(bp, Pathalias.data, Pathalias.used);
             }
-            if (Data->Hassamecluster)
+            if (Data->Hassamecluster
+                && (size_t) HDR_LEN(HDR__PATH) >= Data->PathFirstHopLength)
                 SITEappendfield(bp, HDR(HDR__PATH) + Data->PathFirstHopLength,
                                 HDR_LEN(HDR__PATH) - Data->PathFirstHopLength);
             else

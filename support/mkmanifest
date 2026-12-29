@@ -350,6 +350,7 @@ tests/innd/hooks.t
 tests/innd/maxartsize.t
 tests/innd/ncgrowth.t
 tests/innd/newsfeeds.t
+tests/innd/pathcluster.t
 tests/innd/peer-limit.t
 tests/innd/program-feed.t
 tests/innd/rcident.t
