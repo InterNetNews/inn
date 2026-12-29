@@ -1,8 +1,8 @@
 #! /bin/sh
-# Exercise news2mail argument handling without delivering mail.
+# Exercise news2mail with a local mailer and a private log.
 
 . "${C_TAP_SOURCE:-.}/tap/libtap.sh"
-plan 20
+plan 34
 
 srcdir=${C_TAP_SOURCE:-.}
 root=$(cd "$srcdir/.." && pwd) || bail "cannot find source tree"
@@ -39,6 +39,7 @@ write_config() {
     cat >"$1/INN/Config.pm" <<EOF
 package INN::Config;
 alarm 15;
+\$SIG{PIPE} = 'DEFAULT';
 our \$pathetc = '$work/etc';
 our \$pathbin = '$2';
 our \$mta = '$work/bin/mta -oi -oem %s';
@@ -56,16 +57,24 @@ echo 'list-a a@example.test news%m@example.test' >"$work/etc/news2mail.cf"
 cat >"$work/bin/sm" <<EOF
 #! /bin/sh
 printf '%s\n' "\$@" >"$work/sm.args"
+printf 'Subject: %s\n' "\$2"
+if test "\$2" = '@0108@'; then
+    printf '\nPartial article.\n'
+    exit 1
+fi
 cat <<'ARTICLE'
 Path: news.example.com!not-for-mail
 From: Test <test@example.com>
 Newsgroups: example.test
-Subject: news2mail test
 Message-ID: <news2mail-test@example.com>
 X-Test: dropped
 
 Body line.
 ARTICLE
+# Exceed the pipe capacity so a mailer closing its input breaks the write.
+if test "\$2" = '@0112@'; then
+    "$perl" -e 'print "x" x 1024, "\n" for 1 .. 1024'
+fi
 EOF
 chmod 755 "$work/bin/sm"
 cp "$work/bin/sm" "$work/sm dir/sm"
@@ -74,14 +83,31 @@ cp "$work/bin/sm" "$work/sm dir/sm"
 cat >"$work/bin/mta" <<EOF
 #! /bin/sh
 printf '%s\n' "\$@" >"$work/mta.args"
+if test -f "$work/close-input"; then
+    read -r status <"$work/close-input"
+    rm "$work/close-input"
+    exec <&-
+    exit "\$status"
+fi
 cat >"$work/mail"
+grep '^Subject:' "$work/mail" >>"$work/attempts"
+if grep -q '^Subject: @0109@$' "$work/mail"; then
+    exit 75
+fi
+if grep -q '^Subject: @0111@$' "$work/mail"; then
+    # Some shells catch SIGTERM and exit with status 143.
+    kill -KILL \$\$
+fi
 EOF
 chmod 755 "$work/bin/mta"
 
 run_news2mail() {
-    rm -f "$work/log" "$work/sm.args" "$work/mta.args" "$work/mail"
-    printf '%s\n' "$2" \
-        | (cd "$work" && "$perl" -I. -I"$1" -MINN::Config "$news2mail") \
+    config=$1
+    shift
+    rm -f "$work/log" "$work/attempts" "$work/sm.args" \
+        "$work/mta.args" "$work/mail"
+    printf '%s\n' "$@" \
+        | (cd "$work" && "$perl" -I. -I"$config" -MINN::Config "$news2mail") \
             >"$work/out" 2>&1
 }
 
@@ -138,6 +164,7 @@ run_news2mail "$work/lib1" '@0106@ list-a'
 ok "fail if sm cannot start" test "$?" -ne 0
 ok "log failure to start sm" grep -Fxq \
     "err $work/bin/sm -q @0106@ failed: file not found" "$work/log"
+ok "do not start the mailer without sm" test ! -e "$work/mta.args"
 mv "$work/bin/saved" "$work/bin/sm" || bail "cannot restore sm"
 mv "$work/bin/mta" "$work/bin/saved" || bail "cannot move mta"
 run_news2mail "$work/lib1" '@0107@ list-a'
@@ -145,3 +172,40 @@ ok "fail if the mailer cannot start" test "$?" -ne 0
 ok "log failure to start the mailer" grep -Fq "err | $work/bin/mta " "$work/log"
 ok "include the failed command and diagnostic" grep -Fq \
     'a@example.test failed: file not found' "$work/log"
+mv "$work/bin/saved" "$work/bin/mta" || bail "cannot restore mta"
+
+# A failed retrieval must not send a partial message to the mailer.
+ok_program "fail if sm exits unsuccessfully" 1 '' \
+    run_news2mail "$work/lib1" '@0108@ list-a'
+ok "log the token and sm exit status" grep -Fxq \
+    "err $work/bin/sm -q @0108@ exited with status 1" "$work/log"
+ok "do not start the mailer on a failed retrieval" test ! -e "$work/mta.args"
+
+# Continue with the next article, but remember the failure at EOF.
+ok_program "report a mailer failure even after a later success" 1 '' \
+    run_news2mail "$work/lib1" '@0109@ list-a' '@0110@ list-a'
+ok "log the token and mailer exit status" grep -Eq \
+    '^err @0109@ .*mta .*exited with status 75$' "$work/log"
+ok_program "attempt each message once in order" 0 'Subject: @0109@
+Subject: @0110@' cat "$work/attempts"
+
+ok_program "fail if a signal kills the mailer" 1 '' \
+    run_news2mail "$work/lib1" '@0111@ list-a'
+ok "log the signal that killed the mailer" grep -Eq \
+    '^err @0111@ .*mta .*killed by signal [1-9][0-9]*$' "$work/log"
+
+# Have just the first mailer close its input without reading.  Even a
+# successful exit must not hide the write failure or end the channel.
+echo 0 >"$work/close-input"
+ok_program "report a broken pipe even if the mailer exits successfully" 1 '' \
+    run_news2mail "$work/lib1" '@0112@ list-a' '@0113@ list-a'
+ok "log the failed write" grep -Eq \
+    '^err @0112@ .*mta .*(write|close) failed: .+' "$work/log"
+ok_program "deliver the next article after a broken pipe" 0 \
+    'Subject: @0113@' cat "$work/attempts"
+
+echo 75 >"$work/close-input"
+ok_program "report a mailer that fails before reading" 1 '' \
+    run_news2mail "$work/lib1" '@0112@ list-a'
+ok "prefer the mailer exit status to the broken pipe" grep -Eq \
+    '^err @0112@ .*mta .*exited with status 75$' "$work/log"

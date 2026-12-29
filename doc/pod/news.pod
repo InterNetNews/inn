@@ -971,9 +971,15 @@ contact a backup before B<nnrpd> times out.
 
 B<news2mail> now logs failures to start B<sm> or the mailer, including
 the system error.  An invalid syslog priority previously prevented
-these messages from being logged.  It also logs the names of skipped
-lists and preserves percent sequences in list names, addresses and
-commands.
+these messages from being logged.  B<news2mail> also logs the names
+of skipped lists and preserves percent sequences in list names,
+addresses and commands.
+
+B<news2mail> now waits for B<sm> to retrieve the entire article before
+starting the mailer.  This prevents empty or incomplete messages when
+retrieval fails.  If either command exits unsuccessfully, B<news2mail>
+logs the failure, continues with the next article and exits with
+status 1 when the channel closes.
 
 =item *
 
