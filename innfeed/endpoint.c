@@ -35,6 +35,7 @@
 #endif
 #include <time.h>
 
+#include "inn/fdflag.h"
 #include "inn/innconf.h"
 #include "inn/libinn.h"
 #include "inn/messages.h"
@@ -105,6 +106,8 @@ typedef void (*sigfn)(int);
 static sigfn *sigHandlers;
 
 static volatile sig_atomic_t *sigFlags;
+static int signalPipe[2] = {-1, -1};
+static bool signalInstalled[NSIG];
 
 
 /* private functions */
@@ -510,6 +513,7 @@ Run(void)
         struct timeval timeout;
         struct timeval *twait;
         int sval, select_error;
+        int selectFd;
         unsigned int idx;
         bool modifiedTime = false;
 
@@ -541,8 +545,16 @@ Run(void)
         gCalcHostBlStat();
         TMRstop(TMR_BACKLOGSTATS);
 
+        selectFd = highestFd;
+        /* A signal received before select must leave something readable,
+           even if no connection or timer will otherwise wake the loop. */
+        if (signalPipe[0] >= 0) {
+            FD_SET(signalPipe[0], &rSet);
+            if (signalPipe[0] > selectFd)
+                selectFd = signalPipe[0];
+        }
         TMRstart(TMR_IDLE);
-        sval = select(highestFd + 1, &rSet, &wSet, &eSet, twait);
+        sval = select(selectFd + 1, &rSet, &wSet, &eSet, twait);
         select_error = errno;
         TMRstop(TMR_IDLE);
 
@@ -564,6 +576,8 @@ Run(void)
             int readyCount = sval;
             int endpointsServiced = 1;
 
+            if (signalPipe[0] >= 0 && FD_ISSET(signalPipe[0], &rSet))
+                readyCount--;
             handleSignals();
 
             for (idx = 0; idx < priorityCount; idx++) {
@@ -992,10 +1006,19 @@ doExcept(EndPoint endp)
 static void
 signalHandler(int s)
 {
+    int saved_errno = errno;
+    char byte = 0;
+    ssize_t written;
+
     sigFlags[s] = 1;
+    do {
+        written = write(signalPipe[1], &byte, 1);
+    } while (written < 0 && errno == EINTR);
+    /* A full pipe is already readable.  The flag records the signal. */
 #ifndef HAVE_SIGACTION
     xsignal(s, signalHandler);
 #endif
+    errno = saved_errno;
 }
 
 
@@ -1412,6 +1435,20 @@ setSigHandler(int signum, void (*ptr)(int))
             sigHandlers[i] = NULL;
             sigFlags[i] = 0;
         }
+
+        if (pipe(signalPipe) < 0)
+            sysdie("cannot create signal pipe");
+        if (!isvalidfd(signalPipe[0]))
+            die("signal pipe descriptor exceeds select limit");
+        for (i = 0; i < 2; i++)
+            if (!fdflag_nonblocking(signalPipe[i], true)
+                || !fdflag_close_exec(signalPipe[i], true))
+                sysdie("cannot set signal pipe flags");
+
+        if (!inited) {
+            inited = true;
+            atexit(endpointCleanup);
+        }
     }
 
     if (signum >= NSIG) {
@@ -1424,12 +1461,23 @@ setSigHandler(int signum, void (*ptr)(int))
         die("signal failed: %s", strerror(errno));
 
     sigHandlers[signum] = ptr;
+    signalInstalled[signum] = true;
 }
 
 static void
 handleSignals(void)
 {
-    int i;
+    int i, saved_errno = errno;
+    char bytes[128];
+    ssize_t count;
+
+    /* Drain before clearing the flags.  A signal arriving during or after
+       dispatch leaves a byte for the next pass through the loop. */
+    if (signalPipe[0] >= 0)
+        do {
+            count = read(signalPipe[0], bytes, sizeof(bytes));
+        } while (count > 0 || (count < 0 && errno == EINTR));
+    errno = saved_errno;
 
     for (i = 1; i < NSIG; i++) {
         if (sigFlags[i]) {
@@ -1505,6 +1553,19 @@ endpointConfigLoadCbk(void *data)
 static void
 endpointCleanup(void)
 {
+    int i;
+
+    /* Stop handlers before releasing the storage and descriptors they use. */
+    for (i = 1; i < NSIG; i++)
+        if (signalInstalled[i])
+            xsignal(i, SIG_IGN);
+    for (i = 0; i < 2; i++)
+        if (signalPipe[i] >= 0) {
+            close(signalPipe[i]);
+            signalPipe[i] = -1;
+        }
+    free((void *) sigFlags);
+    sigFlags = NULL;
     free(endPoints);
     free(priorityList);
     free(sigHandlers);
