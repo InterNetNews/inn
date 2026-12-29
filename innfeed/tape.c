@@ -857,6 +857,7 @@ removeTapeGlobally(Tape tape)
     if (activeTapeIdx == 0) {
         free(activeTapes);
         activeTapes = NULL;
+        activeTapeSize = 0;
     }
 }
 
