@@ -22,6 +22,15 @@ F<inn.conf>) to queue the messages for later delivery (to avoid DOS attacks
 by mass postings).  You must run C<sendmail -q> periodically to get the queue
 processed.
 
+B<news2mail> buffers one article in memory and starts the mailer only
+after B<sm> has retrieved the article successfully.  If either command
+cannot start, B<news2mail> exits immediately with a non-zero status.
+
+If either command fails after starting, B<news2mail> logs the article
+token and the error, then continues with the next article without
+retrying the failed one.  After any such failure, B<news2mail> exits
+with status 1 at end of input.
+
 If the gatewaying is being set up with a software like Mailman which has the
 feature of pulling and posting news articles on its own, you should just rely
 on that feature (and grant Mailman read and post access to the newsgroup),
@@ -98,6 +107,6 @@ field in F<news2mail.cf> was added by S<D. Stussy> in 2008.
 
 =head1 SEE ALSO
 
-innd(8), newsfeeds(5).
+innd(8), newsfeeds(5), sm(8).
 
 =cut

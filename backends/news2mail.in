@@ -24,8 +24,6 @@
 # such as
 #     list-big-red-ants/lists.ucsd.edu:!*,rec.pets.red-ants:Ap,Tm:news2mail!
 #
-# Error handling is nearly nonexistent.
-#
 #     - Brian Kantor for the initial script.  (UCSD, August 1998.)
 #     - D. Stussy added support for the third optional token for envelope-from
 #       address.  (June 2008.)
@@ -76,7 +74,9 @@ while (<CF>) {
 }
 close(CF);
 
-# For each incoming line from the INN channel.
+# Keep reading after an article fails.  innd cannot replay lines already
+# written to the channel.  Report any failure when the channel closes.
+my $status = 0;
 while (<STDIN>) {
     chomp;
     syslog('info', '%s', $_) if ($use_syslog);
@@ -99,52 +99,58 @@ while (<STDIN>) {
     my $sa = $INN::Config::newsuser;
     my @src = grep { defined($saddr{$_}) } @good;
     $sa = @saddr{@src} if (@src == 1);
-    mailto($token, $sa, @maddr{@good});
+    $status = 1 unless mailto($token, $sa, @maddr{@good});
 }
 
 syslog("info", "end") if ($use_syslog);
 
-exit 0;
+exit $status;
+
+# Closing a command pipe also waits for the child.  Prefer its exit
+# status to a broken pipe error if the mailer closed its input early.
+sub close_command {
+    my ($fh, $command, $error) = @_;
+
+    unless (close($fh)) {
+        if ($? == -1 || $? == 0) {
+            $error ||= "close failed: $!";
+        } elsif ($? & 127) {
+            $error = "killed by signal " . ($? & 127);
+        } else {
+            $error = "exited with status " . ($? >> 8);
+        }
+    }
+    return 1 unless defined $error;
+
+    if ($use_syslog) {
+        syslog('err', '%s %s', $command, $error);
+    } else {
+        warn "$command $error\n";
+    }
+    return 0;
+}
 
 sub mailto {
     my ($t, $s, @a) = @_;
 
-    my $sendmail = $INN::Config::mta;
-    # Remove %s and -f from the mta command line (we'll explicitly set
-    # recipients and an envelope sender below).
-    # Remove -oem as we'll set -oee so that sendmail exits with a
-    # non-zero status only if the mail cannot be sent.
-    $sendmail =~ s!\s*%s!!;
-    $sendmail =~ s!(^|\s+)-f\s*\S*!!;
-    $sendmail =~ s!(^|\s+)-oem!!;
-    my @command = (
-        split(' ', $sendmail),
-        '-oee', '-odq', "-f$s", "-pNNTP:$INN::Config::pathhost", @a,
-    );
-
-    syslog('debug', '%s', join(' ', @command)) if ($use_syslog);
-
-    unless (open(SM, '|-', @command)) {
-        syslog('err', '| %s failed: %m', join(' ', @command)) if ($use_syslog);
-        die "bad $sendmail";
-    }
-
+    # Wait for sm to succeed before giving the mailer any part of the
+    # article.  Otherwise it may queue an empty or truncated message.
     my $smgr = "$sm -q $t";
-
-    unless (open(SMGR, '-|', $sm, '-q', $t)) {
+    my $input;
+    unless (open($input, '-|', $sm, '-q', $t)) {
         syslog('err', '%s failed: %m', $smgr) if ($use_syslog);
         die "bad $smgr";
     }
 
     # Headers.
-    while (<SMGR>) {
+    my $article = '';
+    while (<$input>) {
         chomp;
 
         # Empty line signals the end of header field.
         # Do not add an Auto-Submitted header field when gatewaying.
         if (/^$/) {
-            print SM "To: " . join(",\n\t", @a) . "\n";
-            print SM "\n";
+            $article .= "To: " . join(",\n\t", @a) . "\n\n";
             last;
         }
 
@@ -160,14 +166,42 @@ sub mailto {
         # Convert Newsgroups header field into X-Newsgroups header field.
         s/^Newsgroups:/X-Newsgroups:/i;
 
-        print SM "$_\n";
+        $article .= "$_\n";
     }
 
     # Body.
-    while (<SMGR>) {
-        print SM $_;
+    while (<$input>) {
+        $article .= $_;
     }
 
-    close(SMGR);
-    close(SM);
+    my $error;
+    $error = "read failed: $!" if $input->error;
+    return 0 unless close_command($input, $smgr, $error);
+
+    my $sendmail = $INN::Config::mta;
+    # Remove %s and -f from the mta command line (we'll explicitly set
+    # recipients and an envelope sender below).
+    # Remove -oem as we'll set -oee so that sendmail exits with a
+    # non-zero status only if the mail cannot be sent.
+    $sendmail =~ s!\s*%s!!;
+    $sendmail =~ s!(^|\s+)-f\s*\S*!!;
+    $sendmail =~ s!(^|\s+)-oem!!;
+    my @command = (
+        split(' ', $sendmail),
+        '-oee', '-odq', "-f$s", "-pNNTP:$INN::Config::pathhost", @a,
+    );
+
+    my $mailer = join(' ', @command);
+    syslog('debug', '%s', $mailer) if ($use_syslog);
+
+    my $output;
+    unless (open($output, '|-', @command)) {
+        syslog('err', '| %s failed: %m', $mailer) if ($use_syslog);
+        die "bad $sendmail";
+    }
+
+    # A mailer that exits early must not kill the channel with SIGPIPE.
+    local $SIG{PIPE} = 'IGNORE';
+    print {$output} $article or $error = "write failed: $!";
+    return close_command($output, "$t | $mailer", $error);
 }
