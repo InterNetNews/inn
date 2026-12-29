@@ -621,12 +621,10 @@ AppendSignature(bool UseMalloc, char *article, char *homedir)
     /* Open the file. */
     sigpath = concatpath(homedir, ".signature");
     if ((F = fopen(sigpath, "r")) == NULL) {
+        if (errno != ENOENT)
+            sysdie("cannot open signature file %s", sigpath);
         free(sigpath);
-        if (errno == ENOENT)
-            return article;
-        fprintf(stderr, "Can't add your .signature (%s), article not posted",
-                strerror(errno));
-        QuitServer(1);
+        return article;
     }
     free(sigpath);
 
