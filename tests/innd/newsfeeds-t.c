@@ -1,4 +1,5 @@
-/* Test newsfeeds parsing through ctlinnd begin and checkfile. */
+/* Test newsfeeds parsing through ctlinnd begin and checkfile, and the limit
+   on open file feeds set through ctlinnd param. */
 
 #include "portable/system.h"
 
@@ -48,12 +49,15 @@ main(void)
     char *site[] = {sitename, NULL};
     char *other[] = {othername, NULL};
     char *me[] = {mename, NULL};
+    char letter[] = "o", zero[] = "0", one[] = "1";
+    char *nofiles[] = {letter, zero, NULL};
+    char *onefile[] = {letter, one, NULL};
     struct innconf config = {0};
     NEWSGROUP group = {0};
     char *entry;
     size_t i;
 
-    plan(3 * ARRAY_SIZE(bad) + 28);
+    plan(3 * ARRAY_SIZE(bad) + 32);
     if (mkdtemp(directory) == NULL)
         sysbail("cannot create directory");
     path = concatpath(directory, INN_PATH_NEWSFEEDS);
@@ -140,6 +144,13 @@ main(void)
     write_feeds("ME:::\n");
     SITEparsefile(false);
     ok(nSites == 0 && ME.Name != NULL, "reload after failed begin");
+
+    /* innd never stops looking for a feed to buffer if none may be open. */
+    MaxOutgoing = 5;
+    is_string("1 Bad value", CCparam(nofiles), "reject a limit of no files");
+    is_int(5, MaxOutgoing, "rejected limit leaves the old one");
+    ok(CCparam(onefile) == NULL, "accept a limit of one file");
+    is_int(1, MaxOutgoing, "new limit is set");
 
     SITEfree(&ME);
     free(Sites);
