@@ -37,7 +37,7 @@ compiled_tests = tests/authprogs/ident.t tests/authprogs/ident-response.t \
     tests/lib/strlcpy.t tests/lib/timer.t tests/lib/tst.t tests/lib/uwildmat.t \
     tests/lib/vector.t tests/lib/wire.t tests/lib/xwrite.t \
     tests/nnrpd/accept.t \
-    tests/nnrpd/auth-ext.t tests/nnrpd/path-host.t \
+    tests/nnrpd/auth-ext.t tests/nnrpd/backoff-init.t tests/nnrpd/path-host.t \
     tests/nnrpd/post-header.t tests/nnrpd/rate.t tests/nnrpd/sasl-group.t \
     tests/nnrpd/tlscompress.t \
     tests/nnrpd/trackpost.t tests/overview/api.t \
@@ -489,6 +489,23 @@ tests_nnrpd_accept_t_LDADD = $(nnrpd_sources:.c=.o) tests/tap/libtap.a \
 tests_nnrpd_auth_ext_t_SOURCES = tests/nnrpd/auth-ext-t.c
 tests_nnrpd_auth_ext_t_CPPFLAGS = $(AM_CPPFLAGS) $(nnrpd_cppflags)
 tests_nnrpd_auth_ext_t_LDADD = nnrpd/auth-ext.o $(test_libs)
+
+tests_nnrpd_backoff_init_t_SOURCES = tests/nnrpd/backoff-init-t.c
+tests_nnrpd_backoff_init_t_CPPFLAGS = $(AM_CPPFLAGS) $(nnrpd_cppflags) \
+    -I$(builddir)/tests/nnrpd
+tests_nnrpd_backoff_init_t_LDADD = $(test_libs)
+
+# Extract only initialization, preserving its production source locations.
+tests/nnrpd/backoff-init-code.c: $(srcdir)/nnrpd/misc.c
+	$(MKDIR_P) "$(@D)"
+	awk '/^static char postrec_dir/ { \
+	        print "#line " NR " \"" FILENAME "\""; emit = 1 \
+	    } \
+	    emit { print } \
+	    emit && /^}/ { exit }' $(srcdir)/nnrpd/misc.c > "$@.tmp" \
+	    && mv -f "$@.tmp" "$@"
+tests/nnrpd/backoff_init_t-backoff-init-t.$(OBJEXT): tests/nnrpd/backoff-init-code.c
+CLEANFILES += tests/nnrpd/backoff-init-code.c tests/nnrpd/backoff-init-code.c.tmp
 
 tests_nnrpd_path_host_t_SOURCES = tests/nnrpd/path-host-t.c
 tests_nnrpd_path_host_t_CPPFLAGS = $(AM_CPPFLAGS) $(nnrpd_cppflags)

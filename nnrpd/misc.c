@@ -181,6 +181,11 @@ InitBackoffConstants(void)
                        Client.host, postrec_dir, strerror(errno));
                 return;
             }
+            if (stat(postrec_dir, &st) < 0) {
+                syslog(L_ERROR, "%s cannot stat new backoff_db '%s': %s",
+                       Client.host, postrec_dir, strerror(errno));
+                return;
+            }
         } else {
             syslog(L_ERROR, "%s cannot stat backoff_db '%s': %s", Client.host,
                    postrec_dir, strerror(errno));

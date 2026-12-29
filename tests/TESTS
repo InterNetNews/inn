@@ -120,6 +120,7 @@ lib/xwrite
 nnrpd/accept
 nnrpd/auth-ext
 nnrpd/auth-program
+nnrpd/backoff-init
 nnrpd/path-host
 nnrpd/post-header
 nnrpd/protocol

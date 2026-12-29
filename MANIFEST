@@ -1153,6 +1153,7 @@ tests/nnrpd/accept-t.c                Tests for nnrpd listener retries and SIGPI
 tests/nnrpd/auth-ext-t.c              Tests for auth_external in nnrpd
 tests/nnrpd/auth-program.t.in         Reader authentication and process-title tests
 tests/nnrpd/auth-test.in              Helper program for external auth tests
+tests/nnrpd/backoff-init-t.c          Tests for posting backoff initialization
 tests/nnrpd/path-host-t.c             Test bounded virtual-host Path matching
 tests/nnrpd/post-header-t.c           Tests for extra article header storage
 tests/nnrpd/protocol.t.in             Reader protocol regression tests

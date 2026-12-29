@@ -432,6 +432,9 @@ tests/nnrpd/accept.t
 tests/nnrpd/auth-ext.t
 tests/nnrpd/auth-program.t
 tests/nnrpd/auth-test
+tests/nnrpd/backoff-init-code.c
+tests/nnrpd/backoff-init-code.c.tmp
+tests/nnrpd/backoff-init.t
 tests/nnrpd/path-host.t
 tests/nnrpd/post-header.t
 tests/nnrpd/protocol.t
