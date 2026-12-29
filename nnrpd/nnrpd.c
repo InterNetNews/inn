@@ -1377,6 +1377,11 @@ main(int argc, char *argv[])
                         fd = AcceptConnection(lfds, lfdcount, &lfdset, lfdmax);
                         break;
                     }
+                    if (pid < 0) {
+                        syslog(L_NOTICE, "can't fork (waiting): %m");
+                        ++respawn;
+                        sleep(1);
+                    }
                 }
                 for (;;) {
                     if (respawn == 0)
