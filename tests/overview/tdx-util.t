@@ -3,7 +3,7 @@
 
 srcdir=${C_TAP_SOURCE:-.}
 . "$srcdir/tap/libtap.sh"
-plan 7
+plan 13
 
 tdxutil=${C_TAP_BUILD:-.}/../storage/tradindexed/tdx-util
 test -x "$tdxutil" || bail "cannot find tdx-util"
@@ -45,3 +45,26 @@ ok "use a hash for the malformed line" \
 ok "use a hash for the overlong line" \
     grep -Eq '^[[:xdigit:]]{32} 3 ' "$work/dump"
 ok "read names after the damage" grep -q '^example\.4 4 ' "$work/dump"
+
+# Neither audit can use a partial group list.
+cp "$work/group.index" "$work/before" || bail "cannot save group index"
+for mode in -A -F; do
+    ok_program "$mode reports an aborted audit" 1 \
+        'tdx-util: tradindexed: malformed active file line 2
+tdx-util: tradindexed: cannot hash active file' run_tdx "$mode"
+done
+ok "leave every group in the index" cmp "$work/before" "$work/group.index"
+
+# A completed audit can report a problem and still succeed.
+cat >"$work/active" <<'EOF'
+example.1 0000000001 0000000002 m
+example.2 0000000002 0000000003 y
+example.3 0000000003 0000000004 y
+example.4 0000000004 0000000005 y
+EOF
+for mode in -A -F; do
+    ok_program "$mode completes with a flag mismatch" 0 \
+        'tdx-util: tradindexed: flag for example.1 differs from the active file' \
+        run_tdx "$mode"
+done
+ok_program "audit succeeds after repair" 0 '' run_tdx -A

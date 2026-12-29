@@ -1804,9 +1804,10 @@ method.  Thanks to Benoit Izac for the bug report.
 =item *
 
 B<tdx-util> B<-A>, B<-F> and B<-i> no longer loop forever on a malformed
-line in F<active>.  B<-A> and B<-F> stop if F<active> is empty or cannot
-be read completely.  Previously, B<-F> could remove groups from
-F<group.index> after an overlong line or a missing final newline.
+line in F<active>.  B<-A> and B<-F> now stop with exit status 1 if
+F<active> is empty, malformed or cannot be read completely.  Previously,
+B<-F> could remove groups from F<group.index> after an overlong line
+or a missing final newline.
 
 =item *
 

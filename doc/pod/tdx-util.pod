@@ -43,6 +43,12 @@ To audit the entire overview database for problems, use B<-A>.  Any
 problems found will be reported to standard error.  Use B<-F> to correct
 the errors found.
 
+Both B<-A> and B<-F> need a complete list of newsgroups.  If F<active>
+is empty, contains a malformed line or cannot be read completely, the
+audit stops before checking individual groups.  Correct F<active> and
+run the audit again.  An aborted audit exits with status 1.  A completed
+audit exits with status 0 even if it reported problems.
+
 To rebuild the database for a particular newsgroup, use B<-R>.  The B<-R>
 option takes a path to a directory which contains all of the articles for
 that newsgroup, one per file.  The names of the files must be the numbers

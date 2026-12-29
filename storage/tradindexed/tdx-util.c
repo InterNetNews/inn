@@ -563,12 +563,14 @@ main(int argc, char *argv[])
     /* Run the specified function. */
     switch (mode) {
     case 'A':
-        tdx_index_audit(false);
+        if (!tdx_index_audit(false))
+            exit(1);
         break;
     case 'F':
         if (getenv(INN_ENV_TESTSUITE) == NULL)
             ensure_news_user_grp(true, true);
-        tdx_index_audit(true);
+        if (!tdx_index_audit(true))
+            exit(1);
         break;
     case 'R':
         if (getenv(INN_ENV_TESTSUITE) == NULL)
