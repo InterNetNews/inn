@@ -6,7 +6,7 @@ src=$(cd "${C_TAP_SOURCE:-.}/.." && pwd) || bail "cannot find source tree"
 build=$(cd "${C_TAP_BUILD:-.}/.." && pwd) || bail "cannot find build tree"
 perl=${PERL:-perl}
 "$perl" -MAnyDBM_File -e 1 2>/dev/null || skip_all "no Perl DBM support"
-plan 8
+plan 13
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/mailpost.XXXXXXXX") || bail "mktemp failed"
 trap 'rm -rf "$work"; finish' 0
@@ -92,3 +92,26 @@ ok "return the article to the newsmaster" \
 ok_program "a retry still counts as a duplicate" 1 '' \
     run_mailpost silent example.one
 ok "do not submit the retry" test ! -s "$work/posted"
+
+# With -c the parent exits before the child submits the article.  The
+# temporary file stays in place until the output command has finished.
+posted_groups() {
+    (
+        cd "$work" || exit 1
+        "$perl" -e 'alarm 15; while (my @files = glob "mailpost.*") {
+            select undef, undef, undef, 0.05;
+        }' || exit 1
+        grep '^Newsgroups:' posted
+    )
+}
+
+ok_program "queue the first copy" 0 '' run_mailpost cross -c 1 example.one
+ok_program "accept a copy for the same group" 0 '' \
+    run_mailpost cross -c 1 example.one
+ok_program "submit only once" 0 'Newsgroups: example.one' posted_groups
+
+: >"$work/posted"
+ok_program "accept a copy adding a group" 0 '' \
+    run_mailpost cross -c 1 example.two
+ok_program "include both groups" 0 'Newsgroups: example.one,example.two' \
+    posted_groups

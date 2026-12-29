@@ -447,7 +447,8 @@ my %DATABASE;
 dbmopen(%DATABASE, $Database, 0666)
   || mailArtAndDie("can't dbmopen $Database: $!");
 
-if (defined $DATABASE{$message_id}) {
+my $previous = $DATABASE{$message_id};
+if (defined $previous) {
 
     if (!$opt_c) {
         syslog("err", "%s", "Duplicate article <$message_id>.")
@@ -457,16 +458,17 @@ if (defined $DATABASE{$message_id}) {
     }
 
 ## crosspost -c
-    $newsgroups = &append_newsgroups($DATABASE{$message_id}, $newsgroups);
+    $newsgroups = &append_newsgroups($previous, $newsgroups);
     syslog("err", "%s", "crosspost $newsgroups")
       if $debugging && $use_syslog;
 }
 
-#$DATABASE{$message_id} = sprintf "%d.%s", time, 'mailpost' ;
-$DATABASE{$message_id} = $newsgroups;
-
-mailArtAndDie("TAS didn't set $message_id")
-  unless defined $DATABASE{$message_id};
+my $changed = !defined($previous) || $newsgroups ne $previous;
+if ($changed) {
+    $DATABASE{$message_id} = $newsgroups;
+    mailArtAndDie("TAS didn't set $message_id")
+      unless defined $DATABASE{$message_id};
+}
 
 dbmclose(%DATABASE) || mailArtAndDie("can't dbmclose $Database: $!");
 
@@ -477,6 +479,10 @@ INN::Utils::Shlock::unlock($lockfile)
 ## For crosspost.
 
 if ($opt_c) {
+    # Only the copy that last extended the group list should post.  A
+    # second child with the same list would also pass the check below.
+    exit(0) unless $changed;
+
     my $pid = fork();
     if (!defined($pid)) {
         undef $tmpfile;    # Don't unlink $tmpfile.
