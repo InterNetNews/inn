@@ -187,8 +187,12 @@ ID	[a-zA-Z][-a-zA-Z0-9._/]+
          * do not define it. */
         if (i < (size_t) yyleng)
             current = yytext[i];
-        else
+        else {
             current = input();
+            /* flex versions differ on whether input returns zero or EOF. */
+            if (current == 0)
+                current = EOF;
+        }
 
         if (current != EOF) {
             switch (current) {
@@ -248,6 +252,10 @@ ID	[a-zA-Z][-a-zA-Z0-9._/]+
                 break;
             }
         } else {
+            strAppend('\0');
+            yylval.string = strPtr;
+            strPtr = 0;
+            strPtrLen = strIdx = 0;
             return (XSTRING);
         }
     }

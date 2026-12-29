@@ -823,7 +823,7 @@ mainOptionsProcess(void *data UNUSED)
             free(v->v.charp_val);
             v->v.charp_val = xstrdup(bopt);
         } else
-            addString(topScope, "backlog-directory", xstrdup(bopt));
+            addString(topScope, "backlog-directory", bopt);
     }
 
     if (aopt != NULL) {
@@ -831,7 +831,7 @@ mainOptionsProcess(void *data UNUSED)
             free(v->v.charp_val);
             v->v.charp_val = xstrdup(aopt);
         } else
-            addString(topScope, "news-spool", xstrdup(aopt));
+            addString(topScope, "news-spool", aopt);
     }
 
     if (sopt != NULL) {
@@ -839,7 +839,7 @@ mainOptionsProcess(void *data UNUSED)
             free(v->v.charp_val);
             v->v.charp_val = xstrdup(sopt);
         } else
-            addString(topScope, "status-file", xstrdup(sopt));
+            addString(topScope, "status-file", sopt);
     }
 
     if (Dopt) {
@@ -871,7 +871,7 @@ mainOptionsProcess(void *data UNUSED)
             free(v->v.charp_val);
             v->v.charp_val = xstrdup(popt);
         } else
-            addString(topScope, "pid-file", xstrdup(popt));
+            addString(topScope, "pid-file", popt);
     }
 
     if (Zopt) {
@@ -886,7 +886,7 @@ mainOptionsProcess(void *data UNUSED)
             free(v->v.charp_val);
             v->v.charp_val = xstrdup(lopt);
         } else
-            addString(topScope, "log-file", xstrdup(lopt));
+            addString(topScope, "log-file", lopt);
     }
 
     if (InputFile != NULL) {
@@ -894,7 +894,7 @@ mainOptionsProcess(void *data UNUSED)
             free(v->v.charp_val);
             v->v.charp_val = xstrdup(InputFile);
         } else
-            addString(topScope, "input-file", xstrdup(InputFile));
+            addString(topScope, "input-file", InputFile);
     }
 
     return 1;

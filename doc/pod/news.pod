@@ -649,6 +649,12 @@ or timer woke it.
 
 =item *
 
+B<innfeed>'s configuration parser no longer loops indefinitely when a file
+ends inside a quoted value and the scanner signals end of input with zero
+instead of C<EOF>.
+
+=item *
+
 In batch mode, B<innfeed> could crash when a connection to a peer broke
 and the last article it gave back to another connection was no longer in
 the spool.  The rest of the backlog for all peers was then not sent.
