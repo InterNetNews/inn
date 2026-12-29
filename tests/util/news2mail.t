@@ -2,7 +2,7 @@
 # Exercise news2mail with a local mailer and a private log.
 
 . "${C_TAP_SOURCE:-.}/tap/libtap.sh"
-plan 34
+plan 36
 
 srcdir=${C_TAP_SOURCE:-.}
 root=$(cd "$srcdir/.." && pwd) || bail "cannot find source tree"
@@ -158,18 +158,23 @@ ok "ignore an unknown list" run_news2mail "$work/lib1" '@0105@ missing-%m'
 ok "name an unknown list literally" grep -Fxq \
     'notice unknown list(s): missing-%m' "$work/log"
 
-# Make each command fail to start in turn.
+# A missing command must not hide failures for later articles.
 mv "$work/bin/sm" "$work/bin/saved" || bail "cannot move sm"
-run_news2mail "$work/lib1" '@0106@ list-a'
-ok "fail if sm cannot start" test "$?" -ne 0
+ok_program "fail at EOF if sm cannot start" 1 '' \
+    run_news2mail "$work/lib1" '@0106@ list-a' '@1106@ list-a'
 ok "log failure to start sm" grep -Fxq \
     "err $work/bin/sm -q @0106@ failed: file not found" "$work/log"
+ok "report the next failed retrieval" grep -Fxq \
+    "err $work/bin/sm -q @1106@ failed: file not found" "$work/log"
 ok "do not start the mailer without sm" test ! -e "$work/mta.args"
 mv "$work/bin/saved" "$work/bin/sm" || bail "cannot restore sm"
 mv "$work/bin/mta" "$work/bin/saved" || bail "cannot move mta"
-run_news2mail "$work/lib1" '@0107@ list-a'
-ok "fail if the mailer cannot start" test "$?" -ne 0
-ok "log failure to start the mailer" grep -Fq "err | $work/bin/mta " "$work/log"
+ok_program "fail at EOF if the mailer cannot start" 1 '' \
+    run_news2mail "$work/lib1" '@0107@ list-a' '@1107@ list-a'
+ok "log failure to start the mailer" grep -Fq \
+    "err @0107@ | $work/bin/mta " "$work/log"
+ok "report the next failed submission" grep -Fq \
+    "err @1107@ | $work/bin/mta " "$work/log"
 ok "include the failed command and diagnostic" grep -Fq \
     'a@example.test failed: file not found' "$work/log"
 mv "$work/bin/saved" "$work/bin/mta" || bail "cannot restore mta"

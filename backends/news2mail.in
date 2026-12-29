@@ -130,6 +130,16 @@ sub close_command {
     return 0;
 }
 
+sub log_start_failure {
+    my ($command) = @_;
+
+    if ($use_syslog) {
+        syslog('err', '%s failed: %m', $command);
+    } else {
+        warn "$command failed: $!\n";
+    }
+}
+
 sub mailto {
     my ($t, $s, @a) = @_;
 
@@ -138,8 +148,8 @@ sub mailto {
     my $smgr = "$sm -q $t";
     my $input;
     unless (open($input, '-|', $sm, '-q', $t)) {
-        syslog('err', '%s failed: %m', $smgr) if ($use_syslog);
-        die "bad $smgr";
+        log_start_failure($smgr);
+        return 0;
     }
 
     # Headers.
@@ -196,8 +206,8 @@ sub mailto {
 
     my $output;
     unless (open($output, '|-', @command)) {
-        syslog('err', '| %s failed: %m', $mailer) if ($use_syslog);
-        die "bad $sendmail";
+        log_start_failure("$t | $mailer");
+        return 0;
     }
 
     # A mailer that exits early must not kill the channel with SIGPIPE.
