@@ -261,8 +261,11 @@ StripOffHeaders(char *article)
 
     /* Scan through buffer, a header field at a time. */
     for (p = article;;) {
-        if ((q = strchr(p, ':')) == NULL)
+        q = p + strcspn(p, ":\n");
+        if (*q != ':') {
+            *q = '\0';
             die("no colon in header field \"%.30s...\"", p);
+        }
         if (q[1] == '\n' && !ISWHITE(q[2])) {
             /* Empty header field body; ignore this one, get next line. */
             p = NextHeader(p);
@@ -280,8 +283,7 @@ StripOffHeaders(char *article)
         /* See if it's a known header field name. */
         c = islower((unsigned char) *p) ? toupper((unsigned char) *p) : *p;
         for (hp = Table; hp < ARRAY_END(Table); hp++)
-            if (c == hp->Name[0] && p[hp->Size] == ':'
-                && ISWHITE(p[hp->Size + 1])
+            if (c == hp->Name[0] && q - p == hp->Size && ISWHITE(q[1])
                 && strncasecmp(p, hp->Name, hp->Size) == 0) {
                 if (hp->Type == HTobs)
                     die("obsolete header field: %s", hp->Name);
