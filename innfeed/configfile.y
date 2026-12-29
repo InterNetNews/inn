@@ -922,6 +922,10 @@ readConfig(const char *file, FILE *errorDest, int justCheck, int dump)
 
         if (!buildPeerTable(errorDest, topScope))
             logAndExit(1, "Failed to build list of peers");
+
+        /* The peer table now refers to the new tree.  Configuration
+           callbacks and host parameters keep copies of their values. */
+        freeScopeTree(oldTop);
     }
 
     return 1;
