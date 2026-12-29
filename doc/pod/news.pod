@@ -977,9 +977,10 @@ addresses and commands.
 
 B<news2mail> now waits for B<sm> to retrieve the entire article before
 starting the mailer.  This prevents empty or incomplete messages when
-retrieval fails.  If either command exits unsuccessfully, B<news2mail>
-logs the failure, continues with the next article and exits with
-status 1 when the channel closes.
+retrieval fails.  If either command fails to start or exits
+unsuccessfully, B<news2mail> logs the article token and the error,
+continues with the next article and exits with status 1 when the
+channel closes.
 
 =item *
 
