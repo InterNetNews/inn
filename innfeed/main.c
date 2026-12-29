@@ -244,7 +244,7 @@ main(int argc, char **argv)
     if (argc > 1)
         usage(1);
     else if (argc == 1)
-        InputFile = *argv;
+        InputFile = xstrdup(*argv);
 
     if (seenV) {
         printf("%s version: %s\n", message_program_name, INN_VERSION_STRING);
@@ -305,8 +305,10 @@ main(int argc, char **argv)
 
         if (fstat(0, &buf) < 0)
             logAndExit(1, "ME oserr fstat stdin: %s", strerror(errno));
-        else if (S_ISREG(buf.st_mode))
-            InputFile = "";
+        else if (S_ISREG(buf.st_mode)) {
+            free((void *) InputFile);
+            InputFile = xstrdup("");
+        }
     }
 
     /*
@@ -750,6 +752,7 @@ mainConfigLoadCbk(void *data)
                        "ME config: definition of news-spool (%s) is a"
                        " non-existent directory. Using %s",
                        p, innconf->patharticles);
+            free(p);
             p = xstrdup(innconf->patharticles);
         } else if (!isDirectory(p))
             logAndExit(1, "Bad spool directories: %s, %s\n", p,
@@ -760,18 +763,21 @@ mainConfigLoadCbk(void *data)
                    innconf->patharticles);
     else
         p = xstrdup(innconf->patharticles);
+    free(newsspool);
     newsspool = p;
 
     /***************************************************/
 
     if (getString(topScope, "input-file", &p, NO_INHERIT)) {
+        free((void *) InputFile);
         if (*p != '\0')
             InputFile = concatpath(getTapeDirectory(), p);
         else
-            InputFile = "";
+            InputFile = xstrdup("");
         free(p);
     }
 
+    free((void *) pidFile);
     if (getString(topScope, "pid-file", &p, NO_INHERIT)) {
         pidFile = concatpath(innconf->pathrun, p);
         free(p);
@@ -788,6 +794,7 @@ mainConfigLoadCbk(void *data)
         useMMap = (bval ? true : false);
 
     if (getString(topScope, "log-file", &p, NO_INHERIT)) {
+        free(logFile);
         logFile = concatpath(innconf->pathlog, p);
         free(p);
     }
@@ -897,10 +904,12 @@ mainOptionsProcess(void *data UNUSED)
 static void
 mainCleanup(void)
 {
+    free((void *) InputFile);
     free((void *) configFile);
     free((void *) pidFile);
     free(logFile);
     free(newsspool);
+    InputFile = NULL;
     configFile = NULL;
     pidFile = NULL;
     logFile = NULL;
