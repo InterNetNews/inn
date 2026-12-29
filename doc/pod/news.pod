@@ -422,6 +422,24 @@ with Perl since 5.6.1.
 
 =item *
 
+When B<gpg> is used, B<perl-nocem> now only accepts keys from its own
+keyring, F<ncmring.gpg> in I<pathetc>/pgp by default, and B<pgpverify> only
+those from F<pubring.gpg> in I<pathetc>/pgp if that file exists.
+Previously, keys in the default GnuPG keyring of the news user, usually
+below F<~/.gnupg>, were accepted too.  Before upgrading, import the keys you
+still need from there into the keyring in I<pathetc>/pgp.  Otherwise,
+control messages and NoCeM notices signed with them will no longer be
+processed.  F<INSTALL> gives the command for F<pubring.gpg>.  B<perl-nocem>
+run with B<-g> uses your own command as before.
+
+If C<use-keyboxd> is set in the F<common.conf> file of GnuPG, B<gpg> ignores
+all keyring files, including those in I<pathetc>/pgp.  S<GnuPG 2.4.1> and
+later can set it on their own when they create F<~/.gnupg>, which may happen
+the first time INN runs B<gpg>.  Remove that line from F<~/.gnupg/common.conf>
+to have the keyrings in I<pathetc>/pgp used.
+
+=item *
+
 B<innd> once again enforces the I<max-connections> and I<hold-time> parameters
 set in F<incoming.conf>.  Since S<INN 2.5.0>, peers could exceed their
 configured limits, and C<ctlinnd name> reported even their active

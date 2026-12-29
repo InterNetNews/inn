@@ -20,6 +20,9 @@
 #    headers even when the first value is 0.
 # -- Log messages containing percent signs literally.  Report temporary
 #    directory and verifier execution errors without a spurious syslog error.
+# -- When pubring.gpg exists in the keyring directory, no longer let gpg
+#    accept keys from its default keyring as well.  Without that file, gpg
+#    still uses the default keyring.
 #
 # Changes from 1.30 -> 1.31
 # -- Add a $gpg_has_allow_weak_digest_algos_flag variable to specify whether
@@ -541,6 +544,9 @@ sub pgp_verify {
     local $ENV{PGPPATH} = $keyring if ($keyring && $pgpstyle ne 'GPG');
     if ($pgpstyle eq 'GPG') {
         if ($keyring) {
+            # gpg would search the default keyring as well.
+            push(@command, '--no-default-keyring')
+              if $gpg && -f "$keyring/pubring.gpg";
             push(@command, "--keyring=$keyring/pubring.gpg");
         } else {
             my $home = $ENV{GNUPGHOME} || $ENV{HOME};
@@ -827,7 +833,8 @@ ring to be found in I<pathetc>/pgp (as either F<pubring.pgp> or
 F<pubring.gpg> depending on whether PGP or GnuPG is used to verify
 signatures).  If that directory doesn't exist, it will fall back on using
 the default key ring, which is in a F<.pgp> or F<.gnupg> subdirectory of
-the running user's home directory.
+the running user's home directory.  B<gpg> also uses its default key ring if
+the directory exists but does not contain F<pubring.gpg>.
 
 INN, when using GnuPG, configures B<pgpverify> to use B<gpg> or B<gpgv>, which
 by default expects keys to be in a keyring named F<trustedkeys.gpg>, since it
