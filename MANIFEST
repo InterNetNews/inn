@@ -1184,6 +1184,7 @@ tests/overview/shmem-t.c              Tests for buffindexed IPC objects
 tests/overview/tdx-audit-t.c          Tests for tradindexed group index repair
 tests/overview/tdx-cache-t.c          Tests for tradindexed cache eviction
 tests/overview/tdx-group-t.c          Tests for tradindexed group index sizes
+tests/overview/tdx-util.t             Tests for tdx-util with a damaged active file
 tests/overview/xref-number-t.c        Tests for overview Xref number parsing
 tests/overview/xref-t.c               Test storing overview data by Xref
 tests/perl                            Test suite for Perl scripts (Directory)
