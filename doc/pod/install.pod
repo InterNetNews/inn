@@ -1864,13 +1864,22 @@ INN expects the public key ring to either be in the default location for a
 PGP public key ring for the news user (generally I<pathnews>/.gnupg for GnuPG
 and I<pathnews>/.pgp for old PGP implementations), or in I<pathetc>/pgp
 (F</usr/local/news/etc/pgp> by default).  The latter is the recommended path.
-To add a key to that key ring, use:
+Create that directory as the news user if it does not exist, with mode 0700.
+To add a key to that key ring, run as the news user:
 
-    gpg --import --homedir=<pathetc in inn.conf>/pgp <file>
+    gpg --homedir=<pathetc in inn.conf>/pgp --no-default-keyring \
+        --keyring=pubring.gpg --import <file>
 
 where <file> is a file containing the hierarchy key.  Change the homedir
 setting to point to I<pathetc>/pgp if you have INN installed in a non-default
 location.  You may need to add the flag C<--allow-weak-digest-algos>.
+Without the two keyring options, S<GnuPG 2.1> and later store the keys of a
+new key ring in F<pubring.kbx>, which B<pgpverify> does not read.
+
+If B<gpg1> was installed when INN was configured, INN uses it to check
+signatures.  In that case, run B<gpg1> instead of B<gpg> in the commands of
+this section, as S<GnuPG 1.x> cannot read a key ring created by S<GnuPG 2.1>
+or later.
 
 If you're using the old-style PGP program, an equivalent command is:
 
@@ -1887,12 +1896,17 @@ collect the major hierarchy keys and you can just import the whole file.
 
 If you want to make sure that the keys have been correctly imported, use:
 
-    gpg --list-keys
+    gpg --homedir=<pathetc in inn.conf>/pgp --no-default-keyring \
+        --keyring=pubring.gpg --list-keys
 
 If you are using GnuPG, please note that the first user ID on the key will
 be the one that's used by INN for verification and must match the key
 listed in F<control.ctl>.  If a hierarchy key has multiple user IDs, you
 may have to remove all the user IDs except the one that matches the
-F<control.ctl> entry using C<gpg --edit-key> and the C<delkey> command.
+F<control.ctl> entry.  Select them with the C<uid> command and remove them
+with the C<deluid> command of:
+
+    gpg --homedir=<pathetc in inn.conf>/pgp --no-default-keyring \
+        --keyring=pubring.gpg --edit-key <key>
 
 =cut
