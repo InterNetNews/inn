@@ -1,4 +1,4 @@
-/* Check innfeed backlog rotation across changes to the wall clock. */
+/* Check innfeed backlog rotation and reopening after the last close. */
 
 #define LIBTEST_NEW_FORMAT 1
 
@@ -36,7 +36,7 @@ main(void)
     Tape tape;
     FILE *file;
 
-    plan(5);
+    plan(9);
     config = test_file_path("data/etc/inn.conf");
     if (config == NULL || !innconf_read(config))
         bail("cannot read test inn.conf");
@@ -72,6 +72,21 @@ main(void)
     check_article(tape, 22, "<manual@example.org>");
     check_article(tape, 22, NULL);
 
+    delTape(tape);
+    /* Closing the last peer releases the global tape list.  Restoring it
+       must allocate a new list and reopen the backlog. */
+    tape = newTape("peer", false);
+    ok(tape != NULL && tape->outFp != NULL, "reopen the last backlog");
+    if (tape == NULL || tape->outFp == NULL)
+        bail("cannot reopen backlog");
+    tapeTakeArticle(tape, newArticle("restored", "<restored@example.org>"));
+    check_article(tape, 33, "<restored@example.org>");
+    check_article(tape, 33, NULL);
+    delTape(tape);
+
+    tape = newTape("other", false);
+    ok(tape != NULL && tape->outFp != NULL,
+       "open another peer after closing the last backlog again");
     delTape(tape);
     rmdir(tapeDirectory);
     test_tmpdir_free(root);
