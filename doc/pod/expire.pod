@@ -73,15 +73,24 @@ the old and new history files.  When this flag is used, B<expire> leaves the
 server paused and creates a zero-length file named after the new history file,
 with an extension of C<.done> to indicate that it has successfully completed
 the expiration.  The calling script should install the new history file and
-unpause the server.  The B<-r> flag should be used with this flag.
+unpause the server.  The B<-r> flag should be used with this flag.  With
+B<-t> or B<-x>, no completion marker is written and B<expire> unpauses the
+server itself.  It also unpauses the server if creating the marker fails.
 
 This option is not available with the C<hissqlite> history method.
 
 =item B<-f> I<file>
 
-To specify an alternate history file, use the B<-f> flag.  This flag is
-valid when used with the B<-d> flag, and the output will be written
-to the specified file.  The default without B<-f> is C<history>.
+With the C<hisv6> history method, use B<-f> to choose the base name of the
+rebuilt history instead of C<history>.  For a relative file name, B<-d>
+selects the output directory; without B<-d>, it is I<pathhistory>.
+
+With or without B<-d>, a successful rebuild leaves B<innd> paused.  The
+caller must install the rebuilt history and resume the server using the
+reason supplied with B<-r>.  The completion-marker rules and exceptions
+for B<-t> and B<-x> described under B<-d> also apply to B<-f> alone.
+
+This option is not available with the C<hissqlite> history method.
 
 =item B<-g> I<file>
 

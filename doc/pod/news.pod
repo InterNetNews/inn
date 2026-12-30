@@ -134,6 +134,16 @@ if B<expireover> fails, so check the daily report for errors.
 
 =item *
 
+Check local scripts that run B<expire -d> or B<expire -f> with the
+C<hisv6> history method.  After installing the rebuilt history, they
+must run B<ctlinnd go> with the same reason supplied to B<expire -r>.
+These options again leave B<innd> paused after a successful rebuild.
+Restore the resume step if it was removed to work around the premature
+resumption in S<INN 2.7.0> through S<2.7.4>.  B<news.daily> handles
+installation and resumption itself when used with B<expdir>.
+
+=item *
+
 If you use B<nntpget -u>, make sure the user running B<nntpget> can write
 to the directory containing the checkpoint file.  B<nntpget> now creates a
 temporary file there and renames it over the checkpoint.  If the
@@ -2068,6 +2078,20 @@ Fixed B<news.daily> when B<innwatch> has paused the server.  Since INN
 2.7.0, B<news.daily> exited before running B<expire> and left its lock
 file behind.  B<innwatch> does nothing while that file exists, so the
 server stayed paused even when the reason for the pause was gone.
+
+=item *
+
+Fixed B<news.daily> with the B<expdir> keyword.  Since INN 2.7.0,
+B<expire -d> resumed B<innd> before B<news.daily> had installed the new
+F<history> files.  B<news.daily> then exited with an error, and B<innd>
+went on writing to the old files, so that history entries were lost.
+B<expire -d> and B<expire -f> now leave the server paused again, as
+documented.  See L</Upgrading to 2.7.5> for local scripts that invoke them.
+Directory names and option values containing C<-n> no longer prevent
+B<news.daily> from resuming the server; only an actual B<expire -n>
+option does.  Tracing and runs without history output still resume the
+server directly and do not produce a completion marker.  A failure to
+create the marker also resumes the server.
 
 =back
 
