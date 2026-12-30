@@ -337,6 +337,7 @@ tests/clients/rnews-test
 tests/clients/server-list
 tests/docs/pod.t
 tests/expire/delayrm-test
+tests/expire/pause.t
 tests/expire/tombstone-hisexpire.t
 tests/expire/tombstone.t
 tests/innd/artparse.t

@@ -103,6 +103,21 @@ REASON=
 SCANARG=
 DOGROUPBASEEXPIRY=false
 
+##  Parse the same arguments passed to expire, distinguishing -n from
+##  option values and recognizing combined options.  Keep this option
+##  string in sync with expire.c.  The subshell preserves our arguments.
+expire_without_server() (
+    eval "set -- ${EXPIREFLAGS}"
+    OPTIND=1
+    while getopts 'd:f:g:h:iNnpr:s:tv:w:xz:' expire_option; do
+        case "${expire_option}" in
+        n) exit 0 ;;
+        *) : ;;
+        esac
+    done
+    exit 1
+)
+
 if [ "${GROUPBASEEXPIRY}" = "true" ] && [ "${ENABLEOVERVIEW}" = "true" ]; then
     DOGROUPBASEEXPIRY=true
 fi
@@ -446,12 +461,9 @@ if ${DOEXPIRE}; then
         fi
         rm -f ${EXPDIR}/history.n.done
 
-        case "${EXPIREFLAGS}" in
-        *-n*) ;;
-        *)
+        if ! expire_without_server; then
             MESSAGE="${REASON}"
-            ;;
-        esac
+        fi
     fi
 
     ##  Restart the server if we need to.

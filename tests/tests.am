@@ -1,7 +1,7 @@
 ##  C TAP Harness programs and tests.  The harness reads tests/TESTS.
 
 compiled_tests = tests/authprogs/ident.t tests/authprogs/ident-response.t \
-    tests/authprogs/radius.t tests/expire/tombstone.t \
+    tests/authprogs/radius.t tests/expire/pause.t tests/expire/tombstone.t \
     tests/expire/tombstone-hisexpire.t \
     tests/innd/artparse.t tests/innd/chan.t tests/innd/chanlimit.t \
     tests/innd/crosscount.t \
@@ -143,6 +143,11 @@ tests_authprogs_radius_t_LDADD = $(test_libs)
 
 tests_expire_delayrm_test_SOURCES = tests/expire/delayrm-test.c
 tests_expire_delayrm_test_LDADD = $(inn_libraries)
+
+tests_expire_pause_t_SOURCES = tests/expire/pause-t.c
+# Bind hisv6 to the test's ICCpause and ICCgo on all platforms.
+tests_expire_pause_t_LDFLAGS = $(AM_LDFLAGS) -static
+tests_expire_pause_t_LDADD = tests/tap/libtap.a $(inn_libraries)
 
 tests_expire_tombstone_t_SOURCES = tests/expire/tombstone-t.c
 tests_expire_tombstone_t_LDADD = $(test_storage_libs)

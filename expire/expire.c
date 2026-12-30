@@ -719,6 +719,7 @@ main(int ac, char *av[])
     bool Bad;
     bool IgnoreOld;
     bool Writing;
+    bool LeavePaused;
     bool UnlinkFile;
     bool val;
     bool inplace;
@@ -1038,12 +1039,15 @@ main(int ac, char *av[])
             printf("Expire tracing: history files not updated.\n");
     }
 
-    if (!Bad && NHistory != NULL) {
+    LeavePaused = !Bad && Writing && !EXPtracing && NHistory != NULL;
+    if (LeavePaused) {
         snprintf(buff, sizeof(buff), "%s.n.done", NHistory);
-        fclose(EXPfopen(false, buff, "w", true, Server, false));
+        fclose(EXPfopen(false, buff, "w", true, Server, true));
     }
 
-    CleanupAndExit(Server, !Bad, Bad ? 1 : 0);
+    /* The caller installs alternate history before resuming the server.
+       Tracing and runs without history output still resume it here. */
+    CleanupAndExit(Server, !Bad && !LeavePaused, Bad ? 1 : 0);
     /* NOTREACHED */
     abort();
 }
