@@ -164,3 +164,68 @@ jobs:
       targets: '["ubuntu-22.04","almalinux-8"]'
       artifact: ${{ needs.package.outputs.artifact }}
       digest: ${{ needs.package.outputs.digest }}
+
+  stage:
+    name: Stage the signed tag
+    if: >-
+      inputs.validate_only == false &&
+      github.repository == 'InterNetNews/inn' && github.ref == 'refs/heads/main'
+    needs: [package, install, platforms]
+    environment: release-stage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    outputs:
+      release_id: ${{ steps.stage.outputs.release_id }}
+      tag_id: ${{ steps.stage.outputs.tag_id }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.package.outputs.artifact }}
+          merge-multiple: true
+          path: dist
+      - name: Verify the signed tag and stage the distribution
+        id: stage
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INN_RELEASE_KEYS: ${{ vars.INN_RELEASE_KEYS }}
+          DIGEST: ${{ needs.package.outputs.digest }}
+        run: python3 -B ci/publish.py stage
+
+  publish:
+    name: Publish the reviewed draft
+    needs: [package, stage]
+    if: >-
+      needs.stage.result == 'success' && !inputs.validate_only &&
+      github.repository == 'InterNetNews/inn' && github.ref == 'refs/heads/main'
+    environment: release-publish
+    concurrency:
+      group: publish-inn-release
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.package.outputs.artifact }}
+          merge-multiple: true
+          path: dist
+      - name: Verify the draft and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INN_RELEASE_KEYS: ${{ vars.INN_RELEASE_KEYS }}
+          DIGEST: ${{ needs.package.outputs.digest }}
+          RELEASE_ID: ${{ needs.stage.outputs.release_id }}
+          TAG_ID: ${{ needs.stage.outputs.tag_id }}
+        run: python3 -B ci/publish.py publish
