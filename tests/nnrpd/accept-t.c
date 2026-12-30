@@ -13,6 +13,16 @@
 
 static long slept_ms;
 static int failure;
+static pid_t fork_result;
+static int log_count;
+
+static pid_t
+try_fork(void)
+{
+    if (fork_result < 0)
+        errno = EAGAIN;
+    return fork_result;
+}
 
 static int
 try_accept(int fd, struct sockaddr *addr UNUSED, socklen_t *len UNUSED)
@@ -42,8 +52,9 @@ record_sleep(const struct timespec *requested, struct timespec *remaining)
 }
 
 static void
-ignore_log(int priority UNUSED, const char *format UNUSED, ...)
+record_log(int priority UNUSED, const char *format UNUSED, ...)
 {
+    log_count++;
 }
 
 #if defined(HAVE_OPENSSL) && defined(SO_ACCEPTFILTER)
@@ -70,15 +81,18 @@ try_filter(int fd, int level, int option, const void *value, socklen_t length)
 #endif
 
 #undef accept
+#undef fork
 #undef syslog
 #define accept    try_accept
+#define fork      try_fork
 #define nanosleep record_sleep
-#define syslog    ignore_log
+#define syslog    record_log
 #define main      nnrpd_main
 #include "../../nnrpd/nnrpd.c"
 #undef main
 #undef syslog
 #undef nanosleep
+#undef fork
 #undef accept
 #undef setsockopt
 
@@ -128,11 +142,12 @@ int
 main(void)
 {
     static const int failures[] = {EAGAIN, EMFILE, ENFILE, ENOBUFS, ENOMEM};
+    int needed = 1;
     int fds[2];
     fd_set ready;
     size_t i;
 
-    plan(ARRAY_SIZE(failures) + 4 + 16);
+    plan(ARRAY_SIZE(failures) + 4 + 16 + 9);
     alarm(10);
 #if defined(HAVE_OPENSSL) && defined(SO_ACCEPTFILTER)
     check_filter(ACCF_OFF, 0, 0, "", NULL, "no filter by default");
@@ -162,6 +177,23 @@ main(void)
     errno = EMFILE;
     WaitChild(SIGCHLD);
     is_int(EMFILE, errno, "reaping children preserves the accept error");
+
+    /* With -P 1, losing the last slot would leave no child to wait for. */
+    fork_result = -1;
+    log_count = 0;
+    slept_ms = 0;
+    is_int(-1, Prefork(&needed), "prefork fails");
+    is_int(1, needed, "still need a child after a failed prefork");
+    is_int(1, log_count, "log the prefork failure");
+    is_int(1000, slept_ms, "wait a full second before retrying");
+    fork_result = 42;
+    is_int(42, Prefork(&needed), "prefork succeeds on retry");
+    is_int(0, needed, "the new child fills the last slot");
+    is_int(1000, slept_ms, "no delay on success");
+    needed = 1;
+    fork_result = 0;
+    is_int(0, Prefork(&needed), "child can proceed to accept a connection");
+    is_int(1, needed, "only the parent updates the count");
 
     /* EOF keeps the descriptor readable across the failed accept. */
     if (pipe(fds) < 0)
