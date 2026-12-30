@@ -361,7 +361,7 @@ main(int ac, char *av[])
             }
             break;
         case 'o':
-            MaxOutgoing = SITEparsefilelimit(optarg);
+            MaxOutgoing = inn_parse_count(optarg);
             if (MaxOutgoing < 0)
                 die("invalid value for -o: %s", optarg);
             break;
