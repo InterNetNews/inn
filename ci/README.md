@@ -214,3 +214,109 @@ executable from a clean tree, removes generated headers, and runs the full
 suite. They check that changing an included header rebuilds the associated
 objects, stage an installation, and create a release archive. FreeBSD,
 NetBSD, and OpenBSD run the suite with their native make.
+
+## Releasing INN
+
+Run `release.yaml` manually on `main`. The branch input selects the
+source. For a maintenance release use its series branch, for instance
+`2.7` for `2.7.5rc1` or `2.7.5`. A major candidate such as `2.8.0rc1`
+can use `main` until the `2.8` branch exists. Make the final `2.8.0` on
+`2.8`. See “Making a Release” in HACKING for the preparatory changes.
+
+Set `sha` to the full reviewed commit ID at the tip of that branch. This
+example rehearses a candidate without creating a tag or GitHub release.
+
+    gh workflow run release.yaml -R InterNetNews/inn --ref main \
+        -f branch=2.7 -f version=2.7.5rc1 -f commit="$sha"
+
+A rehearsal allows the usual `prerelease` label and reports outstanding
+documentation edits. To release, prepare and commit the changes, check
+the new SHA and run the command with `-f validate_only=false`. The
+nightly workflow skips a branch carrying a release label until the
+maintainer restores `prerelease`, even on forced builds.
+
+The workflow fetches the named branch and checks its tip against the
+reviewed commit before the build. The build runs in a disposable container
+with only the checkout as input. The workflow checks the archive against
+the committed MANIFEST and compares each shipped tracked file with its
+Git blob. The push build of the same commit runs `make check-manifest`.
+A rehearsal may replace the prerelease label in `Makefile.global.in`.
+Generated files still depend on the build.
+
+The package job stores the release inputs and tarball digest in
+`release.json` alongside the archive. The job summary records the inputs,
+digest and artifact ID. A separate container tests the archive without
+regenerating the build system and stages an install. The Ubuntu 22.04
+and AlmaLinux 8 jobs in `test-archive.yaml` test the same artifact. Each
+consumer checks the SHA-256 of the tarball. Staging waits for all these
+jobs to pass. The extended workflow uses the same platform tests with
+its own distribution.
+
+### One-time setup
+
+In InterNetNews/inn, configure the `release-stage` and `release-publish`
+environments with required maintainer reviewers and allow deployments
+only from the `main` branch. Set the Actions variable `INN_RELEASE_KEYS`
+in both environments to the ASCII-armored **public** keys authorized
+for release signing, exported after verifying the primary fingerprints.
+
+    gpg --armor --export "$fingerprint"
+
+Only the jobs using those environments have write access. They check
+for a recorded approval and verify signatures with an isolated keyring.
+An unconfigured environment cannot publish a release.
+
+### Signing and approval
+
+Use a trusted checkout of the workflow revision on the maintainer's
+machine. Install Python 3, Git, GnuPG and a current GitHub CLI, and
+authenticate `gh` and Git over HTTPS with push access to InterNetNews/inn.
+Register the OpenPGP key on GitHub. Configure Git and GnuPG to sign with
+approved keys. The GitHub CLI must be able to read the
+`INN_RELEASE_KEYS` variable in both release environments. Fetch the
+source commit locally. Set `run` to the numeric run ID from the Actions
+URL.
+
+1. Wait for the `release-stage` approval request and a successful push
+   build on the source branch. Check the commit, tests and digest. Run
+   `ci/release_sign.py tag "$run"`. The helper requires exactly one
+   `distribution` artifact. It reads the metadata and tarball from that
+   artifact and repeats the comparison with the local Git objects.
+   Confirm the version to sign the tag including the archive digest. The
+   helper verifies the signature against both environments' approved keys
+   before pushing the tag to InterNetNews/inn. This makes the tag public.
+   Keep the archive in `inn-release-<run>/` until the release is complete.
+   Check the tag on GitHub before approving staging. Each job verifies
+   the signature with GnuPG using its approved keys.
+2. Edit the draft notes and review the assets. For a final, while the
+   workflow awaits `release-publish`, run
+   `ci/release_sign.py archive "$run"`. It checks the draft against the
+   signed digest and local Git objects, then verifies the detached
+   signature against the publication keys before uploading it.
+   Candidates need only the signed tag.
+3. Approve publication. The job checks the tag and downloads the assets
+   again before and after publication. Only a newer final becomes latest.
+
+### Recovery
+
+Rerun only failed jobs. A full rerun can produce a different archive.
+If the signer finds multiple distribution artifacts before tagging,
+start a new workflow run. If the signing key was rejected, confirm that
+the tag is absent upstream before removing the local tag and signing
+again with an approved key. A failed push can reuse the existing local
+signature.
+
+After an interrupted upload, inspect the draft assets. If an upload left
+an incomplete asset (for example, one in the `starter` state), remove
+only that incomplete asset from the draft. Retry the failed staging job
+for a missing tarball or checksum, or rerun `ci/release_sign.py archive`
+for a missing final signature while publication awaits approval. The
+workflow preserves existing uploads and edited notes. Investigate any
+conflicting uploaded file before proceeding.
+
+If the run expires after tagging, finish manually with the saved archive
+after verifying its digest against the signed tag. Rebuilding can change
+timestamps and the checksum. Never move a published release tag.
+
+Run `python3 -B ci/release_test.py` to test the release checks and retry
+handling offline.
