@@ -72,6 +72,23 @@ jobs:
           VALIDATE_ONLY: ${{ inputs.validate_only }}
         run: |
           set -euo pipefail
+          # The distribution rule replaces only the prerelease label.
+          # Even a forced snapshot would otherwise carry the release label.
+          mapfile -t labels < <(sed -n '
+            s/[[:space:]]*$//
+            s/^VERSION_EXTRA[[:space:]]*=[[:space:]]*//p
+          ' Makefile.global.in)
+          test "${#labels[@]}" -eq 1
+          extra=${labels[0]}
+          if [[ -z $extra || $extra =~ ^(rc|b)[1-9][0-9]*" version"$ ]]; then
+              echo "Skipping $TREE during release preparation" >>"$GITHUB_STEP_SUMMARY"
+              echo build=false >>"$GITHUB_OUTPUT"
+              exit 0
+          fi
+          if [ "$extra" != prerelease ]; then
+              echo "Unexpected VERSION_EXTRA in Makefile.global.in" >&2
+              exit 1
+          fi
           if [ "$FORCE" = true ] || [ "$VALIDATE_ONLY" = true ]; then
               echo build=true >>"$GITHUB_OUTPUT"
               exit 0
