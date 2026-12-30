@@ -1045,6 +1045,7 @@ tests/expire/tombstone-e2e.t          End-to-end tests for tombstone log
 tests/expire/tombstone-hisexpire-t.c  HISexpire integration test for tombstone
 tests/expire/tombstone-t.c            Tests for tombstone library
 tests/frontends                       Test suite for frontends (Directory)
+tests/frontends/cnfsheadconf.t        Tests for cnfsheadconf input
 tests/frontends/decode-bounds.t       Bounds tests for the legacy decoder
 tests/innd                            Test suite for innd (Directory)
 tests/innd/artparse-t.c               Tests for ARTparse in innd

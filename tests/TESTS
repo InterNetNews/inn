@@ -26,6 +26,7 @@ expire/fastrm-unlink
 expire/tombstone
 expire/tombstone-e2e
 expire/tombstone-hisexpire
+frontends/cnfsheadconf
 frontends/decode-bounds
 innd/artparse
 innd/chan

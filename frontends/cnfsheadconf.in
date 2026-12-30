@@ -130,7 +130,8 @@ sub read_cycbuffconf {
         # Read continuation lines.
         while (/\\$/) {
             chop;
-            chop(my $next = <$CONFFILE>);
+            my $next = <$CONFFILE>;
+            last unless defined $next;
             $next =~ s/^\s*(.*?)\s*$/$1/;
             $_ .= $next;
         }
@@ -329,46 +330,46 @@ sub print_cycbuff_head {
     if ($opt_w) {
         print "\nBuffer [$name] => ";
         my $in = <>;
-        chop $in;
+        chomp $in;
         if ($in ne "") {
             $name = sprintf("%0.9s\0", $in);
         }
         print "Path [$path] => ";
         $in = <>;
-        chop $in;
+        chomp $in;
         if ($in ne "") {
             $path = sprintf("%0.65s\0", $in);
         }
         print "Length [$len ($lena)] => ";
         $in = <>;
-        chop $in;
+        chomp $in;
         if ($in ne "") {
             $in = bint2hex($in);
             $lena = sprintf("%017.17s\0", $in);
         }
         print "Free [$free ($freea)] => ";
         $in = <>;
-        chop $in;
+        chomp $in;
         if ($in ne "") {
             $in = bint2hex($in);
             $freea = sprintf("%017.17s\0", $in);
         }
         print "Meta [$metaname] => ";
         $in = <>;
-        chop $in;
+        chomp $in;
         if ($in ne "") {
             $metaname = sprintf("%0.17s\0", $in);
         }
         print "Order [$orderinmeta ($orderinmetaa)] => ";
         $in = <>;
-        chop $in;
+        chomp $in;
         if ($in ne "") {
             $in = bint2hex($in);
             $orderinmetaa = sprintf("%017.17s\0", $in);
         }
         print "Currentbuff [$currentbuff] => ";
         $in = <>;
-        chop $in;
+        chomp $in;
         if ($in eq "TRUE" || $in eq "FALSE") {
             $currentbuff = sprintf("%0.8s", $in);
         }
