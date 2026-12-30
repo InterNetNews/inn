@@ -23,6 +23,7 @@ expire/delayrm-retry
 expire/expireover
 expire/fastrm-short
 expire/fastrm-unlink
+expire/newgroup
 expire/tombstone
 expire/tombstone-e2e
 expire/tombstone-hisexpire

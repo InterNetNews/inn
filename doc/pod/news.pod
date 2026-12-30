@@ -134,6 +134,14 @@ if B<expireover> fails, so check the daily report for errors.
 
 =item *
 
+If you use ovsqlite, restart B<ovsqlite-server> after installing the new
+binaries and before running B<expireover>.  The new B<expireover> sends a
+request to establish its expiration cutoff before opening F<active>.
+Older servers do not support this request, so B<expireover> stops without
+expiring any groups until the server has been restarted.
+
+=item *
+
 If you use B<nntpget -u>, make sure the user running B<nntpget> can write
 to the directory containing the checkpoint file.  B<nntpget> now creates a
 temporary file there and renames it over the checkpoint.  If the
@@ -941,6 +949,21 @@ option passed to C<configure>, whose default is the database directory set
 with B<--with-db-dir>.  The F<cancels.tombstone> and F<expireover.tombstone>
 files used when I<expiretombstone> is enabled stay in I<pathdb> (they are
 expiry state, not history files).  Thanks to Kevin Bowling for this feature.
+
+=item *
+
+At the end of its run, B<expireover> no longer takes a newsgroup created
+during that run for a removed one.  With the ovsqlite overview method, such
+a newsgroup was removed from the overview, with the data already stored for
+it.  B<nnrpd> then answered that the group does not exist, and B<innd> stored
+no overview data for its articles, without reporting an error, until the
+newsgroup was added to the overview again, for instance by a restart of
+B<innd>.  With buffindexed, if I<groupbaseexpiry> was true, the overview data
+already stored for such a newsgroup was removed.  With ovdb, newsgroups
+created after F<active> was opened but before the first group was expired
+were affected.  B<expireover> now opens F<active> after reading the history
+database and records the purge cutoff before opening it.  See
+L</Upgrading to 2.7.5> for the required ovsqlite server restart.
 
 =item *
 

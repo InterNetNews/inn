@@ -108,10 +108,10 @@ to clients.
 
 The fields are, in order, the newsgroup name, the high water mark, the
 low water mark, the count of articles in the group, the group status, the
-time (in seconds since epoch) when that newsgroup was last expired (or 0 if
-B<expireover> hasn't run on it yet), and the deletion status of that newsgroup
-(0 if not marked for removal during the next expiration, and a positive value
-otherwise).
+time (in seconds since epoch) when that newsgroup was last expired (or
+created if B<expireover> hasn't run on it yet), and the deletion status of
+that newsgroup (0 if not marked for removal during the next expiration, and a
+positive value otherwise).
 
 A particular newsgroup can be specified with the B<-n> option.  If B<-n> is
 not given, the entire master index will be dumped.

@@ -298,6 +298,10 @@ EOF
             setup='setup-purge'
         fi
         "$helper" "$setup" "$@" || bail "cannot prepare overview"
+        if [ "$mode" = purge ]; then
+            # The purge only takes groups older than the run, in seconds.
+            sleep 2
+        fi
 
         status=0
         INN_TEST_DELAYRM="$mode" "$helper" -s -q -z remove.list \

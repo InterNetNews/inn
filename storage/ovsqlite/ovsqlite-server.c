@@ -1207,6 +1207,9 @@ do_add_group(client_t *client)
         sqlite3_bind_blob(stmt, 2, flag_alias, flag_alias_len, SQLITE_STATIC);
         sqlite3_bind_int64(stmt, 3, low);
         sqlite3_bind_int64(stmt, 4, high);
+        /* A run of expireover in progress must not take the new group for
+           a forgotten one. */
+        sqlite3_bind_int64(stmt, 5, time(NULL));
         status = sqlite3_step(stmt);
         if (status != SQLITE_DONE)
             fail_stmt();
@@ -1923,6 +1926,22 @@ done:
 }
 
 static void
+do_start_expire(client_t *client)
+{
+    if (!finish_request(client)) {
+        simple_response(client, response_bad_request);
+        return;
+    }
+    if (client->expiration_start) {
+        simple_response(client, response_sequence_error);
+        return;
+    }
+    time(&client->expiration_start);
+    client->check_forgotten = true;
+    simple_response(client, response_ok);
+}
+
+static void
 do_start_expire_group(client_t *client)
 {
     buffer_t *reqbuf;
@@ -2183,6 +2202,7 @@ static void (*const dispatch[count_request_codes])(client_t *) = {
     [request_start_expire_group] = do_start_expire_group,
     [request_expire_group] = do_expire_group,
     [request_finish_expire] = do_finish_expire,
+    [request_start_expire] = do_start_expire,
 };
 
 #    if defined(EWOULDBLOCK)

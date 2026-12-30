@@ -272,6 +272,15 @@ main(int argc, char *argv[])
     /* Change to the runasuser user and runasgroup group if necessary. */
     ensure_news_user_grp(true, true);
 
+    /* Check the input before potentially spending minutes walking history.
+       Open it only after the overview methods record their purge cutoff. */
+    if (active_path == NULL) {
+        active_path = concatpath(innconf->pathdb, INN_PATH_ACTIVE);
+        purge_deleted = true;
+    }
+    if (strcmp(active_path, "-") != 0 && access(active_path, R_OK) < 0)
+        sysdie("can't read active file (%s)", active_path);
+
     /* Initialize the lowmark file, if one was requested. */
     if (lowmark_path != NULL) {
         if (unlink(lowmark_path) < 0 && errno != ENOENT)
@@ -280,23 +289,6 @@ main(int argc, char *argv[])
         if (lowmark == NULL)
             sysdie("can't open %s", lowmark_path);
     }
-
-    /* Set up the path to the list of newsgroups we're going to use and open
-       that file.  This could be stdin. */
-    if (active_path == NULL) {
-        active_path = concatpath(innconf->pathdb, INN_PATH_ACTIVE);
-        purge_deleted = true;
-    }
-    if (strcmp(active_path, "-") == 0) {
-        qp = QIOfdopen(fileno(stdin));
-        if (qp == NULL)
-            sysdie("can't reopen stdin");
-    } else {
-        qp = QIOopen(active_path);
-        if (qp == NULL)
-            sysdie("can't open active file (%s)", active_path);
-    }
-    free(active_path);
 
     /* Initialize the storage manager.  We only need to initialize it in
        read/write mode if we're not going to be writing a separate file for
@@ -523,6 +515,21 @@ main(int argc, char *argv[])
             lookup.bloom = NULL;
         }
     }
+
+    /* A group created after this cutoff may be absent from our copy of
+       active.  It must survive the final purge of forgotten groups. */
+    if (!OVctl(OVEXPIRESTART, NULL))
+        die("can't start overview expiration");
+    if (strcmp(active_path, "-") == 0) {
+        qp = QIOfdopen(fileno(stdin));
+        if (qp == NULL)
+            sysdie("can't reopen stdin");
+    } else {
+        qp = QIOopen(active_path);
+        if (qp == NULL)
+            sysdie("can't open active file (%s)", active_path);
+    }
+    free(active_path);
 
     /* Loop through each line of the input file and process each group,
        writing data to the lowmark file if desired. */

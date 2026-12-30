@@ -29,8 +29,8 @@ rollback to savepoint article_group;
 pragma journal_mode = 'DELETE';
 
 -- .add_group
-insert into groupinfo (groupname, flag_alias, low, high)
-    values(?1, ?2, ?3, ?4);
+insert into groupinfo (groupname, flag_alias, low, high, expired)
+    values(?1, ?2, ?3, ?4, ?5);
 
 --
 create temp table cutoff (

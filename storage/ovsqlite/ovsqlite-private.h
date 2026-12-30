@@ -57,6 +57,7 @@ enum {
     request_start_expire_group,
     request_expire_group,
     request_finish_expire,
+    request_start_expire,
 
     count_request_codes
 };
@@ -259,6 +260,16 @@ The flags field specifies what optional fields are present
 The cols field specifies what optional columns should be returned.
 
 
+request_start_expire
+    u32 length
+    u8 code
+
+Establishes the cutoff for forgotten groups before the client opens active.
+Must precede the first request_start_expire_group of a run.  The server
+rejects this request if a run is already in progress.  Older servers reject
+the request as unknown, so the client must abort expiration on failure.
+
+
 request_start_expire_group
     u32 length
     u8 code
@@ -266,6 +277,7 @@ request_start_expire_group
     u8 groupname[groupname_len]
 
 Sets the expire timestamp on the group to show that it hasn't been forgotten.
+For compatibility with older clients, also starts a run if necessary.
 
 
 request_expire_group
@@ -384,7 +396,8 @@ response_sequence_error
     u8 code
 
 Returned when the client sends requests in the wrong order, for example
-request_finish_expire not preceded by at least one request_start_expire_group.
+request_finish_expire not preceded by request_start_expire or
+request_start_expire_group.
 
 
 response_sql_error

@@ -417,6 +417,8 @@ tradindexed_ctl(OVCTLTYPE type, void *val)
     }
 
     switch (type) {
+    case OVEXPIRESTART:
+        return true;
     case OVSPACE:
         f = (float *) val;
         *f = -1.0f;

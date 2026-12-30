@@ -3240,6 +3240,19 @@ commit_failed:
     return false;
 }
 
+static bool
+start_expire(void)
+{
+    if (eo_start == 0) {
+        eo_start = time(NULL);
+        if (!delete_old_stuff(0)) {
+            eo_failed = true;
+            return false;
+        }
+    }
+    return !eo_failed;
+}
+
 bool
 ovdb_expiregroup(const char *group, int *lo,
                  const struct overview_lookup *lookup)
@@ -3247,10 +3260,8 @@ ovdb_expiregroup(const char *group, int *lo,
     bool missing = false;
     bool success;
 
-    if (eo_start == 0) {
-        eo_start = time(NULL);
-        delete_old_stuff(0); /* remove deleted groups first */
-    }
+    if (eo_start == 0 && !start_expire())
+        return false;
 
     /* At the end of the run, purge groups whose expiration time predates
        this run.  An incomplete pass can make a live group look forgotten. */
@@ -3278,6 +3289,8 @@ ovdb_ctl(OVCTLTYPE type, void *val)
     bool *boolval;
 
     switch (type) {
+    case OVEXPIRESTART:
+        return !clientmode && start_expire();
     case OVSPACE:
         f = (float *) val;
         *f = -1.0f;

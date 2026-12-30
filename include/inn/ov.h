@@ -25,7 +25,8 @@ typedef enum {
     OVSTATICSEARCH,
     OVSTATALL,
     OVCACHEKEEP,
-    OVCACHEFREE
+    OVCACHEFREE,
+    OVEXPIRESTART
 } OVCTLTYPE;
 #define OV_NOSPACE 100
 typedef enum {

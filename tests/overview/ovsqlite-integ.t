@@ -21,7 +21,7 @@ printcount() {
 # it counts as ok, even if it printed all of them.
 forward_result() {
     if [ "$burst_rc" -ne 0 ]; then
-        printcount "not ok" "$2 (burst writer status $burst_rc)"
+        printcount "not ok" "$2 (writer status $burst_rc)"
         return
     fi
     inner=$(echo "$burst_output" | grep -E "^(not )?ok $1( |\$)" | head -n 1)
@@ -94,7 +94,7 @@ for prog in "$server" "$writer" "$reader"; do
     fi
 done
 
-echo 51
+echo 53
 
 # Set up temp directory with config files.  Use absolute paths because
 # the C test programs chdir to the test data directory before reading
@@ -216,7 +216,7 @@ startup_failed() {
 if start_server "$tmpdir" server.log 5 "$server" -d; then
     printcount "ok" "# server started"
 else
-    startup_failed "server startup" 51
+    startup_failed "server startup" 53
     rm -rf "$tmpdir"
     exit 1
 fi
@@ -519,7 +519,7 @@ else
     startup_failed "server start for the burst" 42
 fi
 
-# Tests 43-51: the WAL probe.  A directory in place of the shared-memory
+# Tests 43-53: the WAL probe.  A directory in place of the shared-memory
 # file of the probe's scratch database, ovsqlite.db-probe-<pid>, makes WAL
 # mode unusable there, as on a filesystem where that file cannot be mapped.
 # The server must then warn, keep a new database in rollback mode, and still
@@ -630,7 +630,7 @@ if start_fallback_server server.log block; then
         printcount "not ok" "# server stopped in rollback mode"
     fi
 else
-    startup_failed "server start with an unusable WAL probe" 51
+    startup_failed "server start with an unusable WAL probe" 53
     rm -rf "$tmpdir" "$fbdir"
     exit 1
 fi
@@ -681,9 +681,16 @@ fi
 # Once WAL mode works, a probe runs again on the database, which is still in
 # rollback mode: it must remove a stale scratch database of its process
 # first and its own afterwards, and the server must then switch the database
-# to WAL mode.
+# to WAL mode.  Expire groups with this last server, as that purges most of
+# the test data.
 if start_fallback_server server3.log stale; then
     wal_ok=true
+    burst_output=$($writer expire 2>&1)
+    burst_rc=$?
+    if [ $burst_rc -ne 0 ]; then
+        echo "# Expire writer failed (rc=$burst_rc):"
+        echo "$burst_output" | sed 's/^/# /'
+    fi
     stop_server || wal_ok=false
     header=$(header_bytes "$fbdir/ovsqlite.db")
     leftovers=$(probe_leftovers "$fbdir")
@@ -695,8 +702,10 @@ if start_fallback_server server3.log stale; then
         echo "# Database header: $header, scratch files: $leftovers"
         printcount "not ok" "# scratch database removed after a working probe"
     fi
+    forward_result 1 "# group not processed by an expiration run purged"
+    forward_result 2 "# group created during an expiration run kept"
 else
-    printcount "not ok" "# server start with a working WAL probe"
+    startup_failed "server start with a working WAL probe" 53
 fi
 INNCONF="$tmpdir/inn.conf"
 export INNCONF

@@ -19,6 +19,7 @@
 #include <sys/shm.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
+#include <time.h>
 
 #include "inn/hashtab.h"
 #include "inn/innconf.h"
@@ -800,6 +801,82 @@ check_failed_crosspost(void)
     return result == OVADDFAILED;
 }
 
+/* Write one of the files read by group-based expiry. */
+static void
+write_file(const char *path, const char *data)
+{
+    FILE *f = fopen(path, "w");
+
+    if (f == NULL || fputs(data, f) == EOF || fclose(f) == EOF)
+        sysbail("cannot write %s", path);
+}
+
+/* Store an article in one group. */
+static bool
+add_article(char *group, ARTNUM artnum)
+{
+    char line[256];
+    TOKEN token;
+
+    snprintf(line, sizeof(line),
+             "Test\tuser@example.com\tFri, 01 Feb 2002 15:30:16 -0800\t"
+             "<expire%lu@example.com>\t\t100\t5\tXref: inn.example.com "
+             "%s:%lu",
+             artnum, group, artnum);
+    return OVadd(faketoken, line, strlen(line), 1, 0) == OVADDCOMPLETED
+           && OVgetartinfo(group, artnum, &token);
+}
+
+/* The end of an expiration run purges the articles of the groups it did not
+   process, but not those of a group created meanwhile.  Runs two tests. */
+static void
+check_expire_new_group(int test)
+{
+    char processed[] = "example.processed";
+    char forgotten[] = "example.forgotten";
+    char created[] = "example.created";
+    char flag[] = NF_FLAG_OK_STRING;
+    int count;
+    OVGE ovge;
+    TOKEN token;
+
+    /* After a failed OVopen, as in the test before, only OVclose lets the
+       next OVopen try again. */
+    OVclose();
+    if (!overview_init(0) || !OVgroupadd(processed, 1, 0, flag)
+        || !OVgroupadd(forgotten, 1, 0, flag) || !add_article(forgotten, 1))
+        bail("cannot set up the groups to expire");
+
+    /* Never expire the articles themselves, which are not in a spool. */
+    write_file("ov-tmp/active", "example.processed 0000000000 0000000001 y\n"
+                                "example.forgotten 0000000001 0000000001 y\n"
+                                "example.created 0000000001 0000000001 y\n");
+    write_file("ov-tmp/expire.ctl", "*:A:never:never:never\n");
+    free(innconf->pathetc);
+    innconf->pathetc = xstrdup("ov-tmp");
+    innconf->extraoverviewadvertised = vector_new();
+    innconf->extraoverviewhidden = vector_new();
+
+    /* Times are compared in seconds, so let the run start in a later second
+       than the one the groups were created in. */
+    sleep(2);
+    memset(&ovge, 0, sizeof(ovge));
+    ovge.quiet = true;
+    ovge.now = time(NULL);
+    if (!OVctl(OVGROUPBASEDEXPIRE, &ovge)
+        || !OVexpiregroup(processed, NULL, NULL, NULL)
+        || !OVgroupadd(created, 1, 0, flag) || !add_article(created, 1)
+        || !OVexpiregroup(NULL, NULL, NULL, NULL))
+        bail("cannot expire the groups");
+    ok(test, OVgroupstats(forgotten, NULL, NULL, &count, NULL) && count == 0);
+    ok(test + 1, add_article(created, 2)
+                     && OVgroupstats(created, NULL, NULL, &count, NULL)
+                     && count == 2 && OVgetartinfo(created, 1, &token));
+    OVclose();
+    vector_free(innconf->extraoverviewadvertised);
+    vector_free(innconf->extraoverviewhidden);
+}
+
 int
 main(void)
 {
@@ -808,7 +885,7 @@ main(void)
     int fd;
     char trailing = 0;
 
-    test_init(37);
+    test_init(39);
 
     if (access("../data/overview/basic", F_OK) == 0) {
         if (chdir("../data") < 0) {
@@ -961,9 +1038,14 @@ main(void)
         check_cache(35, 256, 64, 32); /* Process limit wins. */
         check_cache(36, 0, 64, 32);   /* Ordinary OVopen. */
     }
+
+    if (strcmp(innconf->ovmethod, "buffindexed") == 0)
+        check_expire_new_group(37);
+    else
+        skip_block(37, 2, "tradindexed does not purge groups");
     if (system("/bin/rm -rf ov-tmp") < 0)
         sysdie("Cannot rm ov-tmp");
-    ok(37, true);
+    ok(39, true);
 
     return 0;
 }
