@@ -1217,7 +1217,9 @@ main(int argc, char *argv[])
             DaemonMode = true;
             break;
         case 'P': /* Prespawn count in daemon mode. */
-            respawn = atoi(optarg);
+            respawn = inn_parse_count(optarg);
+            if (respawn < 0)
+                die("invalid value for -P: %s", optarg);
             break;
         case 'f': /* Don't fork on daemon mode. */
             ForeGroundMode = true;

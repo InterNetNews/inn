@@ -180,7 +180,9 @@ started as a standalone daemon using the B<-D> flag.
 
 The B<-P> parameter instructs B<nnrpd> to prefork I<prefork> children
 awaiting connections when started as a standalone daemon using the
-B<-D> flag.
+B<-D> flag.  The count must consist of decimal digits.  A count of C<0>
+selects the default behavior of forking a child after accepting each
+connection.
 
 =item B<-r> I<reason>
 
