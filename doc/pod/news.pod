@@ -520,10 +520,16 @@ rule because omitting a single group could cause its removal.
 
 =item *
 
-B<perl-nocem> no longer drops the last character of F<nocem.ctl> when
-the file lacks a final newline.  This could cause it to ignore notices
-of the last listed type.  The same fix applies to the last file name
-or storage token read from standard input.
+Several Perl programs no longer drop the last character of input
+that lacks a final newline.  B<perl-nocem> could ignore notices of
+the last type in F<nocem.ctl>, and B<controlchan> could misread the
+last rule in F<control.ctl> or F<control.ctl.local>.  Both also
+truncated the last line on standard input.
+
+The same fix preserves the last batch hour in F<send-uucp.cf>, the
+last peer name read by B<procbatch>, and configuration lines checked
+by B<inncheck>.  B<cnfsheadconf> now preserves the end of a continued
+line in F<cycbuff.conf> and the last answer to its B<-w> prompts.
 
 =item *
 
