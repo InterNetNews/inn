@@ -111,7 +111,7 @@ sub read_cf {
     my @sites;
     open(CF, $conf_file) or logdie("cannot open $conf_file: $!", 'crit');
     while (<CF>) {
-        chop;
+        chomp;
         s/\s*\#.*$//;
         next if /^$/;
 
