@@ -1552,7 +1552,10 @@ retrying immediately without logging the problem.
 With B<-D -P> I<count>, B<nnrpd> now also logs a failed fork(2) and
 retries after a second.  Previously, each failure reduced the number
 of reader processes until restart.  With B<-P 1>, a single failure
-left the daemon using a full CPU without serving readers.
+left the daemon using a full CPU without serving readers.  B<nnrpd>
+now rejects invalid B<-P> counts, including negative values that
+caused the same problem at startup.  B<-P 0> still selects the
+default of forking on demand.
 
 =item *
 

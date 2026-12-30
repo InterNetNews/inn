@@ -142,12 +142,16 @@ int
 main(void)
 {
     static const int failures[] = {EAGAIN, EMFILE, ENFILE, ENOBUFS, ENOMEM};
+    static const char *const invalid[] = {
+        "", "-1", "+1", " 1", "1x", "999999999999999999999999999999",
+    };
+    char count[32];
     int needed = 1;
     int fds[2];
     fd_set ready;
     size_t i;
 
-    plan(ARRAY_SIZE(failures) + 4 + 16 + 9);
+    plan(ARRAY_SIZE(failures) + 4 + 16 + 9 + ARRAY_SIZE(invalid) + 4);
     alarm(10);
 #if defined(HAVE_OPENSSL) && defined(SO_ACCEPTFILTER)
     check_filter(ACCF_OFF, 0, 0, "", NULL, "no filter by default");
@@ -177,6 +181,15 @@ main(void)
     errno = EMFILE;
     WaitChild(SIGCHLD);
     is_int(EMFILE, errno, "reaping children preserves the accept error");
+
+    is_int(0, inn_parse_count("0"), "zero selects fork on demand");
+    is_int(12, inn_parse_count("012"), "prefork count is decimal");
+    snprintf(count, sizeof(count), "%d", INT_MAX);
+    is_int(INT_MAX, inn_parse_count(count), "largest prefork count");
+    snprintf(count, sizeof(count), "%lu", (unsigned long) INT_MAX + 1);
+    is_int(-1, inn_parse_count(count), "reject a count above INT_MAX");
+    for (i = 0; i < ARRAY_SIZE(invalid); i++)
+        is_int(-1, inn_parse_count(invalid[i]), "reject -P '%s'", invalid[i]);
 
     /* With -P 1, losing the last slot would leave no child to wait for. */
     fork_result = -1;
