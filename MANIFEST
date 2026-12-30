@@ -1040,6 +1040,7 @@ tests/expire/delayrm-retry.t          Test expiry retry after removal-list error
 tests/expire/delayrm-test.c           Inject removal-list errors in expireover
 tests/expire/delayrm.t                Test removal-list output failure handling
 tests/expire/expireover.t             Test overview expiry without history
+tests/expire/fastrm-parent.t          Test fastrm going back to a parent directory
 tests/expire/fastrm-short.t           Test fastrm at the QIO buffer boundary
 tests/expire/fastrm-unlink.t          Test failed path removal and batch retry
 tests/expire/pause-t.c                Test when expire resumes innd

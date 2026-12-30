@@ -995,6 +995,15 @@ B<ovsqlite-server> could unnecessarily fall back to a rollback journal.
 
 =item *
 
+B<fastrm> could remove files from the wrong directory when the files of a
+directory came before and after those of one of its subdirectories in its
+sorted input, for instance F<alt/1>, F<alt/2>, F<alt/20>, F<alt/3d/1> and
+F<alt/4>.  Sites using tradspool with I<groupbaseexpiry> enabled and the
+C<delayrm> option of B<news.daily> could therefore lose unexpired articles
+of the newsgroup alt.3d and keep expired articles of the newsgroup alt.
+
+=item *
+
 XBATCH transfers now use unique spool file names.  Previously, two batches
 completed in the same second on one connection received successful responses,
 but the second batch replaced the first before it could be processed.
