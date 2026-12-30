@@ -1,0 +1,187 @@
+##  Test the same source distribution on each requested platform.
+
+name: Test archive
+"on":
+  workflow_call:
+    inputs:
+      targets:
+        description: JSON array of platform names
+        type: string
+        required: true
+      artifact:
+        description: ID of the source archive artifact in this run
+        type: string
+        required: true
+      digest:
+        description: SHA-256 of the tarball
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.target }}
+    runs-on: ubuntu-24.04
+    env:
+      FREEBSD_RELEASE: '15.2'
+      FREEBSD_PERL: '5.44.0'
+    # A FreeBSD cache miss requires compiling Perl under emulation.
+    timeout-minutes: ${{ startsWith(matrix.target, 'freebsd-') && 300 || 180 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(inputs.targets) }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ inputs.artifact }}
+          merge-multiple: true
+      - name: Check the source distribution
+        env:
+          DIGEST: ${{ inputs.digest }}
+        run: |
+          set -- inn*.tar.gz
+          test "$#" -eq 1
+          test "$(sha256sum "$1" | cut -d ' ' -f1)" = "$DIGEST"
+          if [ "$1" != inn.tar.gz ]; then
+              mv "$1" inn.tar.gz
+          fi
+      - name: Build and test in a Linux container
+        id: container
+        if: >-
+          startsWith(matrix.target, 'ubuntu-') ||
+          startsWith(matrix.target, 'almalinux-') ||
+          matrix.target == 'fedora-rawhide' ||
+          startsWith(matrix.target, 'debian-i386')
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          image=("${TARGET/-/:}")
+          if [[ $TARGET == debian-i386* ]]; then
+            image=(--platform linux/386 debian:12)
+          fi
+          set --
+          if [[ $TARGET == debian-i386-largefiles ]]; then
+            set -- --enable-largefiles
+          fi
+          marker=$(openssl rand -hex 16)
+          echo "::stop-commands::$marker"
+          trap 'printf "\n::%s::\n" "$marker"' EXIT
+          docker run --rm -i -w /inn "${image[@]}" sh -ec '
+            tar xzf - --strip-components=1
+            exec ci/extended "$@"
+          ' sh "$@" < inn.tar.gz 2>&1
+      - name: Refresh the runner's package index before installing QEMU
+        if: steps.container.outcome == 'skipped'
+        run: sudo apt-get update
+      - name: Prepare DragonFly BSD
+        if: matrix.target == 'dragonflybsd'
+        uses: vmactions/dragonflybsd-vm@84881684c8771163f1dd37820a358aa3cd8bc2f2 # v1.3.5
+        with:
+          release: '6.4.2'
+          copyback: false
+          custom-shell-name: vmsh
+          disable-cache: true
+          # configure uses the hostname for pathhost in samples/inn.conf.
+          prepare: |
+            set -e
+            hostname inn.example.org
+            pkg install -y perl5 gmake sqlite3 python3 openssl krb5 db18 \
+              cyrus-sasl libcanlock p5-DBD-SQLite p5-MIME-Tools p5-Test-Pod
+      - name: Prepare Solaris
+        if: matrix.target == 'solaris'
+        uses: vmactions/solaris-vm@1c166978f5a2c1f87f1c9d4d8dd85ae3d1eff6f7 # v1.4.2
+        with:
+          release: '11.4-gcc-14'
+          copyback: false
+          custom-shell-name: vmsh
+          disable-cache: true
+      - name: Prepare Debian
+        if: matrix.target == 'debian-ppc64le'
+        uses: vmactions/debian-vm@626b64f9a6be64bbeaf3850f8bac2532d4e77db4 # v1.0.1
+        with:
+          release: '13'
+          arch: ppc64le
+          copyback: false
+          custom-shell-name: vmsh
+          disable-cache: true
+      - name: Restore Perl for FreeBSD
+        if: startsWith(matrix.target, 'freebsd-')
+        id: perl
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: perl.tar
+          key: ${{ matrix.target }}-${{ env.FREEBSD_RELEASE }}-perl-${{ env.FREEBSD_PERL }}-v1
+      - name: Prepare FreeBSD
+        if: startsWith(matrix.target, 'freebsd-')
+        uses: vmactions/freebsd-vm@ce0e1b31d546d0c27ad43c9ec18f10bca2487915 # v1.6.1
+        with:
+          release: ${{ env.FREEBSD_RELEASE }}
+          arch: ${{ matrix.target == 'freebsd-powerpc64' && 'powerpc64' || 'ppc64le' }}
+          cpu: 1
+          sync: scp
+          copyback: false
+          custom-shell-name: vmsh
+          disable-cache: true
+          prepare: |
+            set -e
+            if [ '${{ steps.perl.outputs.cache-hit }}' = true ]; then
+              mkdir -p /opt/perl
+              tar -xf perl.tar -C /opt/perl
+              exit 0
+            fi
+            # FreeBSD 15 has no ports packages for either PowerPC ABI.
+            cd /tmp
+            src=perl-${{ env.FREEBSD_PERL }}
+            fetch "https://www.cpan.org/src/5.0/$src.tar.xz"
+            sha256 -c 505cf43912e9480495c344c70260452e32aa2a73c546a026b3f100053b23ce91 "$src.tar.xz"
+            tar xf "$src.tar.xz"
+            cd "$src"
+            sh Configure -des -Dprefix=/opt/perl -Uinstallusrbinperl \
+              -Doptimize=-O0 -Dman1dir=none -Dman3dir=none
+            make
+            make install
+      # Save only the installed Perl tree before running the INN tests.
+      - name: Archive Perl from FreeBSD
+        if: startsWith(matrix.target, 'freebsd-') && steps.perl.outputs.cache-hit != 'true'
+        id: archive-perl
+        run: ssh freebsd 'tar -cf - -C /opt/perl .' > perl.tar
+      - name: Save Perl for FreeBSD
+        if: steps.archive-perl.outcome == 'success'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: perl.tar
+          key: ${{ steps.perl.outputs.cache-primary-key }}
+      - name: Prepare NetBSD
+        if: matrix.target == 'netbsd-sparc64'
+        uses: vmactions/netbsd-vm@5957cf330aef2e6ddc63c604364c99ce2e02b91d # v1.5.3
+        with:
+          release: '11.1'
+          arch: sparc64
+          cpu: 1
+          mem: 2048
+          sync: scp
+          copyback: false
+          custom-shell-name: vmsh
+          disable-cache: true
+          prepare: |
+            export PKG_PATH=https://cdn.netbsd.org/pub/pkgsrc/packages/NetBSD/sparc64/11.0_2026Q3/All/
+            pkg_add perl python312 db5 libcanlock cyrus-sasl \
+              p5-DBD-SQLite p5-MIME-tools p5-Test-Pod
+      - name: Build and test in the VM
+        if: steps.container.outcome == 'skipped'
+        # Keep the marker on the runner, outside the guest.
+        run: |
+          cat > "$RUNNER_TEMP/inn-test.sh" <<'EOF'
+          set -e
+          gzip -dc inn.tar.gz > inn.tar
+          tar xf inn.tar
+          cd inn-*/
+          ci/extended
+          EOF
+          marker=$(openssl rand -hex 16)
+          echo "::stop-commands::$marker"
+          trap 'printf "\n::%s::\n" "$marker"' EXIT
+          vmsh "$RUNNER_TEMP/inn-test.sh" 2>&1

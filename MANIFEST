@@ -12,6 +12,7 @@ File Name                             Description
 .github/workflows/codeql.yaml         CodeQL analysis GitHub Actions workflow
 .github/workflows/extended.yaml       Optional platform test workflow
 .github/workflows/snapshots.yaml      Nightly snapshots GitHub Actions workflow
+.github/workflows/test-archive.yaml   Test a distribution on additional platforms
 .perlcriticrc                         Configuration for perlcritic
 .perltidyrc                           Configuration for perltidy
 CONTRIBUTORS                          List of contributors
