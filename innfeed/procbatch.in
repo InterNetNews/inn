@@ -104,7 +104,7 @@ print "Using $inputFile\n" if $opt{'v'};
 open(my $INPUT, '<', $inputFile) || die "$0: open ($inputFile): $!\n";
 
 while (<$INPUT>) {
-    chop;
+    chomp;
     my @F = split;
 
     # Check the format of the line vigorously
