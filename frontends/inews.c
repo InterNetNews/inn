@@ -26,7 +26,10 @@
 
 #if defined(TESTING)
 extern struct passwd *inews_test_getpwuid(uid_t);
+extern FILE *inews_test_fopen(const char *, const char *);
 #    define getpwuid inews_test_getpwuid
+#    undef fopen
+#    define fopen inews_test_fopen
 #endif
 
 /* Signature handling.  The separator will be appended before the signature,
@@ -611,7 +614,7 @@ static char *
 AppendSignature(bool UseMalloc, char *article, char *homedir)
 {
     int i;
-    int length;
+    size_t length;
     size_t artsize;
     char *p;
     char buff[BUFSIZ];
@@ -626,16 +629,21 @@ AppendSignature(bool UseMalloc, char *article, char *homedir)
         free(sigpath);
         return article;
     }
-    free(sigpath);
 
-    /* Read it in. */
+    /* A read error may leave a partial signature in the buffer. */
     length = fread(buff, 1, sizeof buff - 2, F);
+    if (ferror(F)) {
+        int error = errno;
+
+        fclose(F);
+        errno = error;
+        sysdie("cannot read signature file %s", sigpath);
+    }
+    free(sigpath);
     i = feof(F);
     fclose(F);
     if (length == 0)
         die("signature file is empty");
-    if (length < 0)
-        sysdie("cannot read signature file");
     if (length == sizeof buff - 2 && !i)
         die("signature is too large");
 

@@ -1096,6 +1096,10 @@ server rejection.  It reports the path of the saved copy.  These
 copies must be resubmitted manually.  Prepared headers, including
 Message-ID, are retained when available.
 
+B<inews> also saves the original input if it cannot open or read an
+existing F<.signature>.  Previously, a read error partway through
+the file could cause B<inews> to post a truncated signature.
+
 Once a C<240> reply confirms acceptance, QUIT errors are reported as
 warnings and B<inews> exits with status 0 without saving a copy.
 A lost connection before confirmation still exits with status 1

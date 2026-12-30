@@ -14,6 +14,7 @@ my $inews = File::Spec->rel2abs("$build/clients/inews-test");
 my $work = tempdir(CLEANUP => 1);
 mkdir "$work/home" or die "mkdir home: $!";
 $ENV{INEWS_TEST_HOME} = "$work/home";
+delete $ENV{INEWS_TEST_SIGNATURE};
 my $listener = IO::Socket::INET->new(
     LocalAddr => '127.0.0.1', Listen => 1, Proto => 'tcp',
 ) or die "listen: $!";
@@ -81,7 +82,7 @@ sub run_inews {
         open(STDOUT, '>', "$work/output") or die "open output: $!";
         open(STDERR, '>', "$work/errors") or die "open errors: $!";
         my @args = ('-h', '-P', '-p', $port);
-        push @args, '-S' if $mode ne 'signature';
+        push @args, '-S' if $mode ne 'signature' && $mode ne 'dump';
         push @args, '-D' if $mode eq 'dump';
         if ($from_file) {
             push @args, "$work/article";
@@ -155,7 +156,7 @@ sub body {
     return $article;
 }
 
-print "1..56\n";
+print "1..63\n";
 my $headers = "From: Reader <reader\@example.invalid>\n"
   . "Newsgroups: example.test\nSubject: test\n\n";
 my $body = "Recovery body.\n";
@@ -237,6 +238,23 @@ check(
     'unusable signature file preserves the original input',
 );
 
+# A failed read can return some signature text or none at all.
+for my $part ('', 'partial') {
+    my $when = length($part) ? 'after some data' : 'before any data';
+    local $ENV{INEWS_TEST_SIGNATURE} = $part;
+    clear_copy();
+    ($status, $error) = run_inews('signature', $headers . $body);
+    check($status == (1 << 8), "signature read error $when exits with 1");
+    check(
+        scalar($error =~ /cannot read signature file/),
+        "signature read error $when is reported",
+    );
+    check(
+        read_file('home/dead.article') eq $headers . $body,
+        "signature read error $when preserves the original input",
+    );
+}
+
 clear_copy();
 mkdir "$work/home/dead.article" or die "mkdir dead.article: $!";
 ($status, $error) = run_inews('reject', $headers . $body);
@@ -286,7 +304,15 @@ clear_copy();
 ($status, $error, $output) = run_inews('dump', $headers . $body);
 check($status == 0, 'offline dump still exits with 0');
 check(!-e "$work/home/dead.article", 'offline dump saves no recovery copy');
-check(body($output) eq $body, 'offline dump prints the article');
+check(body($output) eq $body, 'a missing signature leaves the body intact');
+
+write_file('home/.signature', "Reader\n");
+($status, $error, $output) = run_inews('dump', $headers . $body);
+unlink "$work/home/.signature" or die "unlink .signature: $!";
+check(
+    $status == 0 && body($output) eq $body . "-- \nReader\n",
+    'a readable signature is appended to the article',
+);
 
 # Every empty header must be skipped before parsing the following field.
 ($status, $error, $output) = run_inews(
