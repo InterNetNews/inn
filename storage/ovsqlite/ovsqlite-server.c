@@ -1926,6 +1926,22 @@ done:
 }
 
 static void
+do_start_expire(client_t *client)
+{
+    if (!finish_request(client)) {
+        simple_response(client, response_bad_request);
+        return;
+    }
+    if (client->expiration_start) {
+        simple_response(client, response_sequence_error);
+        return;
+    }
+    time(&client->expiration_start);
+    client->check_forgotten = true;
+    simple_response(client, response_ok);
+}
+
+static void
 do_start_expire_group(client_t *client)
 {
     buffer_t *reqbuf;
@@ -2186,6 +2202,7 @@ static void (*const dispatch[count_request_codes])(client_t *) = {
     [request_start_expire_group] = do_start_expire_group,
     [request_expire_group] = do_expire_group,
     [request_finish_expire] = do_finish_expire,
+    [request_start_expire] = do_start_expire,
 };
 
 #    if defined(EWOULDBLOCK)

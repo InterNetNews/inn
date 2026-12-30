@@ -113,7 +113,8 @@ libinnstorage - Routines for managing INN storage
         OVSTATICSEARCH,
         OVSTATALL,
         OVCACHEKEEP,
-        OVCACHEFREE
+        OVCACHEFREE,
+        OVEXPIRESTART
     } OVCTLTYPE;
 
     typedef enum {
@@ -425,6 +426,13 @@ Setup whether the cache should be kept.
 
 Free the cache.
 
+=item C<OVEXPIRESTART>
+
+Begin an expiration pass, recording the cutoff used to identify deleted
+newsgroups.  Pass NULL for I<val>.  Call this before opening F<active> or
+otherwise obtaining the list of groups to expire.  If it returns false,
+stop the pass without expiring any groups.
+
 =back
 
 The B<OVgroupstats> function retrieves the specified newsgroup information
@@ -487,6 +495,11 @@ The B<OVexpiregroup> function expires the overview data for the newsgroup.
 It checks the existence of the article and purges the overview data if the
 article no longer exists.  If I<groupbaseexpiry> in F<inn.conf> is true,
 B<OVexpiregroup> also expires articles.
+
+After expiring all groups, call B<OVexpiregroup> with a NULL I<group> to
+purge groups omitted from the list, if the overview method supports this.
+Use C<OVEXPIRESTART> before obtaining that list so groups created during
+the pass are not mistaken for deleted groups.
 
 B<OVexpiregroup> checks the spool directly if the storage method reports
 that the check is inexpensive, I<has_token> is NULL or C<OVSTATALL> is

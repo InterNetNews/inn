@@ -2747,6 +2747,9 @@ buffindexed_ctl(OVCTLTYPE type, void *val)
     GROUPDATABLOCK *gdb;
 
     switch (type) {
+    case OVEXPIRESTART:
+        /* OVGROUPBASEDEXPIRE already recorded the cutoff in OVrealnow. */
+        return true;
     case OVSPACE:
         for (total = used = 0; ovbuff != (OVBUFF *) NULL;
              ovbuff = ovbuff->next) {

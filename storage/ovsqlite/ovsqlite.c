@@ -1671,6 +1671,17 @@ ovsqlite_expiregroup(char const *group, int *low,
 }
 
 static bool
+start_expire(void)
+{
+    start_request(request_start_expire);
+    finish_request();
+    if (!write_request() || !read_response()
+        || start_response() != response_ok)
+        return false;
+    return finish_response();
+}
+
+static bool
 set_cutofflow(uint8_t cutofflow)
 {
     unsigned int code;
@@ -1700,6 +1711,8 @@ ovsqlite_ctl(OVCTLTYPE type, void *val)
         return false;
     }
     switch (type) {
+    case OVEXPIRESTART:
+        return !direct_reader && start_expire();
     case OVSPACE:
         *(float *) val = -1.0f;
         return true;

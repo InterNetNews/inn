@@ -272,6 +272,15 @@ main(int argc, char *argv[])
     /* Change to the runasuser user and runasgroup group if necessary. */
     ensure_news_user_grp(true, true);
 
+    /* Check the input before potentially spending minutes walking history.
+       Open it only after the overview methods record their purge cutoff. */
+    if (active_path == NULL) {
+        active_path = concatpath(innconf->pathdb, INN_PATH_ACTIVE);
+        purge_deleted = true;
+    }
+    if (strcmp(active_path, "-") != 0 && access(active_path, R_OK) < 0)
+        sysdie("can't read active file (%s)", active_path);
+
     /* Initialize the lowmark file, if one was requested. */
     if (lowmark_path != NULL) {
         if (unlink(lowmark_path) < 0 && errno != ENOENT)
@@ -507,14 +516,10 @@ main(int argc, char *argv[])
         }
     }
 
-    /* Set up the path to the list of newsgroups we're going to use and open
-       that file.  This could be stdin.  Do not open it before the Bloom walk:
-       overview methods would take a group created during the walk, and thus
-       missing from the file, for a deleted one. */
-    if (active_path == NULL) {
-        active_path = concatpath(innconf->pathdb, INN_PATH_ACTIVE);
-        purge_deleted = true;
-    }
+    /* A group created after this cutoff may be absent from our copy of
+       active.  It must survive the final purge of forgotten groups. */
+    if (!OVctl(OVEXPIRESTART, NULL))
+        die("can't start overview expiration");
     if (strcmp(active_path, "-") == 0) {
         qp = QIOfdopen(fileno(stdin));
         if (qp == NULL)
