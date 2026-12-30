@@ -430,6 +430,9 @@ setup_dir(char *dir, int filecount)
     char path[MAX_DIR_LEN];
     int base_depth, depth;
 
+    /* Forget the prefix of the previous directory. */
+    prefix_len = 0;
+
     /* Set absolute to the absolute path to the new directory. */
     if (dir == NULL)
         absolute = base_dir;
