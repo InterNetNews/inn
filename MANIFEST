@@ -11,6 +11,7 @@ File Name                             Description
 .github/workflows/build.yaml          Default GitHub Actions testing workflow
 .github/workflows/codeql.yaml         CodeQL analysis GitHub Actions workflow
 .github/workflows/extended.yaml       Optional platform test workflow
+.github/workflows/release.yaml        Build and verify an INN release
 .github/workflows/snapshots.yaml      Nightly snapshots GitHub Actions workflow
 .github/workflows/test-archive.yaml   Test a distribution on additional platforms
 .perlcriticrc                         Configuration for perlcritic
@@ -88,6 +89,8 @@ ci/msan/zlib                          Build zlib for MemorySanitizer
 ci/netbsd.sh                          Set up pkgsrc for NetBSD tests
 ci/portable                           Set up and run the platform-specific CI builds
 ci/reformat.py                        Reformat source files changed since a commit
+ci/release.py                         Check release inputs and archive contents
+ci/release_test.py                    Offline tests of the release workflow
 ci/test                               Script to run tests
 configure                             Script to configure INN
 configure.ac                          Source file for configure

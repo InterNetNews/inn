@@ -16,6 +16,8 @@ jobs:
         with:
           # Compare the PR merge commit with its base-branch parent.
           fetch-depth: 2
+      - name: Test release tooling
+        run: python3 -B ci/release_test.py
       - name: Install tools for changed files
         run: ci/install-lint HEAD^1
       - name: Check changed files

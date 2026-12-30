@@ -1,0 +1,166 @@
+##  Release a reviewed commit.  The workflow always runs from main.
+
+name: release
+run-name: >-
+  ${{ inputs.validate_only && 'Rehearse' || 'Release' }}
+  INN ${{ inputs.version }} from ${{ inputs.branch }}
+
+"on":
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: Source branch (X.Y, or main for a major RC before branching)
+        type: string
+        required: true
+      version:
+        description: Tag name (X.Y.Z or X.Y.ZrcN)
+        type: string
+        required: true
+      commit:
+        description: Reviewed source commit (full SHA)
+        type: string
+        required: true
+      validate_only:
+        description: Build and test without tagging or publishing
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.validate_only && github.run_id || inputs.branch }}
+  cancel-in-progress: false
+
+env:
+  BRANCH: ${{ inputs.branch }}
+  VERSION: ${{ inputs.version }}
+  COMMIT: ${{ inputs.commit }}
+  VALIDATE_ONLY: ${{ inputs.validate_only }}
+
+jobs:
+  package:
+    name: Package the reviewed commit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+      digest: ${{ steps.check.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check the branch tip and version
+        id: resolve
+        run: |
+          test "$GITHUB_REF" = refs/heads/main
+          if [ "$VALIDATE_ONLY" != true ]; then
+              test "$GITHUB_REPOSITORY" = InterNetNews/inn
+          fi
+          python3 -B ci/release.py resolve >>"$GITHUB_OUTPUT"
+      - name: Fetch only the selected branch and verify its tip
+        run: |
+          git init -q source
+          git -C source fetch --no-tags --depth=1 \
+              "https://github.com/$GITHUB_REPOSITORY.git" "refs/heads/$BRANCH"
+          test "$(git -C source rev-parse FETCH_HEAD)" = "$COMMIT"
+          git -C source switch -c "$BRANCH" FETCH_HEAD
+          python3 -B ci/release.py check
+      - name: Build the distribution in a disposable container
+        # Include the Git metadata for the RC README. Keep the runner
+        # workspace, credentials and Actions cache outside the container.
+        shell: bash
+        run: |
+          if ! tar -C source -cf - . | docker run --rm -i -w /inn -e VERSION \
+              ubuntu:24.04 bash -ec '
+            {
+              tar --no-same-owner -xf -
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get update
+              apt-get install -y --no-install-recommends automake bison \
+                build-essential flex git libsqlite3-dev libtool perl pkg-config
+              ./autogen
+              ./configure --with-sendmail=/usr/sbin/sendmail
+              if [[ $VERSION == *rc* ]]; then
+                  support/mksnapshot RC "rc${VERSION##*rc}"
+              else
+                  make -j2 release
+              fi
+              set -- inn-*.tar.gz
+              test "$#" -eq 1
+              test "$1" = "inn-$VERSION.tar.gz"
+              test -f "$1"
+              test ! -L "$1"
+            } >&2
+            cat "$1"
+          ' >distribution.tar.gz 2>release.log; then
+              marker=$(openssl rand -hex 16)
+              echo "::stop-commands::$marker"
+              tail -n 200 release.log
+              printf "\n::%s::\n" "$marker"
+              exit 1
+          fi
+          mv distribution.tar.gz "source/inn-$VERSION.tar.gz"
+      - name: Check distribution contents
+        id: check
+        env:
+          PREVIOUS: ${{ steps.resolve.outputs.previous }}
+        run: python3 -B ci/release.py archive >>"$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        id: upload
+        with:
+          name: distribution
+          path: dist/
+          if-no-files-found: error
+          compression-level: 0
+      - name: Record the packaged distribution
+        env:
+          ARTIFACT: ${{ steps.upload.outputs.artifact-id }}
+        run: |
+          {
+              echo "### Packaged inn-$VERSION.tar.gz (artifact $ARTIFACT)"
+              echo '~~~'
+              cat dist/release.json
+              echo '~~~'
+          } >>"$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: release-log-${{ github.run_attempt }}
+          path: release.log
+
+  install:
+    name: Test and install the distribution
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.package.outputs.artifact }}
+          merge-multiple: true
+      - name: Test the unpacked tarball and check a staged install
+        env:
+          DIGEST: ${{ needs.package.outputs.digest }}
+        run: |
+          echo "$DIGEST  inn-$VERSION.tar.gz" | sha256sum -c -
+          marker=$(openssl rand -hex 16)
+          echo "::stop-commands::$marker"
+          trap 'printf "\n::%s::\n" "$marker"' EXIT
+          docker run --rm -i -w /inn ubuntu:24.04 bash -ec '
+            tar xzf - --strip-components=1
+            ci/install --release
+            ci/test --release
+            CHOWNPROG=set CHGRPPROG=set make inn_warnings=yes WARNINGS=-Werror \
+                DESTDIR=/stage install
+            test -x /stage/usr/local/news/bin/innd
+            test -s /stage/usr/local/news/etc/inn.conf
+          ' < "inn-$VERSION.tar.gz" 2>&1
+
+  platforms:
+    needs: package
+    uses: ./.github/workflows/test-archive.yaml
+    with:
+      targets: '["ubuntu-22.04","almalinux-8"]'
+      artifact: ${{ needs.package.outputs.artifact }}
+      digest: ${{ needs.package.outputs.digest }}
