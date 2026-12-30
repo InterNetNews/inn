@@ -51,10 +51,10 @@ dnl fail if the SQLite library could not be found. We do not use pkg-config
 dnl like the upstream version of this file as we have a specific check to
 dnl ensure that SQLite v3 meets our minimum version requirement.
 AC_DEFUN([_INN_LIB_SQLITE3_INTERNAL],
-[AC_CACHE_CHECK([for a sufficiently recent SQLite],
+[INN_LIB_HELPER_PATHS([SQLITE3])
+ AC_CACHE_CHECK([for a sufficiently recent SQLite],
     [inn_cv_have_sqlite3],
-    [INN_LIB_HELPER_PATHS([SQLITE3])
-     INN_LIB_SQLITE3_SWITCH
+    [INN_LIB_SQLITE3_SWITCH
      LIBS="-lsqlite3 $LIBS"
      AC_COMPUTE_INT([inn_sqlite3_version], [SQLITE_VERSION_NUMBER],
         [#include <sqlite3.h>])
