@@ -20,8 +20,7 @@ dnl found or if --without-sqlite3 is given. Defines HAVE_SQLITE3 and sets
 dnl inn_use_SQLITE3 to true if the SQLite library is found and
 dnl --without-sqlite3 is not given.
 dnl
-dnl Depends on the lib-helper.m4 framework and the Autoconf macros that come
-dnl with pkg-config.
+dnl Depends on the lib-helper.m4 framework.
 dnl
 dnl The canonical version of this file is maintained in the rra-c-util
 dnl package, available at <https://www.eyrie.org/~eagle/software/rra-c-util/>.
@@ -56,13 +55,15 @@ AC_DEFUN([_INN_LIB_SQLITE3_INTERNAL],
     [inn_cv_have_sqlite3],
     [INN_LIB_SQLITE3_SWITCH
      LIBS="-lsqlite3 $LIBS"
-     AC_COMPUTE_INT([inn_sqlite3_version], [SQLITE_VERSION_NUMBER],
-        [#include <sqlite3.h>])
-     AS_IF([test "x$inn_sqlite3_version" != x],
-        [AS_IF([test "$inn_sqlite3_version" -ge 3024000],
-            [inn_cv_have_sqlite3=yes],
-            [inn_cv_have_sqlite3=no])],
-        [inn_cv_have_sqlite3=no])
+     AC_LINK_IFELSE([AC_LANG_PROGRAM([[
+#include <sqlite3.h>
+#if SQLITE_VERSION_NUMBER < 3024000
+# error SQLite 3.24.0 or later is required
+#endif
+]], [[
+    sqlite3 *db;
+    return sqlite3_open_v2(":memory:", &db, SQLITE_OPEN_READWRITE, 0);
+]])], [inn_cv_have_sqlite3=yes], [inn_cv_have_sqlite3=no])
      INN_LIB_SQLITE3_RESTORE])
  AS_IF([test x"$inn_cv_have_sqlite3" = xyes],
     [SQLITE3_LIBS="-lsqlite3"],
