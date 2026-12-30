@@ -824,45 +824,49 @@ tarball and the Git tag tied to that release.
 
 =item *
 
-Run C<autogen> and C<configure>, which are currently necessary to generate
-F<Makefile.global>.
-
-=item *
-
-Then, run C<make warnings> to generate all necessary files.
-
-=item *
-
-Afterwards, run C<make check-manifest>.  There shouldn't be any
-differences; otherwise, fix the F<MANIFEST> file.
+On the release branch, set C<VERSION_EXTRA> in F<Makefile.global.in>
+to the empty string for a final release or the appropriate label for a
+testing release (for instance C<rc1 version>).  Commit the changes before
+building the distribution so that the archive and tag identify the same
+commit.  Nightly snapshots of this branch resume when C<prerelease> is
+restored.
 
 =back
 
 =item 10.
 
-Run C<make release> for a final release, C<support/mksnapshot BETA b1> for
-the first beta version of a new release, or C<support/mksnapshot RC rc1>
-for the first release candidate version of a new release.
+For a release candidate or final release, follow the instructions in
+F<ci/README.md> to run the C<release> workflow on C<main>.  Supply the
+release branch, exact commit and tag name.  The default is a rehearsal.
+Check the result and use C<validate_only=false> for the release.
+
+For a manual build, for instance a beta, run C<./autogen>, C<./configure>,
+C<make bootstrap>, C<make warnings>, C<make -C tests build> and
+C<make check-manifest> in a fresh checkout.  Resolve any differences
+before running C<support/mksnapshot BETA b1> for the first beta,
+C<support/mksnapshot RC rc1> for the first candidate or C<make release>
+for a final release.
 
 =item 11.
 
-Only on the branch where the release is done, modify the C<VERSION_EXTRA>
-variable in F<Makefile.global.in> so that the C<prerelease> value does not
-appear in the upcoming Git tag.
+Check the test results and archive.  Use a PGP key declared in the
+committer's GitHub profile to sign the annotated tag.  When the workflow
+awaits staging approval, run the following locally from the workflow
+revision, using the numeric run ID.
 
-When making the final release, this variable should be empty.  For a testing
-release, it should reflect the version name used in the C<make release>
-command (like C<rc1 version>).
+    ci/release_sign.py tag "$run"
 
-=item 12.
-
-Create an annotated signed tag corresponding to the contents of the tarball,
-using a PGP key declared in the committer's GitHub profile:
+For a manual release, sign and push the tag yourself.
 
     git tag Y.Y.Y <commit-hash> -s -m "INN Y.Y.Y release tag"
     git push origin Y.Y.Y
 
-Check that it appears as C<Verified> in the GitHub interface.
+=item 12.
+
+Check that the tag appears as C<Verified> on GitHub.  Approve staging
+so the workflow can create the draft and attach the tested archive and
+checksum.  For a manual release, create the draft from the verified tag
+and attach the tested tarball.
 
 =item 13.
 
@@ -873,11 +877,15 @@ maintenance branch.  The links on C<main> use C</docs/current/>.
 
 =item 14.
 
-Publish a release in GitHub, based on that tag.  For a testing release, tick
-the box corresponding to a pre-release.
+Review the description from F<NEWS>, modelled on previous releases.
+Mark testing releases as pre-releases.  For a final release using the
+workflow, sign the draft archive locally before approving publication.
 
-Include the description from F<NEWS>, and attach the tarball.  The description
-should be modelled on what was done for previous releases.
+    ci/release_sign.py archive "$run"
+
+For a manual final release, use C<gpg --detach-sign --armor inn-Y.Y.Y.tar.gz>
+and attach the resulting F<.asc> file.  Check all the assets and publish
+the release.
 
 When publishing the final release, empty the now redundant description of the
 pre-release, and just refer to the final release.
@@ -906,10 +914,8 @@ Update milestones in the GitHub bug tracker to reflect the new release.
 
 =item 18.
 
-Sign the release tarball and attach the resulting F<.asc> file to the
-GitHub release.
-
-    gpg --detach-sign --armor inn-Y.Y.Y.tar.gz
+Check that the published tarball matches the signed distribution and
+verify its detached signature before sending the files to ISC.
 
 =item 19.
 
