@@ -208,7 +208,7 @@ unless (read_ctlfile()) {
 }
 
 while (<STDIN>) {
-    chop;
+    chomp;
     $working = 1;
     do_nocem($_);
     $working = 0;

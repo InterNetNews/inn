@@ -12,6 +12,7 @@ clients/rnews
 control/controlchan-pgpverify
 control/controlchan
 control/group-description
+control/perl-nocem
 control/pgpverify-header
 control/pgpverify-syslog
 control/pgpverify-tempfile
