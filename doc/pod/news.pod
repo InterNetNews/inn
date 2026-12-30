@@ -879,6 +879,15 @@ storage are unchanged.
 
 =item *
 
+B<innd> could stop responding and repeatedly log C<internal no oldest
+site found> when a buffered file feed needed to write and the limit on
+open feeds was zero or negative.  C<ctlinnd param o> now requires a
+positive decimal integer.  C<innd -o 0> still selects the automatic
+limit at startup.  B<innd> now rejects invalid counts and exits if the
+automatic limit leaves no descriptor for file feeds.
+
+=item *
+
 B<innd> now allocates the last channel table entry when the process file
 descriptor limit is C<FD_SETSIZE> or higher.  Previously, the highest
 descriptor supported by select(2) could address one entry beyond the

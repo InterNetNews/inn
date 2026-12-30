@@ -1207,7 +1207,7 @@ CCparam(char *av[])
         break;
     case 'o':
         /* Without room for one file, SITEflushcheck would loop forever. */
-        temp = atoi(p);
+        temp = SITEparsefilelimit(p);
         if (temp < 1)
             return BADVAL;
         MaxOutgoing = temp;

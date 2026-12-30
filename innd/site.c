@@ -17,6 +17,26 @@ static char SITEshell[] = "/bin/sh";
 
 
 /*
+**  Parse the file feed limit for innd -o and ctlinnd param o.  Return
+**  -1 on error.  Only startup can use zero for automatic sizing.
+*/
+int
+SITEparsefilelimit(const char *value)
+{
+    char *end;
+    unsigned long limit;
+
+    if (!isdigit((unsigned char) *value))
+        return -1;
+    errno = 0;
+    limit = strtoul(value, &end, 10);
+    if (errno != 0 || *end != '\0' || limit > INT_MAX)
+        return -1;
+    return (int) limit;
+}
+
+
+/*
 **  Called when input is ready to read.  Shouldn't happen.
 */
 static void

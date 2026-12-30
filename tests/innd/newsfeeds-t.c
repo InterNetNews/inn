@@ -49,15 +49,18 @@ main(void)
     char *site[] = {sitename, NULL};
     char *other[] = {othername, NULL};
     char *me[] = {mename, NULL};
-    char letter[] = "o", zero[] = "0", one[] = "1";
-    char *nofiles[] = {letter, zero, NULL};
-    char *onefile[] = {letter, one, NULL};
+    char badlimits[][32] = {
+        "0",  "-1",    "",           " 1",
+        "+1", "12abc", "4294967297", "999999999999999999999999999999",
+    };
+    char letter[] = "o", one[] = "1", maximum[32];
+    char *limit[] = {letter, NULL, NULL};
     struct innconf config = {0};
     NEWSGROUP group = {0};
     char *entry;
     size_t i;
 
-    plan(3 * ARRAY_SIZE(bad) + 32);
+    plan(3 * ARRAY_SIZE(bad) + 2 * ARRAY_SIZE(badlimits) + 33);
     if (mkdtemp(directory) == NULL)
         sysbail("cannot create directory");
     path = concatpath(directory, INN_PATH_NEWSFEEDS);
@@ -145,12 +148,22 @@ main(void)
     SITEparsefile(false);
     ok(nSites == 0 && ME.Name != NULL, "reload after failed begin");
 
-    /* innd never stops looking for a feed to buffer if none may be open. */
-    MaxOutgoing = 5;
-    is_string("1 Bad value", CCparam(nofiles), "reject a limit of no files");
-    is_int(5, MaxOutgoing, "rejected limit leaves the old one");
-    ok(CCparam(onefile) == NULL, "accept a limit of one file");
+    /* Only startup can turn a zero limit into an automatic one. */
+    is_int(0, SITEparsefilelimit("0"), "allow zero for innd -o");
+    for (i = 0; i < ARRAY_SIZE(badlimits); i++) {
+        MaxOutgoing = 5;
+        limit[1] = badlimits[i];
+        is_string("1 Bad value", CCparam(limit), "reject limit '%s'",
+                  limit[1]);
+        is_int(5, MaxOutgoing, "limit '%s' leaves the old one", limit[1]);
+    }
+    limit[1] = one;
+    ok(CCparam(limit) == NULL, "accept a limit of one file");
     is_int(1, MaxOutgoing, "new limit is set");
+    snprintf(maximum, sizeof(maximum), "%d", INT_MAX);
+    limit[1] = maximum;
+    ok(CCparam(limit) == NULL, "accept a limit of INT_MAX");
+    is_int(INT_MAX, MaxOutgoing, "largest limit is set");
 
     SITEfree(&ME);
     free(Sites);
