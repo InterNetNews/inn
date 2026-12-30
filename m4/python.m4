@@ -50,7 +50,9 @@ dnl SPDX-License-Identifier: ISC
 dnl Command used to probe the Python version.
 AC_DEFUN([_INN_PROG_PYTHON_CMD], [[
 import sys
-assert(sys.version_info >= tuple(map(int, sys.argv[1].split("."))))
+
+minimum = tuple(map(int, sys.argv[1].split(".")))
+sys.exit(sys.version_info < minimum)
 ]])
 
 dnl Check for the path to Python and ensure it meets our minimum version
