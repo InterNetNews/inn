@@ -88,8 +88,10 @@ ci/msan/xcrypt                        Build libxcrypt for MemorySanitizer
 ci/msan/zlib                          Build zlib for MemorySanitizer
 ci/netbsd.sh                          Set up pkgsrc for NetBSD tests
 ci/portable                           Set up and run the platform-specific CI builds
+ci/publish.py                         Stage and publish a signed INN release
 ci/reformat.py                        Reformat source files changed since a commit
 ci/release.py                         Check release inputs and archive contents
+ci/release_sign.py                    Sign a release tag or archive locally
 ci/release_test.py                    Offline tests of the release workflow
 ci/test                               Script to run tests
 configure                             Script to configure INN
