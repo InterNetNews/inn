@@ -5,10 +5,29 @@
 #include "portable/system.h"
 
 #include <ctype.h>
+#include <errno.h>
 #include <time.h>
 
 #include "inn/innconf.h"
 #include "inn/libinn.h"
+
+
+/* Parse a nonnegative decimal count.  Reject signs, whitespace, trailing
+   characters and values outside the range of int. */
+int
+inn_parse_count(const char *value)
+{
+    char *end;
+    unsigned long count;
+
+    if (!isdigit((unsigned char) *value))
+        return -1;
+    errno = 0;
+    count = strtoul(value, &end, 10);
+    if (errno != 0 || *end != '\0' || count > INT_MAX)
+        return -1;
+    return (int) count;
+}
 
 
 /*

@@ -149,7 +149,7 @@ main(void)
     ok(nSites == 0 && ME.Name != NULL, "reload after failed begin");
 
     /* Only startup can turn a zero limit into an automatic one. */
-    is_int(0, SITEparsefilelimit("0"), "allow zero for innd -o");
+    is_int(0, inn_parse_count("0"), "allow zero for innd -o");
     for (i = 0; i < ARRAY_SIZE(badlimits); i++) {
         MaxOutgoing = 5;
         limit[1] = badlimits[i];

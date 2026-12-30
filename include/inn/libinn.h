@@ -30,13 +30,18 @@ struct in_addr;
 
 BEGIN_DECLS
 
-/*
-**  Time and date parsing, generation and handling.
-*/
+/* Return a nonnegative decimal count or -1 on invalid input or overflow. */
+extern int inn_parse_count(const char *value);
+
 extern int Argify(char *line, char ***argvp);
 extern int nArgify(char *line, char ***argvp, int n);
 extern int reArgify(char *p, char **argv, int n, bool stripspaces);
 extern char *Glom(char **av);
+
+
+/*
+**  Time and date parsing, generation and handling.
+*/
 extern bool makedate(time_t, bool local, char *buff, size_t buflen);
 extern time_t parsedate_nntp(const char *, const char *, bool local);
 extern time_t parsedate_rfc5322(const char *);
