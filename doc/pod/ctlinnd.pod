@@ -294,6 +294,11 @@ would direct the server to allow only five incoming connections.  To
 enable or disable the action of the B<-n> flag, use C<n> for the letter
 and C<y> or C<n>, respectively, for the value.
 
+For C<o>, specify the maximum number of open file feeds as a positive
+decimal integer.  A value of C<0> selects the automatic limit only at
+startup.  C<ctlinnd param o 0> returns C<Bad value> and leaves the
+current limit in effect.
+
 The supported values for I<letter> are C<a>, C<c>, C<H>, C<i>, C<l>, C<n>,
 C<o>, C<T>, C<t>, and C<X>.
 

@@ -199,6 +199,11 @@ starve B<innd> of descriptors to use for accepting new connections).  If
 B<innd> has more file feeds than I<count>, some of them will be buffered
 and only written out periodically.
 
+I<count> must consist of decimal digits.  A count of C<0> selects the
+default.  If the default leaves no descriptor for outgoing file feeds,
+B<innd> exits with an error.  To change the limit while B<innd> is
+running, use C<ctlinnd param o> with a positive count.
+
 Normally you never need to use this option, since the number of outgoing
 feeds is fixed, being the number of file feeds configured in F<newsfeeds>,
 and is generally small (particularly given that innfeed(8) is now used for

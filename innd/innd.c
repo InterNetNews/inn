@@ -361,7 +361,9 @@ main(int ac, char *av[])
             }
             break;
         case 'o':
-            MaxOutgoing = atoi(optarg);
+            MaxOutgoing = SITEparsefilelimit(optarg);
+            if (MaxOutgoing < 0)
+                die("invalid value for -o: %s", optarg);
             break;
         case 'P':
             innconf->port = strtoul(optarg, NULL, 10);
@@ -526,6 +528,9 @@ main(int ac, char *av[])
     if (MaxOutgoing == 0) {
         /* Reserve descriptors for stdio, dbz, cc, lc, rc, art and overhead. */
         MaxOutgoing = tablesize - (3 + 3 + 2 + 1 + 1 + 1 + 2);
+        if (MaxOutgoing < 1)
+            die("SERVER too few file descriptors (%d) for outgoing file feeds",
+                tablesize);
         syslog(L_NOTICE, "%s outgoing %d", LogName, MaxOutgoing);
     }
 

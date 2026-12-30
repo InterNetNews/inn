@@ -864,6 +864,7 @@ extern char **SITEreadfile(const bool ReadOnly);
 extern bool SITEisme(const char *entry);
 extern SITE *SITEfind(const char *p);
 extern SITE *SITEfindnext(const char *p, SITE *sp);
+extern int SITEparsefilelimit(const char *value);
 extern const char *SITEparseone(char *Entry, SITE *sp, char *subbed,
                                 char *poison);
 extern void SITEchanclose(CHANNEL *cp);
