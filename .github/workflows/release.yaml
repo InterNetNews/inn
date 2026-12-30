@@ -41,7 +41,7 @@ env:
 jobs:
   package:
     name: Package the reviewed commit
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     outputs:
       artifact: ${{ steps.upload.outputs.artifact-id }}
@@ -72,7 +72,7 @@ jobs:
         shell: bash
         run: |
           if ! tar -C source -cf - . | docker run --rm -i -w /inn -e VERSION \
-              ubuntu:24.04 bash -ec '
+              ubuntu:latest bash -ec '
             {
               tar --no-same-owner -xf -
               export DEBIAN_FRONTEND=noninteractive
@@ -132,7 +132,7 @@ jobs:
   install:
     name: Test and install the distribution
     needs: package
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/download-artifact@v8
@@ -147,7 +147,7 @@ jobs:
           marker=$(openssl rand -hex 16)
           echo "::stop-commands::$marker"
           trap 'printf "\n::%s::\n" "$marker"' EXIT
-          docker run --rm -i -w /inn ubuntu:24.04 bash -ec '
+          docker run --rm -i -w /inn ubuntu:latest bash -ec '
             tar xzf - --strip-components=1
             ci/install --release
             ci/test --release
@@ -172,7 +172,7 @@ jobs:
       github.repository == 'InterNetNews/inn' && github.ref == 'refs/heads/main'
     needs: [package, install, platforms]
     environment: release-stage
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
@@ -207,7 +207,7 @@ jobs:
     concurrency:
       group: publish-inn-release
       cancel-in-progress: false
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write

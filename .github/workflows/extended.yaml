@@ -42,7 +42,7 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' ||
       github.event.label.name == 'CI: extended'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
       targets: ${{ steps.select.outputs.targets }}
@@ -79,7 +79,7 @@ jobs:
           marker=$(openssl rand -hex 16)
           echo "::stop-commands::$marker"
           trap 'printf "\n::%s::\n" "$marker"' EXIT
-          docker run --rm -i -w /inn ubuntu:24.04 sh -ec '
+          docker run --rm -i -w /inn ubuntu:latest sh -ec '
             tar xzf - --strip-components=1
             {
               export DEBIAN_FRONTEND=noninteractive
