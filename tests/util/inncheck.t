@@ -84,7 +84,7 @@ sub check {
     report($name, $ok, $status, $output);
 }
 
-print "1..22\n";
+print "1..25\n";
 my $max = LONG_MAX;
 check('zero disables the limit', "access a { max_rate: 0 }\n");
 check('signed decimal', "access a { max_rate: +1024 }\n");
@@ -130,6 +130,21 @@ check(
 );
 write_file('rates', "include ./sub/extra\n");
 check('recursive include', "include sub/extra\n", qr/rates:1: .*recursive/);
+
+# The last character can be part of an action or a required separator.
+for my $case (
+    ['control.ctl', 'all:*:*:drop', 'control action'],
+    ['newsfeeds', 'ME:*::', 'newsfeeds entry'],
+    ['newsfeeds', "ME:\\\n  *::", 'continued newsfeeds entry'],
+) {
+    my ($file, $text, $name) = @$case;
+    write_file($file, $text);
+    my ($status, $output) = run('--noperm', "$file=$etc/$file");
+    report(
+        "$name without a final newline", $status == 0 && $output eq '',
+        $status, $output,
+    );
+}
 
 # With --fix, everything but the commands must be a comment.
 write_file('newsfeeds', "ME:*::\nnews.example.com:*:Tq:\nbad line\n");
