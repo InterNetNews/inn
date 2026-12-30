@@ -129,7 +129,7 @@ sub shquote {
 sub spacious {
     my ($i);
 
-    chop;
+    chomp;
     study;
     if (/^#/ || /^$/) {
         $i = 1;
@@ -801,7 +801,7 @@ my %newsfeeds_flags = (
 );
 
 sub newsfeeds {
-    my ($next, $start, @muxes, %sites);
+    my ($start, @muxes, %sites);
     my ($site, $pats, $dists, $flags, $param, $type, $k, $v);
     my @seen;
     my ($bang, $nobang, $prog, $dir);
@@ -812,7 +812,7 @@ sub newsfeeds {
     while (<$IN>) {
         $line++;
         next INPUTNEWSFEEDS if /^$/;
-        chop;
+        chomp;
         eprint "$file:$line: starts with whitespace\n"
           if /^\s+/;
 
@@ -820,7 +820,9 @@ sub newsfeeds {
         $start = $line;
         while (/\\$/) {
             chop;
-            chop($next = <$IN>);
+            my $next = <$IN>;
+            last unless defined $next;
+            chomp $next;
             $line++;
             $next =~ s/^\s*//;
             $_ .= $next;
