@@ -120,7 +120,7 @@ closedir CTL;
 
 # main loop ###############################################################
 while (<STDIN>) {
-    chop;
+    chomp;
     my ($token, $sitepath, $msgid) = split(/\s+/, $_);
     next if not defined $token;
     $sitepath ||= '';
@@ -369,7 +369,7 @@ sub readctlfile {
         open(CTLFILE, $file)
           or logdie("Cannot open $file: $!", 'crit');
         while (<CTLFILE>) {
-            chop;
+            chomp;
             # Not a comment or blank?  Convert wildmat to regex.
             next if not /^(\s+)?[^\#]/ or /^$/;
 

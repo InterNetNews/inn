@@ -10,7 +10,7 @@ if ! perl -MMIME::Parser -e 1 2>/dev/null; then
     exit 0
 fi
 
-plan 15
+plan 19
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/controlchan.XXXXXXXX") \
     || bail "mktemp failed"
@@ -118,7 +118,7 @@ run_controlchan() {
     test_newsbin=$2
     token=$3
     export test_case test_newsbin
-    printf '%s site <feed@example.com>\n' "$token" \
+    printf '%s%b' "$token" "${4- site <feed@example.com>\n}" \
         | run_with_timeout 30 perl -I"$work/lib" -MINN::Config \
             "$controlchan" -c \
             >"$work/$test_case.output" 2>&1
@@ -181,3 +181,13 @@ ok "pgpverify receives the article with a spaced newsbin path" \
     check_article space
 ok "controlchan reports no execution error" \
     test ! -s "$work/space.output"
+
+ok "process a token alone without a final newline" \
+    run_controlchan token "$work/newsbin" "$plain_token" ''
+ok "sm receives the complete final token" \
+    check_sm_arguments token "$plain_token"
+
+printf '%s' 'foo:test@example.com:*:verify-testkey' >"$work/control.ctl"
+ok "read control.ctl without a final newline" \
+    run_controlchan rule "$work/newsbin" "$plain_token"
+ok "pgpverify receives the complete final key name" check_pgp_arguments rule
