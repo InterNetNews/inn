@@ -1987,7 +1987,8 @@ Fixed the I<initialtimeout> and I<clienttimeout> timeouts of B<nnrpd> when a
 TLS layer is active.  A news client staying connected without sending anything
 was only disconnected once it closed the connection itself in response to the
 TLS shutdown alert sent at the timeout, and a client ignoring that alert
-could keep its B<nnrpd> process running forever.
+could keep its B<nnrpd> process running forever.  The I<initialtimeout>
+parameter now also limits the time for the TLS handshake.
 
 =item *
 

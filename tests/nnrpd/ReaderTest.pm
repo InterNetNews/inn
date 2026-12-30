@@ -17,7 +17,7 @@ sub write_file {
 
 # Give nnrpd a connected socket as inetd would and reap it after the dialogue.
 sub reader_session {
-    my ($root, $config, $exit_code, $dialogue) = @_;
+    my ($root, $config, $exit_code, $dialogue, @args) = @_;
     write_file('readers.conf', $config);
     my $listener = IO::Socket::INET->new(
         LocalAddr => '127.0.0.1', Listen => 1, Proto => 'tcp',
@@ -37,7 +37,7 @@ sub reader_session {
         open(STDERR, '>&', $server) or die "dup stderr: $!";
         close $server;
         alarm 15;
-        exec "$root/nnrpd/nnrpd", '-n', '-c', './readers.conf';
+        exec "$root/nnrpd/nnrpd", '-n', @args, '-c', './readers.conf';
         die "exec nnrpd: $!";
     }
     close $server;

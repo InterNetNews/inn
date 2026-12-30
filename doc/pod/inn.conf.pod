@@ -1017,8 +1017,12 @@ How long (in seconds) B<nnrpd> will wait for the first command from a
 reader connection before dropping the connection.  This is a defensive
 timeout intended to protect the news server from badly behaved reader
 clients that open and abandon a multitude of connections without ever
-closing them.  The default value is C<10> (ten seconds), which may need to
-be increased if many clients connect via slow network links.
+closing them.
+
+The same limit applies separately to the entire TLS handshake, both with
+B<nnrpd -S> and after a C<STARTTLS> command.  A value of C<0> disables the
+TLS handshake timeout.  The default is C<10> (ten seconds), which may need
+to be increased if many clients connect via slow network links.
 
 =item I<msgidcachesize>
 
