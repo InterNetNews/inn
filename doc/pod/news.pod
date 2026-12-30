@@ -1549,6 +1549,11 @@ second before retrying when it lacks the file descriptors, socket
 buffers or memory to accept a connection.  Previously, it could keep
 retrying immediately without logging the problem.
 
+With B<-D -P> I<count>, B<nnrpd> now also logs a failed fork(2) and
+retries after a second.  Previously, each failure reduced the number
+of reader processes until restart.  With B<-P 1>, a single failure
+left the daemon using a full CPU without serving readers.
+
 =item *
 
 B<nnrpd> now preserves long formatted data lines, such as responses to LIST

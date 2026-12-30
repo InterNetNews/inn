@@ -952,6 +952,33 @@ WaitChild(int s NO_SIGACTION_UNUSED)
 }
 
 
+/* A signal such as SIGCHLD must not shorten the retry delay. */
+static void
+RetryDelay(void)
+{
+    struct timespec delay = {1, 0};
+
+    while (nanosleep(&delay, &delay) < 0 && errno == EINTR)
+        ;
+}
+
+
+/* Count a new reader only when fork succeeds in the parent. */
+static pid_t
+Prefork(int *needed)
+{
+    pid_t pid = fork();
+
+    if (pid < 0) {
+        syslog(L_NOTICE, "can't fork (waiting): %m");
+        RetryDelay();
+    } else if (pid > 0) {
+        (*needed)--;
+    }
+    return pid;
+}
+
+
 /* Both daemon modes wait here before this process has a client to serve.
    A resource shortage can leave a connection queued and the socket readable,
    so wait a second before trying again in that case. */
@@ -975,12 +1002,8 @@ AcceptConnection(const int *fds, unsigned int count, const fd_set *listeners,
                 return fd;
             if (errno == EMFILE || errno == ENFILE || errno == ENOBUFS
                 || errno == ENOMEM) {
-                struct timespec delay = {1, 0};
-
                 syslog(L_ERROR, "can't accept (waiting): %m");
-                /* A child exiting must not shorten the retry delay. */
-                while (nanosleep(&delay, &delay) < 0 && errno == EINTR)
-                    ;
+                RetryDelay();
                 break;
             }
         }
@@ -1370,18 +1393,9 @@ main(int argc, char *argv[])
         if (respawn) {
             /* Pre-forked mode. */
             for (;;) {
-                if (respawn > 0) {
-                    --respawn;
-                    pid = fork();
-                    if (pid == 0) {
-                        fd = AcceptConnection(lfds, lfdcount, &lfdset, lfdmax);
-                        break;
-                    }
-                    if (pid < 0) {
-                        syslog(L_NOTICE, "can't fork (waiting): %m");
-                        ++respawn;
-                        sleep(1);
-                    }
+                if (respawn > 0 && Prefork(&respawn) == 0) {
+                    fd = AcceptConnection(lfds, lfdcount, &lfdset, lfdmax);
+                    break;
                 }
                 for (;;) {
                     if (respawn == 0)
@@ -1406,7 +1420,7 @@ main(int argc, char *argv[])
                         continue;
                     }
                     syslog(L_NOTICE, "can't fork (waiting): %m");
-                    sleep(1);
+                    RetryDelay();
                 }
                 if (ChangeTrace) {
                     Tracing = Tracing ? false : true;
