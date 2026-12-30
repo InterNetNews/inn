@@ -10,7 +10,7 @@ if ! perl -MMIME::Parser -e 1 2>/dev/null; then
     exit 0
 fi
 
-plan 19
+plan 21
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/controlchan.XXXXXXXX") \
     || bail "mktemp failed"
@@ -67,6 +67,7 @@ cat >"$work/sm" <<'STUB'
     printf '%s\n' "$#"
     printf '<%s>\n' "$1" "$2"
 } >>"$work/$test_case.sm"
+test "$2" != '@gone@' || exit 1
 cat <<'ARTICLE'
 Control: foo
 From: test@example.com
@@ -191,3 +192,8 @@ printf '%s' 'foo:test@example.com:*:verify-testkey' >"$work/control.ctl"
 ok "read control.ctl without a final newline" \
     run_controlchan rule "$work/newsbin" "$plain_token"
 ok "pgpverify receives the complete final key name" check_pgp_arguments rule
+
+run_controlchan gone "$work/newsbin" '@gone@' \
+    ' site <gone@example.com>\n@plain@ site <feed@example.com>\n' >/dev/null
+ok "controlchan fails if it cannot read an article" test "$?" -eq 1
+ok "the article after the missing one is processed" check_article gone
