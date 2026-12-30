@@ -11,6 +11,7 @@
 
 #include "portable/system.h"
 
+#include <signal.h>
 #include <sys/stat.h>
 #include <sys/uio.h>
 #include <syslog.h>
@@ -36,6 +37,7 @@
 
 /* We must keep some of the info available. */
 static bool tls_initialized = false;
+static volatile sig_atomic_t handshake_timedout;
 
 static int verify_depth;
 static int do_dump = 0;
@@ -592,6 +594,18 @@ bio_dump_cb(BIO *bio, int cmd, const char *argp, size_t len, int argi UNUSED,
 
 
 /*
+**  Record the timeout even if the signal arrived between two reads in
+**  SSL_accept().  In that case, try again in a second to interrupt the
+**  next blocking read.
+*/
+static void
+handshake_timeout(int s UNUSED)
+{
+    handshake_timedout = 1;
+    alarm(1);
+}
+
+/*
 **  This is the actual startup routine for the connection.  We expect
 **  that the buffers are flushed and the "382 Continue with TLS negotiation"
 **  was sent to the client (if using STARTTLS), so that we can immediately
@@ -667,7 +681,16 @@ tls_start_servertls(int readfd, int writefd)
     if (tls_loglevel >= 3)
         do_dump = 1;
 
-    if ((sts = SSL_accept(tls_conn)) <= 0) {
+    /* As in line_doread(), the read() interrupted by the alarm must not be
+     * restarted, otherwise a silent client would keep this process. */
+    handshake_timedout = 0;
+    xsignal_norestart(SIGALRM, handshake_timeout);
+    alarm(innconf->initialtimeout);
+    sts = SSL_accept(tls_conn);
+    alarm(0);
+    xsignal(SIGALRM, SIG_DFL);
+
+    if (sts <= 0) {
         session = SSL_get_session(tls_conn);
 
         if (session) {
@@ -678,6 +701,13 @@ tls_start_servertls(int readfd, int writefd)
         tls_conn = NULL;
         return (-1);
     }
+    /* The handshake succeeded after the timeout.  Close the TLS connection
+     * here so the caller won't send a plaintext failure reply. */
+    if (handshake_timedout) {
+        syslog(L_NOTICE, "TLS handshake timed out");
+        ExitWithStats(1, false);
+    }
+
     /* Only loglevel 4 dumps everything. */
     if (tls_loglevel < 4)
         do_dump = 0;

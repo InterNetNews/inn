@@ -94,8 +94,8 @@ without one.  Other errors are logged.
 Connections waiting for data remain in the kernel's listen queue.
 On FreeBSD, if the queue of incomplete connections exceeds its limit,
 the kernel drops the oldest waiting connection to make room for a new
-one.  The I<initialtimeout> parameter in F<inn.conf> applies only after
-B<nnrpd> sends the NNTP greeting.
+one.  The I<initialtimeout> parameter in F<inn.conf> applies only once
+B<nnrpd> has accepted the connection.
 
 =item B<-b> I<address>
 
