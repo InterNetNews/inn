@@ -992,6 +992,9 @@ hisv6_replace(void *history, const char *key, time_t arrived, time_t posted,
 }
 
 
+/* Bound the work lost on an output error without flushing every entry. */
+#define HISV6_EXPIRE_BATCH 10000
+
 /*
 **  traverse a history database, passing the pieces through a
 **  callback; note that we have more parameters in the callback than
@@ -1004,12 +1007,13 @@ static bool
 hisv6_traverse(struct hisv6 *h, struct hisv6_walkstate *cookie,
                const char *reason,
                bool (*callback)(struct hisv6 *, void *, const HASH *hash,
-                                time_t, time_t, time_t, const TOKEN *))
+                                time_t, time_t, time_t, const TOKEN *),
+               bool (*check)(void *))
 {
     bool r = false;
     QIOSTATE *qp;
     void *p;
-    size_t line;
+    size_t line, batch = 0;
     char location[HISV6_MAX_LOCATION];
 
     if ((qp = QIOopen(h->histpath)) == NULL) {
@@ -1039,6 +1043,12 @@ again:
                 hisv6_seterror(h,
                                concat("callback failed ", h->histpath, NULL));
                 goto fail;
+            }
+            if (check != NULL && ++batch == HISV6_EXPIRE_BATCH) {
+                batch = 0;
+                r = his_checkoutput(h->history, check, cookie->cookie);
+                if (!r)
+                    goto fail;
             }
         } else {
             hisv6_errloc(location, line, (off_t) -1);
@@ -1070,6 +1080,13 @@ again:
                                concat("can't read line ", h->histpath,
                                       location, " ", strerror(errno), NULL));
             }
+            r = false;
+            goto fail;
+        }
+
+        /* Check the tail before pausing and again after reading any
+           entries appended while the server was still running. */
+        if (!his_checkoutput(h->history, check, cookie->cookie)) {
             r = false;
             goto fail;
         }
@@ -1133,7 +1150,7 @@ hisv6_walk(void *history, const char *reason, void *cookie,
        catastrophic.  expire is what fixes corrupt history entries. */
     hiscookie.ignore = true;
 
-    r = hisv6_traverse(h, &hiscookie, reason, hisv6_traversecb);
+    r = hisv6_traverse(h, &hiscookie, reason, hisv6_traversecb, NULL);
     if (!r && hiscookie.paused)
         ICCgo(reason);
     return r;
@@ -1273,7 +1290,8 @@ hisv6_rename(struct hisv6 *hold, struct hisv6 *hnew)
 bool
 hisv6_expire(void *history, const char *path, const char *reason, bool writing,
              void *cookie, time_t threshold,
-             bool (*exists)(void *, time_t, time_t, time_t, TOKEN *))
+             bool (*exists)(void *, time_t, time_t, time_t, TOKEN *),
+             bool (*check)(void *))
 {
     struct hisv6 *h = history, *hnew = NULL;
     char *nhistory = NULL;
@@ -1358,7 +1376,8 @@ hisv6_expire(void *history, const char *path, const char *reason, bool writing,
     hiscookie.cookie = cookie;
     hiscookie.new = hnew;
     hiscookie.threshold = threshold;
-    r = hisv6_traverse(h, &hiscookie, reason, hisv6_expirecb);
+    r = hisv6_traverse(h, &hiscookie, reason, hisv6_expirecb,
+                       writing ? check : NULL);
 
 fail:
     if (writing) {

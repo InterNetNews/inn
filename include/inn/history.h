@@ -118,6 +118,10 @@ bool HISreplace(struct history *, const char *, time_t, time_t, time_t,
 bool HISexpire(struct history *, const char *, const char *, bool, void *,
                time_t,
                bool (*)(void *, time_t, time_t, time_t, struct token *));
+bool HISexpirechecked(struct history *, const char *, const char *, bool,
+                      void *, time_t,
+                      bool (*)(void *, time_t, time_t, time_t, struct token *),
+                      bool (*)(void *));
 bool HISwalk(struct history *, const char *, void *,
              bool (*)(void *, const HASH *, time_t, time_t, time_t,
                       const struct token *));
