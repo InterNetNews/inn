@@ -397,7 +397,8 @@ static bool
 chdir_checked(const char *path, int filecount)
 {
     if (filecount < chdir_threshold) {
-        strlcpy(prefix_dir, path, sizeof(prefix_dir));
+        if (path != prefix_dir)
+            strlcpy(prefix_dir, path, sizeof(prefix_dir));
         prefix_len = strlen(path);
     } else {
         prefix_len = 0;
