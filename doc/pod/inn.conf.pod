@@ -353,7 +353,10 @@ in F<newsfeeds>.  This is a boolean value and the default is false.
 When using the timecaf storage method, article cancels are normally just
 cached to be cancelled, not cancelled immediately.  If this is set to
 true, they will instead be cancelled as soon as the cancel is processed.
-This is a boolean value and the default is false.
+When both I<expiretombstone> and I<groupbaseexpiry> are enabled, B<innd>
+also flushes each cancellation before recording its tombstone, even if
+I<immediatecancel> is false.  This is a boolean value and the default
+is false.
 
 This setting is ignored unless the timecaf storage method is used.
 

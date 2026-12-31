@@ -1449,6 +1449,12 @@ success despite the warning, so B<expirerm> archived the removal list
 and promoted pending tombstones while articles were still in the spool.
 B<expirerm> now keeps the list for retry in this case.
 
+B<sm -r> and B<sm -d> now exit with an error if a queued timecaf
+cancellation fails.  With I<expiretombstone> and I<groupbaseexpiry>
+enabled, B<sm> and B<innd> now flush each cancellation before logging
+it.  Previously a failed removal could leave a tombstone that caused
+B<expire> to drop the history token of an article still in the spool.
+
 =item *
 
 CAF headers written by the timecaf storage method no longer contain

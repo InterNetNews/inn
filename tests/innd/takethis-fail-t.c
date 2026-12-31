@@ -572,6 +572,39 @@ check_xrefslave(int n)
     OVclose();
 }
 
+/* A trusted cancel must not record a timecaf removal that failed.
+   A directory at the CAF path prevents removal even as root. */
+static void
+check_cancel(int n)
+{
+    const char *id = "<cancel-cached@example.invalid>";
+    TOKEN token = TextToToken("@040200000000000100000000000000000000@");
+    char *path = concatpath(tmpdir, "timecaf-02/00/0000.CF");
+    char *log = concatpath(tmpdir, "cancels.tombstone");
+    ARTDATA data = {0};
+    int i;
+
+    innconf->enableoverview = false;
+    innconf->expiretombstone = true;
+    if (!MakeDirectory(path, true)
+        || !HISwrite(History, id, Now.tv_sec, Now.tv_sec, 0, &token))
+        bail("cannot prepare cached cancellation");
+    for (i = 0; i < 2; i++) {
+        innconf->immediatecancel = (i != 0);
+        errors_capture();
+        ARTcancel(&data, id, true);
+        errors_uncapture();
+        ok(n++, errors != NULL && strstr(errors, "cannot cancel") != NULL);
+        ok(n++, access(log, F_OK) < 0 && errno == ENOENT);
+    }
+    if (rmdir(path) < 0)
+        sysbail("cannot unblock CAF file");
+    ARTcancel(&data, id, true);
+    ok(n++, access(log, F_OK) == 0);
+    free(path);
+    free(log);
+}
+
 int
 main(void)
 {
@@ -585,7 +618,7 @@ main(void)
     int saved;
     CHANNEL *cp;
 
-    test_init(60 + 2 + 4 * ARRAY_SIZE(invalid_xrefs) + 5);
+    test_init(60 + 2 + 4 * ARRAY_SIZE(invalid_xrefs) + 5 + 5);
     alarm(30);
 
     /* Before innconf_read, which points TMPDIR to pathtmp. */
@@ -827,6 +860,7 @@ main(void)
     free(article);
 
     check_xrefslave(61);
+    check_cancel(61 + 2 + 4 * ARRAY_SIZE(invalid_xrefs) + 5);
 
     free(text);
     ICDclose();
