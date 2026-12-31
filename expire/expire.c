@@ -1046,8 +1046,9 @@ main(int ac, char *av[])
     }
 
     /* The caller installs alternate history before resuming the server.
-       Tracing and runs without history output still resume it here. */
-    CleanupAndExit(Server, !Bad && !LeavePaused, Bad ? 1 : 0);
+       Tracing and runs without history output still resume it here.
+       In-place history expiration never pauses the server. */
+    CleanupAndExit(Server, !inplace && !Bad && !LeavePaused, Bad ? 1 : 0);
     /* NOTREACHED */
     abort();
 }
