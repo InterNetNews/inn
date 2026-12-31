@@ -565,6 +565,10 @@ main(int argc, char *argv[])
         }
         EXPunlinkfile = NULL;
     }
+    /* A backend may have stopped before its normal batch flush.  Check
+       any remaining cancels before publishing the tombstone log. */
+    if (!ovge.delayrm && !SMflushcacheddata(SM_CANCELLEDART))
+        EXPunlinkfailed = true;
     if (EXPunlinkfailed)
         tombstone_clean = false;
     SMshutdown();

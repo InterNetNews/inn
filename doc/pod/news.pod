@@ -1455,6 +1455,11 @@ enabled, B<sm> and B<innd> now flush each cancellation before logging
 it.  Previously a failed removal could leave a tombstone that caused
 B<expire> to drop the history token of an article still in the spool.
 
+B<expireover> now checks queued timecaf cancellations before committing
+overview deletions.  A failed flush leaves the affected batch in
+overview for retry, discards the pending tombstone log and causes
+B<expireover> to exit with status 1.
+
 =item *
 
 CAF headers written by the timecaf storage method no longer contain
