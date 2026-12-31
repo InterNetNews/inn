@@ -721,6 +721,7 @@ main(int ac, char *av[])
     bool Writing;
     bool LeavePaused;
     bool UnlinkFile;
+    bool UnlinkFailed;
     bool val;
     bool inplace;
     time_t TimeWarp;
@@ -1026,9 +1027,17 @@ main(int ac, char *av[])
         free(cancels_snapshot);
     }
 
-    if (UnlinkFile && EXPunlinkfile == NULL)
-        /* Got -z but file was closed; oops. */
-        Bad = true;
+    /* Finish the removal list before marking alternate history ready.
+       Keep its errors separate from HISexpire's result: a successful
+       history pass may have left the server paused even if -z failed. */
+    UnlinkFailed = UnlinkFile && EXPunlinkfile == NULL;
+    if (EXPunlinkfile != NULL) {
+        if (fclose(EXPunlinkfile) == EOF) {
+            syswarn("cannot close -z file");
+            UnlinkFailed = true;
+        }
+        EXPunlinkfile = NULL;
+    }
 
     /* If we're done okay, and we're not tracing, slip in the new hisv6 history
        files. */
@@ -1039,7 +1048,8 @@ main(int ac, char *av[])
             printf("Expire tracing: history files not updated.\n");
     }
 
-    LeavePaused = !Bad && Writing && !EXPtracing && NHistory != NULL;
+    LeavePaused =
+        !Bad && !UnlinkFailed && Writing && !EXPtracing && NHistory != NULL;
     if (LeavePaused) {
         snprintf(buff, sizeof(buff), "%s.n.done", NHistory);
         fclose(EXPfopen(false, buff, "w", true, Server, true));
@@ -1048,7 +1058,8 @@ main(int ac, char *av[])
     /* The caller installs alternate history before resuming the server.
        Tracing and runs without history output still resume it here.
        In-place history expiration never pauses the server. */
-    CleanupAndExit(Server, !inplace && !Bad && !LeavePaused, Bad ? 1 : 0);
+    CleanupAndExit(Server, !inplace && !Bad && !LeavePaused,
+                   Bad || UnlinkFailed ? 1 : 0);
     /* NOTREACHED */
     abort();
 }
