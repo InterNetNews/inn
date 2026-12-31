@@ -357,14 +357,17 @@ EXPkeepit(const TOKEN *token, time_t when, time_t Expires)
 }
 
 
-/* Catch delayed write errors before history drops the tokens.  Avoid
-   syncing an unchanged list, especially while innd is paused. */
+/* Confirm queued cancellations or list output before history drops the
+   tokens.  Avoid syncing an unchanged list while innd is paused. */
 static bool
 EXPflush(void *cookie UNUSED)
 {
     if (EXPunlinkfailed || !EXPunlinkpending)
         return !EXPunlinkfailed;
-    if (fflush(EXPunlinkfile) == EOF) {
+    if (EXPunlinkfile == NULL) {
+        if (!SMflushcacheddata(SM_CANCELLEDART))
+            EXPunlinkfailed = true;
+    } else if (fflush(EXPunlinkfile) == EOF) {
         syswarn("cannot flush -z file");
         EXPunlinkfailed = true;
     } else if (EXPunlinkregular && fsync(fileno(EXPunlinkfile)) < 0) {
@@ -400,7 +403,9 @@ EXPremove(const TOKEN *token)
             EXPunlinkpending = true;
         return;
     }
-    if (!SMcancel(*token) && SMerrno != SMERR_NOENT && SMerrno != SMERR_UNINIT)
+    if (SMcancel(*token))
+        EXPunlinkpending = true;
+    else if (SMerrno != SMERR_NOENT && SMerrno != SMERR_UNINIT)
         warn("cannot unlink %s", TokenToText(*token));
 }
 
@@ -1006,8 +1011,7 @@ main(int ac, char *av[])
                                          &cancels_snapshot);
 
         Bad = !HISexpirechecked(History, NHistory, EXPreason, Writing,
-                                tombstone, EXPremember, EXPdoline,
-                                EXPunlinkfile != NULL ? EXPflush : NULL);
+                                tombstone, EXPremember, EXPdoline, EXPflush);
 
         if (tombstone != NULL)
             hash_free(tombstone);

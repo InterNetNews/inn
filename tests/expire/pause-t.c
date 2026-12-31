@@ -45,7 +45,8 @@ static enum removal_error {
     WRITE_FAILURE,
     FLUSH_FAILURE,
     SYNC_FAILURE,
-    CLOSE_FAILURE
+    CLOSE_FAILURE,
+    CANCEL_FAILURE
 } removal_failure;
 
 /* Keep the descriptor allocated while making writes fail portably. */
@@ -198,7 +199,8 @@ test_expire(const char *output, const char *options, const char *expected,
                          removal_pipe[1] >= 0 ? " -z (pipe)"
                          : removal_test       ? " -z"
                                               : "",
-                         removal_failure == WRITE_FAILURE   ? " (write error)"
+                         removal_failure == CANCEL_FAILURE  ? " (cancel error)"
+                         : removal_failure == WRITE_FAILURE ? " (write error)"
                          : removal_failure == FLUSH_FAILURE ? " (flush error)"
                          : removal_failure == SYNC_FAILURE  ? " (sync error)"
                          : removal_failure == CLOSE_FAILURE ? " (close error)"
@@ -410,10 +412,58 @@ test_removal(const char *config, const char *method, const char *output)
     removal_test = false;
 }
 
+/* Block the CAF file even as root, then retry after it is gone. */
+static void
+test_cancel(const char *config, const char *method)
+{
+    const char *id = "<queued@example.com>";
+    const char *path = "spool/timecaf-00/00/0000.CF";
+    TOKEN token = TextToToken("@040000000000000100000000000000000000@");
+    TOKEN saved;
+    time_t arrived = time(NULL) - 30 * 86400;
+    struct history *h;
+
+    prepare_history(config, method);
+    write_file("etc/storage.conf",
+               "method timecaf { newsgroups: * class: 0 }\n");
+    write_file("etc/expire.ctl", "/remember/:10\n0:1:10:never\n");
+    if (mkdir(path, 0755) < 0)
+        sysbail("cannot block CAF file");
+    h = HISopen("db/history", method, HIS_RDWR);
+    if (h == NULL || !HISwrite(h, id, arrived, arrived, 0, &token)
+        || !HISclose(h))
+        bail("cannot write queued article to history");
+
+    removal_failure = CANCEL_FAILURE;
+    test_expire("", "", "", false, false);
+    h = HISopen("db/history", method, HIS_RDONLY);
+    ok(h != NULL && HISlookup(h, id, NULL, NULL, NULL, &saved)
+           && memcmp(&saved, &token, sizeof(token)) == 0,
+       "%s: keep the token after a failed timecaf flush", method);
+    if (h != NULL)
+        HISclose(h);
+
+    if (rmdir(path) < 0)
+        sysbail("cannot unblock CAF file");
+    removal_failure = NO_FAILURE;
+    test_expire("", "", strcmp(method, "hisv6") == 0 ? "pause go " : "", false,
+                false);
+    h = HISopen("db/history", method, HIS_RDONLY);
+    ok(h != NULL && !HIScheck(h, id),
+       "%s: retry drops the token once the article is gone", method);
+    if (h != NULL)
+        HISclose(h);
+}
+
 int
 main(void)
 {
-    static const char *const dirs[] = {"etc", "db", "new", "spool"};
+    static const char *const dirs[] = {"etc",
+                                       "db",
+                                       "new",
+                                       "spool",
+                                       "spool/timecaf-00",
+                                       "spool/timecaf-00/00"};
     const int sqlite_checks = 4 * 3 + 5 * 7 + 3 * 3 + 1;
     char *tmpdir, *start, *cwd, *config, *inn_conf;
     struct passwd *pwd = getpwuid(geteuid());
@@ -422,7 +472,7 @@ main(void)
 
     if (pwd == NULL || grp == NULL)
         skip_all("current user or group has no name");
-    plan(13 * 3 + 14 * 7 + 9 * 3 + 3 + sqlite_checks);
+    plan(13 * 3 + 14 * 7 + 9 * 3 + 3 + sqlite_checks + 2 * 8);
 
     start = getcwd(NULL, 0);
     tmpdir = test_tmpdir();
@@ -495,10 +545,12 @@ main(void)
          removal_failure++)
         test_removal(config, "hissqlite", "");
     removal_failure = NO_FAILURE;
+    test_cancel(config, "hissqlite");
 #else
-    skip_block(sqlite_checks, "SQLite support not compiled");
+    skip_block(sqlite_checks + 8, "SQLite support not compiled");
 #endif
 
+    test_cancel(config, "hisv6");
     if (system("rm -rf etc db new spool commands remove.list") != 0)
         sysdiag("cannot remove test files");
     if (chdir(start) < 0)

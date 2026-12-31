@@ -41,6 +41,12 @@ article still exists, and purges the relevant history entries if appropriate.
 Regardless of the setting of I<groupbaseexpiry>, B<expireover> should be run
 along with B<expire>, usually via B<news.daily> out of cron.
 
+When removing articles directly, B<expire> checks queued timecaf
+cancellations before dropping their history tokens.  If the flush
+fails, B<expire> exits with status 1 and keeps the affected tokens.
+Correct the storage problem and run B<expire> again.  Some articles
+in the batch may already have been removed.
+
 Note that B<expire> never purges articles which do not match any entry
 in F<expire.ctl>.
 

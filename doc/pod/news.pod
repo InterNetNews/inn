@@ -2170,6 +2170,10 @@ It no longer leaves B<innd> paused or creates a completion marker with
 B<-d> or B<-f> in these cases.  See expire(8) for instructions on
 retrying a partial run.
 
+Without B<-z>, B<expire> now also checks queued timecaf cancellations
+before dropping history tokens.  If a flush fails, the affected tokens
+remain available for retry and B<expire> exits with status 1.
+
 =back
 
 =head1 Changes in 2.7.4 (2026-06-22)
