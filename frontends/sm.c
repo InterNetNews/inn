@@ -269,10 +269,13 @@ process_token(const char *id, const struct options *options)
             warn("could not remove %s: %s", id, SMerrorstr);
             return false;
         }
-        /* Record the cancel so a later expire run can drop the history
-         * entry without an SMretrieve.  Best-effort; no-op when
-         * expiretombstone is disabled. */
-        SMcanceltombstone(token);
+        /* A tombstone lets expire drop the token without checking the
+           spool.  Confirm queued timecaf removals before recording it. */
+        if (innconf->expiretombstone && innconf->groupbaseexpiry) {
+            if (!SMflushcacheddata(SM_CANCELLEDART))
+                return false;
+            SMcanceltombstone(token);
+        }
     } else {
         article = SMretrieve(token, options->header ? RETR_HEAD : RETR_ALL);
         if (article == NULL) {
@@ -427,6 +430,9 @@ main(int argc, char *argv[])
         }
     }
 
+    /* Without tombstones, keep batching cancellations by CAF file. */
+    if (options.delete && !SMflushcacheddata(SM_CANCELLEDART))
+        okay = false;
     SMshutdown();
     exit(okay ? 0 : 1);
 }
