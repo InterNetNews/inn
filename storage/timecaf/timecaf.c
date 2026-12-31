@@ -59,6 +59,7 @@ static struct {
 static char *DeletePath;
 static ARTNUM *DeleteArtnums;
 static unsigned int NumDeleteArtnums, MaxDeleteArtnums;
+static bool CancelFailed;
 
 typedef enum {
     FIND_DIR,
@@ -761,9 +762,10 @@ timecaf_cancel(TOKEN token)
     if (DeletePath == NULL) {
         DeletePath = path;
     } else if (strcmp(DeletePath, path) != 0) {
-        /* A failure in the previous file does not prevent queuing this
-           cancellation. */
-        DoCancels();
+        /* Report earlier failures at the next explicit flush.  The new
+           request can still be queued even if the previous one failed. */
+        if (!DoCancels())
+            CancelFailed = true;
         DeletePath = path;
     } else {
         free(path); /* free redundant copy of path */
@@ -982,12 +984,18 @@ timecaf_ctl(PROBETYPE type, TOKEN *token UNUSED, void *value)
 bool
 timecaf_flushcacheddata(FLUSHTYPE type)
 {
+    bool success;
+
     /* Release disk space if expiration has removed the cached file. */
     if (type == SM_ALL)
         CloseWriter();
-    if (type == SM_ALL || type == SM_CANCELLEDART)
-        return DoCancels();
-    return true;
+    if (type != SM_ALL && type != SM_CANCELLEDART)
+        return true;
+
+    /* Always process the last file, even after an earlier failure. */
+    success = DoCancels() && !CancelFailed;
+    CancelFailed = false;
+    return success;
 }
 
 bool
@@ -1000,6 +1008,5 @@ timecaf_printfiles(FILE *file, TOKEN token, char **xref UNUSED,
 void
 timecaf_shutdown(void)
 {
-    CloseWriter();
-    DoCancels();
+    timecaf_flushcacheddata(SM_ALL);
 }

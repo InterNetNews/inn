@@ -24,6 +24,7 @@ expire/delayrm-retry
 expire/expireover
 expire/fastrm-parent
 expire/fastrm-short
+expire/fastrm-timecaf
 expire/fastrm-unlink
 expire/pause
 expire/tombstone

@@ -1443,6 +1443,12 @@ spool without any warning.  An article that is already gone is still
 treated as successfully cancelled.  If cleaning the CAF file fails
 after cancellation, timecaf reports the cleaning error separately.
 
+B<fastrm> now exits with an error if any queued timecaf cancellation
+fails, including when it switches CAF files.  Previously it could report
+success despite the warning, so B<expirerm> archived the removal list
+and promoted pending tombstones while articles were still in the spool.
+B<expirerm> now keeps the list for retry in this case.
+
 =item *
 
 CAF headers written by the timecaf storage method no longer contain
