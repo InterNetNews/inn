@@ -1865,7 +1865,19 @@ PGP public key ring for the news user (generally I<pathnews>/.gnupg for GnuPG
 and I<pathnews>/.pgp for old PGP implementations), or in I<pathetc>/pgp
 (F</usr/local/news/etc/pgp> by default).  The latter is the recommended path.
 Create that directory as the news user if it does not exist, with mode 0700.
-To add a key to that key ring, run as the news user:
+
+When using B<gpg> with INN's key ring, also create F<~/.gnupg> as the
+news user with mode 0700 if it does not exist.  Otherwise, S<GnuPG 2.4.1>
+and later may create it on the first verification and enable C<use-keyboxd>
+in F<~/.gnupg/common.conf>.
+
+With C<use-keyboxd> enabled, B<gpg> ignores INN's key ring.  Check that
+neither the news user's F<~/.gnupg/common.conf> nor the system-wide
+F<common.conf> enables this option.  The system-wide file is usually
+F</etc/gnupg/common.conf>.  Run C<gpgconf --list-dirs sysconfdir> to
+find its directory.
+
+To add a key to INN's key ring, run as the news user:
 
     gpg --homedir=<pathetc in inn.conf>/pgp --no-default-keyring \
         --keyring=pubring.gpg --import <file>

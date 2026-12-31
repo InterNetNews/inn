@@ -422,21 +422,26 @@ with Perl since 5.6.1.
 
 =item *
 
-When B<gpg> is used, B<perl-nocem> now only accepts keys from its own
-keyring, F<ncmring.gpg> in I<pathetc>/pgp by default, and B<pgpverify> only
-those from F<pubring.gpg> in I<pathetc>/pgp if that file exists.
+When using B<gpg>, B<perl-nocem> now accepts keys only from its own
+keyring, F<ncmring.gpg> in I<pathetc>/pgp by default.  B<pgpverify>
+uses only F<pubring.gpg> in I<pathetc>/pgp if that file exists.
+With B<perl-nocem>, C<-k ''> still selects the default GnuPG keyring
+and B<-g> still lets you supply your own command.
+
 Previously, keys in the default GnuPG keyring of the news user, usually
 below F<~/.gnupg>, were accepted too.  Before upgrading, import the keys you
 still need from there into the keyring in I<pathetc>/pgp.  Otherwise,
 control messages and NoCeM notices signed with them will no longer be
-processed.  F<INSTALL> gives the command for F<pubring.gpg>.  B<perl-nocem>
-run with B<-g> uses your own command as before.
+processed.  F<INSTALL> gives the command for F<pubring.gpg>.
 
-If C<use-keyboxd> is set in the F<common.conf> file of GnuPG, B<gpg> ignores
-all keyring files, including those in I<pathetc>/pgp.  S<GnuPG 2.4.1> and
-later can set it on their own when they create F<~/.gnupg>, which may happen
-the first time INN runs B<gpg>.  Remove that line from F<~/.gnupg/common.conf>
-to have the keyrings in I<pathetc>/pgp used.
+With C<use-keyboxd> enabled, B<gpg> ignores all keyring files, including
+those in I<pathetc>/pgp.  To use INN's keyrings, make sure neither the news
+user's F<~/.gnupg/common.conf> nor the system-wide F<common.conf> (usually
+F</etc/gnupg/common.conf>) enables this option.
+
+If F<~/.gnupg> is missing, create it as the news user with mode 0700
+before running B<gpg>.  Otherwise, S<GnuPG 2.4.1> and later may create
+it on the first verification and enable C<use-keyboxd> automatically.
 
 =item *
 
