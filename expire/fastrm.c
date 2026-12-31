@@ -733,7 +733,10 @@ main(int argc, char *argv[])
     if (deleted > 0)
         empty_error = false;
 
-    /* All done. */
+    /* SMcancel can queue removals.  Check their result before shutdown
+       so expirerm retains the list if any of them failed. */
+    if (sm_initialized && !SMflushcacheddata(SM_CANCELLEDART))
+        error_count++;
     SMshutdown();
     if (empty_error)
         die("no files to remove");

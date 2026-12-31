@@ -416,10 +416,12 @@ check_cancels(void)
     ok(SMcancel(token) && SMcancel(other) && errors != NULL,
        "switching files reports the previous batch's failure");
     errors_capture();
-    ok(SMflushcacheddata(SM_ALL) && errors == NULL
-           && CAFStatArticle(next, 1, &st) < 0
-           && caf_error == CAF_ERR_ARTNOTHERE,
+    ok(SMflushcacheddata(SM_HEAD), "flushing headers ignores cancel errors");
+    ok(!SMflushcacheddata(SM_ALL) && errors == NULL,
+       "the next cancellation flush reports the earlier failure once");
+    ok(CAFStatArticle(next, 1, &st) < 0 && caf_error == CAF_ERR_ARTNOTHERE,
        "the next batch removes its article");
+    ok(SMflushcacheddata(SM_CANCELLEDART), "a later flush starts clean");
     unlink(next);
 
     if (unlink(path) < 0 || mkdir(path, 0700) < 0)
@@ -459,7 +461,7 @@ main(void)
     int error, fd, status;
     char bit = 1;
 
-    plan(61);
+    plan(64);
     unlink(path);
     memset(&entry, 0, sizeof(entry));
 

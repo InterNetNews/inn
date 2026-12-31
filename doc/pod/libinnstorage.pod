@@ -289,7 +289,9 @@ frees allocated memory internally.
 The B<SMcancel> function requests removal of the article specified by
 I<token>.  It returns true if the request succeeded.  The timecaf method
 queues cancellations.  Call B<SMflushcacheddata> with C<SM_CANCELLEDART>
-to process pending cancellations and check the result.
+to process pending cancellations and check the result.  This also
+reports failures when switching CAF files since the last flush with
+C<SM_CANCELLEDART> or C<SM_ALL>.
 B<SMcancel> fails if B<SM_RDWR> has not been set to true with B<SMsetup>.
 
 The B<SMcanceltombstone> function appends the I<token> to the out-of-band
