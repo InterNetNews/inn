@@ -527,16 +527,19 @@ EXPkeepit(char *Entry, time_t when, time_t expires)
 }
 
 /*
-**  Confirm delayed-removal output before a backend commits overview
-**  deletions.  A failed batch must remain available for a later expiry run.
+**  Confirm cancellations or delayed-removal output before a backend
+**  commits overview deletions.  Keep a failed batch for retry.
 */
 bool
 OVEXPflush(void)
 {
     if (EXPunlinkfailed)
         return false;
-    if (EXPunlinkfile == NULL)
-        return true;
+    if (EXPunlinkfile == NULL) {
+        if (!SMflushcacheddata(SM_CANCELLEDART))
+            EXPunlinkfailed = true;
+        return !EXPunlinkfailed;
+    }
     if (!ferror(EXPunlinkfile) && fflush(EXPunlinkfile) != EOF)
         return true;
     syswarn("can't write to -z file; stopping expiry");
@@ -591,16 +594,8 @@ OVEXPremove(TOKEN token, bool deletedgroups, char **xref, int ngroups)
         OVEXPflush();
         return;
     }
-    /* Inline-cancel path.  Tombstone is written only on a successful
-     * SMcancel (or NOENT, where the article is already gone): the log
-     * must be a strict subset of articles actually removed.  Otherwise
-     * a non-NOENT/UNINIT failure (EIO, EBUSY, fs permission, etc.)
-     * would let the next expire drop the history entry while the
-     * article remains on disk: an undetectable permanent orphan.
-     * The inverse risk (cancelled but not logged on a crash between
-     * SMcancel and fprintf) leaves a history entry pointing at a
-     * missing article, which is recoverable by a periodic non-tombstone
-     * reconciliation run. */
+    /* timecaf may only queue the cancellation here.  The tombstone
+       stays provisional until OVEXPflush confirms the batch. */
     if (SMcancel(token) || SMerrno == SMERR_NOENT) {
         if (OVtombstonefile != NULL && !ferror(OVtombstonefile)) {
             fprintf(OVtombstonefile, "%s\n", TokenToText(token));

@@ -44,6 +44,12 @@ articles.  An error reported only when closing the list still causes a
 failure exit, but does not restore overview for batches already flushed
 and committed.
 
+Without B<-z>, B<expireover> checks queued timecaf cancellations before
+committing each batch of overview deletions.  A failed flush stops
+expiration, retains the affected batch in overview and discards the
+pending tombstone log.  Correct the storage problem and run B<expireover>
+again.
+
 When I<groupbaseexpiry> is set, the default behavior of B<expireover> is
 to remove the article from the spool once it expires out of all of the
 newsgroups to which it was crossposted.  The article is, however, removed

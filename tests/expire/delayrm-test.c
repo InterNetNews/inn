@@ -1,8 +1,9 @@
-/* Inject removal-list errors into the real expireover lifecycle. */
+/* Inject removal errors into the real expireover lifecycle. */
 
 #include "portable/system.h"
 
 #include <fcntl.h>
+#include <sys/stat.h>
 #include <time.h>
 
 #include "inn/innconf.h"
@@ -57,9 +58,23 @@ expire_group(char *group, int *lo, void *cookie,
             sysdie("cannot inject a tombstone write failure");
         close(fd);
     }
+    if (group != NULL && strcmp(group, "example.test") == 0
+        && IsToken(failure)) {
+        /* Cache the old CAF's table of contents for RETR_STAT.  Block
+           the subsequent write even when the test runs as root. */
+        TOKEN token = TextToToken(failure);
+        ARTHANDLE *art = SMretrieve(token, RETR_STAT);
+        const char *path = "spool/timecaf-00/00/0000.CF";
+
+        if (art == NULL)
+            die("cannot cache CAF file");
+        SMfreearticle(art);
+        if (rename(path, "saved.CF") < 0 || mkdir(path, 0700) < 0)
+            sysdie("cannot block CAF file");
+    }
     result = OVexpiregroup(group, lo, cookie, has_token);
     if (group != NULL && strcmp(group, "example.test") == 0
-        && fflush(EXPunlinkfile) == EOF)
+        && EXPunlinkfile != NULL && fflush(EXPunlinkfile) == EOF)
         sysdie("cannot flush first removal path");
     return result;
 }
