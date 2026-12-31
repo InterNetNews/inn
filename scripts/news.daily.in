@@ -142,8 +142,17 @@ save_removal_list() {
 ##  Only process the list from this run, which now has its own name.
 remove_articles() {
     [ -n "$SAVED_RMFILE" ] || return 0
+    ##  sort would finish an incomplete last line, turning a partial
+    ##  pathname into a removal request that expirerm could accept.
+    if ! tail -c 1 <"$SAVED_RMFILE" | grep -q '^$'; then
+        echo "$0: Incomplete removal list $SAVED_RMFILE" | eval "$MAIL"
+        return 1
+    fi
     test -n "${TMPDIR}" && SORT="${SORT} -T ${TMPDIR}"
-    ${SORT} -u -o "$SAVED_RMFILE" "$SAVED_RMFILE"
+    if ! ${SORT} -u -o "$SAVED_RMFILE" "$SAVED_RMFILE"; then
+        echo "$0: Cannot sort $SAVED_RMFILE" | eval "$MAIL"
+        return 1
+    fi
     if ${DOEXPLOG}; then
         echo "expirerm start $(date)" >>${EXPLOG}
     fi
@@ -342,12 +351,13 @@ shlock -p $$ -f ${LOCK} || {
     exit 1
 }
 
-##  Either expire or expireover can replace the shared -z file.
-##  Keep any list left by an interrupted run for a manual retry.
+##  Retry an interrupted run before either producer reuses the shared
+##  -z file.  Leave any pending tombstones for expireover to verify.
 save_removal_list
 if [ -n "$SAVED_RMFILE" ]; then
-    ##  A later failure may prevent the usual end-of-run report.
-    echo "$0: Saved interrupted removal list as $SAVED_RMFILE" | eval "$MAIL"
+    if ! expirerm -r "$SAVED_RMFILE"; then
+        echo "$0: Could not finish removal list $SAVED_RMFILE" | eval "$MAIL"
+    fi
 fi
 
 ##  Run any user programs.

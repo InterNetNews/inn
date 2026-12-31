@@ -108,9 +108,11 @@ of articles to be removed are written to a temporary file, then passed to
 B<expirerm>, which calls B<fastrm> to remove them.  If removal fails, the
 list remains at I<pathlog>/expire.rm.I<pid>.  If an interrupted run left
 a nonempty I<pathlog>/expire.rm, B<news.daily> saves it under the same
-naming scheme and reports the path before starting expiration.  It adds
-a numeric suffix if the name is already in use.  B<news.daily> does not
-retry saved lists.  See expirerm(8) for instructions on retrying them.
+naming scheme and runs B<expirerm -r> on it before starting expiration.
+It adds a numeric suffix if the name is already in use.  If the retry
+fails, B<news.daily> reports the path and continues.  It does not retry
+lists that already have a suffix.  See expirerm(8) for instructions on
+retrying them.
 
 =item B<expctl>=I<path>
 
