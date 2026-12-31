@@ -17,10 +17,11 @@ a pipeline responsible for doing the removal, normally B<fastrm>.  (You
 may want to edit B<expirerm> to change the flags passed to B<fastrm>.)
 
 If there is a problem removing the files, I<file> is retained and mail
-is sent to the news administrator.  The failed list is not retried
-automatically.  When invoked by B<news.daily> with B<delayrm>, the list
-is left at I<pathlog>/expire.rm.I<pid>, where I<pid> is the process ID
-of that B<news.daily> run.
+is sent to the news administrator.  When invoked by B<news.daily> with
+B<delayrm>, the list is left at I<pathlog>/expire.rm.I<pid>, where
+I<pid> is the process ID of that B<news.daily> run.  B<news.daily> adds
+a numeric suffix if that name is already in use.  B<rc.news> retries
+outstanding lists at startup.
 
 After correcting the cause of the failure, run B<expirerm> as the news
 user with the path to the retained list.  Relative paths are interpreted

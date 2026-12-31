@@ -1695,6 +1695,12 @@ at I<pathlog>/expire.rm.I<pid>.  After correcting the cause, run
 B<expirerm> with the path to that file as the news user to retry the
 batch manually.  Files that are already absent are still ignored.
 
+B<news.daily> now saves a nonempty I<pathlog>/expire.rm left by an
+interrupted B<delayrm> run and reports its new name.  It also keeps
+failed lists with I<groupbaseexpiry> enabled and adds a numeric suffix
+when a process ID is reused.  Previously, the only list of articles
+still awaiting removal could be lost.
+
 B<expirerm> also now handles relative removal-list paths from the
 caller's working directory.  Previously, it could report success and
 promote tombstones without removing any files.

@@ -118,6 +118,41 @@ expire_without_server() (
     exit 1
 )
 
+##  Move a nonempty list out of the way while we hold the news.daily
+##  lock.  A previous run with the same PID may have left a failed list.
+save_removal_list() {
+    SAVED_RMFILE=
+    if [ -z "$RMFILE" ] || [ ! -s "$RMFILE" ]; then
+        return 0
+    fi
+
+    SAVED_RMFILE=$RMFILE.$$
+    rm_suffix=0
+    while [ -e "$SAVED_RMFILE" ] || [ -L "$SAVED_RMFILE" ]; do
+        rm_suffix=$((rm_suffix + 1))
+        SAVED_RMFILE=$RMFILE.$$.$rm_suffix
+    done
+    if [ ! -f "$RMFILE" ] || ! mv "$RMFILE" "$SAVED_RMFILE"; then
+        echo "$0: Cannot save $RMFILE as $SAVED_RMFILE" | eval "$MAIL"
+        rm -f "$LOCK"
+        exit 1
+    fi
+}
+
+##  Only process the list from this run, which now has its own name.
+remove_articles() {
+    [ -n "$SAVED_RMFILE" ] || return 0
+    test -n "${TMPDIR}" && SORT="${SORT} -T ${TMPDIR}"
+    ${SORT} -u -o "$SAVED_RMFILE" "$SAVED_RMFILE"
+    if ${DOEXPLOG}; then
+        echo "expirerm start $(date)" >>${EXPLOG}
+    fi
+    expirerm "$SAVED_RMFILE"
+    if ${DOEXPLOG}; then
+        echo "expirerm end $(date)" >>${EXPLOG}
+    fi
+}
+
 if [ "${GROUPBASEEXPIRY}" = "true" ] && [ "${ENABLEOVERVIEW}" = "true" ]; then
     DOGROUPBASEEXPIRY=true
 fi
@@ -307,6 +342,14 @@ shlock -p $$ -f ${LOCK} || {
     exit 1
 }
 
+##  Either expire or expireover can replace the shared -z file.
+##  Keep any list left by an interrupted run for a manual retry.
+save_removal_list
+if [ -n "$SAVED_RMFILE" ]; then
+    ##  A later failure may prevent the usual end-of-run report.
+    echo "$0: Saved interrupted removal list as $SAVED_RMFILE" | eval "$MAIL"
+fi
+
 ##  Run any user programs.
 if [ -n "${PROGRAMS}" ]; then
     for P in ${PROGRAMS}; do
@@ -347,19 +390,8 @@ if ${DOGROUPBASEEXPIRY} && ${DOEXPIREOVER}; then
         rm -f ${MOST_LOGS}/expire.lastlowmark
         mv ${LOWMARKFILE} ${MOST_LOGS}/expire.lastlowmark
     }
-    test -n "${RMFILE}" -a -s "${RMFILE}" && {
-        mv ${RMFILE} ${RMFILE}.$$ && RMFILE=${RMFILE}.$$
-
-        test -n "${TMPDIR}" && SORT="${SORT} -T ${TMPDIR}"
-        ${SORT} -u -o ${RMFILE} ${RMFILE}
-        if ${DOEXPLOG}; then
-            echo "expirerm start $(date)" >>${EXPLOG}
-        fi
-        expirerm ${RMFILE}
-        if ${DOEXPLOG}; then
-            echo "expirerm end $(date)" >>${EXPLOG}
-        fi
-    }
+    save_removal_list
+    remove_articles
     DOEXPIREOVER=false
 fi
 
@@ -413,12 +445,6 @@ if ${DOEXPIRE}; then
             ) | eval ${MAIL}
             exit 1
         }
-    fi
-
-    ## Get rid of an old expire RMFILE since news.daily locks itself and
-    ## we would not get here if another instance were still running.
-    if [ -n "${RMFILE}" ]; then
-        rm -f ${RMFILE}
     fi
 
     ##  Actual expire the articles (finally!).
@@ -504,6 +530,10 @@ case "${SERVERMODE}" in
     ;;
 esac
 
+if ${DOEXPIRE} && ! ${DOGROUPBASEEXPIRY}; then
+    save_removal_list
+fi
+
 ##  Release the lock now, everything below this must be able to withstand
 ##  simultaneous news.daily's running.  We do this so innwatch can start
 ##  monitoring again asap after the expire is done -- removing the
@@ -512,19 +542,7 @@ rm ${LOCK}
 
 ##  Remove the articles that are supposed to go.
 if ${DOEXPIRE} && ! ${DOGROUPBASEEXPIRY}; then
-    test -n "${RMFILE}" -a -s "${RMFILE}" && {
-        mv ${RMFILE} ${RMFILE}.$$ && RMFILE=${RMFILE}.$$
-
-        test -n "${TMPDIR}" && SORT="${SORT} -T ${TMPDIR}"
-        ${SORT} -u -o ${RMFILE} ${RMFILE}
-        if ${DOEXPLOG}; then
-            echo "expirerm start $(date)" >>${EXPLOG}
-        fi
-        expirerm ${RMFILE}
-        if ${DOEXPLOG}; then
-            echo "expirerm end $(date)" >>${EXPLOG}
-        fi
-    }
+    remove_articles
 fi
 
 ##  Remove the articles that are supposed to go from the overview.

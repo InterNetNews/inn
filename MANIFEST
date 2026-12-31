@@ -1242,4 +1242,5 @@ tests/util/innreport.t                Tests for scripts/innreport
 tests/util/innupgrade.t               Tests for scripts/innupgrade
 tests/util/innwatch.t                 Tests for innwatch and news.daily
 tests/util/mailpost.t                 Tests for frontends/mailpost
+tests/util/news-daily.t               Test delayed removal in news.daily
 tests/util/news2mail.t                Tests for backends/news2mail
