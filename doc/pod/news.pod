@@ -135,12 +135,13 @@ if B<expireover> fails, so check the daily report for errors.
 =item *
 
 Check local scripts that run B<expire -d> or B<expire -f> with the
-C<hisv6> history method.  After installing the rebuilt history, they
-must run B<ctlinnd go> with the same reason supplied to B<expire -r>.
-These options again leave B<innd> paused after a successful rebuild.
-Restore the resume step if it was removed to work around the premature
-resumption in S<INN 2.7.0> through S<2.7.4>.  B<news.daily> handles
-installation and resumption itself when used with B<expdir>.
+C<hisv6> history method.  Unless B<-n> is used, these options again
+leave B<innd> paused after a successful rebuild.  To resume the server
+after installing the rebuilt history, scripts must run B<ctlinnd go>
+with the same reason supplied to B<expire -r>.  Restore the resume step
+if it was removed to work around the premature resumption in S<INN 2.7.0>
+through S<2.7.4>.  B<news.daily> handles installation and resumption
+itself when used with B<expdir>.
 
 =item *
 
@@ -2155,12 +2156,19 @@ running.  This also affected tracing runs with B<-t>.
 
 =item *
 
-B<expire> now resumes B<innd> when writing or closing the B<-z> removal
-list fails after a successful C<hisv6> history pass.  These failures
-still produce an error and exit status 1, but no longer leave the server
-paused.  With B<-d> or B<-f>, B<expire> also checks for buffered write
-errors before creating the completion marker, so the caller does not
-install alternate history after a removal-list failure.
+B<expire> now flushes new entries in the B<-z> removal list before
+replacing C<hisv6> history or applying each batch of C<hissqlite>
+changes.  For regular files it also calls fsync(2).  Previously, a
+buffered write failure could leave articles in the spool with no history
+token to expire them later.  This affected B<news.daily> with B<delayrm>
+when I<groupbaseexpiry> was false.
+
+If a write, flush or sync fails, B<expire> preserves the affected history
+tokens for a later run instead of switching to immediate removal.  On
+any of these failures or a close error, B<expire> exits with status 1.
+It no longer leaves B<innd> paused or creates a completion marker with
+B<-d> or B<-f> in these cases.  See expire(8) for instructions on
+retrying a partial run.
 
 =back
 
