@@ -223,7 +223,7 @@ for F in ${RMFILE} ${RMFILE}.*; do
                 'Unlinking articles listed in'
             echo ${F}
         ) | eval ${MAIL}
-        ${PATHBIN}/expirerm ${F}
+        "${PATHBIN}/expirerm" -r "$F"
     fi
 done &
 

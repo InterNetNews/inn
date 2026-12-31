@@ -22,6 +22,7 @@ docs/pod
 expire/delayrm
 expire/delayrm-retry
 expire/expireover
+expire/expirerm
 expire/fastrm-parent
 expire/fastrm-short
 expire/fastrm-unlink

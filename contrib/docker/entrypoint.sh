@@ -140,7 +140,7 @@ fi
 rm -f "$LOCKS"/LOCK*
 for list in "$MOST_LOGS"/expire.rm "$MOST_LOGS"/expire.rm.*; do
     if [ -f "$list" ] && [ -s "$list" ]; then
-        if ! "$PATHBIN/expirerm" "$list"; then
+        if ! "$PATHBIN/expirerm" -r "$list"; then
             echo "Could not finish $list. Will retry on restart." >&2
         fi
     fi

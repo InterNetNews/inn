@@ -6,7 +6,7 @@ expirerm - Remove articles that have been expired
 
 =head1 SYNOPSIS
 
-B<expirerm> I<file>
+B<expirerm> [B<-r>] I<file>
 
 =head1 DESCRIPTION
 
@@ -23,10 +23,19 @@ I<pid> is the process ID of that B<news.daily> run.  B<news.daily> adds
 a numeric suffix if that name is already in use.  B<rc.news> retries
 outstanding lists at startup.
 
-After correcting the cause of the failure, run B<expirerm> as the news
-user with the path to the retained list.  Relative paths are interpreted
-from the caller's working directory.  B<fastrm> ignores files that have
-already been removed, so the whole list can be retried.
+After correcting the cause of the failure, run B<expirerm -r> as the
+news user with the path to the retained list.  Relative paths are
+interpreted from the caller's working directory.  B<fastrm> ignores
+files that have already been removed, so the whole list can be retried.
+
+Use B<-r> for a saved list.  It leaves F<expireover.tombstone.NEW> for
+B<expireover> to verify against the spool, since the log may belong to
+a later batch.  Without B<-r>, successful removal promotes the pending
+log for use by B<expire>.
+
+If the last line lacks a newline, B<expirerm> leaves the entire list
+untouched and exits with status 1.  Check the last entry before retrying.
+A partial pathname may name a different article.
 
 If there are no problems, I<file> is renamed to I<pathlog>/expire.list
 where it is kept (for safety) until the next time expiration is done.
