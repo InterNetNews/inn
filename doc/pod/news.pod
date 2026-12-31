@@ -2093,6 +2093,14 @@ option does.  Tracing and runs without history output still resume the
 server directly and do not produce a completion marker.  A failure to
 create the marker also resumes the server.
 
+=item *
+
+B<expire> no longer tries to resume B<innd> after an in-place history
+expiration.  The C<hissqlite> history method never pauses the server,
+so this unnecessary command caused otherwise successful runs to report
+C<cannot unpause server> and exit with status 1 when B<innd> was already
+running.  This also affected tracing runs with B<-t>.
+
 =back
 
 =head1 Changes in 2.7.4 (2026-06-22)
