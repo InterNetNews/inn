@@ -2101,6 +2101,15 @@ so this unnecessary command caused otherwise successful runs to report
 C<cannot unpause server> and exit with status 1 when B<innd> was already
 running.  This also affected tracing runs with B<-t>.
 
+=item *
+
+B<expire> now resumes B<innd> when writing or closing the B<-z> removal
+list fails after a successful C<hisv6> history pass.  These failures
+still produce an error and exit status 1, but no longer leave the server
+paused.  With B<-d> or B<-f>, B<expire> also checks for buffered write
+errors before creating the completion marker, so the caller does not
+install alternate history after a removal-list failure.
+
 =back
 
 =head1 Changes in 2.7.4 (2026-06-22)
