@@ -1,9 +1,10 @@
 #! /bin/sh
 # A failed history open must not remove overview for a live article.  With
-# only storage methods that are cheap to check, history is not needed.
+# only storage methods that are cheap to check, history is not needed.  The
+# groups in a part of the active file that cannot be read are not deleted ones.
 
 . "${C_TAP_SOURCE:-.}/tap/libtap.sh"
-plan 9
+plan 17
 
 root=$(cd "${C_TAP_BUILD:-.}/.." && pwd) || bail "cannot find build tree"
 data=$(cd "${C_TAP_SOURCE:-.}/data" && pwd) || bail "cannot find test data"
@@ -72,3 +73,81 @@ ok "the timecaf article is still in overview" check_overview
 ok_program "expiration runs again without history" 0 "" "$expireover"
 ok "a removed article leaves overview" \
     test "$("$tdxutil" -O -n example.test -a 1)" = "Article not found"
+
+# Overview methods other than tradindexed purge the groups that expireover did
+# not find in active.  Store an article in each of two groups with buffindexed.
+# The path of a buffer must be short, so give a relative one.  makehistory
+# changes to the directory of the history file, so run all programs there.
+purge="$work/purge"
+mkdir "$purge" || bail "cannot create purge"
+cd "$purge" || bail "cannot enter purge"
+mkdir db etc run spool tmp spool/articles spool/overview \
+    || bail "cannot create test directories"
+cp "$data/etc/storage.conf" etc || bail "cannot copy storage.conf"
+echo '*:A:never:never:never' >etc/expire.ctl
+echo '0:buffer:1024' >etc/buffindexed.conf
+cd db || bail "cannot enter db"
+INNCONF="$purge/etc/inn.conf"
+cat >"$INNCONF" <<EOF
+domain: news.example.com
+mta: "/usr/sbin/sendmail -oi -oem %s"
+hismethod: hisv6
+enableoverview: true
+ovmethod: buffindexed
+groupbaseexpiry: true
+runasuser: "$user"
+runasgroup: "$group"
+pathnews: "$purge"
+pathtmp: "$purge/tmp"
+EOF
+printf 'example.%s 0000000001 0000000001 y\n' first last >active.good
+cp active.good active
+for name in first last; do
+    sed -e "s/example[.]test/example.$name/" -e "s/<example-1@/<$name@/" \
+        "$data/articles/1" | "$root/frontends/sm" -s >/dev/null \
+        || bail "cannot store article"
+done
+
+# Create the overview of both groups anew.
+create_overview() {
+    cp active.good active
+    rm -f group.index history*
+    dd if=/dev/zero of=buffer bs=1024 count=1024 2>/dev/null \
+        || bail "cannot create overview buffer"
+    "$root/expire/makehistory" -O || bail "cannot create overview"
+}
+
+# Expire with the active file as it is, and count the records of all groups.
+expire_and_count() {
+    sleep 2
+    "$expireover" -s -q >log 2>&1
+    cp active.good active
+    "$root/backends/inndf" -n
+}
+
+create_overview
+ok_program "both groups have overview" 0 "2 overview records stored" \
+    "$root/backends/inndf" -n
+printf 'example.first 0000000001 0000000001 y\nexample.last 1 1 y' >active
+ok_program "a last line without newline does not purge its group" 0 \
+    "2 overview records stored" expire_and_count
+ok "the unread line is reported" grep -q "can't be read completely" log
+create_overview
+{
+    sed 1q active.good
+    printf 'example.last '
+    dd if=/dev/zero bs=1024 count=256 2>/dev/null | tr '\0' 0
+    echo '1 0000000001 y'
+} >active
+ok_program "a last line that is too long does not purge its group" 0 \
+    "2 overview records stored" expire_and_count
+ok "the overlong line is reported" grep -q "can't be read completely" log
+create_overview
+: >active
+ok_program "an empty active file does not purge all groups" 0 \
+    "2 overview records stored" expire_and_count
+ok "the empty file is reported" grep -q "active file is empty" log
+create_overview
+sed 1q active.good >active
+ok_program "a deleted group is purged" 0 "1 overview records stored" \
+    expire_and_count
