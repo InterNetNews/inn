@@ -163,8 +163,8 @@ jobs:
               (
                   cd "$work/${archive%.tar.gz}"
                   ./configure
-                  make -j2 inn_warnings=yes WARNINGS=-Werror
-                  CHOWNPROG=set CHGRPPROG=set make inn_warnings=yes WARNINGS=-Werror \
+                  make -j2 inn_warnings=yes
+                  CHOWNPROG=set CHGRPPROG=set make inn_warnings=yes \
                       DESTDIR="$work/stage" install
                   test -x "$work/stage/usr/local/news/bin/innd"
                   test -s "$work/stage/usr/local/news/etc/inn.conf"

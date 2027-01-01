@@ -7,16 +7,15 @@ The GCC jobs run the same suite natively on `ubuntu-latest` (x86-64)
 and `ubuntu-26.04-arm` (arm64). The static builds use `-std=c99` to
 exercise the minimum supported C standard.
 
-All CI builds of INN treat C compiler warnings as errors. The GCC matrix,
-the Clang warnings job, and the portability, extended and out-of-tree
-builds use the full set of warning flags selected by `configure`. On
+All CI builds of INN treat C compiler warnings as errors. By default,
+`make warnings` uses the full set of flags selected by `configure`. On
 macOS, `configure` excludes SDK deprecation warnings. Partial builds set
 `inn_warnings=yes` to use the same flags without building every program.
+The warning flags apply to INN and test objects only.
 
-The sanitizer and coverage builds use `WARNINGS=-Werror` to keep their
-own optimization levels. This replaces the full set of flags, which
-also includes `-O3` and `-DDEBUG=1`. The warning flags apply to INN and
-test objects only.
+Only the sanitizer and coverage builds set `WARNINGS=-Werror` to keep
+their own optimization levels. This replaces the full set of flags,
+which also includes `-O3` and `-DDEBUG=1`.
 
 CI runs the test suite through `ci/check-tap`, except in the snapshot
 builds. It enables verbose test output and fails if a result puts a skip
