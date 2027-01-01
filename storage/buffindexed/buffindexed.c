@@ -2674,11 +2674,9 @@ buffindexed_expiregroup(const char *group, int *lo,
     }
     while (
         ovsearch(handle, &artnum, &data, &len, &token, &arrived, &expires)) {
-        if (len == 0 || !OVarticleexists(lookup, token, data, len))
-            continue;
-        if (innconf->groupbaseexpiry
-            && OVgroupbasedexpire(token, group, data, len, OV_BLOCKSIZE,
-                                  arrived, expires))
+        if (len == 0
+            || OVexpirearticle(lookup, token, group, data, len, OV_BLOCKSIZE,
+                               arrived, expires))
             continue;
 #ifdef OV_DEBUG
         if (!ovaddrec(&newge, artnum, token, data, len, arrived, expires,

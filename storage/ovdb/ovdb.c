@@ -3062,13 +3062,9 @@ expire_one_group(const char *group, int *lo,
 #    endif
                 memcpy(&ovd, val.data, sizeof ovd);
 
-                if (!delete && !OVarticleexists(lookup, ovd.token, p, sz))
-                    delete = 1;
-                if (!delete && innconf->groupbaseexpiry
-                    && OVgroupbasedexpire(ovd.token, group, p, sz, 0,
-                                          ovd.arrived, ovd.expires)) {
-                    delete = 1;
-                }
+                if (!delete)
+                    delete = OVexpirearticle(lookup, ovd.token, group, p, sz,
+                                             0, ovd.arrived, ovd.expires);
             }
 
             if (delete) {

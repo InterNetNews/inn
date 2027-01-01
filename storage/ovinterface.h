@@ -62,8 +62,9 @@ ARTNUM OVxrefnumber(const char *number);
 
 bool OVgroupbasedexpire(TOKEN token, const char *group, const char *data,
                         int len, int maxlen, time_t arrived, time_t expires);
-bool OVarticleexists(const struct overview_lookup *, TOKEN token,
-                     const char *data, int len);
+bool OVexpirearticle(const struct overview_lookup *, TOKEN token,
+                     const char *group, const char *data, int len, int maxlen,
+                     time_t arrived, time_t expires);
 bool OVEXPremove(TOKEN token, bool deletedgroups, char **xref, int ngroups);
 /* Flush cancellations or removal paths before committing overview
    deletions.  On failure, retain the current batch and stop expiry. */
@@ -73,8 +74,8 @@ void OVEXPcleanup(void);
 extern time_t OVnow;
 extern FILE *EXPunlinkfile;
 extern bool EXPunlinkfailed;
-/* An individual cancellation failed, but the batch can still commit. */
-extern bool EXPcancelfailed;
+/* A lookup or cancellation failed, but the batch can still commit. */
+extern bool EXParticlefailed;
 
 /* Tombstone log: when set, OVEXPremove appends the textual form of each
  * successfully cancelled token to this stream.  A subsequent expire run

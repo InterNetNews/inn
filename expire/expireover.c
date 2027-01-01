@@ -621,5 +621,5 @@ main(int argc, char *argv[])
         free(tombstone_path_new);
     }
 
-    return EXPunlinkfailed || EXPcancelfailed ? 1 : 0;
+    return EXPunlinkfailed || EXParticlefailed ? 1 : 0;
 }

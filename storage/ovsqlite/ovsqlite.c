@@ -1583,12 +1583,9 @@ expire_one(char const *group, int *low, const struct overview_lookup *lookup)
             if (!overview)
                 return false;
 
-            delete = !OVarticleexists(lookup, token, overview, overview_len);
-            if (!delete && innconf->groupbaseexpiry) {
-                delete =
-                    OVgroupbasedexpire(token, group, overview, overview_len,
-                                       MAX_OVDATA_SIZE, arrived, expires);
-            }
+            delete =
+                OVexpirearticle(lookup, token, group, overview, overview_len,
+                                MAX_OVDATA_SIZE, arrived, expires);
             if (delete) {
                 pack_now(request, &artnum, sizeof artnum);
                 delcount++;

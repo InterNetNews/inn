@@ -42,7 +42,7 @@ static FILE *EXPunlinkfile;
 static bool EXPunlinkregular;
 static bool EXPunlinkpending;
 static bool EXPunlinkfailed;
-static bool EXPcancelfailed;
+static bool EXParticlefailed;
 static EXPIRECLASS EXPclasses[NUM_STORAGE_CLASSES + 1];
 static char *EXPreason;
 static time_t EXPremember;
@@ -403,7 +403,7 @@ EXPremove(const TOKEN *token)
         /* We know which article failed.  Keep just that token and
            continue checking the rest of the batch. */
         warn("cannot unlink %s: %s", TokenToText(*token), SMerrorstr);
-        EXPcancelfailed = true;
+        EXParticlefailed = true;
         return false;
     }
     EXPunlinked++;
@@ -619,7 +619,13 @@ EXPdoline(void *cookie, time_t arrived, time_t posted, time_t expires,
         } else if ((article = SMretrieve(*token, RETR_STAT))
                    == (ARTHANDLE *) NULL) {
             HasSelfexpire = true;
-            Selfexpired = true;
+            /* A failed spool check can hide an article that expireover
+               retained for retry.  Keep its token for the next lookup. */
+            Selfexpired = SMerrno == SMERR_NOENT || SMerrno == SMERR_UNINIT;
+            if (!Selfexpired && token->type != TOKEN_EMPTY) {
+                warn("cannot check %s: %s", TokenToText(*token), SMerrorstr);
+                EXParticlefailed = true;
+            }
         } else {
             /* The article is still alive, free it. */
             SMfreearticle(article);
@@ -1086,7 +1092,7 @@ main(int ac, char *av[])
             printf("Expire tracing: history files not updated.\n");
     }
 
-    /* A failed individual cancellation leaves its token in the rebuilt
+    /* A failed lookup or cancellation leaves its token in the rebuilt
        history.  news.daily can still install it and resume innd. */
     LeavePaused =
         !Bad && !EXPunlinkfailed && Writing && !EXPtracing && NHistory != NULL;
@@ -1099,7 +1105,7 @@ main(int ac, char *av[])
        Tracing and runs without history output still resume it here.
        In-place history expiration never pauses the server. */
     CleanupAndExit(Server, !inplace && !Bad && !LeavePaused,
-                   Bad || EXPunlinkfailed || EXPcancelfailed ? 1 : 0);
+                   Bad || EXPunlinkfailed || EXParticlefailed ? 1 : 0);
     /* NOTREACHED */
     abort();
 }

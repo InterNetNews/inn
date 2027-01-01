@@ -138,7 +138,7 @@ Check local scripts that run B<expire -d> or B<expire -f> with the
 C<hisv6> history method.  Unless B<-n> is used, these options again
 leave B<innd> paused after a successful rebuild.  Check for a new
 F<.done> marker even if B<expire> exits with status 1.  A failed
-article removal can leave a complete history with the token retained
+spool check or removal can leave a complete history with the token retained
 for retry.  After installing the rebuilt history, scripts must run
 B<ctlinnd go> with the same reason supplied to B<expire -r> to resume
 the server.  Restore the resume step if it was removed to work around
@@ -2180,13 +2180,13 @@ pending cancellations or removal list output before exiting.
 
 =item *
 
-When removing articles directly, B<expire> and B<expireover> could
-leave articles in the spool with no way to retry a failed removal.
-For example, this could happen if a tradspool or timehash directory
-was unwritable.  On an immediate removal error, B<expire> now keeps
-the history token and B<expireover> keeps the overview record that
-triggered removal.  Both continue expiring other articles and exit
-with status 1.
+B<expire> and B<expireover> could leave articles in the spool with
+no way to retry a failed removal.  For example, if a tradspool or
+timehash directory was inaccessible, both programs treated the
+articles as missing.  When checking or removing an individual article
+fails, B<expire> now keeps the history token and B<expireover> keeps
+the overview record for retry.  Both continue expiring other articles
+and exit with status 1.
 
 =back
 

@@ -4,7 +4,7 @@
 # A failed cancellation must leave enough overview to retry.
 
 . "${C_TAP_SOURCE:-.}/tap/libtap.sh"
-plan 35
+plan 45
 
 root=$(cd "${C_TAP_BUILD:-.}/.." && pwd) || bail "cannot find build tree"
 data=$(cd "${C_TAP_SOURCE:-.}/data" && pwd) || bail "cannot find test data"
@@ -30,14 +30,17 @@ setup() {
     cp "$2" etc/storage.conf || bail "cannot copy storage.conf"
     INNCONF="$work/$1/etc/inn.conf"
     export INNCONF
-    cp "$data/etc/inn-tdx.conf" "$INNCONF" || bail "cannot copy inn.conf"
+    # expire changes to the history directory before checking the spool.
+    sed -e '/^pathnews:/d' -e '/^patharticles:/d' "$data/etc/inn-tdx.conf" \
+        >"$INNCONF" || bail "cannot copy inn.conf"
     cat >>"$INNCONF" <<EOF
+pathnews: "$work/$1"
+patharticles: "$work/$1/spool"
 runasuser: "$user"
 runasgroup: "$group"
 groupbaseexpiry: ${3:-false}
-expiretombstone: ${3:-false}
+expiretombstone: ${4:-false}
 overcachesize: 1
-pathhistory: "$work/missing"
 EOF
     echo 'example.test 0000000001 0000000001 y' >db/active
     token=$("$root/frontends/sm" -s <"$data/articles/1") \
@@ -76,12 +79,36 @@ ok_program "expiration runs again without history" 0 "" "$expireover"
 ok "a removed article leaves overview" \
     test "$("$tdxutil" -O -n example.test -a 1)" = "Article not found"
 
+# Follow news.daily's order with group expiry and no tombstone log.
+# Block the primary path with ENOTDIR, even when running as root.
+setup lookup "$data/etc/storage.conf" true
+printf '%s\n' '/remember/:10' '*:A:0:0:0' >etc/expire.ctl
+"$root/expire/makehistory" -s 10 || bail "cannot create history"
+mv spool/example/test saved && : >spool/example/test \
+    || bail "cannot block the article path"
+"$expireover" -s -q -z remove.list >log 2>&1
+ok "report the failed spool check" test "$?" -eq 1
+ok "identify the inaccessible token" grep -Fq "$token" log
+ok "leave the article off the removal list" test ! -s remove.list
+ok "keep overview when the spool check fails" check_overview
+"$root/expire/expire" -n >log 2>&1
+ok "report the failed history-side spool check" test "$?" -eq 1
+ok "identify the token in the history scan" grep -Fq "$token" log
+ok_program "retain the token for the next run" 0 "$token" \
+    "$root/expire/grephistory" '<example-1@example.com>'
+rm spool/example/test && mv saved spool/example/test \
+    || bail "cannot restore the article path"
+ok "retry with the normal history lookup" "$expireover" -q
+ok "retry removes the article" test ! -e spool/example/test/1
+ok "retry removes overview" \
+    test "$("$tdxutil" -O -n example.test -a 1)" = "Article not found"
+
 # A failed unlink of a crosspost link must leave the primary article and
 # its overview available for retry.  A regular file in the path causes
 # ENOTDIR even as root.  The next article in the group should still expire.
 helper="$root/tests/expire/delayrm-test"
 for mode in default earliest; do
-    setup "$mode" "$data/etc/storage.conf" true
+    setup "$mode" "$data/etc/storage.conf" true true
     printf '%s\n' 'example.test 3 1 y' 'example.config 2 1 y' >db/active
     echo '*:A:0:0:0' >etc/expire.ctl
     "$tdxutil" -c -n example.config || bail "cannot create second group"

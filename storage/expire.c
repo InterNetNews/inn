@@ -3,7 +3,7 @@
 **
 **  In order to expire on a per-newsgroup (instead of per-storage-class)
 **  basis, one has to use overview-driven expiration.  This contains all of
-**  the code to do that.  It provides OVgroupbasedexpire and OVarticleexists
+**  the code to do that.  It provides OVgroupbasedexpire and OVexpirearticle
 **  for the use of various overview methods.
 **
 **  Written by Katsuhiro Kondou in 1999.
@@ -110,7 +110,7 @@ static char *ActiveData;
 time_t OVnow;
 FILE *EXPunlinkfile;
 bool EXPunlinkfailed;
-bool EXPcancelfailed;
+bool EXParticlefailed;
 FILE *OVtombstonefile;
 bool OVignoreselfexpire;
 bool OVusepost;
@@ -609,7 +609,7 @@ OVEXPremove(TOKEN token, bool deletedgroups, char **xref, int ngroups)
         /* This failure identifies one article.  Other cancellations
            and their tombstones can still be committed. */
         warn("can't unlink %s: %s", TokenToText(token), SMerrorstr);
-        EXPcancelfailed = true;
+        EXParticlefailed = true;
         return false;
     }
     EXPunlinked++;
@@ -952,29 +952,43 @@ OVgroupbasedexpire(TOKEN token, const char *group, const char *data, int len,
 }
 
 /*
-**  Check the spool directly unless the storage method says that a stat is
-**  expensive and the caller provided a cheaper check by Message-ID.
+**  Return true to drop this overview record.  Check the spool directly
+**  unless the storage method says that a stat is expensive and the caller
+**  provided a cheaper check by Message-ID.  On a storage error, keep the
+**  record without scheduling the article for removal.
 */
 bool
-OVarticleexists(const struct overview_lookup *lookup, TOKEN token,
-                const char *data, int len)
+OVexpirearticle(const struct overview_lookup *lookup, TOKEN token,
+                const char *group, const char *data, int len, int maxlen,
+                time_t arrived, time_t expires)
 {
-    const char *message_id;
-
     if (lookup->statall || lookup->has_token == NULL
         || !SMprobe(EXPENSIVESTAT, &token, NULL)) {
         ARTHANDLE *article = SMretrieve(token, RETR_STAT);
 
-        if (article == NULL)
+        if (article == NULL) {
+            if (SMerrno == SMERR_NOENT || SMerrno == SMERR_UNINIT
+                || token.type == TOKEN_EMPTY)
+                return true;
+            warn("cannot check %s: %s", TokenToText(token), SMerrorstr);
+            EXParticlefailed = true;
             return false;
+        }
         SMfreearticle(article);
-        return true;
+    } else {
+        const char *message_id;
+
+        if (!ReadOverviewfmt)
+            OVfindheaderindex();
+        message_id = OVERGetHeader(data, len, Messageidindex);
+        if (message_id == NULL
+            || !lookup->has_token(lookup->cookie, message_id))
+            return true;
     }
 
-    if (!ReadOverviewfmt)
-        OVfindheaderindex();
-    message_id = OVERGetHeader(data, len, Messageidindex);
-    return message_id != NULL && lookup->has_token(lookup->cookie, message_id);
+    return innconf->groupbaseexpiry
+           && OVgroupbasedexpire(token, group, data, len, maxlen, arrived,
+                                 expires);
 }
 
 void

@@ -44,10 +44,12 @@ articles.  An error reported only when closing the list still causes a
 failure exit, but does not restore overview for batches already flushed
 and committed.
 
-Without B<-z>, if removing an article fails immediately, B<expireover>
-keeps the overview record that triggered the removal for a later retry.
-It continues expiring other articles, records successful removals in
-the tombstone log if enabled, and exits with status 1.
+If an error prevents B<expireover> from checking an article in the
+spool, it keeps the overview record for retry and leaves the article
+off the B<-z> list.  It also keeps the record if removing the article
+directly fails.  In either case, B<expireover> continues expiring other
+articles, records successful removals in the tombstone log if enabled,
+and exits with status 1.
 
 For timecaf, B<expireover> checks queued cancellations before committing
 each batch of overview deletions.  A failed flush stops expiration,
