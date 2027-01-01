@@ -5,6 +5,7 @@
 
 #include "portable/system.h"
 
+#include "../lib/feed.h"
 #include "inn/fdflag.h"
 #include "inn/innconf.h"
 #include "innd.h"
@@ -76,6 +77,7 @@ SITEspool(SITE *sp, CHANNEL *cp)
             WCHANremove(cp);
             RCHANremove(cp);
             SCHANremove(cp);
+            feed_forget(cp->fd);
             close(cp->fd);
         }
         cp->fd = i;

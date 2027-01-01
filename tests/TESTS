@@ -59,6 +59,7 @@ innfeed/buffer-limits
 innfeed/config
 innfeed/defer
 innfeed/endpoint
+innfeed/feed
 innfeed/hostaddr
 innfeed/options
 innfeed/reload

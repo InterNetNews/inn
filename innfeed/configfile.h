@@ -70,6 +70,8 @@ value *findPeer(const char *name);
 value *getNextPeer(int *cookie);
 void configAddLoadCallback(PFIVP func, void *arg);
 void configRemoveLoadCallback(PFIVP func);
+/* A rejected reload leaves the previous configuration active. */
+#define CONFIG_REJECTED (-1)
 int readConfig(const char *file, FILE *errorDest, int justCheck, int dump);
 int buildPeerTable(FILE *fp, scope *currScope);
 void configCleanup(void);

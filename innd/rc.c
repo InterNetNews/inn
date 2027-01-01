@@ -11,22 +11,13 @@
 #include <errno.h>
 #include <netdb.h>
 
+#include "../lib/feed.h"
 #include "inn/fdflag.h"
 #include "inn/innconf.h"
 #include "inn/network-innbind.h"
 #include "inn/network.h"
 #include "inn/vector.h"
 #include "innd.h"
-
-#define TEST_CONFIG(a, b)                                             \
-    {                                                                 \
-        b = ((peer_params.Keysetbit & (1 << a)) != 0) ? true : false; \
-    }
-
-#define SET_CONFIG(a)                      \
-    {                                      \
-        peer_params.Keysetbit |= (1 << a); \
-    }
 
 /*
 **  A remote host has an address and a password.
@@ -42,12 +33,13 @@ typedef struct _REMOTEHOST {
     bool Ignore;                     /* Ignore articles sent by this peer? */
     bool ResendId;                   /* Send deferral responses? */
     bool List;                       /* LIST command allowed? */
+    bool RequireTLS;                 /* Require encrypted transit? */
     bool Xbatch;                     /* XBATCH command allowed? */
     int MaxCnx;                      /* Max connections (per peer) */
     char **Patterns;                 /* List of groups allowed */
     char *Pattern;                   /* List of groups allowed (string) */
-    int HoldTime;  /* Hold time before disconnect over MaxCnx */
-    int Keysetbit; /* Bit to check duplicated key */
+    int HoldTime;                    /* Hold time before disconnect */
+    unsigned int Keysetbit;          /* Keys set in this block */
 } REMOTEHOST;
 
 typedef struct _REMOTEHOST_DATA {
@@ -83,6 +75,7 @@ static char RCbuff[BIG_BUFFER];
 #define RESENDID  "resendid:"
 #define HOLD_TIME "hold-time:"
 #define LIST      "list:"
+#define REQ_TLS   "require-tls:"
 #define XBATCH    "xbatch:"
 
 typedef enum {
@@ -102,6 +95,7 @@ typedef enum {
     K_RESENDID,
     K_HOLD_TIME,
     K_LIST,
+    K_TLS,
     K_XBATCH
 } _Keywords;
 
@@ -486,9 +480,43 @@ RCaccept(int fd, const struct sockaddr_storage *remote)
     CHANNEL tempchan;
     char buff[SMBUF];
     char addr[INET6_ADDRSTRLEN];
+#ifdef HAVE_FEED_TLS
+    bool feed_tls = false;
+#endif
 
     if (!CHANaccept(fd, "RCreader"))
         return;
+
+    for (rp = RCpeerlist, i = RCnpeerlist; i > 0; rp++, i--)
+        if (network_sockaddr_equal((struct sockaddr *) &rp->Address,
+                                   (const struct sockaddr *) remote))
+            break;
+    if (i == 0)
+        rp = NULL;
+    name = rp == NULL ? NULL : rp->Name;
+
+#ifdef HAVE_FEED_TLS
+    if (innconf->feedtlsport != 0) {
+        struct sockaddr_storage local;
+        socklen_t len = sizeof(local);
+
+        /* Classify socket-activated listeners the same way as our own.
+           Only admitted peers within the connection limits below may
+           consume a TLS handshake. */
+        if (getsockname(fd, (struct sockaddr *) &local, &len) < 0) {
+            close(fd);
+            return;
+        }
+        if (network_sockaddr_port((const struct sockaddr *) &local)
+            == innconf->feedtlsport) {
+            if (rp == NULL ? !AnyIncoming : rp->Skip) {
+                close(fd);
+                return;
+            }
+            feed_tls = true;
+        }
+    }
+#endif
 
     /* If RemoteTimer is not zero, then check the limits on incoming
        connections on a total and per host basis.
@@ -573,6 +601,15 @@ RCaccept(int fd, const struct sockaddr_storage *remote)
         /* Use cp->Rejected for the response code in CHANclose. */
         new->Rejected = reject_val;
         RCHANremove(new);
+#ifdef HAVE_FEED_TLS
+        /* Close a feed TLS connection before the handshake, without a
+           reply, so that the limits stay cheap. */
+        if (feed_tls) {
+            CHANclose(new, CHANname(new));
+            free(reject_message);
+            return;
+        }
+#endif
         WCHANset(new, reject_message, strlen(reject_message));
         WCHANappend(new, RCterm, strlen(RCterm));
         WCHANadd(new);
@@ -580,20 +617,20 @@ RCaccept(int fd, const struct sockaddr_storage *remote)
         return;
     }
 
-    /* See if it's one of our servers. */
-    for (name = NULL, rp = RCpeerlist, i = RCnpeerlist; --i >= 0; rp++)
-        if (network_sockaddr_equal((struct sockaddr *) &rp->Address,
-                                   (const struct sockaddr *) remote)) {
-            name = rp->Name;
-            break;
-        }
+#ifdef HAVE_FEED_TLS
+    if (feed_tls && !feed_tls_start(fd, NULL)) {
+        close(fd);
+        return;
+    }
+#endif
 
     /* If not a server, and not allowing anyone, hand him off unless
        not spawning nnrpd in which case we return an error. */
-    if ((i >= 0) && !rp->Skip) {
+    if (rp != NULL && !rp->Skip) {
         /* We check now the identd if we have to */
-        if (!GoodIdent(fd, rp->Identd)) {
-            if (!innconf->noreader) {
+        if ((rp->RequireTLS && !feed_encrypted(fd))
+            || !GoodIdent(fd, rp->Identd)) {
+            if (!rp->RequireTLS && !innconf->noreader && !feed_encrypted(fd)) {
                 RChandoff(fd, HOnntpd);
                 if (close(fd) < 0)
                     syslog(L_ERROR, "%s cant close %d %m", LogName, fd);
@@ -635,11 +672,11 @@ RCaccept(int fd, const struct sockaddr_storage *remote)
                 syslog(L_NOTICE, "too many connections from %s", rp->Label);
             }
         }
-    } else if (AnyIncoming && (i < 0 || !rp->Skip)) {
+    } else if (AnyIncoming && rp == NULL) {
         if ((new = NCcreate(fd, false, false)) != NULL) {
             NCwritereply(new, (char *) NCgreeting);
         }
-    } else if (!innconf->noreader) {
+    } else if (!innconf->noreader && !feed_encrypted(fd)) {
         RChandoff(fd, HOnntpd);
         if (close(fd) < 0)
             syslog(L_ERROR, "%s cant close %d %m", LogName, fd);
@@ -783,6 +820,18 @@ RCadddata(REMOTEHOST_DATA **d, int *count, int Key, int Type, char *Value)
     *d = xrealloc(*d, (*count + 1) * sizeof(REMOTEHOST_DATA));
 }
 
+/* Record the key in this block only.  Inherited values may be overridden. */
+static bool
+RCduplicate(REMOTEHOST *params, _Keywords key)
+{
+    unsigned int mask = 1U << key;
+
+    if (params->Keysetbit & mask)
+        return true;
+    params->Keysetbit |= mask;
+    return false;
+}
+
 /*
 **  Read in the file listing the hosts we take news from, and fill in the
 **  global list of their Internet addresses.  A host can have multiple
@@ -810,7 +859,7 @@ RCreadfile(REMOTEHOST_DATA **data, REMOTEHOST **list, int *count,
     REMOTEHOST *group_params = NULL;
     REMOTEHOST peer_params;
     REMOTEHOST default_params;
-    bool flag, bit, toolong;
+    bool flag, toolong;
 #ifndef HAVE_UNIX_DOMAIN_SOCKETS
     const struct addrinfo local_hints = {.ai_family = AF_INET,
                                          .ai_flags = AI_NUMERICHOST};
@@ -871,6 +920,7 @@ RCreadfile(REMOTEHOST_DATA **data, REMOTEHOST **list, int *count,
     rp->Ignore = false;
     rp->ResendId = true;
     rp->List = true;
+    rp->RequireTLS = false;
     rp->Xbatch = false;
     rp->HoldTime = 0;
     rp++;
@@ -887,16 +937,19 @@ RCreadfile(REMOTEHOST_DATA **data, REMOTEHOST **list, int *count,
     default_params.Ignore = false;
     default_params.ResendId = true;
     default_params.List = true;
+    default_params.RequireTLS = false;
     default_params.Xbatch = false;
     default_params.MaxCnx = 0;
     default_params.HoldTime = 0;
     default_params.Password = NOPASS;
     default_params.Identd = NOIDENTD;
     default_params.Pattern = NULL;
-    peer_params.Keysetbit = 0;
+    default_params.Keysetbit = 0;
 
     /* Read the file to add all the hosts. */
     while ((word = RCreaddata(&linecount, F, &toolong)) != NULL) {
+        REMOTEHOST *target;
+
         /* group */
         if (!strncmp(word, GROUP, sizeof GROUP)) {
             free(word);
@@ -934,6 +987,9 @@ RCreadfile(REMOTEHOST_DATA **data, REMOTEHOST **list, int *count,
                                          : default_params.ResendId;
             group_params->List = groupcount > 1 ? groups[groupcount - 2].List
                                                 : default_params.List;
+            group_params->RequireTLS = groupcount > 1
+                                           ? groups[groupcount - 2].RequireTLS
+                                           : default_params.RequireTLS;
             group_params->Xbatch = groupcount > 1
                                        ? groups[groupcount - 2].Xbatch
                                        : default_params.Xbatch;
@@ -964,7 +1020,7 @@ RCreadfile(REMOTEHOST_DATA **data, REMOTEHOST **list, int *count,
                 break;
             } else
                 free(word);
-            peer_params.Keysetbit = 0;
+            group_params->Keysetbit = 0;
             continue;
         }
 
@@ -994,6 +1050,9 @@ RCreadfile(REMOTEHOST_DATA **data, REMOTEHOST **list, int *count,
                                                   : default_params.ResendId;
             peer_params.List =
                 groupcount > 0 ? group_params->List : default_params.List;
+            peer_params.RequireTLS = groupcount > 0
+                                         ? group_params->RequireTLS
+                                         : default_params.RequireTLS;
             peer_params.Xbatch =
                 groupcount > 0 ? group_params->Xbatch : default_params.Xbatch;
             peer_params.Pattern = groupcount > 0 ? group_params->Pattern
@@ -1078,6 +1137,7 @@ RCreadfile(REMOTEHOST_DATA **data, REMOTEHOST **list, int *count,
                         rp->Ignore = peer_params.Ignore;
                         rp->ResendId = peer_params.ResendId;
                         rp->List = peer_params.List;
+                        rp->RequireTLS = peer_params.RequireTLS;
                         rp->Xbatch = peer_params.Xbatch;
                         rp->Password = xstrdup(peer_params.Password);
                         rp->Identd = xstrdup(peer_params.Identd);
@@ -1111,11 +1171,17 @@ RCreadfile(REMOTEHOST_DATA **data, REMOTEHOST **list, int *count,
             continue;
         }
 
+        if (peer_params.Label != NULL)
+            target = &peer_params;
+        else if (groupcount > 0)
+            target = group_params;
+        else
+            target = &default_params;
+
         /* streaming */
         if (!strncmp(word, STREAMING, sizeof STREAMING)) {
             free(word);
-            TEST_CONFIG(K_STREAM, bit);
-            if (bit) {
+            if (RCduplicate(target, K_STREAM)) {
                 syslog(L_ERROR, DUPLICATE_KEY, LogName, filename, linecount);
                 break;
             }
@@ -1134,21 +1200,14 @@ RCreadfile(REMOTEHOST_DATA **data, REMOTEHOST **list, int *count,
                 break;
             }
             RCadddata(data, &infocount, K_STREAM, T_STRING, word);
-            if (peer_params.Label != NULL)
-                peer_params.Streaming = flag;
-            else if (groupcount > 0 && group_params->Label != NULL)
-                group_params->Streaming = flag;
-            else
-                default_params.Streaming = flag;
-            SET_CONFIG(K_STREAM);
+            target->Streaming = flag;
             continue;
         }
 
         /* skip */
         if (!strncmp(word, SKIP, sizeof SKIP)) {
             free(word);
-            TEST_CONFIG(K_SKIP, bit);
-            if (bit) {
+            if (RCduplicate(target, K_SKIP)) {
                 syslog(L_ERROR, DUPLICATE_KEY, LogName, filename, linecount);
                 break;
             }
@@ -1167,21 +1226,14 @@ RCreadfile(REMOTEHOST_DATA **data, REMOTEHOST **list, int *count,
                 break;
             }
             RCadddata(data, &infocount, K_SKIP, T_STRING, word);
-            if (peer_params.Label != NULL)
-                peer_params.Skip = flag;
-            else if (groupcount > 0 && group_params->Label != NULL)
-                group_params->Skip = flag;
-            else
-                default_params.Skip = flag;
-            SET_CONFIG(K_SKIP);
+            target->Skip = flag;
             continue;
         }
 
         /* ignore */
         if (!strncmp(word, IGNORE, sizeof IGNORE)) {
             free(word);
-            TEST_CONFIG(K_IGNORE, bit);
-            if (bit) {
+            if (RCduplicate(target, K_IGNORE)) {
                 syslog(L_ERROR, DUPLICATE_KEY, LogName, filename, linecount);
                 break;
             }
@@ -1200,21 +1252,14 @@ RCreadfile(REMOTEHOST_DATA **data, REMOTEHOST **list, int *count,
                 break;
             }
             RCadddata(data, &infocount, K_IGNORE, T_STRING, word);
-            if (peer_params.Label != NULL)
-                peer_params.Ignore = flag;
-            else if (groupcount > 0 && group_params->Label != NULL)
-                group_params->Ignore = flag;
-            else
-                default_params.Ignore = flag;
-            SET_CONFIG(K_IGNORE);
+            target->Ignore = flag;
             continue;
         }
 
         /* resendid */
         if (!strncmp(word, RESENDID, sizeof RESENDID)) {
             free(word);
-            TEST_CONFIG(K_RESENDID, bit);
-            if (bit) {
+            if (RCduplicate(target, K_RESENDID)) {
                 syslog(L_ERROR, DUPLICATE_KEY, LogName, filename, linecount);
                 break;
             }
@@ -1233,21 +1278,14 @@ RCreadfile(REMOTEHOST_DATA **data, REMOTEHOST **list, int *count,
                 break;
             }
             RCadddata(data, &infocount, K_RESENDID, T_STRING, word);
-            if (peer_params.Label != NULL)
-                peer_params.ResendId = flag;
-            else if (groupcount > 0 && group_params->Label != NULL)
-                group_params->ResendId = flag;
-            else
-                default_params.ResendId = flag;
-            SET_CONFIG(K_RESENDID);
+            target->ResendId = flag;
             continue;
         }
 
         /* list */
         if (!strncmp(word, LIST, sizeof LIST)) {
             free(word);
-            TEST_CONFIG(K_LIST, bit);
-            if (bit) {
+            if (RCduplicate(target, K_LIST)) {
                 syslog(L_ERROR, DUPLICATE_KEY, LogName, filename, linecount);
                 break;
             }
@@ -1266,21 +1304,15 @@ RCreadfile(REMOTEHOST_DATA **data, REMOTEHOST **list, int *count,
                 break;
             }
             RCadddata(data, &infocount, K_LIST, T_STRING, word);
-            if (peer_params.Label != NULL)
-                peer_params.List = flag;
-            else if (groupcount > 0 && group_params->Label != NULL)
-                group_params->List = flag;
-            else
-                default_params.List = flag;
-            SET_CONFIG(K_LIST);
+            target->List = flag;
             continue;
         }
 
-        /* xbatch */
-        if (!strncmp(word, XBATCH, sizeof(XBATCH))) {
+        if (strcmp(word, XBATCH) == 0 || strcmp(word, REQ_TLS) == 0) {
+            _Keywords key = strcmp(word, XBATCH) == 0 ? K_XBATCH : K_TLS;
+
             free(word);
-            TEST_CONFIG(K_XBATCH, bit);
-            if (bit) {
+            if (RCduplicate(target, key)) {
                 syslog(L_ERROR, DUPLICATE_KEY, LogName, filename, linecount);
                 break;
             }
@@ -1298,14 +1330,11 @@ RCreadfile(REMOTEHOST_DATA **data, REMOTEHOST **list, int *count,
                 syslog(L_ERROR, MUST_BE_BOOL, LogName, filename, linecount);
                 break;
             }
-            RCadddata(data, &infocount, K_XBATCH, T_STRING, word);
-            if (peer_params.Label != NULL)
-                peer_params.Xbatch = flag;
-            else if (groupcount > 0 && group_params->Label != NULL)
-                group_params->Xbatch = flag;
+            RCadddata(data, &infocount, key, T_STRING, word);
+            if (key == K_TLS)
+                target->RequireTLS = flag;
             else
-                default_params.Xbatch = flag;
-            SET_CONFIG(K_XBATCH);
+                target->Xbatch = flag;
             continue;
         }
 
@@ -1313,8 +1342,7 @@ RCreadfile(REMOTEHOST_DATA **data, REMOTEHOST **list, int *count,
         if (!strncmp(word, MAX_CONN, sizeof MAX_CONN)) {
             int max;
             free(word);
-            TEST_CONFIG(K_MAX_CONN, bit);
-            if (bit) {
+            if (RCduplicate(target, K_MAX_CONN)) {
                 syslog(L_ERROR, DUPLICATE_KEY, LogName, filename, linecount);
                 break;
             }
@@ -1333,21 +1361,14 @@ RCreadfile(REMOTEHOST_DATA **data, REMOTEHOST **list, int *count,
                 }
                 max = atoi(word);
             }
-            if (peer_params.Label != NULL)
-                peer_params.MaxCnx = max;
-            else if (groupcount > 0 && group_params->Label != NULL)
-                group_params->MaxCnx = max;
-            else
-                default_params.MaxCnx = max;
-            SET_CONFIG(K_MAX_CONN);
+            target->MaxCnx = max;
             continue;
         }
 
         /* hold-time */
         if (!strncmp(word, HOLD_TIME, sizeof HOLD_TIME)) {
             free(word);
-            TEST_CONFIG(K_HOLD_TIME, bit);
-            if (bit) {
+            if (RCduplicate(target, K_HOLD_TIME)) {
                 syslog(L_ERROR, DUPLICATE_KEY, LogName, filename, linecount);
                 break;
             }
@@ -1361,21 +1382,14 @@ RCreadfile(REMOTEHOST_DATA **data, REMOTEHOST **list, int *count,
                 syslog(L_ERROR, MUST_BE_INT, LogName, filename, linecount);
                 break;
             }
-            if (peer_params.Label != NULL)
-                peer_params.HoldTime = atoi(word);
-            else if (groupcount > 0 && group_params->Label != NULL)
-                group_params->HoldTime = atoi(word);
-            else
-                default_params.HoldTime = atoi(word);
-            SET_CONFIG(K_HOLD_TIME);
+            target->HoldTime = atoi(word);
             continue;
         }
 
         /* hostname */
         if (!strncmp(word, HOSTNAME, sizeof HOSTNAME)) {
             free(word);
-            TEST_CONFIG(K_HOSTNAME, bit);
-            if (bit) {
+            if (RCduplicate(target, K_HOSTNAME)) {
                 syslog(L_ERROR, DUPLICATE_KEY, LogName, filename, linecount);
                 break;
             }
@@ -1384,15 +1398,13 @@ RCreadfile(REMOTEHOST_DATA **data, REMOTEHOST **list, int *count,
             }
             RCadddata(data, &infocount, K_HOSTNAME, T_STRING, word);
             peer_params.Name = word;
-            SET_CONFIG(K_HOSTNAME);
             continue;
         }
 
         /* password */
         if (!strncmp(word, PASSWORD, sizeof PASSWORD)) {
             free(word);
-            TEST_CONFIG(K_PASSWORD, bit);
-            if (bit) {
+            if (RCduplicate(target, K_PASSWORD)) {
                 syslog(L_ERROR, DUPLICATE_KEY, LogName, filename, linecount);
                 break;
             }
@@ -1400,21 +1412,14 @@ RCreadfile(REMOTEHOST_DATA **data, REMOTEHOST **list, int *count,
                 break;
             }
             RCadddata(data, &infocount, K_PASSWORD, T_STRING, word);
-            if (peer_params.Label != NULL)
-                peer_params.Password = word;
-            else if (groupcount > 0 && group_params->Label != NULL)
-                group_params->Password = word;
-            else
-                default_params.Password = word;
-            SET_CONFIG(K_PASSWORD);
+            target->Password = word;
             continue;
         }
 
         /* identd */
         if (!strncmp(word, IDENTD, sizeof IDENTD)) {
             free(word);
-            TEST_CONFIG(K_IDENTD, bit);
-            if (bit) {
+            if (RCduplicate(target, K_IDENTD)) {
                 syslog(L_ERROR, DUPLICATE_KEY, LogName, filename, linecount);
                 break;
             }
@@ -1422,35 +1427,22 @@ RCreadfile(REMOTEHOST_DATA **data, REMOTEHOST **list, int *count,
                 break;
             }
             RCadddata(data, &infocount, K_IDENTD, T_STRING, word);
-            if (peer_params.Label != NULL)
-                peer_params.Identd = word;
-            else if (groupcount > 0 && group_params->Label != NULL)
-                group_params->Identd = word;
-            else
-                default_params.Identd = word;
-            SET_CONFIG(K_IDENTD);
+            target->Identd = word;
             continue;
         }
 
         /* patterns */
         if (!strncmp(word, PATTERNS, sizeof PATTERNS)) {
-            TEST_CONFIG(K_PATTERNS, bit);
-            if (bit) {
+            free(word);
+            if (RCduplicate(target, K_PATTERNS)) {
                 syslog(L_ERROR, DUPLICATE_KEY, LogName, filename, linecount);
                 break;
             }
-            free(word);
             if ((word = RCreaddata(&linecount, F, &toolong)) == NULL) {
                 break;
             }
             RCadddata(data, &infocount, K_PATTERNS, T_STRING, word);
-            if (peer_params.Label != NULL)
-                peer_params.Pattern = word;
-            else if (groupcount > 0 && group_params->Label != NULL)
-                group_params->Pattern = word;
-            else
-                default_params.Pattern = word;
-            SET_CONFIG(K_PATTERNS);
+            target->Pattern = word;
             continue;
         }
 
@@ -1476,6 +1468,8 @@ RCreadfile(REMOTEHOST_DATA **data, REMOTEHOST **list, int *count,
         syslog(L_ERROR, "%s Syntax error in %s at or before line %d", LogName,
                filename, linecount);
 
+    if (groupcount > 0)
+        free(groups);
     if (Fclose(F) == EOF)
         syslog(L_ERROR, "%s cant fclose %s %m", LogName, filename);
 }
@@ -1588,6 +1582,12 @@ RCwritelist(char *filename)
         case K_LIST:
             RCwritelistindent(F, inc);
             fprintf(F, "%s\t", LIST);
+            RCwritelistvalue(F, RCpeerlistfile[i].value);
+            fputc('\n', F);
+            break;
+        case K_TLS:
+            RCwritelistindent(F, inc);
+            fprintf(F, "%s\t", REQ_TLS);
             RCwritelistvalue(F, RCpeerlistfile[i].value);
             fputc('\n', F);
             break;
@@ -1713,6 +1713,8 @@ RCcanpost(CHANNEL *cp, char *group)
 }
 
 
+static void RClisten(unsigned int);
+
 /*
 **  Create the listening channels.  When IPv6 is available, if only one of
 **  bindaddress and bindaddress6 are set, INN only listens on that address.
@@ -1726,9 +1728,18 @@ RCsetup(void)
 {
     CHANNEL *rc;
     unsigned int count, i, start;
-    int *fds;
-    bool okay;
     const char *s;
+
+    if (innconf->feedtlsport != 0) {
+#ifdef HAVE_FEED_TLS
+        if (innconf->feedtlsport > 65535
+            || innconf->feedtlsport == innconf->port)
+            die("feedtlsport must be a distinct TCP port");
+        feed_tls_server();
+#else
+        die("feedtlsport requires libevent and OpenSSL");
+#endif
+    }
 
     /* If systemd socket activation is used, backup its environment variables,
        which are unset by sd_listen_fds(), to be able to restore them later in
@@ -1791,13 +1802,32 @@ RCsetup(void)
         return;
     }
 
+    RClisten(innconf->port);
+    if (innconf->feedtlsport != 0)
+        RClisten(innconf->feedtlsport);
+    RCreadlist();
+}
+
+
+static void
+RClisten(unsigned int port)
+{
+    CHANNEL *rc;
+    unsigned int count, i, start;
+    int *fds = NULL;
+    bool okay;
+
     /* If neither bindaddress or bindaddress6 are set, we have to do this the
        hard way.  Either way, allocate an fds array to hold the file
        descriptors.  Two is probably always sufficient, but we can't tell for
        sure how many will be returned by getaddrinfo and this only happens on
        startup so doing a bit of memory allocation won't hurt. */
     if (innconf->bindaddress == NULL && innconf->bindaddress6 == NULL) {
-        network_innbind_all(SOCK_STREAM, innconf->port, &fds, &count);
+        if (!network_innbind_all(SOCK_STREAM, port, &fds, &count)
+            || count == 0) {
+            free(fds);
+            die("SERVER cant listen on any sockets");
+        }
     } else {
         if (innconf->bindaddress != NULL && innconf->bindaddress6 != NULL)
             count = 2;
@@ -1806,29 +1836,21 @@ RCsetup(void)
         fds = xmalloc(count * sizeof(int));
         i = 0;
         if (innconf->bindaddress6 != NULL) {
-            fds[i++] = network_innbind_ipv6(SOCK_STREAM, innconf->bindaddress6,
-                                            innconf->port);
+            fds[i++] =
+                network_innbind_ipv6(SOCK_STREAM, innconf->bindaddress6, port);
         }
         if (innconf->bindaddress != NULL) {
-            fds[i] = network_innbind_ipv4(SOCK_STREAM, innconf->bindaddress,
-                                          innconf->port);
+            fds[i] =
+                network_innbind_ipv4(SOCK_STREAM, innconf->bindaddress, port);
         }
     }
 
-    /* Make sure that the RCchan array is of the appropriate size. */
-    if (chanlimit == 0) {
-        chanlimit = count;
-        RCchan = xmalloc(chanlimit * sizeof(CHANNEL *));
-        start = 0;
-    } else {
-        for (start = 0; start < chanlimit; start++)
-            if (RCchan[start] == NULL)
-                break;
-        if (chanlimit - start < count) {
-            chanlimit += count - (chanlimit - start);
-            RCchan = xrealloc(RCchan, chanlimit * sizeof(CHANNEL *));
-        }
-    }
+    /* Append the new listeners.  A failed bind can leave a hole in the
+       first set that must not overwrite a later, working socket. */
+    start = chanlimit;
+    chanlimit += count;
+    RCchan = xrealloc(RCchan, chanlimit * sizeof(*RCchan));
+    memset(RCchan + start, 0, count * sizeof(*RCchan));
 
     /* Walk the list of file descriptors, listen on each, and create new
        channels for each.  Some IPv6 systems already listening on the IPv6
@@ -1846,9 +1868,10 @@ RCsetup(void)
             continue;
         }
         if (network_nntp_listen(fds[i], innconf->maxlisten) < 0) {
-            if (i != 0 && errno == EADDRINUSE)
-                continue;
-            syswarn("SERVER cant listen to socket");
+            if (i == 0 || errno != EADDRINUSE)
+                syswarn("SERVER cant listen to socket");
+            close(fds[i]);
+            continue;
         }
         rc = CHANcreate(fds[i], CTremconn, CSwaiting, RCreader, RCwritedone);
         notice("%s rcsetup %s", LogName, CHANname(rc));
@@ -1860,9 +1883,6 @@ RCsetup(void)
     /* Bail if we couldn't listen on any sockets. */
     if (!okay)
         die("SERVER cant listen on any sockets");
-
-    /* Get the list of hosts we handle. */
-    RCreadlist();
 
     free(fds);
 }
@@ -1886,8 +1906,6 @@ RCclose(void)
             if (CHANsystemdsa(RCchan[j]))
                 continue;
             CHANclose(RCchan[j], CHANname(RCchan[j]));
-        } else {
-            break;
         }
     }
     if (chanlimit != 0)

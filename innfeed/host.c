@@ -110,6 +110,7 @@ typedef struct host_param_s {
     double dynBacklogHighWaterMark;
     bool backlogFeedFirst;
     char *username;
+    bool tls;
     char *password;
 } *HostParams;
 
@@ -531,6 +532,7 @@ newHostParams(HostParams p)
         params->dynBacklogHighWaterMark = BACKLOGHWM;
         params->backlogFeedFirst = false;
         params->username = NULL;
+        params->tls = false;
         params->password = NULL;
     }
     return (params);
@@ -561,8 +563,9 @@ hostReconfigure(Host h, HostParams params)
     unsigned int i;
     double oldBacklogFilter;
 
-    /* Each cached socket address includes the port.  A failed lookup
-       after a reload must not send articles to the old destination. */
+    /* Each cached socket address includes the port, which changes for
+       instance when enabling TLS.  A failed lookup after a reload must not
+       send articles to the old destination. */
     if (h->params->portNum != params->portNum
         || strcmp(h->params->ipName, params->ipName) != 0) {
         free(h->ipAddrData);
@@ -1221,6 +1224,17 @@ hostIpFailed(Host host)
     if (host->ipAddrs)
         if (host->ipAddrs[++host->nextIpAddr] == NULL)
             host->nextIpAddr = 0;
+}
+
+
+/* Connections that fail on the same address at the same time rotate once,
+   not back to the failed address. */
+void
+hostAddrFailed(Host host, const struct sockaddr *addr, size_t len)
+{
+    if (host->ipAddrs != NULL && host->ipAddrs[host->nextIpAddr] != NULL
+        && memcmp(host->ipAddrs[host->nextIpAddr], addr, len) == 0)
+        hostIpFailed(host);
 }
 
 
@@ -2428,6 +2442,13 @@ hostUsername(Host host)
 
     return host->params->username;
 }
+
+const char *
+hostTLSName(Host host)
+{
+    return host->params->tls ? host->params->ipName : NULL;
+}
+
 const char *
 hostPassword(Host host)
 {
@@ -2556,6 +2577,23 @@ gHostStats(void)
 /**********************************************************************/
 
 
+/* Return the boolean tls key of scope S or, when inheriting, of the nearest
+   enclosing scope.  A peer or group may itself be named "tls", so skip its
+   scope instead of rejecting it as a value of the wrong type. */
+static bool
+getTLS(scope *s, int inherit)
+{
+    int i;
+
+    for (; s != NULL; s = inherit ? s->parent : NULL)
+        for (i = 0; i < s->value_idx; i++)
+            if (s->values[i]->type == boolval
+                && strcmp(s->values[i]->name, "tls") == 0)
+                return s->values[i]->v.bool_val != 0;
+    return false;
+}
+
+
 static HostParams
 hostDetails(scope *s, char *name, bool isDefault, FILE *fp)
 {
@@ -2675,6 +2713,7 @@ hostDetails(scope *s, char *name, bool isDefault, FILE *fp)
            inherit);
     GETINT(s, fp, "max-queue-size", 1, LONG_MAX, NOTREQ, p->maxChecks,
            inherit);
+    p->tls = getTLS(s, inherit);
     GETBOOL(s, fp, "streaming", NOTREQ, p->wantStreaming, inherit);
     GETBOOL(s, fp, "drop-deferred", NOTREQ, p->dropDeferred, inherit);
     GETBOOL(s, fp, "min-queue-connection", NOTREQ, p->minQueueCxn, inherit);

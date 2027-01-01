@@ -18,6 +18,15 @@ shared that way, for instance with B<nnrpd> and B<innd> running on different
 hosts, you need to manually set the I<walmode> parameter in F<ovsqlite.conf>
 to false.
 
+=item *
+
+Run B<inncheck> and fix any duplicate key it reports in F<incoming.conf>.
+B<innd> now also rejects a key repeated at global scope or in the same
+group when a peer or group entry comes between the two.  Previously it
+used the later value for the peers that followed.  B<innd> stops reading
+the file at a duplicate key, so it does not load the peers listed after
+it.
+
 =back
 
 If you are upgrading from S<INN 2.7.4> or earlier, see also
@@ -56,6 +65,15 @@ metadata in their preferred format (C<:bytes> and C<:lines>) to news clients
 which have previously sent a CAPABILITIES command.  Other news clients still
 get the legacy C<Bytes:> and C<Lines:> format, as some of them do not support
 the new one.
+
+=item *
+
+B<innd> and B<innfeed> can now use implicit TLS for news feeds when
+built with B<--with-libevent> and OpenSSL.  Set I<feedtlsport> in
+F<inn.conf> for incoming feeds and I<tls> and I<port-number> in
+F<innfeed.conf> for outgoing feeds.  Both are disabled by default.
+B<--with-libevent> also switches plaintext feeds from select(2) to
+libevent.  The backend must support both files and sockets.
 
 =back
 

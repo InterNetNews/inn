@@ -42,7 +42,7 @@ EXTRA_PROGRAMS += innd/inndp nnrpd/nnrpdp innfeed/innfeedp expire/expirep
 innd_inndp_SOURCES = $(innd_innd_SOURCES)
 innd_inndp_CFLAGS = $(profile_cflags)
 innd_inndp_LDFLAGS = $(innd_ldflags) $(PROF_LDFLAGS)
-innd_inndp_LDADD = $(profile_extra) $(profile_inn_libraries) $(SYSTEMD_LIBS) \
+innd_inndp_LDADD = $(feed_libs) $(profile_extra) $(profile_inn_libraries) $(SYSTEMD_LIBS) \
     $(CANLOCK_LIBS) $(PYTHON_LIBS) $(REGEX_LIBS) $(PERL_LIBS)
 nnrpd_nnrpdp_SOURCES = $(nnrpd_nnrpd_SOURCES)
 nnrpd_nnrpdp_CFLAGS = $(profile_cflags)
@@ -53,7 +53,7 @@ nnrpd_nnrpdp_LDADD = $(profile_extra) $(profile_inn_libraries) $(CANLOCK_LIBS) \
 innfeed_innfeedp_SOURCES = $(innfeed_innfeed_SOURCES)
 innfeed_innfeedp_CFLAGS = $(profile_cflags)
 innfeed_innfeedp_LDFLAGS = $(profile_ldflags)
-innfeed_innfeedp_LDADD = $(profile_inn_libraries)
+innfeed_innfeedp_LDADD = $(feed_libs) $(profile_inn_libraries)
 innfeed/innfeedp-config_l.$(OBJEXT): innfeed/config_y.h
 expire_expirep_SOURCES = $(expire_expire_SOURCES)
 expire_expirep_CFLAGS = $(profile_cflags)
