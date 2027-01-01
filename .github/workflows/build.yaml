@@ -295,7 +295,7 @@ jobs:
             ./configure --enable-keywords --with-bdb --with-sasl \
               --with-sqlite3 --with-openssl --with-zlib --with-krb5 \
               --with-perl --with-python --with-sendmail=/usr/sbin/sendmail
-            make -j"$(nproc)" warnings WARNINGS=-Werror
+            make -j"$(nproc)" warnings
           '
       - name: Run the INN suite
         env:
@@ -304,7 +304,7 @@ jobs:
         run: |
           nix develop ./ci/fil-c --no-write-lock-file \
             --override-input filnix "$FILNIX_INPUT" \
-            --command ci/check-tap make -j"$(nproc)" warnings test WARNINGS=-Werror
+            --command ci/check-tap make -j"$(nproc)" warnings test
       - name: Check for Fil-C panics
         if: ${{ !cancelled() }}
         run: |

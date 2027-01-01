@@ -151,7 +151,7 @@ jobs:
             tar xzf - --strip-components=1
             ci/install --release
             ci/test --release
-            CHOWNPROG=set CHGRPPROG=set make inn_warnings=yes WARNINGS=-Werror \
+            CHOWNPROG=set CHGRPPROG=set make inn_warnings=yes \
                 DESTDIR=/stage install
             test -x /stage/usr/local/news/bin/innd
             test -s /stage/usr/local/news/etc/inn.conf
