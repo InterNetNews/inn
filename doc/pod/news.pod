@@ -1029,6 +1029,15 @@ previously remove that batch without sending it.
 
 =item *
 
+A batch file which ends inside a batch command, or gives a very large
+article size, no longer ends C<rnews -U> before it has sent the other files
+in I<pathincoming>.  B<rnews> logs the name of the file, and drops the
+incomplete rest as it already did for an incomplete article.  If the batch
+has to be unpacked, B<rnews> keeps the file when it ends inside a batch
+command, since the unpacker may have failed.
+
+=item *
+
 On systems with a 32-bit C<long>, B<nnrpd> could log incorrect byte counts
 in C<artstats> and C<overstats> when either total reached S<2 GiB> in one
 session.  B<nnrpd> now uses wider counters for bytes, articles, overview

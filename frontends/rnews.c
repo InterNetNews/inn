@@ -37,6 +37,7 @@ static bool backupBad = false;
 static bool logDuplicates = false;
 static bool Verbose = false;
 static const char *InputFile = "stdin";
+static bool Unspooling = false; /* Processing pathincoming with -U. */
 static char *UUCPHost;
 static char *PathBadNews = NULL;
 static char *remoteServer;
@@ -425,65 +426,72 @@ static bool
 ReadBytecount(int fd, int artsize)
 {
     static char *article;
-    static int oldsize;
-    char *p;
-    int left;
-    int i;
-
-    /* If we haven't gotten any memory before, or we didn't get enough,
-     * then get some. */
-    if (article == NULL) {
-        oldsize = artsize;
-        article = xmalloc(oldsize + 1 + 1);
-    } else if (artsize > oldsize) {
-        oldsize = artsize;
-        article = xrealloc(article, oldsize + 1 + 1);
-    }
+    static size_t size;
+    size_t wanted = artsize;
+    size_t used;
+    ssize_t i;
 
     /* Read in the article.  If we don't get as many bytes as we should,
        return true without doing anything, throwing away the article.  This
        seems like the best of a set of bad options; Reject would save the
        article into bad and then someone might reprocess it, leaving us with
        accepting the truncated version. */
-    for (p = article, left = artsize; left; p += i, left -= i) {
-        i = read(fd, p, left);
-        if (i <= 0) {
-            warn("cannot read, wanted %d got %d", artsize, artsize - left);
+    for (used = 0; used < wanted; used += i) {
+        /* The count may be wrong, so let the buffer grow with the data. */
+        if (used == size) {
+            size = (size == 0) ? BUFSIZ : 2 * size;
+            article = xrealloc(article, size + 1 + 1);
+        }
+        i = read(fd, article + used, (wanted < size ? wanted : size) - used);
+        if (i < 0) {
+            syswarn("cannot read an article from %s", InputFile);
+            return false;
+        }
+        if (i == 0) {
+            warn("cannot read from %s, wanted %lu got %lu", InputFile,
+                 (unsigned long) wanted, (unsigned long) used);
             return true;
         }
     }
-    if (p[-1] != '\n') {
-        *p++ = '\n';
-        artsize++;
-    }
-    *p = '\0';
+    if (article[used - 1] != '\n')
+        article[used++] = '\n';
+    article[used] = '\0';
 
-    return Process(article, artsize);
+    return Process(article, used);
 }
 
 
 /*
 **  Read a single text line; not unlike fgets().  Just more inefficient.
+**  Return 1 on success, 0 if the input ends inside the line, and -1 if it
+**  cannot be read or is too long.
 */
-static bool
+static int
 ReadLine(char *p, int size, int fd)
 {
     char *save;
+    ssize_t i;
 
     /* Fill the buffer, a byte at a time. */
     for (save = p; size > 0; p++, size--) {
-        if (read(fd, p, 1) != 1) {
+        i = read(fd, p, 1);
+        if (i != 1) {
             *p = '\0';
-            sysdie("cannot read first line, got %s", save);
+            if (i < 0)
+                syswarn("cannot read a batch command from %s", InputFile);
+            else
+                warn("incomplete batch command in %s, got %s", InputFile,
+                     save);
+            return (i < 0) ? -1 : 0;
         }
         if (*p == '\n') {
             *p = '\0';
-            return true;
+            return 1;
         }
     }
     *p = '\0';
     warn("bad_line too long %s", save);
-    return false;
+    return -1;
 }
 
 
@@ -526,9 +534,13 @@ UnpackOne(int *fdp, size_t *countp)
             syswarn("cannot read second character");
             return false;
         }
-        if (i == 0)
-            /* A one-byte batch? */
-            return false;
+        if (i == 0) {
+            /* A batch command cut after its first character? */
+            if (buff[0] != '#')
+                return false;
+            warn("incomplete batch command in %s", InputFile);
+            return Unspooling && *countp == 0;
+        }
 
         /* Check second magic character. */
         /* gzipped ($1f$8b) or compressed ($1f$9d) */
@@ -547,9 +559,15 @@ UnpackOne(int *fdp, size_t *countp)
         if (buff[1] != '!')
             return HadCount ? false : ReadRemainder(*fdp, buff[0], buff[1]);
 
-        /* Some kind of batch -- get the command. */
-        if (!ReadLine(&buff[2], (int) (sizeof buff - 3), *fdp))
-            return false;
+        /* Some kind of batch -- get the command.  If the input ends there,
+         * nothing is left to process, as for an incomplete article.  Do not
+         * keep Unspool from sending the other files then, but keep a batch
+         * from an unpacker, which may have failed. */
+        i = ReadLine(&buff[2], (int) (sizeof buff - 3), *fdp);
+        if (i == 0 && !Unspooling)
+            exit(1);
+        if (i <= 0)
+            return i == 0 && *countp == 0;
 
         if (strncmp(buff, "#! rnews ", 9) == 0) {
             artsize = atoi(&buff[9]);
@@ -1000,9 +1018,10 @@ main(int ac, char *av[])
     fdflag_close_exec(fileno(ToServer), true);
 
     /* Execute the command. */
-    if (mode == 'U')
+    if (mode == 'U') {
+        Unspooling = true;
         Unspool(host_given);
-    else {
+    } else {
         if (!UnpackOne(&fd, &count)) {
             lseek(fd, 0, 0);
             Spool(fd, mode);

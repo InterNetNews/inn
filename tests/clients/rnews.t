@@ -135,7 +135,7 @@ sub files {
     return @files;
 }
 
-print "1..33\n";
+print "1..40\n";
 run_rnews('spool');
 my @spooled = files($incoming);
 check(
@@ -245,3 +245,30 @@ for my $ending ("\n", "\r\n") {
         unlink(map { "$incoming/$_" } @spooled);
     }
 }
+
+# A batch cut inside a command line, or with a wrong count, must not keep
+# rnews -U from sending the other files.
+for my $batch ('#', '#! rnews 1', "#! rnews 2147483647\nshort\n") {
+    my ($command) = split(/\n/, $batch);
+    write_file("$incoming/cut123456", $batch);
+    write_file("$incoming/nnrpd123456", $article);
+    ($received, $log) = run_rnews('accept', '-U');
+    check(
+        $received eq $article && !files($incoming),
+        "'$command' does not stop the retry",
+    );
+    check(scalar($log =~ /cut123456/), "'$command' is reported");
+}
+
+# A compressed batch which ends inside a command.  The unpacker may have
+# failed, so the file must be kept.
+my $compressed = pack('H*',
+    '1f8b08000000000002ff53565428ca4b2d2f56300400b219c2570a000000'
+);
+write_file("$incoming/cut123456", $compressed);
+write_file("$incoming/nnrpd123456", $article);
+($received, $log) = run_rnews('accept', '-U');
+check(
+    $received eq $article && join(' ', files($incoming)) eq 'cut123456',
+    'a cut batch from an unpacker is kept and does not stop the retry',
+);
