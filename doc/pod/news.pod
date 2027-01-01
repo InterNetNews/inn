@@ -1709,8 +1709,21 @@ B<fastrm> now exits with an error if an article file cannot be unlinked.
 B<expirerm> retains the removal list and pending tombstones on that
 failure.  When B<news.daily> runs delayed removal, a failed list remains
 at I<pathlog>/expire.rm.I<pid>.  After correcting the cause, run
-B<expirerm> with the path to that file as the news user to retry the
+B<expirerm -r> with the path to that file as the news user to retry the
 batch manually.  Files that are already absent are still ignored.
+
+B<news.daily> now saves a nonempty I<pathlog>/expire.rm left by an
+interrupted B<delayrm> run and retries it before starting expiration.
+If the retry fails, it reports the new name.  It also keeps failed
+lists with I<groupbaseexpiry> enabled and adds a numeric suffix when
+a process ID is reused.  Previously, the only list of articles still
+awaiting removal could be lost.
+
+The new B<expirerm -r> option retries a saved list without promoting
+pending tombstones that may belong to another batch.  B<rc.news> and
+the Docker entry point use it at startup.  B<news.daily> and B<expirerm>
+now refuse a list whose last line lacks a newline, since the incomplete
+pathname could name a different article.
 
 B<expirerm> also now handles relative removal-list paths from the
 caller's working directory.  Previously, it could report success and

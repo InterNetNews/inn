@@ -1046,6 +1046,7 @@ tests/expire/delayrm-retry.t          Test expiry retry after removal-list error
 tests/expire/delayrm-test.c           Inject removal-list errors in expireover
 tests/expire/delayrm.t                Test removal-list output failure handling
 tests/expire/expireover.t             Test overview expiry without history
+tests/expire/expirerm.t               Test recovery of interrupted removal lists
 tests/expire/fastrm-parent.t          Test fastrm going back to a parent directory
 tests/expire/fastrm-short.t           Test fastrm at the QIO buffer boundary
 tests/expire/fastrm-timecaf.t         Test retry after queued timecaf errors
@@ -1250,4 +1251,5 @@ tests/util/innreport.t                Tests for scripts/innreport
 tests/util/innupgrade.t               Tests for scripts/innupgrade
 tests/util/innwatch.t                 Tests for innwatch and news.daily
 tests/util/mailpost.t                 Tests for frontends/mailpost
+tests/util/news-daily.t               Test delayed removal in news.daily
 tests/util/news2mail.t                Tests for backends/news2mail

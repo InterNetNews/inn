@@ -11,6 +11,12 @@ MAIL="${MAILCMD} -a '${ADDHEADER}' -s '${SUBJECT}' ${NEWSMASTER}"
 #RMPROC="xargs rm"
 RMPROC="fastrm -e ${SPOOL}"
 
+retry=false
+if [ "$1" = -r ]; then
+    retry=true
+    shift
+fi
+
 if [ -z "$1" ]; then
     echo "Expire called with zero list of files on $(hostname)" \
         | eval ${MAIL}
@@ -22,6 +28,13 @@ if [ ! -f "$1" ]; then
     exit 0
 fi
 
+# An interrupted write may have left just the prefix of a pathname.
+# Require a complete final line before processing any of the list.
+if [ -s "$1" ] && ! tail -c 1 <"$1" | grep -q '^$'; then
+    echo "Incomplete removal list $1 on $(hostname)" | eval ${MAIL}
+    exit 1
+fi
+
 # Resolve the list before changing directory, and keep later checks and
 # the archive move in the caller's working directory.
 (cd "${SPOOL}" && eval "${RMPROC}") <"$1" \
@@ -30,6 +43,12 @@ if [ -f "$1" ]; then
     echo "Expire had problems removing articles on $(hostname)" \
         | eval ${MAIL}
     exit 1
+fi
+
+# A saved list may be older than the pending log.  Leave that log for
+# expireover to check against the spool when it next runs.
+if ${retry}; then
+    exit 0
 fi
 
 ##  If expireover wrote a tombstone log for delayed-removal mode, the
