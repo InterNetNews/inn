@@ -431,12 +431,10 @@ timehash_cancel(TOKEN token)
     BreakToken(token, &now, &seqnum);
     path = MakePath(now, seqnum, token.class);
     result = unlink(path);
-    free(path);
-    if (result < 0) {
+    if (result < 0)
         SMseterror(SMERR_UNDEFINED, NULL);
-        return false;
-    }
-    return true;
+    free(path);
+    return result == 0;
 }
 
 static struct dirent *

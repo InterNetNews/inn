@@ -42,6 +42,7 @@ static FILE *EXPunlinkfile;
 static bool EXPunlinkregular;
 static bool EXPunlinkpending;
 static bool EXPunlinkfailed;
+static bool EXPcancelfailed;
 static EXPIRECLASS EXPclasses[NUM_STORAGE_CLASSES + 1];
 static char *EXPreason;
 static time_t EXPremember;
@@ -379,34 +380,34 @@ EXPflush(void *cookie UNUSED)
 }
 
 
-/* Report, schedule or remove an expired article. */
-static void
+/* Return false to keep the token for another attempt. */
+static bool
 EXPremove(const TOKEN *token)
 {
-    /* Turn into a filename and get the size if we need it. */
     if (EXPverbose > 1)
         printf("\tunlink %s\n", TokenToText(*token));
 
     if (EXPtracing) {
-        EXPunlinked++;
         printf("%s\n", TokenToText(*token));
-        return;
-    }
-
-    EXPunlinked++;
-    if (EXPunlinkfile) {
+    } else if (EXPunlinkfile) {
         if (fprintf(EXPunlinkfile, "%s\n", TokenToText(*token)) < 0
             || ferror(EXPunlinkfile)) {
             syswarn("cannot write to -z file");
             EXPunlinkfailed = true;
-        } else
-            EXPunlinkpending = true;
-        return;
-    }
-    if (SMcancel(*token))
+            return false;
+        }
         EXPunlinkpending = true;
-    else if (SMerrno != SMERR_NOENT && SMerrno != SMERR_UNINIT)
-        warn("cannot unlink %s", TokenToText(*token));
+    } else if (SMcancel(*token)) {
+        EXPunlinkpending = true;
+    } else if (SMerrno != SMERR_NOENT && SMerrno != SMERR_UNINIT) {
+        /* We know which article failed.  Keep just that token and
+           continue checking the rest of the batch. */
+        warn("cannot unlink %s: %s", TokenToText(*token), SMerrorstr);
+        EXPcancelfailed = true;
+        return false;
+    }
+    EXPunlinked++;
+    return true;
 }
 
 
@@ -651,10 +652,9 @@ EXPdoline(void *cookie, time_t arrived, time_t posted, time_t expires,
         }
     } else {
         kr = EXPkeepit(token, when, expires);
-        if (kr == Remove) {
+        if (kr == Remove && EXPremove(token)) {
             if (EXPverbose > 3)
                 printf("%s (to remember or forget)\n", TokenToText(*token));
-            EXPremove(token);
             EXPallgone++;
             r = false;
         } else {
@@ -1074,6 +1074,8 @@ main(int ac, char *av[])
             printf("Expire tracing: history files not updated.\n");
     }
 
+    /* A failed individual cancellation leaves its token in the rebuilt
+       history.  news.daily can still install it and resume innd. */
     LeavePaused =
         !Bad && !EXPunlinkfailed && Writing && !EXPtracing && NHistory != NULL;
     if (LeavePaused) {
@@ -1085,7 +1087,7 @@ main(int ac, char *av[])
        Tracing and runs without history output still resume it here.
        In-place history expiration never pauses the server. */
     CleanupAndExit(Server, !inplace && !Bad && !LeavePaused,
-                   Bad || EXPunlinkfailed ? 1 : 0);
+                   Bad || EXPunlinkfailed || EXPcancelfailed ? 1 : 0);
     /* NOTREACHED */
     abort();
 }

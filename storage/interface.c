@@ -998,17 +998,19 @@ SMshutdown(void)
 void
 SMseterror(int errornum, const char *error)
 {
+    int saved_errno = errno;
+
     if (SMerrorstr != NULL)
         free(SMerrorstr);
 
-    if (errornum == SMERR_UNDEFINED && errno == ENOENT)
+    if (errornum == SMERR_UNDEFINED && saved_errno == ENOENT)
         errornum = SMERR_NOENT;
     SMerrno = errornum;
 
     if (error == NULL) {
         switch (SMerrno) {
         case SMERR_UNDEFINED:
-            error = strerror(errno);
+            error = strerror(saved_errno);
             break;
         case SMERR_INTERNAL:
             error = "Internal error";

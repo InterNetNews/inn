@@ -136,12 +136,14 @@ if B<expireover> fails, so check the daily report for errors.
 
 Check local scripts that run B<expire -d> or B<expire -f> with the
 C<hisv6> history method.  Unless B<-n> is used, these options again
-leave B<innd> paused after a successful rebuild.  To resume the server
-after installing the rebuilt history, scripts must run B<ctlinnd go>
-with the same reason supplied to B<expire -r>.  Restore the resume step
-if it was removed to work around the premature resumption in S<INN 2.7.0>
-through S<2.7.4>.  B<news.daily> handles installation and resumption
-itself when used with B<expdir>.
+leave B<innd> paused after a successful rebuild.  Check for a new
+F<.done> marker even if B<expire> exits with status 1.  A failed
+article removal can leave a complete history with the token retained
+for retry.  After installing the rebuilt history, scripts must run
+B<ctlinnd go> with the same reason supplied to B<expire -r> to resume
+the server.  Restore the resume step if it was removed to work around
+the premature resumption in S<INN 2.7.0> through S<2.7.4>.  B<news.daily>
+handles installation and resumption itself when used with B<expdir>.
 
 =item *
 
@@ -2173,6 +2175,12 @@ retrying a partial run.
 Without B<-z>, B<expire> now also checks queued timecaf cancellations
 before dropping history tokens.  If a flush fails, the affected tokens
 remain available for retry and B<expire> exits with status 1.
+
+If removing an article fails immediately, for example because a
+tradspool or timehash directory is unwritable, B<expire> now keeps
+that article's history token for retry.  It continues expiring other
+articles and exits with status 1.  Previously it dropped the token
+and left the article in the spool.
 
 =back
 

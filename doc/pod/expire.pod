@@ -41,6 +41,12 @@ article still exists, and purges the relevant history entries if appropriate.
 Regardless of the setting of I<groupbaseexpiry>, B<expireover> should be run
 along with B<expire>, usually via B<news.daily> out of cron.
 
+Without B<-z>, if removing an article fails immediately, B<expire>
+keeps its history token for a later run, continues expiring other
+articles and exits with status 1.  With B<-d> or B<-f>, install the
+completed history as described below before retrying.  Correct the
+storage problem and run B<expire> again.
+
 When removing articles directly, B<expire> checks queued timecaf
 cancellations before dropping their history tokens.  If the flush
 fails, B<expire> exits with status 1 and keeps the affected tokens.
@@ -75,8 +81,11 @@ leave history entries for deleted articles.  See hissqlite(5).
 With the C<hisv6> history method, build the new history files in I<dir>.
 This is useful when the file system cannot hold both the old and new
 history files.  After a successful rebuild, B<expire> creates an empty
-file named after the new history file with C<.done> appended.  The
-calling script must then install the new history files.
+file named after the new history file with C<.done> appended.  Check
+for this marker even if B<expire> exits with status 1.  An immediate
+failure to remove an article leaves its token in the rebuilt history
+and does not prevent installation.  If B<expire> created the marker,
+the calling script must install the new history files.
 
 Unless B<-n> is used, B<expire> leaves B<innd> paused for installation.
 Use B<-r> to specify the reason and resume the server with the same

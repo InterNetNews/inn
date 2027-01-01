@@ -46,6 +46,7 @@ static enum removal_error {
     FLUSH_FAILURE,
     SYNC_FAILURE,
     CLOSE_FAILURE,
+    UNLINK_ERROR,
     CANCEL_FAILURE
 } removal_failure;
 
@@ -200,6 +201,7 @@ test_expire(const char *output, const char *options, const char *expected,
                          : removal_test       ? " -z"
                                               : "",
                          removal_failure == CANCEL_FAILURE  ? " (cancel error)"
+                         : removal_failure == UNLINK_ERROR  ? " (unlink error)"
                          : removal_failure == WRITE_FAILURE ? " (write error)"
                          : removal_failure == FLUSH_FAILURE ? " (flush error)"
                          : removal_failure == SYNC_FAILURE  ? " (sync error)"
@@ -412,6 +414,75 @@ test_removal(const char *config, const char *method, const char *output)
     removal_test = false;
 }
 
+/* A non-directory in the timehash path causes ENOTDIR even as root.
+   The other two tokens name a removable article and a missing one. */
+static void
+test_unlink(const char *config, const char *method)
+{
+    const char *id = "<blocked@example.com>";
+    const char *other = "<other@example.com>";
+    const char *gone = "<gone@example.com>";
+    const char *block = "spool/time-00/00/01";
+    const char *path = "spool/time-00/00/00/0000-0000";
+    TOKEN token = TextToToken("@020000000100000000000000000000000000@");
+    TOKEN live = TextToToken("@020000000000000000000000000000000000@");
+    TOKEN missing = TextToToken("@020000000000000100000000000000000000@");
+    TOKEN saved;
+    time_t arrived = time(NULL) - 30 * 86400;
+    const char *expected = strcmp(method, "hisv6") == 0 ? "pause go " : "";
+    struct history *h;
+
+    prepare_history(config, method);
+    write_file("etc/storage.conf",
+               "method timehash { newsgroups: * class: 0 }\n");
+    write_file("etc/expire.ctl", "/remember/:10\n0:1:10:never\n");
+    write_file(block, "");
+    write_file(path, "article\n");
+    h = HISopen("db/history", method, HIS_RDWR);
+    if (h == NULL || !HISwrite(h, id, arrived, arrived, 0, &token)
+        || !HISwrite(h, other, arrived, arrived, 0, &live)
+        || !HISwrite(h, gone, arrived, arrived, 0, &missing) || !HISclose(h))
+        bail("cannot write timehash tokens to history");
+
+    removal_failure = UNLINK_ERROR;
+    if (strcmp(method, "hisv6") == 0) {
+        /* news.daily installs this history and resumes the server. */
+        test_expire("-d", "", "pause ", true, false);
+        h = HISopen("new/history.n", method, HIS_RDONLY);
+        if (h == NULL)
+            bail("cannot open alternate history");
+        ok(HISlookup(h, id, NULL, NULL, NULL, &saved)
+               && memcmp(&saved, &token, sizeof(token)) == 0,
+           "the alternate history keeps the blocked token");
+        ok(!HIScheck(h, other) && !HIScheck(h, gone),
+           "the alternate history drops the other expired tokens");
+        HISclose(h);
+    }
+    test_expire("", "", expected, false, false);
+    h = HISopen("db/history", method, HIS_RDONLY);
+    if (h == NULL)
+        bail("cannot reopen live history");
+    ok(HISlookup(h, id, NULL, NULL, NULL, &saved)
+           && memcmp(&saved, &token, sizeof(token)) == 0,
+       "%s: keep the token after an unlink error", method);
+    ok(!HIScheck(h, other) && access(path, F_OK) < 0 && errno == ENOENT,
+       "%s: remove the other article and its token", method);
+    ok(!HIScheck(h, gone), "%s: drop the missing article's token", method);
+    HISclose(h);
+
+    if (strcmp(method, "hisv6") == 0)
+        test_expire("-f", "", "pause ", true, false);
+    if (unlink(block) < 0)
+        sysbail("cannot unblock timehash path");
+    removal_failure = NO_FAILURE;
+    test_expire("", "", expected, false, false);
+    h = HISopen("db/history", method, HIS_RDONLY);
+    ok(h != NULL && !HIScheck(h, id), "%s: retry drops the token after ENOENT",
+       method);
+    if (h != NULL)
+        HISclose(h);
+}
+
 /* Block the CAF file even as root, then retry after it is gone. */
 static void
 test_cancel(const char *config, const char *method)
@@ -462,6 +533,9 @@ main(void)
                                        "db",
                                        "new",
                                        "spool",
+                                       "spool/time-00",
+                                       "spool/time-00/00",
+                                       "spool/time-00/00/00",
                                        "spool/timecaf-00",
                                        "spool/timecaf-00/00"};
     const int sqlite_checks = 4 * 3 + 5 * 7 + 3 * 3 + 1;
@@ -472,7 +546,7 @@ main(void)
 
     if (pwd == NULL || grp == NULL)
         skip_all("current user or group has no name");
-    plan(13 * 3 + 14 * 7 + 9 * 3 + 3 + sqlite_checks + 2 * 8);
+    plan(13 * 3 + 14 * 7 + 9 * 3 + 3 + sqlite_checks + 2 * (8 + 10) + 8);
 
     start = getcwd(NULL, 0);
     tmpdir = test_tmpdir();
@@ -545,11 +619,13 @@ main(void)
          removal_failure++)
         test_removal(config, "hissqlite", "");
     removal_failure = NO_FAILURE;
+    test_unlink(config, "hissqlite");
     test_cancel(config, "hissqlite");
 #else
-    skip_block(sqlite_checks + 8, "SQLite support not compiled");
+    skip_block(sqlite_checks + 8 + 10, "SQLite support not compiled");
 #endif
 
+    test_unlink(config, "hisv6");
     test_cancel(config, "hisv6");
     if (system("rm -rf etc db new spool commands remove.list") != 0)
         sysdiag("cannot remove test files");
