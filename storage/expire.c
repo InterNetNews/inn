@@ -110,6 +110,7 @@ static char *ActiveData;
 time_t OVnow;
 FILE *EXPunlinkfile;
 bool EXPunlinkfailed;
+bool EXPcancelfailed;
 FILE *OVtombstonefile;
 bool OVignoreselfexpire;
 bool OVusepost;
@@ -550,18 +551,16 @@ OVEXPflush(void)
 }
 
 /*
-**  An article can be removed.  Either print a note, or actually remove it.
-**  Takes in the Xref information so that it can pass this to the storage
-**  API callback used to generate the list of files to remove.
+**  Schedule or remove an article.  Return false if this overview record
+**  must be kept for another attempt.
 */
-void
+bool
 OVEXPremove(TOKEN token, bool deletedgroups, char **xref, int ngroups)
 {
     bool scheduled;
 
     if (EXPunlinkfailed)
-        return;
-    EXPunlinked++;
+        return false;
     if (deletedgroups) {
         EXPprocessed++;
         EXPoverindexdrop++;
@@ -587,12 +586,13 @@ OVEXPremove(TOKEN token, bool deletedgroups, char **xref, int ngroups)
                        invalidates the pending log during finalization. */
                 }
             }
-            return;
+            EXPunlinked++;
+            return true;
         }
         /* Record the failure without falling back to cancellation through
            the read-only storage API.  The backend retains this batch. */
         OVEXPflush();
-        return;
+        return false;
     }
     /* timecaf may only queue the cancellation here.  The tombstone
        stays provisional until OVEXPflush confirms the batch. */
@@ -606,8 +606,14 @@ OVEXPremove(TOKEN token, bool deletedgroups, char **xref, int ngroups)
             }
         }
     } else if (SMerrno != SMERR_UNINIT) {
+        /* This failure identifies one article.  Other cancellations
+           and their tombstones can still be committed. */
         warn("can't unlink %s: %s", TokenToText(token), SMerrorstr);
+        EXPcancelfailed = true;
+        return false;
     }
+    EXPunlinked++;
+    return true;
 }
 
 /*
@@ -920,7 +926,8 @@ OVgroupbasedexpire(TOKEN token, const char *group, const char *data, int len,
             if (first < count && strcmp(group, arts[first]) == 0) {
                 for (i = 0; i < count; i++)
                     arts[i][strlen(arts[i])] = ':';
-                OVEXPremove(token, false, arts, count);
+                if (!OVEXPremove(token, false, arts, count))
+                    return false;
             }
             EXPoverindexdrop++;
             return true;
@@ -932,7 +939,8 @@ OVgroupbasedexpire(TOKEN token, const char *group, const char *data, int len,
             if (purge) {
                 for (i = 0; i < count; i++)
                     arts[i][strlen(arts[i])] = ':';
-                OVEXPremove(token, false, arts, count);
+                if (!OVEXPremove(token, false, arts, count))
+                    return false;
             }
             EXPoverindexdrop++;
             return true;

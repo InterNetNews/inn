@@ -2176,11 +2176,15 @@ Without B<-z>, B<expire> now also checks queued timecaf cancellations
 before dropping history tokens.  If a flush fails, the affected tokens
 remain available for retry and B<expire> exits with status 1.
 
-If removing an article fails immediately, for example because a
-tradspool or timehash directory is unwritable, B<expire> now keeps
-that article's history token for retry.  It continues expiring other
-articles and exits with status 1.  Previously it dropped the token
-and left the article in the spool.
+=item *
+
+When removing articles directly, B<expire> and B<expireover> could
+leave articles in the spool with no way to retry a failed removal.
+For example, this could happen if a tradspool or timehash directory
+was unwritable.  On an immediate removal error, B<expire> now keeps
+the history token and B<expireover> keeps the overview record that
+triggered removal.  Both continue expiring other articles and exit
+with status 1.
 
 =back
 

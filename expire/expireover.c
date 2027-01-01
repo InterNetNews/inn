@@ -579,9 +579,9 @@ main(int argc, char *argv[])
             syswarn("can't close %s", lowmark_path);
 
     /* Finalize the tombstone log.  In inline-cancel mode, rename .NEW
-       to its final name iff we completed a full pass without errors --
-       a partial log would let expire incorrectly drop history entries
-       for articles that were not actually cancelled this run.
+       to its final name after a complete pass with successful flushes.
+       Individual failed cancellations were left out of the log and
+       their overview records retained for retry.
        In delayrm mode, leave the .NEW alone: expirerm performs the
        rename after fastrm has actually deleted the articles.  If
        expirerm fails or is skipped, the .NEW is wiped by the next
@@ -621,5 +621,5 @@ main(int argc, char *argv[])
         free(tombstone_path_new);
     }
 
-    return EXPunlinkfailed ? 1 : 0;
+    return EXPunlinkfailed || EXPcancelfailed ? 1 : 0;
 }
