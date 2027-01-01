@@ -49,6 +49,11 @@ I<title> (the titles of sections in B<innreport>),
 
 =item *
 
+I<short_title> (a shorter title used instead of I<title> in HTML reports of
+the C<modern> style, where sections are already listed under topic headings),
+
+=item *
+
 I<name> (the names of the columns),
 
 =item *
@@ -69,6 +74,9 @@ section should be present in respectively text, HTML or both reports),
 
 I<top> (the maximum number of values to display); you can specify
 different values for text and HTML reports with I<top_text> and I<top_html>.
+With the C<modern> HTML style, up to 500 more rows can be unfolded below the
+table, and the rows after them are only counted.  Sections grouped by a
+primary key only show the first I<top> rows of each group.
 
 =back
 
@@ -114,7 +122,9 @@ with the I<libpath> option.  The default is C<innreport-display.conf>.
 =item I<encoding>
 
 Specifies the character set to use in XML and Content-Type declarations of
-HTML reports.  The default is C<ISO-8859-1>.
+HTML reports.  The default is C<ISO-8859-1> for the classic style and
+C<UTF-8> for the modern style (see I<html_style>).  Set it to the character
+set of the group and user names in your logs if they are not in UTF-8.
 
 =item I<footer>
 
@@ -127,7 +137,9 @@ is unset by default.
 If the Perl graphic library F<GD.pm> is installed and HTML reports are
 enabled, graphs are also generated in PNG if supported by C<GD>, which is
 the case in modern versions (GIF will otherwise be generated).  This option
-is set to C<true> by default, meaning to enable graph generation.
+is set to C<true> by default, meaning to enable graph generation.  With the
+C<modern> HTML style (see I<html_style>), graphs are drawn as SVG and do not
+need F<GD.pm>.
 
 Use of the B<->[B<no>]B<graph> flag with innreport(8) takes precedence over
 the configuration file.
@@ -205,7 +217,8 @@ Defines the file extension of generated HTML reports, if enabled.  A dot
 (C<.>) should begin the extension.  The default is C<.html>.
 
 You may want to use C<.xhtml> instead to let the web server serve the
-correct MIME type, as B<innreport> generates S<XHTML 1.1> pages.
+correct MIME type, as B<innreport> generates S<XHTML 1.1> pages.  Keep
+C<.html> with the C<modern> HTML style, which writes HTML5 pages.
 
 =item I<html_footer_file>
 
@@ -227,6 +240,50 @@ one for text plain reports (as set with the I<unknown> option).
 
 Use of the B<->[B<no>]B<html-unknown> flag with innreport(8) takes precedence
 over the configuration file.
+
+=item I<html_style>
+
+Selects the style of HTML reports: C<classic> or C<modern>.  The default is
+C<classic>, which writes S<XHTML 1.1> pages with an external style sheet and,
+when graphs are wanted, pictures drawn with F<GD.pm>.
+
+The C<modern> style writes HTML5 pages with an embedded style sheet that
+follows the light or dark setting of the browser or a switch on the page (see
+I<html_theme>), foldable sections, and charts drawn as inline SVG, so F<GD.pm>
+is not needed.  The pages use no JavaScript and load no other file.  Each
+report starts with summary cards comparing the main numbers with the previous
+report, and archived reports link to the previous and next ones; the link to
+the next one is added to a report when the next one is written, so I<html_dir>
+must stay writable.  When a report is written out of order, the cards of the
+next one are updated to compare with it.  Percentages get a small bar, and readers also listed as
+group walkers are marked.  The index page shows trends over the last reports
+and the list of reports by month.  To keep these numbers, B<innreport>
+maintains a small text file, F<innreport-history.db>, in I<html_dir>, trimmed
+according to the I<cycle> option; past reports it does not have, such as those
+written in the C<classic> style, are added from F<innreport.db>, with volumes
+rounded as they appear on the classic index page and without the reader
+numbers (none is added if the columns of the C<index> section of the display
+configuration file were changed).  This file is
+updated along with the index page, so the cards and trends need the I<index>
+option to be set.  The markup of I<title> is removed in this style, whereas
+I<footer> is kept as is.  Rows are not numbered, whatever the I<numbering>
+setting of the display configuration file.  The I<html_body>, I<html_css_url>,
+I<html_xsl_url>, I<img_dir>, I<graph_width>, I<graph_fg>, I<graph_bg> and
+I<transparent> options do not apply to this style.
+
+Use of the B<-style> flag with innreport(8) takes precedence over the
+configuration file.
+
+=item I<html_theme>
+
+Selects the colours of reports in the C<modern> HTML style: C<auto>, the
+default, follows the light or dark setting of the browser, whereas C<light>
+and C<dark> start with that theme.  In browsers that support the CSS C<:has()>
+selector, each page also has a small Auto, Light and Dark switch in its
+header, set to this choice when the page opens; the choice made with it is not
+remembered when another page is opened.  Pages are always printed light.  The
+C<classic> style ignores this option, but B<innreport> stops with an error if
+it has another value.
 
 =item I<html_xsl_url>
 
@@ -257,7 +314,8 @@ Sets the name of the index web page if HTML reports are enabled.  The default
 is C<index.html>.
 
 You may want to use C<index.xhtml> instead to let the web server serve
-the correct MIME type, as B<innreport> generates S<XHTML 1.1> pages.
+the correct MIME type, as B<innreport> generates S<XHTML 1.1> pages.  Keep
+C<index.html> with the C<modern> HTML style, which writes HTML5 pages.
 
 Use of the B<-index> flag with innreport(8) takes precedence over the
 configuration file.
@@ -312,6 +370,17 @@ as a separator, and to use only a valid file name character.
 
 Use of the B<-separator> flag with innreport(8) takes precedence over the
 configuration file.
+
+=item I<status_panel>
+
+When set to C<true>, which is the default, reports in the C<modern> HTML
+style show the state of B<innd> (mode, start time, peers and connections,
+filters) as read from the status file B<innd> writes when the I<status>
+parameter is set in F<inn.conf>: F<inn_status.html> in I<pathhttp>, or
+F<inn.status> in I<pathlog>.  The panel is left out when no such file at most
+a day old is found.  Set it to C<false> to never show it.  The panel shows
+the state when B<innreport> runs, which may be later than the period of the
+report.
 
 =item I<text>
 

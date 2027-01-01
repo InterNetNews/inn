@@ -21,6 +21,7 @@ section default {
    #nnrpd_walker_groups 1000;      # distinct groups to be a group walker.
 
     # Change to .xhtml to let the web server serve correct MIME type.
+    # (Keep .html with the modern style, which writes HTML5 pages.)
     index                "index.html"; # name of the HTML index file.
     html_file_extension  ".html";      # extension to HTML file names.
 
@@ -30,6 +31,9 @@ section default {
     separator   ".";         # use a valid filename character.
     title       "Daily Usenet report";  # title for reports.
    #title       "Daily Usenet report for <a href=\"news/stats/\">news.y.z</a>";
+   #html_style  "modern";    # HTML5 pages with SVG charts; default "classic".
+   #html_theme  "auto";      # modern style: "auto", "light" or "dark".
+   #status_panel false;      # modern style: hide the innd status panel.
    #footer      "Local contact: <a href=\"mailto:x@y.z\">x@y.z</a>";
 
     # Attributes inside <body> tag.  Note that this is not valid XHTML.
