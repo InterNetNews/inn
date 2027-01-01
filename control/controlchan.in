@@ -119,6 +119,7 @@ foreach (readdir CTL) {
 closedir CTL;
 
 # main loop ###############################################################
+my $unread = 0;
 while (<STDIN>) {
     chomp;
     my ($token, $sitepath, $msgid) = split(/\s+/, $_);
@@ -134,7 +135,15 @@ while (<STDIN>) {
         $article_string .= $_;
     }
 
-    close $artfh or logdie('sm died with status ' . ($? >> 8));
+    # The article may have been cancelled or have expired in the meantime.
+    # Go on with the other ones, and fail at the end.
+    if (not close $artfh) {
+        my $result
+          = ($? & 127) ? 'signal ' . ($? & 127) : 'status ' . ($? >> 8);
+        logmsg("sm died with $result (" . ($curmsgid || $token) . ')', 'err');
+        $unread++;
+        next;
+    }
 
     my %hdr;
     my $parser = MIME::Parser->new();
@@ -300,7 +309,9 @@ while (<STDIN>) {
 }
 
 closelog() if $use_syslog;
-exit 0;
+
+# controlbatch keeps the batch when an article could not be read.
+exit($unread ? 1 : 0);
 
 # misc functions ##########################################################
 sub parse_article {

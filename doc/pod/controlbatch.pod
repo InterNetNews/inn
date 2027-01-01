@@ -44,9 +44,10 @@ C<YYYYMMDDhhmmss> format, so that subsequent control articles can still be
 processed.  A message is then written to F<controlbatch.log> and to standard
 error (therefore usually mailed by B<cron>).  The control articles in that
 file should be examined, and possibly processed again by hand, once the cause
-of the failure has been fixed.  Note that the control articles processed
-before the failure of B<controlchan> are processed again during the next
-runs, and are also present in the set-aside file.
+of the failure has been fixed.  Note that the control articles B<controlchan>
+processed before it exited, including those following an article it could not
+read, are processed again during the next runs, and are also present in the
+set-aside file; this may repeat mail and log entries.
 
 If you are running B<controlchan> as a channel feed, you may want to
 call B<controlbatch> from B<cron> during a quiet period to clean up any
