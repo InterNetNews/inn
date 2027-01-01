@@ -2174,7 +2174,9 @@ retrying a partial run.
 
 Without B<-z>, B<expire> now also checks queued timecaf cancellations
 before dropping history tokens.  If a flush fails, the affected tokens
-remain available for retry and B<expire> exits with status 1.
+remain available for retry and B<expire> exits with status 1.  Even
+with B<-x>, which suppresses the history rewrite, B<expire> checks
+pending cancellations or removal list output before exiting.
 
 =item *
 

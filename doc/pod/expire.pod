@@ -213,10 +213,10 @@ floating point number indicating the number of days to use as the offset.
 
 =item B<-x>
 
-If the B<-x> flag is used, then B<expire> will not create any new C<hisv6>
-history files.  This is most useful when combined with the B<-n> and B<-t>
-flags to see how different expiration policies would change the amount of disk
-space used.
+Suppress the creation of new C<hisv6> history files.  Unless B<-t> is
+also used, B<expire> still removes articles or writes the B<-z> list
+and checks for errors before exiting.  Use B<-n> and B<-t> with B<-x>
+to see how different expiration policies would change disk usage.
 
 This option is not available with the C<hissqlite> history method.
 

@@ -697,9 +697,16 @@ CleanupAndExit(bool Server, bool Paused, int x)
     if (EXPverbose) {
         printf("Article lines processed %8ld\n", EXPprocessed);
         printf("Articles retained       %8ld\n", EXPstillhere);
-        printf("Entries expired         %8ld\n", EXPallgone);
-        if (!innconf->groupbaseexpiry)
-            printf("Articles dropped        %8ld\n", EXPunlinked);
+        /* A failed batch may have removed only some of its articles. */
+        if (EXPunlinkfailed) {
+            printf("Entries selected        %8ld\n", EXPallgone);
+            if (!innconf->groupbaseexpiry)
+                printf("Removals attempted      %8ld\n", EXPunlinked);
+        } else {
+            printf("Entries expired         %8ld\n", EXPallgone);
+            if (!innconf->groupbaseexpiry)
+                printf("Articles dropped        %8ld\n", EXPunlinked);
+        }
         if (innconf->expiretombstone && innconf->groupbaseexpiry)
             printf("Tombstone hits          %8ld\n", EXPtombstoned);
     }
@@ -1012,6 +1019,11 @@ main(int ac, char *av[])
 
         Bad = !HISexpirechecked(History, NHistory, EXPreason, Writing,
                                 tombstone, EXPremember, EXPdoline, EXPflush);
+        /* With -x the history method skips the output checks, but we
+           may still have queued cancellations or written a removal list.
+           EXPflush records errors separately so we still resume innd. */
+        if (!Writing)
+            EXPflush(NULL);
 
         if (tombstone != NULL)
             hash_free(tombstone);

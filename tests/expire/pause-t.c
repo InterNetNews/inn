@@ -375,6 +375,10 @@ test_removal(const char *config, const char *method, const char *output)
         bail("cannot add expiring article to history");
 
     removal_test = true;
+    /* Suppressing history output still requires checking the list. */
+    if (removal_failure == SYNC_FAILURE && output[0] == '\0'
+        && strcmp(method, "hisv6") == 0)
+        test_expire("", " -x", "pause go ", false, false);
     /* Only a close error is detected after the hisv6 pause. */
     if (removal_pipe[1] >= 0)
         test_expire(output, " -n", "", false, false);
@@ -506,6 +510,8 @@ test_cancel(const char *config, const char *method)
         bail("cannot write queued article to history");
 
     removal_failure = CANCEL_FAILURE;
+    if (strcmp(method, "hisv6") == 0)
+        test_expire("", " -x", "pause go ", false, false);
     test_expire("", "", "", false, false);
     h = HISopen("db/history", method, HIS_RDONLY);
     ok(h != NULL && HISlookup(h, id, NULL, NULL, NULL, &saved)
@@ -546,7 +552,8 @@ main(void)
 
     if (pwd == NULL || grp == NULL)
         skip_all("current user or group has no name");
-    plan(13 * 3 + 14 * 7 + 9 * 3 + 3 + sqlite_checks + 2 * (8 + 10) + 8);
+    plan(13 * 3 + 14 * 7 + 9 * 3 + 3 + sqlite_checks + 2 * (8 + 10) + 8
+         + 2 * 3);
 
     start = getcwd(NULL, 0);
     tmpdir = test_tmpdir();
