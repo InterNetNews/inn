@@ -634,11 +634,24 @@ SMstore(const ARTHANDLE article)
     return storage_methods[typetoindex[sub->type]].store(article, sub->class);
 }
 
+/* Unassigned types map to index zero, which is also a valid method.
+   Check the type before dispatching a token from history or overview. */
+static bool
+CheckType(STORAGETYPE type)
+{
+    if (storage_methods[typetoindex[type]].type == type)
+        return true;
+    SMseterror(SMERR_UNINIT, "Unknown storage method");
+    return false;
+}
+
 ARTHANDLE *
 SMretrieve(const TOKEN token, const RETRTYPE amount)
 {
     ARTHANDLE *art;
 
+    if (!CheckType(token.type))
+        return NULL;
     if (method_data[typetoindex[token.type]].initialized == INIT_FAIL) {
         SMseterror(SMERR_UNINIT, NULL);
         return NULL;
@@ -713,6 +726,8 @@ SMcancel(TOKEN token)
         SMseterror(SMERR_INTERNAL, "read only storage api");
         return false;
     }
+    if (!CheckType(token.type))
+        return false;
     if (method_data[typetoindex[token.type]].initialized == INIT_FAIL) {
         SMseterror(SMERR_UNINIT, NULL);
         return false;
@@ -866,6 +881,8 @@ SMprobe(PROBETYPE type, TOKEN *token, void *value)
     ARTHANDLE *art;
     int i;
 
+    if (token != NULL && !CheckType(token->type))
+        return false;
     switch (type) {
     case SELFEXPIRE:
         return (method_data[typetoindex[token->type]].selfexpire);
@@ -949,6 +966,8 @@ SMflushcacheddata(FLUSHTYPE type)
 bool
 SMprintfiles(FILE *file, TOKEN token, char **xref, int ngroups)
 {
+    if (!CheckType(token.type))
+        return false;
     if (method_data[typetoindex[token.type]].initialized == INIT_FAIL)
         return false;
     if (method_data[typetoindex[token.type]].initialized == INIT_NO
@@ -967,6 +986,8 @@ SMprintfiles(FILE *file, TOKEN token, char **xref, int ngroups)
 char *
 SMexplaintoken(const TOKEN token)
 {
+    if (!CheckType(token.type))
+        return xstrdup(SMerrorstr);
     return storage_methods[typetoindex[token.type]].explaintoken(token);
 }
 
