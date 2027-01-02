@@ -1002,8 +1002,13 @@ OVEXPcleanup(void)
     if (EXPprocessed != 0) {
         if (!OVquiet) {
             printf("Article lines processed %8ld\n", EXPprocessed);
-            printf("Articles dropped        %8ld\n", EXPunlinked);
-            printf("Overview index dropped  %8ld\n", EXPoverindexdrop);
+            if (EXPunlinkfailed) {
+                printf("Removals attempted      %8ld\n", EXPunlinked);
+                printf("Index entries selected  %8ld\n", EXPoverindexdrop);
+            } else {
+                printf("Articles dropped        %8ld\n", EXPunlinked);
+                printf("Overview index dropped  %8ld\n", EXPoverindexdrop);
+            }
         }
         EXPprocessed = EXPunlinked = EXPoverindexdrop = 0;
     }

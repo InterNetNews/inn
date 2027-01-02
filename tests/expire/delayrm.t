@@ -4,7 +4,7 @@
 # failures at the producer's write, buffered flush, and close.
 
 . "${C_TAP_SOURCE:-.}/tap/libtap.sh"
-plan 45
+plan 55
 
 root=$(cd "${C_TAP_BUILD:-.}/.." && pwd) || bail "cannot find build tree"
 data=$(cd "${C_TAP_SOURCE:-.}/data" && pwd) || bail "cannot find test data"
@@ -60,13 +60,23 @@ EOF
 
     status=0
     INN_TEST_DELAYRM="$mode" "$root/tests/expire/delayrm-test" \
-        -s -q -z "$work/$mode/remove.list" >log 2>&1 || status=$?
+        -s -z "$work/$mode/remove.list" >log 2>&1 || status=$?
     expected=1
     case "$mode" in
     normal | tombstone) expected=0 ;;
     esac
     ok "$mode: expireover reports output status" \
         test "$status" -eq "$expected"
+    if [ "$expected" -eq 1 ]; then
+        ok "$mode: report attempted removals" \
+            grep -q '^Removals attempted ' log
+        ok "$mode: report selected entries" \
+            grep -q '^Index entries selected ' log
+    else
+        ok "$mode: report article count" grep -q '^Articles dropped ' log
+        ok "$mode: report overview count" \
+            grep -q '^Overview index dropped ' log
+    fi
     echo example/test/1 >expected.list
     case "$mode" in
     normal | close | tombstone) echo example/config/1 >>expected.list ;;

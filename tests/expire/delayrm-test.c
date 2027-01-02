@@ -2,6 +2,7 @@
 
 #include "portable/system.h"
 
+#include <errno.h>
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <time.h>
@@ -79,14 +80,15 @@ expire_group(char *group, int *lo, void *cookie,
     return result;
 }
 
-static void
-close_overview(void)
+static int
+close_output(FILE *file)
 {
-    OVclose();
-    if (strcmp(failure, "close") == 0) {
-        if (fflush(EXPunlinkfile) == EOF || close(fileno(EXPunlinkfile)) < 0)
-            sysdie("cannot inject a removal-list close failure");
+    if (file == EXPunlinkfile && strcmp(failure, "close") == 0) {
+        fclose(file);
+        errno = EIO;
+        return EOF;
     }
+    return fclose(file);
 }
 
 static int expireover_main(int, char **);
@@ -211,11 +213,11 @@ overview_command(int argc, char **argv)
 
 #define main          expireover_main
 #define OVexpiregroup expire_group
-#define OVclose       close_overview
+#define fclose        close_output
 #define fdopen        open_tombstone
 #include "../../expire/expireover.c"
 #undef fdopen
-#undef OVclose
+#undef fclose
 #undef OVexpiregroup
 #undef main
 

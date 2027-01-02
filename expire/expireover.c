@@ -554,7 +554,6 @@ main(int argc, char *argv[])
     if (lookup.bloom != NULL)
         bloom_free(lookup.bloom);
     QIOclose(qp);
-    OVclose();
     /* A successful fprintf may only have buffered a removal path.  Check
        the final flush and close before retaining any pending tombstones.
        Earlier write errors also count, even after the stream was closed. */
@@ -571,6 +570,8 @@ main(int argc, char *argv[])
         EXPunlinkfailed = true;
     if (EXPunlinkfailed)
         tombstone_clean = false;
+    /* Print the overview statistics only after checking pending output. */
+    OVclose();
     SMshutdown();
     if (lookup.history != NULL)
         HISclose(lookup.history);
