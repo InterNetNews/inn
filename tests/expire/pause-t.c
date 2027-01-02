@@ -350,6 +350,7 @@ test_removal(const char *config, const char *method, const char *output)
 {
     const char *first = "<expired@example.com>";
     const char *second = "<another@example.com>";
+    const char *remembered = "<remembered@example.com>";
     TOKEN token, other, saved;
     struct history *h;
     time_t arrived = time(NULL) - 30 * 86400;
@@ -370,7 +371,8 @@ test_removal(const char *config, const char *method, const char *output)
     innconf_free(innconf);
     innconf = NULL;
     h = HISopen("db/history", method, HIS_RDWR);
-    if (h == NULL || !HISwrite(h, first, arrived, arrived, 0, &token)
+    if (h == NULL || !HISremember(h, remembered, arrived, arrived)
+        || !HISwrite(h, first, arrived, arrived, 0, &token)
         || !HISwrite(h, second, arrived, arrived, 0, &other) || !HISclose(h))
         bail("cannot add expiring article to history");
 
@@ -389,6 +391,11 @@ test_removal(const char *config, const char *method, const char *output)
         bail("cannot reopen live history");
     ok(HIScheck(h, "<1@example.com>"),
        "%s: expire %s -z: recent entry retained", method, output);
+    /* A failed first write leaves no token changes to apply.  SQLite
+       must still stop before deleting old remembered entries. */
+    is_bool(retry || output[0] != '\0', HIScheck(h, remembered),
+            "%s: expire %s -z: old remembered entry in live history", method,
+            output);
     if (retry || output[0] != '\0')
         ok(HISlookup(h, first, NULL, NULL, NULL, &saved)
                && memcmp(&saved, &token, sizeof(token)) == 0
@@ -544,7 +551,7 @@ main(void)
                                        "spool/time-00/00/00",
                                        "spool/timecaf-00",
                                        "spool/timecaf-00/00"};
-    const int sqlite_checks = 4 * 3 + 5 * 7 + 3 * 3 + 1;
+    const int sqlite_checks = 4 * 3 + 5 * 8 + 3 * 3 + 1;
     char *tmpdir, *start, *cwd, *config, *inn_conf;
     struct passwd *pwd = getpwuid(geteuid());
     struct group *grp = getgrgid(getegid());
@@ -552,7 +559,7 @@ main(void)
 
     if (pwd == NULL || grp == NULL)
         skip_all("current user or group has no name");
-    plan(13 * 3 + 14 * 7 + 9 * 3 + 3 + sqlite_checks + 2 * (8 + 10) + 8
+    plan(13 * 3 + 14 * 8 + 9 * 3 + 3 + sqlite_checks + 2 * (8 + 10) + 8
          + 2 * 3);
 
     start = getcwd(NULL, 0);

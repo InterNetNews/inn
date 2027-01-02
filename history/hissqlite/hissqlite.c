@@ -873,9 +873,10 @@ hissqlite_expire(void *history, const char *path UNUSED,
         }
         sqlite3_reset(scan); /* release the read snapshot before applying */
 
-        /* Once an UPDATE drops the token, the next run cannot retry its
-           removal.  Check the entire page before the first such UPDATE. */
-        if (writing && ok && n > 0)
+        /* Check every page before dropping tokens.  A failed first
+           write can leave all tokens unchanged, but must still stop
+           the scan before we delete remembered entries. */
+        if (writing && ok)
             ok = his_checkoutput(h->history, check, cookie);
 
         /* Apply this page (only when writing; the expire(8) -t dry run passes

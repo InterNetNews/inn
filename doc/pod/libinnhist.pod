@@ -228,7 +228,8 @@ unspecified.
 B<HISexpirechecked> works like B<HISexpire> with an optional I<check>
 callback.  When I<writing> is true, C<hisv6> calls I<check> periodically
 during the scan and at end of file, including after pausing the server.
-C<hissqlite> calls it before applying each batch of changes.
+C<hissqlite> calls it after scanning each batch, even if all tokens
+are unchanged.  It applies any changes only after the check succeeds.
 
 The callback receives the same I<cookie> as I<exists> and can flush
 output produced by I<exists>.  It should report any error and return
