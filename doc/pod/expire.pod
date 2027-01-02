@@ -86,8 +86,8 @@ history files.  After a successful rebuild, B<expire> creates an empty
 file named after the new history file with C<.done> appended.  Check
 for this marker even if B<expire> exits with status 1.  A failure to
 check or remove an individual article leaves its token in the rebuilt
-history and does not prevent installation.  If B<expire> created the marker,
-the calling script must install the new history files.
+history and does not prevent installation.  If B<expire> created the
+marker, the calling script must install the new history files.
 
 Unless B<-n> is used, B<expire> leaves B<innd> paused for installation.
 Use B<-r> to specify the reason and resume the server with the same
