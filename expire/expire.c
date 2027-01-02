@@ -39,6 +39,10 @@ static bool EXPtracing;
 static bool EXPusepost;
 static bool Ignoreselfexpire = false;
 static FILE *EXPunlinkfile;
+static bool EXPunlinkregular;
+static bool EXPunlinkpending;
+static bool EXPunlinkfailed;
+static bool EXParticlefailed;
 static EXPIRECLASS EXPclasses[NUM_STORAGE_CLASSES + 1];
 static char *EXPreason;
 static time_t EXPremember;
@@ -354,34 +358,56 @@ EXPkeepit(const TOKEN *token, time_t when, time_t Expires)
 }
 
 
-/*
-**  An article can be removed.  Either print a note, or actually remove it.
-**  Also fill in the article size.
-*/
-static void
+/* Confirm queued cancellations or list output before history drops the
+   tokens.  Avoid syncing an unchanged list while innd is paused. */
+static bool
+EXPflush(void *cookie UNUSED)
+{
+    if (EXPunlinkfailed || !EXPunlinkpending)
+        return !EXPunlinkfailed;
+    if (EXPunlinkfile == NULL) {
+        if (!SMflushcacheddata(SM_CANCELLEDART))
+            EXPunlinkfailed = true;
+    } else if (fflush(EXPunlinkfile) == EOF) {
+        syswarn("cannot flush -z file");
+        EXPunlinkfailed = true;
+    } else if (EXPunlinkregular && fsync(fileno(EXPunlinkfile)) < 0) {
+        syswarn("cannot sync -z file");
+        EXPunlinkfailed = true;
+    }
+    EXPunlinkpending = false;
+    return !EXPunlinkfailed;
+}
+
+
+/* Return false to keep the token for another attempt. */
+static bool
 EXPremove(const TOKEN *token)
 {
-    /* Turn into a filename and get the size if we need it. */
     if (EXPverbose > 1)
         printf("\tunlink %s\n", TokenToText(*token));
 
     if (EXPtracing) {
-        EXPunlinked++;
         printf("%s\n", TokenToText(*token));
-        return;
+    } else if (EXPunlinkfile) {
+        if (fprintf(EXPunlinkfile, "%s\n", TokenToText(*token)) < 0
+            || ferror(EXPunlinkfile)) {
+            syswarn("cannot write to -z file");
+            EXPunlinkfailed = true;
+            return false;
+        }
+        EXPunlinkpending = true;
+    } else if (SMcancel(*token)) {
+        EXPunlinkpending = true;
+    } else if (SMerrno != SMERR_NOENT && SMerrno != SMERR_UNINIT) {
+        /* We know which article failed.  Keep just that token and
+           continue checking the rest of the batch. */
+        warn("cannot unlink %s: %s", TokenToText(*token), SMerrorstr);
+        EXParticlefailed = true;
+        return false;
     }
-
     EXPunlinked++;
-    if (EXPunlinkfile) {
-        fprintf(EXPunlinkfile, "%s\n", TokenToText(*token));
-        if (!ferror(EXPunlinkfile))
-            return;
-        syswarn("cannot write to -z file (will ignore it for rest of run)");
-        fclose(EXPunlinkfile);
-        EXPunlinkfile = NULL;
-    }
-    if (!SMcancel(*token) && SMerrno != SMERR_NOENT && SMerrno != SMERR_UNINIT)
-        warn("cannot unlink %s", TokenToText(*token));
+    return true;
 }
 
 
@@ -560,6 +586,11 @@ EXPdoline(void *cookie, time_t arrived, time_t posted, time_t expires,
     enum KR kr;
     bool r;
 
+    /* The backend will discard this batch.  Do not switch to direct
+       cancellation while the old history still refers to the articles. */
+    if (EXPunlinkfailed)
+        return true;
+
     /* Tombstone fast path: if expireover already cancelled this article,
        drop the history entry without doing any storage I/O.  Bump
        EXPunlinked too so the news.daily summary's "Articles dropped"
@@ -588,7 +619,13 @@ EXPdoline(void *cookie, time_t arrived, time_t posted, time_t expires,
         } else if ((article = SMretrieve(*token, RETR_STAT))
                    == (ARTHANDLE *) NULL) {
             HasSelfexpire = true;
-            Selfexpired = true;
+            /* A failed spool check can hide an article that expireover
+               retained for retry.  Keep its token for the next lookup. */
+            Selfexpired = SMerrno == SMERR_NOENT || SMerrno == SMERR_UNINIT;
+            if (!Selfexpired && token->type != TOKEN_EMPTY) {
+                warn("cannot check %s: %s", TokenToText(*token), SMerrorstr);
+                EXParticlefailed = true;
+            }
         } else {
             /* The article is still alive, free it. */
             SMfreearticle(article);
@@ -621,10 +658,9 @@ EXPdoline(void *cookie, time_t arrived, time_t posted, time_t expires,
         }
     } else {
         kr = EXPkeepit(token, when, expires);
-        if (kr == Remove) {
+        if (kr == Remove && EXPremove(token)) {
             if (EXPverbose > 3)
                 printf("%s (to remember or forget)\n", TokenToText(*token));
-            EXPremove(token);
             EXPallgone++;
             r = false;
         } else {
@@ -667,9 +703,16 @@ CleanupAndExit(bool Server, bool Paused, int x)
     if (EXPverbose) {
         printf("Article lines processed %8ld\n", EXPprocessed);
         printf("Articles retained       %8ld\n", EXPstillhere);
-        printf("Entries expired         %8ld\n", EXPallgone);
-        if (!innconf->groupbaseexpiry)
-            printf("Articles dropped        %8ld\n", EXPunlinked);
+        /* A failed batch may have removed only some of its articles. */
+        if (EXPunlinkfailed) {
+            printf("Entries selected        %8ld\n", EXPallgone);
+            if (!innconf->groupbaseexpiry)
+                printf("Removals attempted      %8ld\n", EXPunlinked);
+        } else {
+            printf("Entries expired         %8ld\n", EXPallgone);
+            if (!innconf->groupbaseexpiry)
+                printf("Articles dropped        %8ld\n", EXPunlinked);
+        }
         if (innconf->expiretombstone && innconf->groupbaseexpiry)
             printf("Tombstone hits          %8ld\n", EXPtombstoned);
     }
@@ -715,13 +758,12 @@ main(int ac, char *av[])
     const char *NHistoryText = NULL;
     char *EXPhistdir;
     char buff[SMBUF];
+    struct stat sb;
     bool Server;
     bool Bad;
     bool IgnoreOld;
     bool Writing;
     bool LeavePaused;
-    bool UnlinkFile;
-    bool UnlinkFailed;
     bool val;
     bool inplace;
     time_t TimeWarp;
@@ -736,7 +778,6 @@ main(int ac, char *av[])
     IgnoreOld = false;
     Writing = true;
     TimeWarp = 0;
-    UnlinkFile = false;
 
     if (!innconf_read(NULL))
         exit(1);
@@ -813,7 +854,10 @@ main(int ac, char *av[])
             break;
         case 'z':
             EXPunlinkfile = EXPfopen(true, optarg, "a", false, false, false);
-            UnlinkFile = true;
+            /* /dev/stdout may refer to a pipe.  Only sync regular files. */
+            if (fstat(fileno(EXPunlinkfile), &sb) < 0)
+                sysdie("cannot stat %s", optarg);
+            EXPunlinkregular = S_ISREG(sb.st_mode);
             break;
         }
     ac -= optind;
@@ -979,9 +1023,13 @@ main(int ac, char *av[])
             tombstone = EXPloadtombstone(consuming, &expireover_path,
                                          &cancels_snapshot);
 
-        Bad = HISexpire(History, NHistory, EXPreason, Writing, tombstone,
-                        EXPremember, EXPdoline)
-              == false;
+        Bad = !HISexpirechecked(History, NHistory, EXPreason, Writing,
+                                tombstone, EXPremember, EXPdoline, EXPflush);
+        /* With -x the history method skips the output checks, but we
+           may still have queued cancellations or written a removal list.
+           EXPflush records errors separately so we still resume innd. */
+        if (!Writing)
+            EXPflush(NULL);
 
         if (tombstone != NULL)
             hash_free(tombstone);
@@ -1027,29 +1075,27 @@ main(int ac, char *av[])
         free(cancels_snapshot);
     }
 
-    /* Finish the removal list before marking alternate history ready.
-       Keep its errors separate from HISexpire's result: a successful
-       history pass may have left the server paused even if -z failed. */
-    UnlinkFailed = UnlinkFile && EXPunlinkfile == NULL;
+    /* A close error after a successful flush cannot undo a completed
+       history pass.  Still withhold the marker and resume the server. */
     if (EXPunlinkfile != NULL) {
         if (fclose(EXPunlinkfile) == EOF) {
             syswarn("cannot close -z file");
-            UnlinkFailed = true;
+            EXPunlinkfailed = true;
         }
         EXPunlinkfile = NULL;
     }
 
-    /* If we're done okay, and we're not tracing, slip in the new hisv6 history
-       files. */
     if (EXPverbose) {
         if (Bad)
-            printf("Expire errors: history files not updated.\n");
+            printf("Expire errors: history expiration incomplete.\n");
         if (EXPtracing)
             printf("Expire tracing: history files not updated.\n");
     }
 
+    /* A failed lookup or cancellation leaves its token in the rebuilt
+       history.  news.daily can still install it and resume innd. */
     LeavePaused =
-        !Bad && !UnlinkFailed && Writing && !EXPtracing && NHistory != NULL;
+        !Bad && !EXPunlinkfailed && Writing && !EXPtracing && NHistory != NULL;
     if (LeavePaused) {
         snprintf(buff, sizeof(buff), "%s.n.done", NHistory);
         fclose(EXPfopen(false, buff, "w", true, Server, true));
@@ -1059,7 +1105,7 @@ main(int ac, char *av[])
        Tracing and runs without history output still resume it here.
        In-place history expiration never pauses the server. */
     CleanupAndExit(Server, !inplace && !Bad && !LeavePaused,
-                   Bad || UnlinkFailed ? 1 : 0);
+                   Bad || EXPunlinkfailed || EXParticlefailed ? 1 : 0);
     /* NOTREACHED */
     abort();
 }

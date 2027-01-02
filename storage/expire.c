@@ -3,7 +3,7 @@
 **
 **  In order to expire on a per-newsgroup (instead of per-storage-class)
 **  basis, one has to use overview-driven expiration.  This contains all of
-**  the code to do that.  It provides OVgroupbasedexpire and OVarticleexists
+**  the code to do that.  It provides OVgroupbasedexpire and OVexpirearticle
 **  for the use of various overview methods.
 **
 **  Written by Katsuhiro Kondou in 1999.
@@ -110,6 +110,7 @@ static char *ActiveData;
 time_t OVnow;
 FILE *EXPunlinkfile;
 bool EXPunlinkfailed;
+bool EXParticlefailed;
 FILE *OVtombstonefile;
 bool OVignoreselfexpire;
 bool OVusepost;
@@ -550,18 +551,16 @@ OVEXPflush(void)
 }
 
 /*
-**  An article can be removed.  Either print a note, or actually remove it.
-**  Takes in the Xref information so that it can pass this to the storage
-**  API callback used to generate the list of files to remove.
+**  Schedule or remove an article.  Return false if this overview record
+**  must be kept for another attempt.
 */
-void
+bool
 OVEXPremove(TOKEN token, bool deletedgroups, char **xref, int ngroups)
 {
     bool scheduled;
 
     if (EXPunlinkfailed)
-        return;
-    EXPunlinked++;
+        return false;
     if (deletedgroups) {
         EXPprocessed++;
         EXPoverindexdrop++;
@@ -587,12 +586,13 @@ OVEXPremove(TOKEN token, bool deletedgroups, char **xref, int ngroups)
                        invalidates the pending log during finalization. */
                 }
             }
-            return;
+            EXPunlinked++;
+            return true;
         }
         /* Record the failure without falling back to cancellation through
            the read-only storage API.  The backend retains this batch. */
         OVEXPflush();
-        return;
+        return false;
     }
     /* timecaf may only queue the cancellation here.  The tombstone
        stays provisional until OVEXPflush confirms the batch. */
@@ -606,8 +606,14 @@ OVEXPremove(TOKEN token, bool deletedgroups, char **xref, int ngroups)
             }
         }
     } else if (SMerrno != SMERR_UNINIT) {
+        /* This failure identifies one article.  Other cancellations
+           and their tombstones can still be committed. */
         warn("can't unlink %s: %s", TokenToText(token), SMerrorstr);
+        EXParticlefailed = true;
+        return false;
     }
+    EXPunlinked++;
+    return true;
 }
 
 /*
@@ -920,7 +926,8 @@ OVgroupbasedexpire(TOKEN token, const char *group, const char *data, int len,
             if (first < count && strcmp(group, arts[first]) == 0) {
                 for (i = 0; i < count; i++)
                     arts[i][strlen(arts[i])] = ':';
-                OVEXPremove(token, false, arts, count);
+                if (!OVEXPremove(token, false, arts, count))
+                    return false;
             }
             EXPoverindexdrop++;
             return true;
@@ -932,7 +939,8 @@ OVgroupbasedexpire(TOKEN token, const char *group, const char *data, int len,
             if (purge) {
                 for (i = 0; i < count; i++)
                     arts[i][strlen(arts[i])] = ':';
-                OVEXPremove(token, false, arts, count);
+                if (!OVEXPremove(token, false, arts, count))
+                    return false;
             }
             EXPoverindexdrop++;
             return true;
@@ -944,29 +952,43 @@ OVgroupbasedexpire(TOKEN token, const char *group, const char *data, int len,
 }
 
 /*
-**  Check the spool directly unless the storage method says that a stat is
-**  expensive and the caller provided a cheaper check by Message-ID.
+**  Return true to drop this overview record.  Check the spool directly
+**  unless the storage method says that a stat is expensive and the caller
+**  provided a cheaper check by Message-ID.  On a storage error, keep the
+**  record without scheduling the article for removal.
 */
 bool
-OVarticleexists(const struct overview_lookup *lookup, TOKEN token,
-                const char *data, int len)
+OVexpirearticle(const struct overview_lookup *lookup, TOKEN token,
+                const char *group, const char *data, int len, int maxlen,
+                time_t arrived, time_t expires)
 {
-    const char *message_id;
-
     if (lookup->statall || lookup->has_token == NULL
         || !SMprobe(EXPENSIVESTAT, &token, NULL)) {
         ARTHANDLE *article = SMretrieve(token, RETR_STAT);
 
-        if (article == NULL)
+        if (article == NULL) {
+            if (SMerrno == SMERR_NOENT || SMerrno == SMERR_UNINIT
+                || token.type == TOKEN_EMPTY)
+                return true;
+            warn("cannot check %s: %s", TokenToText(token), SMerrorstr);
+            EXParticlefailed = true;
             return false;
+        }
         SMfreearticle(article);
-        return true;
+    } else {
+        const char *message_id;
+
+        if (!ReadOverviewfmt)
+            OVfindheaderindex();
+        message_id = OVERGetHeader(data, len, Messageidindex);
+        if (message_id == NULL
+            || !lookup->has_token(lookup->cookie, message_id))
+            return true;
     }
 
-    if (!ReadOverviewfmt)
-        OVfindheaderindex();
-    message_id = OVERGetHeader(data, len, Messageidindex);
-    return message_id != NULL && lookup->has_token(lookup->cookie, message_id);
+    return innconf->groupbaseexpiry
+           && OVgroupbasedexpire(token, group, data, len, maxlen, arrived,
+                                 expires);
 }
 
 void
@@ -980,8 +1002,13 @@ OVEXPcleanup(void)
     if (EXPprocessed != 0) {
         if (!OVquiet) {
             printf("Article lines processed %8ld\n", EXPprocessed);
-            printf("Articles dropped        %8ld\n", EXPunlinked);
-            printf("Overview index dropped  %8ld\n", EXPoverindexdrop);
+            if (EXPunlinkfailed) {
+                printf("Removals attempted      %8ld\n", EXPunlinked);
+                printf("Index entries selected  %8ld\n", EXPoverindexdrop);
+            } else {
+                printf("Articles dropped        %8ld\n", EXPunlinked);
+                printf("Overview index dropped  %8ld\n", EXPoverindexdrop);
+            }
         }
         EXPprocessed = EXPunlinked = EXPoverindexdrop = 0;
     }

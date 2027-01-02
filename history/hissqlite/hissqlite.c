@@ -783,7 +783,8 @@ hissqlite_expire(void *history, const char *path UNUSED,
                  const char *reason UNUSED, bool writing, void *cookie,
                  time_t threshold,
                  bool (*decide)(void *, time_t, time_t, time_t,
-                                struct token *))
+                                struct token *),
+                 bool (*check)(void *))
 {
     struct hissqlite *h = history;
     struct expire_action *acts;
@@ -871,6 +872,12 @@ hissqlite_expire(void *history, const char *path UNUSED,
             ok = false;
         }
         sqlite3_reset(scan); /* release the read snapshot before applying */
+
+        /* Check every page before dropping tokens.  A failed first
+           write can leave all tokens unchanged, but must still stop
+           the scan before we delete remembered entries. */
+        if (writing && ok)
+            ok = his_checkoutput(h->history, check, cookie);
 
         /* Apply this page (only when writing; the expire(8) -t dry run passes
            writing=false, so it just scans and reports via the callback).  Each
@@ -1040,7 +1047,8 @@ hissqlite_expire(void *history UNUSED, const char *path UNUSED,
                  const char *reason UNUSED, bool writing UNUSED,
                  void *cookie UNUSED, time_t threshold UNUSED,
                  bool (*decide)(void *, time_t, time_t, time_t, struct token *)
-                     UNUSED)
+                     UNUSED,
+                 bool (*check)(void *) UNUSED)
 {
     return false;
 }

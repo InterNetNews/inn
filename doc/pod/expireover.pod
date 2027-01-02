@@ -24,10 +24,10 @@ B<-N>, B<-p>, B<-q>, B<-w>, and B<-z> are all ignored.
 When I<expiretombstone> and I<groupbaseexpiry> are enabled in F<inn.conf>,
 B<expireover> appends each cancelled token to F<expireover.tombstone.NEW>
 in I<pathdb> under an exclusive POSIX lock, and atomically renames the file
-into place on a clean run.  In delayrm mode (B<-z>), the rename is performed
-by B<expirerm> after B<fastrm> succeeds.  The next B<expire> run consumes
-this log to skip per-article storage existence checks.  See inn.conf(5) under
-I<expiretombstone>.
+into place after processing the groups and flushing queued cancellations.
+In delayrm mode (B<-z>), B<expirerm> renames the file after B<fastrm>
+succeeds.  The next B<expire> run consumes this log to skip per-article
+storage existence checks.  See inn.conf(5) under I<expiretombstone>.
 
 With B<-z>, B<expireover> checks the removal list for write errors,
 including errors reported only when flushing or closing it.  On failure
@@ -44,11 +44,17 @@ articles.  An error reported only when closing the list still causes a
 failure exit, but does not restore overview for batches already flushed
 and committed.
 
-Without B<-z>, B<expireover> checks queued timecaf cancellations before
-committing each batch of overview deletions.  A failed flush stops
-expiration, retains the affected batch in overview and discards the
-pending tombstone log.  Correct the storage problem and run B<expireover>
-again.
+If an error prevents B<expireover> from checking an article in the
+spool, it keeps the overview record for retry and leaves the article
+off the B<-z> list.  It also keeps the record if removing the article
+directly fails.  In either case, B<expireover> continues expiring other
+articles, records successful removals in the tombstone log if enabled,
+and exits with status 1.
+
+For timecaf, B<expireover> checks queued cancellations before committing
+each batch of overview deletions.  A failed flush stops expiration,
+retains the affected batch in overview and discards the pending
+tombstone log.  Correct the storage problem and run B<expireover> again.
 
 When I<groupbaseexpiry> is set, the default behavior of B<expireover> is
 to remove the article from the spool once it expires out of all of the

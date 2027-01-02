@@ -36,7 +36,8 @@ bool hissqlite_replace(void *, const char *key, time_t arrived, time_t posted,
 bool hissqlite_expire(void *, const char *, const char *, bool, void *,
                       time_t threshold,
                       bool (*exists)(void *, time_t, time_t, time_t,
-                                     struct token *));
+                                     struct token *),
+                      bool (*check)(void *));
 
 bool hissqlite_walk(void *, const char *, void *,
                     bool (*)(void *, const HASH *, time_t, time_t, time_t,

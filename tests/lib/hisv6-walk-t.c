@@ -1,6 +1,7 @@
 /*
 ** Test that HISwalk and HISexpire skip damaged lines of a hisv6 history file
-** and do not lose the entries after them.
+** and do not lose the entries after them.  Check that a failed output
+** check stops expiry and resumes the server if needed.
 */
 
 #define LIBTEST_NEW_FORMAT 1
@@ -47,7 +48,20 @@ static bool
 keep_cb(void *cookie UNUSED, time_t arrived UNUSED, time_t posted UNUSED,
         time_t expires UNUSED, TOKEN *token UNUSED)
 {
+    walked++;
     return true;
+}
+
+static bool
+fail_check(void *cookie UNUSED)
+{
+    return false;
+}
+
+static bool
+fail_after_pause(void *cookie UNUSED)
+{
+    return paused_at == -1;
 }
 
 static struct history *
@@ -99,16 +113,28 @@ write_history(const char *path, const char *lines)
     return entries;
 }
 
+static void
+remove_history(const char *path)
+{
+    static const char *const suffixes[] = {"", ".dir", ".index", ".hash",
+                                           ".pag"};
+    char *file;
+    size_t j;
+
+    for (j = 0; j < ARRAY_SIZE(suffixes); j++) {
+        file = concat(path, suffixes[j], (char *) 0);
+        unlink(file);
+        free(file);
+    }
+}
+
 /* Walk and expire a history file.  Both must succeed if it has an entry, and
    no entry may be missing in the new file. */
 static void
 test_lines(const char *dir, const char *lines)
 {
-    static const char *const suffixes[] = {"", ".dir", ".index", ".hash",
-                                           ".pag"};
     struct history *h;
-    char *path, *file;
-    size_t j;
+    char *path;
     int i, entries, kept = 0;
 
     path = concat(dir, "/", lines, (char *) 0);
@@ -142,12 +168,49 @@ test_lines(const char *dir, const char *lines)
     is_int(entries, kept, "%s: entries in the new history", lines);
     HISclose(h);
 
-    /* Remove only this history and its DBZ files. */
-    for (j = 0; j < ARRAY_SIZE(suffixes); j++) {
-        file = concat(path, suffixes[j], (char *) 0);
-        unlink(file);
-        free(file);
-    }
+    remove_history(path);
+    free(path);
+}
+
+/* A failed output check should stop a long rewrite before pausing the
+   server.  Check again after pausing to cover late arrivals. */
+static void
+test_checks(const char *dir)
+{
+    char *path = concatpath(dir, "checked");
+    const size_t count = 20000;
+    char *lines = xcalloc(count + 1, 1);
+    struct history *h;
+    int entries;
+
+    memset(lines, 'e', count);
+    /* A skipped line at the batch boundary must not defer the check. */
+    lines[count / 2 - 1] = 'L';
+    entries = write_history(path, lines);
+    free(lines);
+    h = open_history(path, HIS_RDONLY);
+    walked = resumes = 0;
+    paused_at = -1;
+    ok(!HISexpirechecked(h, NULL, "test", true, NULL, 0, keep_cb, fail_check),
+       "a failed output check aborts expiry");
+    ok(walked > 0 && walked < entries && paused_at == -1 && resumes == 0,
+       "stop partway through the scan without pausing");
+    is_string("history expiry output check failed", HISerror(h),
+              "the failed check supersedes the skipped line error");
+    HISclose(h);
+
+    write_history(path, "e");
+    h = open_history(path, HIS_RDONLY);
+    walked = resumes = 0;
+    paused_at = -1;
+    ok(!HISexpirechecked(h, NULL, "test", true, NULL, 0, keep_cb,
+                         fail_after_pause),
+       "a failed output check after pausing also aborts expiry");
+    ok(paused_at == 1 && resumes == 1, "resume once on a late failure");
+    is_string("history expiry output check failed", HISerror(h),
+              "record the failed check after pausing");
+    HISclose(h);
+    remove_history(path);
     free(path);
 }
 
@@ -159,13 +222,14 @@ main(void)
     char tmpdir[] = "hisv6-walk-XXXXXX";
     size_t i;
 
-    plan(8 * ARRAY_SIZE(files));
+    plan(8 * ARRAY_SIZE(files) + 6);
     message_handlers_warn(0);
 
     if (mkdtemp(tmpdir) == NULL)
         sysbail("cannot create temporary directory");
     for (i = 0; i < ARRAY_SIZE(files); i++)
         test_lines(tmpdir, files[i]);
+    test_checks(tmpdir);
 
     if (rmdir(tmpdir) < 0)
         sysdiag("cannot remove %s", tmpdir);

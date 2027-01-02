@@ -143,6 +143,17 @@ his_seterror(struct history *h, const char *s)
         warn("%s", s);
 }
 
+/* The callback reports the output error.  Record why expiry stopped
+   without attributing the failure to the underlying database. */
+bool
+his_checkoutput(struct history *h, bool (*check)(void *), void *cookie)
+{
+    if (check == NULL || check(cookie))
+        return true;
+    his_seterror(h, xstrdup("history expiry output check failed"));
+    return false;
+}
+
 struct history *
 HISopen(const char *path, const char *method, int flags)
 {
@@ -345,13 +356,22 @@ HISexpire(struct history *h, const char *path, const char *reason,
           bool writing, void *cookie, time_t threshold,
           bool (*exists)(void *, time_t, time_t, time_t, TOKEN *))
 {
-    bool r;
+    return HISexpirechecked(h, path, reason, writing, cookie, threshold,
+                            exists, NULL);
+}
 
+/* Check any output produced by the policy callback before the backend
+   commits the corresponding history changes. */
+bool
+HISexpirechecked(struct history *h, const char *path, const char *reason,
+                 bool writing, void *cookie, time_t threshold,
+                 bool (*exists)(void *, time_t, time_t, time_t, TOKEN *),
+                 bool (*check)(void *))
+{
     if (his_checknull(h))
         return false;
-    r = (*h->methods->expire)(h->sub, path, reason, writing, cookie, threshold,
-                              exists);
-    return r;
+    return (*h->methods->expire)(h->sub, path, reason, writing, cookie,
+                                 threshold, exists, check);
 }
 
 void

@@ -135,12 +135,15 @@ if B<expireover> fails, so check the daily report for errors.
 =item *
 
 Check local scripts that run B<expire -d> or B<expire -f> with the
-C<hisv6> history method.  After installing the rebuilt history, they
-must run B<ctlinnd go> with the same reason supplied to B<expire -r>.
-These options again leave B<innd> paused after a successful rebuild.
-Restore the resume step if it was removed to work around the premature
-resumption in S<INN 2.7.0> through S<2.7.4>.  B<news.daily> handles
-installation and resumption itself when used with B<expdir>.
+C<hisv6> history method.  Unless B<-n> is used, these options again
+leave B<innd> paused after a successful rebuild.  Check for a new
+F<.done> marker even if B<expire> exits with status 1.  A failed
+spool check or removal can leave a complete history with the token
+retained for retry.  After installing the history, scripts must run
+B<ctlinnd go> with the same reason supplied to B<expire -r> to resume
+the server.  Restore the resume step if it was removed to work around
+the premature resumption in S<INN 2.7.0> through S<2.7.4>.  B<news.daily>
+handles installation and resumption itself when used with B<expdir>.
 
 =item *
 
@@ -2155,12 +2158,35 @@ running.  This also affected tracing runs with B<-t>.
 
 =item *
 
-B<expire> now resumes B<innd> when writing or closing the B<-z> removal
-list fails after a successful C<hisv6> history pass.  These failures
-still produce an error and exit status 1, but no longer leave the server
-paused.  With B<-d> or B<-f>, B<expire> also checks for buffered write
-errors before creating the completion marker, so the caller does not
-install alternate history after a removal-list failure.
+B<expire> now flushes new entries in the B<-z> removal list before
+replacing C<hisv6> history or applying each batch of C<hissqlite>
+changes.  For regular files it also calls fsync(2).  Previously, a
+buffered write failure could leave articles in the spool with no history
+token to expire them later.  This affected B<news.daily> with B<delayrm>
+when I<groupbaseexpiry> was false.
+
+If a write, flush or sync fails, B<expire> preserves the affected history
+tokens for a later run instead of switching to immediate removal.  On
+any of these failures or a close error, B<expire> exits with status 1.
+It no longer leaves B<innd> paused or creates a completion marker with
+B<-d> or B<-f> in these cases.  See expire(8) for instructions on
+retrying a partial run.
+
+Without B<-z>, B<expire> now also checks queued timecaf cancellations
+before dropping history tokens.  If a flush fails, the affected tokens
+remain available for retry and B<expire> exits with status 1.  Even
+with B<-x>, which suppresses the history rewrite, B<expire> checks
+pending cancellations or removal list output before exiting.
+
+=item *
+
+B<expire> and B<expireover> could leave articles in the spool with
+no way to retry a failed removal.  For example, if a tradspool or
+timehash directory was inaccessible, both programs treated the
+articles as missing.  When checking or removing an individual article
+fails, B<expire> now keeps the history token and B<expireover> keeps
+the overview record for retry.  Both continue expiring other articles
+and exit with status 1.
 
 =back
 

@@ -1003,14 +1003,10 @@ tdx_data_expire_start(const char *group, struct group_data *data,
     /* Loop through all of the articles in the group, adding the ones that are
        still valid to the new index. */
     while (tdx_search(search, &article)) {
-        if (!OVarticleexists(lookup, article.token, article.overview,
-                             article.overlen))
+        if (OVexpirearticle(lookup, article.token, group, article.overview,
+                            article.overlen, 0, article.arrived,
+                            article.expires))
             continue;
-        if (innconf->groupbaseexpiry)
-            if (OVgroupbasedexpire(article.token, group, article.overview,
-                                   article.overlen, 0, article.arrived,
-                                   article.expires))
-                continue;
         if (!tdx_data_store(new_data, &article))
             goto fail;
         if (index->base == 0) {

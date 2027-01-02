@@ -67,6 +67,14 @@ libinnhist - Routines for managing INN history
                                   time_t posted, time_t expires,
                                   TOKEN *token));
 
+    bool HISexpirechecked(struct history *history, const char *path,
+                          const char *reason, bool writing, void *cookie,
+                          time_t threshold,
+                          bool (*exists)(void *cookie, time_t arrived,
+                                         time_t posted, time_t expires,
+                                         TOKEN *token),
+                          bool (*check)(void *cookie));
+
     bool HISwalk(struct history *history, const char *reason,
                  void *cookie,
                  bool (*callback)(void *cookie, const HASH *hash,
@@ -171,22 +179,23 @@ remembers that this I<key> has been seen, together with its arrival
 time.  B<HISreplace> returns B<true> on success, or B<false> on
 failure.
 
-B<HISexpire> expires the history database associated with I<history>,
-creating a new, replacement, database in the same location if I<path>
-is B<NULL>, or in I<path> if not B<NULL>; if I<path> is not B<NULL>
-then the replacement of the old history database with the new one is
-assumed to be performed out of band by the caller.  The I<writing> flag
-is normally passed as B<true>, if you wish to inhibit writing of the
-new database (and so merely see the callbacks), I<writing> may be set
-B<false>.
+B<HISexpire> expires the history database associated with I<history>.
+Normally I<writing> is B<true>.  Set it to B<false> to invoke the
+callbacks without updating history.
+
+With C<hisv6>, B<HISexpire> builds and installs a replacement database
+if I<path> is B<NULL>.  Otherwise it builds the replacement at
+I<path>F<.n> and leaves installation to the caller.  C<hissqlite>
+ignores I<path> and updates the live database in place.
 
 If the underlying history mechanism needs to pause the server, the
 I<reason> string is used as the argument to the C<ctlinnd pause>
 command, and as such the server should be reserved by the caller prior
 to calling B<HISexpire>; if the caller wishes to inhibit pausing of
 the server, passing B<NULL> will achieve this.  If I<reason> is not
-B<NULL>, then on successful return from B<HISexpire> the server will
-be left paused and the caller should unpause it.
+B<NULL> and the history method pauses the server, a successful call
+leaves it paused for the caller to unpause.  The C<hissqlite> method
+never pauses the server.
 
 The history database is scanned and entries with an associated storage
 token are passed to the discrimination function I<exists>.
@@ -215,6 +224,21 @@ may be used for any purpose required by the caller.
 If the discrimination function attempts to access the underlying
 database (for read or write) during the callback, the behaviour is
 unspecified.
+
+B<HISexpirechecked> works like B<HISexpire> with an optional I<check>
+callback.  When I<writing> is true, C<hisv6> calls I<check> periodically
+during the scan and at end of file, including after pausing the server.
+C<hissqlite> calls it after scanning each batch, even if all tokens
+are unchanged.  It applies any changes only after the check succeeds.
+
+The callback receives the same I<cookie> as I<exists> and can flush
+output produced by I<exists>.  It should report any error and return
+B<false> on failure.  In that case B<HISexpirechecked> records the
+failed check for B<HISerror> and returns B<false> without applying
+the pending changes.  C<hisv6> discards the entire replacement and
+leaves the old history in place.  With C<hissqlite>, earlier batches
+remain committed.
+Passing B<NULL> for I<check> is equivalent to calling B<HISexpire>.
 
 B<HISwalk> provides an iteration function for the specified I<history>
 database.  For every entry in the history database, I<callback> is

@@ -81,6 +81,32 @@ decide_keep_all(void *cookie UNUSED, time_t arrived UNUSED,
     return true;
 }
 
+/* Schedule just one change per page, and fail the second output check. */
+struct expire_pages {
+    bool selected;
+    unsigned int checked;
+};
+
+static bool
+drop_first(void *cookie, time_t arrived UNUSED, time_t posted UNUSED,
+           time_t expires UNUSED, TOKEN *token UNUSED)
+{
+    struct expire_pages *pages = cookie;
+    bool keep = pages->selected;
+
+    pages->selected = true;
+    return keep;
+}
+
+static bool
+reject_second_page(void *cookie)
+{
+    struct expire_pages *pages = cookie;
+
+    pages->selected = false;
+    return ++pages->checked != 2;
+}
+
 /* Does HISlookup find this msgid, and (optionally) does it carry a token?
    HISlookup only reports token-bearing entries (as hisv6 does), so found
    implies has_token; the flag is kept so assertions read explicitly. */
@@ -385,7 +411,7 @@ main(void)
     struct walkcount wc;
     bool has_token;
 
-    test_init(67);
+    test_init(71);
 
     strlcpy(tmpdir, "hissqlite-XXXXXX", sizeof(tmpdir));
     if (mkdtemp(tmpdir) == NULL)
@@ -1054,6 +1080,31 @@ main(void)
 
     check_wal_file(tmpdir, "wal", 64);
     check_wal_file(tmpdir, "shm", 66);
+
+    /* The bulk-write fixture spans several expiry pages.  On failure,
+       only the first page's change should be visible after reopening. */
+    {
+        char path[160];
+        struct expire_pages pages = {false, 0};
+
+        snprintf(path, sizeof(path), "%s/batch", tmpdir);
+        h = HISopen(path, "hissqlite", HIS_RDWR);
+        if (h == NULL)
+            bail("cannot reopen bulk history for expiration");
+        ok(68, !HISexpirechecked(h, NULL, NULL, true, &pages, BASE + 1,
+                                 drop_first, reject_second_page));
+        ok(69, HISerror(h) != NULL
+                   && strcmp(HISerror(h), "history expiry output check failed")
+                          == 0);
+        ok(70, HISclose(h) && pages.checked == 2);
+        h = HISopen(path, "hissqlite", HIS_RDONLY);
+        wc.total = wc.with_token = 0;
+        ok(71, h != NULL && HISwalk(h, NULL, &wc, walk_cb)
+                   && wc.total == BULK_BATCH + 8
+                   && wc.with_token == wc.total - 1);
+        if (h != NULL)
+            HISclose(h);
+    }
 
     {
         char cmd[160];

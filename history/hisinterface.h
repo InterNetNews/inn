@@ -31,7 +31,8 @@ typedef struct hismethod {
     bool (*replace)(void *, const char *, time_t, time_t, time_t,
                     const struct token *);
     bool (*expire)(void *, const char *, const char *, bool, void *, time_t,
-                   bool (*)(void *, time_t, time_t, time_t, struct token *));
+                   bool (*)(void *, time_t, time_t, time_t, struct token *),
+                   bool (*)(void *));
     bool (*walk)(void *, const char *, void *,
                  bool (*)(void *, const HASH *, time_t, time_t, time_t,
                           const struct token *));
@@ -41,6 +42,7 @@ typedef struct hismethod {
 
 /* subordinate history manager private methods */
 void his_seterror(struct history *, const char *);
+bool his_checkoutput(struct history *, bool (*)(void *), void *);
 
 enum {
     S_HIScacheadd,

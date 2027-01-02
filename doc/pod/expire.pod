@@ -41,6 +41,20 @@ article still exists, and purges the relevant history entries if appropriate.
 Regardless of the setting of I<groupbaseexpiry>, B<expireover> should be run
 along with B<expire>, usually via B<news.daily> out of cron.
 
+If a spool check fails, for example because a directory is inaccessible,
+B<expire> keeps the history token so that B<expireover> can find the
+article on the next run.  It also keeps the token if removing an article
+directly fails.  In either case, B<expire> continues expiring other
+articles and exits with status 1.  With B<-d> or B<-f>, install the
+completed history as described below before retrying.  Correct the
+storage problem and run B<expire> again.
+
+When removing articles directly, B<expire> checks queued timecaf
+cancellations before dropping their history tokens.  If the flush
+fails, B<expire> exits with status 1 and keeps the affected tokens.
+Correct the storage problem and run B<expire> again.  Some articles
+in the batch may already have been removed.
+
 Note that B<expire> never purges articles which do not match any entry
 in F<expire.ctl>.
 
@@ -66,16 +80,20 @@ leave history entries for deleted articles.  See hissqlite(5).
 
 =item B<-d> I<dir>
 
-If the B<-d> flag is used with the C<hisv6> history method, then the new
-F<history> file and database is created in the specified directory I<dir>.
-This is useful when the filesystem does not have sufficient space to hold both
-the old and new history files.  When this flag is used, B<expire> leaves the
-server paused and creates a zero-length file named after the new history file,
-with an extension of C<.done> to indicate that it has successfully completed
-the expiration.  The calling script should install the new history file and
-unpause the server.  The B<-r> flag should be used with this flag.  With
-B<-t> or B<-x>, no completion marker is written and B<expire> unpauses the
-server itself.  It also unpauses the server if creating the marker fails.
+With the C<hisv6> history method, build the new history files in I<dir>.
+This is useful when the file system cannot hold both the old and new
+history files.  After a successful rebuild, B<expire> creates an empty
+file named after the new history file with C<.done> appended.  Check
+for this marker even if B<expire> exits with status 1.  A failure to
+check or remove an individual article leaves its token in the rebuilt
+history and does not prevent installation.  If B<expire> created the
+marker, the calling script must install the new history files.
+
+Unless B<-n> is used, B<expire> leaves B<innd> paused for installation.
+Use B<-r> to specify the reason and resume the server with the same
+reason after installing the files.  With B<-t> or B<-x>, B<expire>
+writes no completion marker.  In those cases, or if creating the marker
+fails, B<expire> resumes any server it paused.
 
 This option is not available with the C<hissqlite> history method.
 
@@ -85,10 +103,9 @@ With the C<hisv6> history method, use B<-f> to choose the base name of the
 rebuilt history instead of C<history>.  For a relative file name, B<-d>
 selects the output directory; without B<-d>, it is I<pathhistory>.
 
-With or without B<-d>, a successful rebuild leaves B<innd> paused.  The
-caller must install the rebuilt history and resume the server using the
-reason supplied with B<-r>.  The completion-marker rules and exceptions
-for B<-t> and B<-x> described under B<-d> also apply to B<-f> alone.
+The installation and completion-marker rules under B<-d> also apply
+to B<-f> alone.  After installing the rebuilt history, resume B<innd>
+with the reason supplied with B<-r> unless B<-n> was used.
 
 This option is not available with the C<hissqlite> history method.
 
@@ -198,23 +215,46 @@ floating point number indicating the number of days to use as the offset.
 
 =item B<-x>
 
-If the B<-x> flag is used, then B<expire> will not create any new C<hisv6>
-history files.  This is most useful when combined with the B<-n> and B<-t>
-flags to see how different expiration policies would change the amount of disk
-space used.
+Suppress the creation of new C<hisv6> history files.  Unless B<-t> is
+also used, B<expire> still removes articles or writes the B<-z> list
+and checks for errors before exiting.  Use B<-n> and B<-t> with B<-x>
+to see how different expiration policies would change disk usage.
 
 This option is not available with the C<hissqlite> history method.
 
 =item B<-z> I<file>
 
-If the B<-z> flag is used, then articles are not removed, but their names
-are appended to the specified I<file>.  See the description of B<delayrm>
-in news.daily(8).  If a filename is specified, it is taken as the control
+Write storage tokens to I<file> for later removal by B<expirerm>.  See
+the description of B<delayrm> in news.daily(8).
+
+B<expire> checks the removal list periodically while rebuilding C<hisv6>
+history and before applying each batch of C<hissqlite> changes.  If it
+has added tokens since the last check, it flushes the list.  For a
+regular file it also calls fsync(2) to catch delayed write errors.
+
+If a write, flush or sync fails, B<expire> leaves the old C<hisv6>
+history in place or preserves the tokens for the affected and subsequent
+C<hissqlite> batches.  It exits with status 1 and does not switch to
+immediate article removal.  An error reported only at close also causes
+a failure exit but cannot undo earlier changes.  The list and history
+updates are not atomic across a system crash.
+
+If the file system holding the list fills up, B<expirerm> can remove
+only the articles already listed.  When I<pathlog> shares a file system
+with the spool, you may need to free space there before retrying
+B<news.daily> with B<delayrm>.
+
+If running B<expire> by hand, correct the output problem first.  If the
+partial list is non-empty, process it with B<expirerm> before running
+B<expire> again.  Earlier C<hissqlite> batches may already have dropped
+their tokens, and B<expire> replaces I<file> on each run.
+
+=back
+
+If a filename is specified after the options, it is taken as the control
 file and parsed according to the rules in F<expire.ctl>.  A single dash
 (C<->) may be used to read the file from standard input.  If no file
 is specified, the file I<pathetc>/expire.ctl is read.
-
-=back
 
 =head1 TOMBSTONE LOG
 
@@ -234,7 +274,8 @@ POD by Julien Élie.
 
 =head1 SEE ALSO
 
-ctlinnd(8), expire.ctl(5), expireover(8), hissqlite(5), history(5),
-inn.conf(5), innd(8), libinn_dbz(3), libinn_inndcomm(3), news.daily(8).
+ctlinnd(8), expire.ctl(5), expireover(8), expirerm(8), hissqlite(5),
+history(5), inn.conf(5), innd(8), libinn_dbz(3), libinn_inndcomm(3),
+news.daily(8).
 
 =cut
